@@ -134,15 +134,15 @@ func TestWorkspacesRoutes_CreateRenameDeleteEachPublishOneEvent(t *testing.T) {
 	}
 }
 
-func sortsOf(l []wire.Workspace) map[string]string {
-	out := map[string]string{}
+func viewsOf(l []wire.Workspace) map[string]wire.WorkspaceView {
+	out := map[string]wire.WorkspaceView{}
 	for _, w := range l {
-		out[w.Name] = w.Sort
+		out[w.Name] = w.View
 	}
 	return out
 }
 
-func TestWorkspacesRoutes_SortSetsOneEventSurvivesRestartAndRefusalStoresNothing(t *testing.T) {
+func TestWorkspacesRoutes_ViewSetsOneEventSurvivesRestartAndRefusalStoresNothing(t *testing.T) {
 	h := servertest.Start(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -155,20 +155,21 @@ func TestWorkspacesRoutes_SortSetsOneEventSurvivesRestartAndRefusalStoresNothing
 	}
 	servertest.WaitForEvent(ctx, t, evs, wire.EventWorkspacesChanged, "")
 
-	res, err := h.Client.Admin.SetWorkspaceSort(ctx, "Bugs", wire.SortName)
+	bugs := wire.WorkspaceView{StarredOnTop: true, Group: wire.WorkspaceGroupStatus, Sort: wire.SortName}
+	res, err := h.Client.Admin.SetWorkspaceView(ctx, "Bugs", bugs)
 	if err != nil || res.Refused {
-		t.Fatalf("sort = %+v, %v", res, err)
+		t.Fatalf("view = %+v, %v", res, err)
 	}
 	servertest.WaitForEvent(ctx, t, evs, wire.EventWorkspacesChanged, "")
-	if got := sortsOf(res.Workspaces)["Bugs"]; got != wire.SortName {
-		t.Errorf("result sort = %q, want %q", got, wire.SortName)
+	if got := viewsOf(res.Workspaces)["Bugs"]; got != bugs {
+		t.Errorf("result view = %+v, want %+v", got, bugs)
 	}
 
-	res, err = h.Client.Admin.SetWorkspaceSort(ctx, "Bugs", "random")
-	if err != nil || !res.Refused || res.Reason != wire.ReasonWorkspaceBadSort {
-		t.Fatalf("bad sort = %+v, %v", res, err)
+	res, err = h.Client.Admin.SetWorkspaceView(ctx, "Bugs", wire.WorkspaceView{Group: "random", Sort: wire.SortName})
+	if err != nil || !res.Refused || res.Reason != wire.ReasonWorkspaceBadView {
+		t.Fatalf("bad view = %+v, %v", res, err)
 	}
-	for _, v := range []string{wire.SortNeedsYou, wire.SortActivity, wire.SortName} {
+	for _, v := range append(slices.Clone(wire.WorkspaceGroups), wire.Sorts...) {
 		if !strings.Contains(res.Message, v) {
 			t.Errorf("message %q does not list %q", res.Message, v)
 		}
@@ -177,11 +178,12 @@ func TestWorkspacesRoutes_SortSetsOneEventSurvivesRestartAndRefusalStoresNothing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := sortsOf(snap.Workspaces)["Bugs"]; got != wire.SortName {
-		t.Errorf("snapshot sort after a refusal = %q, want %q", got, wire.SortName)
+	if got := viewsOf(snap.Workspaces)["Bugs"]; got != bugs {
+		t.Errorf("snapshot view after a refusal = %+v, want %+v", got, bugs)
 	}
 
-	if _, err := h.Client.Admin.SetWorkspaceSort(ctx, workspaces.DefaultName, wire.SortActivity); err != nil {
+	def := wire.WorkspaceView{NeedsYouOnTop: true, Group: wire.WorkspaceGroupNone, Sort: wire.SortActivity}
+	if _, err := h.Client.Admin.SetWorkspaceView(ctx, workspaces.DefaultName, def); err != nil {
 		t.Fatal(err)
 	}
 	h.Restart(t)
@@ -189,9 +191,9 @@ func TestWorkspacesRoutes_SortSetsOneEventSurvivesRestartAndRefusalStoresNothing
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := sortsOf(l.Workspaces)
-	if got["Bugs"] != wire.SortName || got[workspaces.DefaultName] != wire.SortActivity {
-		t.Errorf("after restart sorts = %v, want Bugs=name and Default=activity", got)
+	got := viewsOf(l.Workspaces)
+	if got["Bugs"] != bugs || got[workspaces.DefaultName] != def {
+		t.Errorf("after restart views = %v, want Bugs=%+v and Default=%+v", got, bugs, def)
 	}
 }
 
@@ -213,11 +215,11 @@ func TestWorkspacesRoutes_Refusals(t *testing.T) {
 			return h.Client.Admin.DeleteWorkspace(ctx, workspaces.DefaultName)
 		}, wire.ReasonWorkspaceDefaultFixed},
 		{"rename unknown", func() (wire.WorkspaceResult, error) { return h.Client.Admin.RenameWorkspace(ctx, "Nope", "X") }, wire.ReasonWorkspaceUnknown},
-		{"sort unknown value", func() (wire.WorkspaceResult, error) {
-			return h.Client.Admin.SetWorkspaceSort(ctx, "Bugs", "random")
-		}, wire.ReasonWorkspaceBadSort},
-		{"sort unknown workspace", func() (wire.WorkspaceResult, error) {
-			return h.Client.Admin.SetWorkspaceSort(ctx, "Nope", wire.SortName)
+		{"view unknown value", func() (wire.WorkspaceResult, error) {
+			return h.Client.Admin.SetWorkspaceView(ctx, "Bugs", wire.WorkspaceView{Group: "random", Sort: wire.SortName})
+		}, wire.ReasonWorkspaceBadView},
+		{"view unknown workspace", func() (wire.WorkspaceResult, error) {
+			return h.Client.Admin.SetWorkspaceView(ctx, "Nope", wire.DefaultWorkspaceView)
 		}, wire.ReasonWorkspaceUnknown},
 	}
 	for _, tt := range tests {

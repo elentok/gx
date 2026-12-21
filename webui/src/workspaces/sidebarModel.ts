@@ -9,16 +9,16 @@ import {
   SessionExited,
   SortActivity,
   SortName,
-  SortNeedsYou,
-  SortProject,
-  SortStatus,
+  WorkspaceGroupNone,
+  WorkspaceGroupProject,
+  WorkspaceGroupStatus,
   type ChatDraftRow,
   type DesignDraftRow,
   type EpicListRow,
   type MapRef,
   type SessionInfo,
   type SessionPlacement,
-  type Sort,
+  type WorkspaceView,
 } from "../generated/server"
 import { isActionable, isUnread, isWorking, stateLabel } from "../agents/rules"
 import { RING_KIND, isLive, ringArc, ringProgress } from "../epics/ring"
@@ -191,8 +191,8 @@ export interface SidebarInput {
   drafts?: DesignDraftRow[]
   /** The snapshot's chat draft rows; missing reads as none. */
   chatDrafts?: ChatDraftRow[]
-  /** The active workspace's Sort value; missing or unknown reads as needs-you. */
-  sort?: string
+  /** The active workspace's view; missing reads as the default (see viewOfWorkspace). */
+  view?: WorkspaceView
   /** The Follow-ups list; its open groups give the judge rows. Missing reads as none. */
   followUps?: FollowUpList
 }
@@ -350,11 +350,42 @@ function cardRow(
   }
 }
 
-/** A missing or unknown value reads as needs-you. */
-const sortOf = (sort: string | undefined): Sort =>
-  sort === SortName || sort === SortActivity || sort === SortProject || sort === SortStatus
-    ? sort
-    : SortNeedsYou
+export const DEFAULT_VIEW: WorkspaceView = {
+  needs_you_on_top: true,
+  starred_on_top: false,
+  group: WorkspaceGroupNone,
+  sort: SortName,
+}
+
+/** The pre-view single Sort values, mapped the way the server migrates saved files. */
+const LEGACY_VIEWS: Record<string, WorkspaceView> = {
+  "needs-you": DEFAULT_VIEW,
+  name: { ...DEFAULT_VIEW, needs_you_on_top: false },
+  activity: { ...DEFAULT_VIEW, needs_you_on_top: false, sort: SortActivity },
+  project: { ...DEFAULT_VIEW, needs_you_on_top: false, group: WorkspaceGroupProject },
+  status: { ...DEFAULT_VIEW, needs_you_on_top: false, group: WorkspaceGroupStatus },
+}
+
+/**
+ * The view of a workspace as the snapshot shows it. A missing or unknown part reads as the
+ * default; an old server's single `sort` string migrates like a saved legacy value.
+ */
+export function viewOfWorkspace(
+  w: { view?: Partial<WorkspaceView>; sort?: string } | undefined,
+): WorkspaceView {
+  if (!w) return DEFAULT_VIEW
+  const v = w.view
+  if (!v) return (w.sort && LEGACY_VIEWS[w.sort]) || DEFAULT_VIEW
+  return {
+    needs_you_on_top: v.needs_you_on_top ?? DEFAULT_VIEW.needs_you_on_top,
+    starred_on_top: v.starred_on_top ?? DEFAULT_VIEW.starred_on_top,
+    group:
+      v.group === WorkspaceGroupProject || v.group === WorkspaceGroupStatus
+        ? v.group
+        : WorkspaceGroupNone,
+    sort: v.sort === SortActivity ? SortActivity : SortName,
+  }
+}
 
 export const CHATS_GROUP = "Chats"
 
@@ -383,6 +414,7 @@ interface Sortable<T> {
   item: T
   name: string
   needsYou: boolean
+  starred: boolean
   at: number | undefined
   /** The project of a card (chats: the session's project, else CHATS_GROUP). */
   project: string
@@ -392,22 +424,30 @@ interface Sortable<T> {
   working?: boolean
 }
 
-/** Array.sort is stable, so ties keep server order. */
-function sortBy<T>(sort: Sort, entries: Sortable<T>[]): T[] {
+/**
+ * Rows go by group (when grouped), then by the on-top switches (Needs you before Starred), then
+ * by the sort. Array.sort is stable, so ties keep server order. Nested lists pass grouped=false.
+ */
+function sortBy<T>(view: WorkspaceView, entries: Sortable<T>[], grouped = true): T[] {
   const byName = (a: Sortable<T>, b: Sortable<T>) =>
     a.name.toLowerCase().localeCompare(b.name.toLowerCase())
-  const cmp = (a: Sortable<T>, b: Sortable<T>) => {
-    if (sort === SortName) return byName(a, b)
-    if (sort === SortProject)
-      return a.project.toLowerCase().localeCompare(b.project.toLowerCase()) || byName(a, b)
-    if (sort === SortStatus) return cmpStatus(a, b) || byName(a, b)
-    if (sort === SortActivity) {
-      if (a.at === undefined || b.at === undefined)
-        return a.at === b.at ? byName(a, b) : a.at === undefined ? 1 : -1
-      return b.at - a.at || 0
-    }
-    return Number(b.needsYou) - Number(a.needsYou) || byName(a, b)
+  const onTop = (e: Sortable<T>) =>
+    view.needs_you_on_top && e.needsYou ? 0 : view.starred_on_top && e.starred ? 1 : 2
+  const byGroup = (a: Sortable<T>, b: Sortable<T>) => {
+    if (!grouped) return 0
+    if (view.group === WorkspaceGroupProject)
+      return a.project.toLowerCase().localeCompare(b.project.toLowerCase())
+    if (view.group === WorkspaceGroupStatus) return cmpStatus(a, b)
+    return 0
   }
+  const bySort = (a: Sortable<T>, b: Sortable<T>) => {
+    if (view.sort !== SortActivity) return byName(a, b)
+    if (a.at === undefined || b.at === undefined)
+      return a.at === b.at ? byName(a, b) : a.at === undefined ? 1 : -1
+    return b.at - a.at || 0
+  }
+  const cmp = (a: Sortable<T>, b: Sortable<T>) =>
+    byGroup(a, b) || onTop(a) - onTop(b) || bySort(a, b)
   return [...entries].sort(cmp).map((e) => e.item)
 }
 
@@ -432,10 +472,9 @@ export function buildSidebar({
   workspace,
   drafts = [],
   chatDrafts = [],
-  sort,
+  view = DEFAULT_VIEW,
   followUps,
 }: SidebarInput): Sidebar {
-  const mode = sortOf(sort)
   const byId = new Map(sessions.map((s) => [s.id, s]))
   const placed = placements.flatMap((p) => {
     const s = byId.get(p.session)
@@ -453,23 +492,30 @@ export function buildSidebar({
   const sessionAt = (s: SessionInfo) => time(s.status_changed_at)
   const sortAgents = (ss: SessionInfo[]) =>
     sortBy(
-      mode,
+      view,
       ss.map((s) => {
         const status = sessionStatus(s)
         return {
           item: agentRow(s),
           name: s.name || s.ticket || s.id,
           needsYou: isActionable(s),
+          starred: false,
           at: sessionAt(s),
           project: "",
           words: status.words,
           ...workingOf(status),
         }
       }),
+      false,
     )
   // Main-list rows drop the part their group header names; held rows sit under no header.
   const line2Of = (words: string, project: string, held = false): Line2 =>
-    line2Parts(words, project, !held && mode === SortStatus, !held && mode === SortProject)
+    line2Parts(
+      words,
+      project,
+      !held && view.group === WorkspaceGroupStatus,
+      !held && view.group === WorkspaceGroupProject,
+    )
   const cardEntry = (r: EpicListRow, held: boolean): Sortable<SidebarRow> => {
     const ss = sessionsOf(r)
     const row = cardRow(
@@ -483,6 +529,7 @@ export function buildSidebar({
       item: row,
       name: r.name,
       needsYou: row.status.words === NEEDS_YOU,
+      starred: !!r.starred,
       project: r.project,
       words: row.status.words,
       ...workingOf(row.status),
@@ -512,6 +559,7 @@ export function buildSidebar({
         },
         name: s.name || s.id,
         needsYou: status.words === NEEDS_YOU,
+        starred: !!p.starred,
         project: s.project || CHATS_GROUP,
         words: status.words,
         ...workingOf(status),
@@ -537,6 +585,7 @@ export function buildSidebar({
         },
         name: d.label,
         needsYou: false,
+        starred: !!d.starred,
         project: d.project,
         words: status.words,
         at: time(d.edited_at),
@@ -561,33 +610,36 @@ export function buildSidebar({
         },
         name: d.label,
         needsYou: false,
+        starred: !!d.starred,
         project: d.project,
         words: status.words,
         at: time(d.edited_at),
       }
     })
   const entries = [...own, ...chats, ...draftEntries, ...chatDraftEntries]
-  const all = sortBy(mode, entries)
-  if (mode === SortProject || mode === SortStatus) {
+  const all = sortBy(view, entries)
+  if (view.group !== WorkspaceGroupNone) {
     const entryOf = new Map(entries.map((e) => [e.item, e]))
     for (const row of all) {
       const e = entryOf.get(row)!
-      row.group = mode === SortProject ? e.project : e.words
+      row.group = view.group === WorkspaceGroupProject ? e.project : e.words
     }
   }
   all.forEach((row, i) => {
     if (i < MAX_NUMBERED) row.number = i + 1
   })
 
-  const judges = judgeRows(followUps, mode === SortProject)
-  if (mode === SortProject) for (const j of judges) j.group = j.project
+  const byProject = view.group === WorkspaceGroupProject
+  const judges = judgeRows(followUps, byProject)
+  if (byProject) for (const j of judges) j.group = j.project
 
   return {
     rows: all,
     judges,
     held: sortBy(
-      mode,
+      view,
       mine.filter((r) => r.section === SectionOnHold).map((r) => cardEntry(r, true)),
+      false,
     ),
     other: sortAgents(
       currentTriage(placed.filter(({ p }) => p.kind === PlacementOther).map(({ s }) => s)),

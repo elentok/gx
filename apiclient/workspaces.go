@@ -46,9 +46,9 @@ func (a *Admin) RemoveFromWorkspace(ctx context.Context, key string) (wire.Works
 	return a.workspaceWrite(ctx, "/v1/workspaces/remove", wire.WorkspaceRequest{Key: key})
 }
 
-// SetWorkspaceSort sets a workspace's Sort. A refusal is a result (Refused set).
-func (a *Admin) SetWorkspaceSort(ctx context.Context, name, sort string) (wire.WorkspaceResult, error) {
-	return a.workspaceWrite(ctx, "/v1/workspaces/sort", wire.WorkspaceRequest{Name: name, Sort: sort})
+// SetWorkspaceView sets a workspace's view. A refusal is a result (Refused set).
+func (a *Admin) SetWorkspaceView(ctx context.Context, name string, view wire.WorkspaceView) (wire.WorkspaceResult, error) {
+	return a.workspaceWrite(ctx, "/v1/workspaces/view", wire.WorkspaceRequest{Name: name, View: view})
 }
 
 // HoldEpics holds Designs or epics, each on its own; yes confirms exiting a

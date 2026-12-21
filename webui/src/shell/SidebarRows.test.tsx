@@ -20,6 +20,7 @@ import type { FollowUpList, FollowUpRow } from "../generated/followuplist"
 import { renderThemed } from "../ui/render"
 import { DeviceContext, type Device } from "../useWide"
 import { AppShell } from "./AppShell"
+import { viewOfWorkspace } from "../workspaces/sidebarModel"
 
 afterEach(() => {
   cleanup()
@@ -97,7 +98,7 @@ function setup(
       design_drafts: [] as DesignDraftRow[],
       chat_drafts: [] as ChatDraftRow[],
       workspaces: [
-        { name: "Default", default: true, members: 0, sort },
+        { name: "Default", default: true, members: 0, view: viewOfWorkspace({ sort }) },
         { name: "Work", members: 0 },
       ],
       sessions: [

@@ -59,7 +59,7 @@ func newServerWorkspacesCmd(d Deps) *cobra.Command {
 		v.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
 		cmd.AddCommand(v)
 	}
-	cmd.AddCommand(newWorkspaceSortCmd(d))
+	cmd.AddCommand(newWorkspaceViewCmd(d))
 	write("create <name>", "add a workspace last", cobra.ExactArgs(1),
 		func(ctx context.Context, cl *apiclient.Client, a []string) (wire.WorkspaceResult, error) {
 			return cl.Admin.CreateWorkspace(ctx, a[0])
@@ -105,13 +105,16 @@ func newWorkspaceMoveCmd(d Deps) *cobra.Command {
 	return v
 }
 
-// newWorkspaceSortCmd reads a workspace's Sort, or sets it when a value is given.
-func newWorkspaceSortCmd(d Deps) *cobra.Command {
-	var jsonOut bool
+// newWorkspaceViewCmd reads a workspace's view, or sets the parts given by flags.
+func newWorkspaceViewCmd(d Deps) *cobra.Command {
+	var jsonOut, needsYou, starred bool
+	var group, sortBy string
 	v := &cobra.Command{
-		Use:   "sort <workspace> [value]",
-		Short: "show a workspace's Sort, or set it to " + wire.SortsPhrase(),
-		Args:  cobra.RangeArgs(1, 2),
+		Use:   "view <workspace>",
+		Short: "show a workspace's sidebar view, or change it with flags",
+		Long: "Shows the on-top switches, the group (" + strings.Join(wire.WorkspaceGroups, ", ") + ") and the sort (" +
+			strings.Join(wire.Sorts, ", ") + "). Flags change only the parts you pass.",
+		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			ctx := c.Context()
 			if ctx == nil {
@@ -122,19 +125,21 @@ func newWorkspaceSortCmd(d Deps) *cobra.Command {
 				return err
 			}
 			name := args[0]
-			show := func(w io.Writer, l []wire.Workspace) error {
+			find := func(l []wire.Workspace) (wire.Workspace, error) {
 				for _, ws := range l {
 					if strings.EqualFold(ws.Name, name) {
-						_, err := fmt.Fprintln(w, sortOrDefault(ws.Sort))
-						return err
+						return ws, nil
 					}
 				}
-				return fmt.Errorf("refused (%s): no workspace named %q", wire.ReasonWorkspaceUnknown, name)
+				return wire.Workspace{}, fmt.Errorf("refused (%s): no workspace named %q", wire.ReasonWorkspaceUnknown, name)
 			}
-			if len(args) == 2 {
-				return runWorkspaceWrite(ctx, c.OutOrStdout(), jsonOut, show, func() (wire.WorkspaceResult, error) {
-					return cl.Admin.SetWorkspaceSort(ctx, name, args[1])
-				})
+			show := func(w io.Writer, l []wire.Workspace) error {
+				ws, err := find(l)
+				if err != nil {
+					return err
+				}
+				_, err = fmt.Fprintln(w, viewLine(ws.View))
+				return err
 			}
 			l, err := cl.Reads.Workspaces(ctx)
 			if apiclient.IsNotRunning(err) {
@@ -143,18 +148,49 @@ func newWorkspaceSortCmd(d Deps) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("server read failed: %w", err)
 			}
-			return show(c.OutOrStdout(), l.Workspaces)
+			f := c.Flags()
+			if !f.Changed("needs-you") && !f.Changed("starred") && !f.Changed("group") && !f.Changed("sort") {
+				return show(c.OutOrStdout(), l.Workspaces)
+			}
+			ws, err := find(l.Workspaces)
+			if err != nil {
+				return err
+			}
+			view := ws.View
+			if f.Changed("needs-you") {
+				view.NeedsYouOnTop = needsYou
+			}
+			if f.Changed("starred") {
+				view.StarredOnTop = starred
+			}
+			if f.Changed("group") {
+				view.Group = group
+			}
+			if f.Changed("sort") {
+				view.Sort = sortBy
+			}
+			return runWorkspaceWrite(ctx, c.OutOrStdout(), jsonOut, show, func() (wire.WorkspaceResult, error) {
+				return cl.Admin.SetWorkspaceView(ctx, name, view)
+			})
 		},
 	}
+	v.Flags().BoolVar(&needsYou, "needs-you", false, "put Needs-you rows on top")
+	v.Flags().BoolVar(&starred, "starred", false, "put Starred rows on top")
+	v.Flags().StringVar(&group, "group", "", "group by "+strings.Join(wire.WorkspaceGroups, ", "))
+	v.Flags().StringVar(&sortBy, "sort", "", "sort by "+strings.Join(wire.Sorts, " or "))
 	v.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON when setting")
 	return v
 }
 
-func sortOrDefault(s string) string {
-	if s == "" {
-		return wire.SortDefault
+// viewLine reads a view as "needs-you=on starred=off group=none sort=name".
+func viewLine(v wire.WorkspaceView) string {
+	onOff := func(b bool) string {
+		if b {
+			return "on"
+		}
+		return "off"
 	}
-	return s
+	return fmt.Sprintf("needs-you=%s starred=%s group=%s sort=%s", onOff(v.NeedsYouOnTop), onOff(v.StarredOnTop), v.Group, v.Sort)
 }
 
 // runWorkspaceWrite prints the result of one workspace write through show. With --json the

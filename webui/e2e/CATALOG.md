@@ -870,9 +870,10 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - a second browser context's sidebar follows the move, a sidebar "+ New" then New design (a draft page with the Prompt
     focused, a row in the active workspace only) and Start (the draft row gives way to one Design row in the same
     workspace) with no reload;
-  - Alt+Shift+2 picks the second workspace. The Manage dialog, CLI changes and Sort are in **Workspaces manage**, the
-    sidebar rows' keyboard, focus-ring and tree-row checks in **Sidebar rows** and the Leader key's Chord box in
-    **Chords**, all below. The swipes, the 744px and 390px shells, the New chat and New design forms and the footer
+  - Alt+Shift+2 picks the second workspace. The Manage dialog, CLI changes and Sort & group are in
+    **Workspaces manage**, the sidebar rows' keyboard, focus-ring and tree-row checks in **Sidebar rows** and the Leader
+    key's Chord box in **Chords**, all below. The swipes, the 744px and 390px shells, the New chat and New design
+    forms and the footer
     sizes are in **Workspaces touch**, below.
 - **Workspaces manage**
   - (scenario `workspaces`; split from Workspaces for its time limit; `fx.cli` first moves the seeded draft "ws-draft"
@@ -881,17 +882,19 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - the delete dialog names the draft by its label and the draft shows in Default afterwards;
   - CLI rename, reorder and delete reach the open page without a reload, and deleting the active workspace drops to
     Default;
-  - the gear menu's items, and Sort per workspace, following the CLI;
+  - the gear menu's items, and Sort & group per workspace, following the CLI;
   - the draft sits in group "Draft" By status and in its project's group By project;
-  - rows reorder live with keyboard focus on the same row, and under By last activity Alt+1 opens the first sorted row;
+  - rows reorder live with keyboard focus on the same row, and under sort by last activity Alt+1 opens the
+    first sorted row;
   - a held row's menu opens with "." and Take off hold runs from the keyboard;
   - More settings opens the Settings page.
 - **Sidebar rows**
-  - a second start on `project-names` checks the sort pass, at 1280px and 390px: `gx server workspaces sort "Default
-    workspace"` with `project`, `status` and `name`. By project, a header names each project, line 2 holds the status
-    alone (judge rows included, under their project's header) and an On hold row has no header and reads status and
-    project. By status, a header names each status, line 2 holds the project alone, a chat with no project reads
-    its title alone, and judge rows have no header and read status, a dot and project. By name restores status, dot
+  - a second start on `project-names` checks the sort pass, at 1280px and 390px: `gx server workspaces view "Default
+    workspace"` with `--group project`, `--group status` and `--group none`. Grouped by project, a header names each
+    project, line 2 holds the status alone (judge rows included, under their project's header) and an On hold row has
+    no header and reads status and project. Grouped by status, a header names each status, line 2 holds the project
+    alone, a chat with no project reads
+    its title alone, and judge rows have no header and read status, a dot and project. No grouping restores status, dot
     and project. Every two-line row is 46px in both sorts, and nested agent rows stay 36px (1280px) and 40px
     (390px);
   - the same `project-names` server then checks the jump list (Cmd/Ctrl+K), at 1280px and 390px, moved here from

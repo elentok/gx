@@ -3,6 +3,7 @@ package serverapi
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -96,38 +97,40 @@ func TestServerWorkspaces_JSONMatchesTheRoute(t *testing.T) {
 	}
 }
 
-func TestServerWorkspaces_SortReadSetAndRefuse(t *testing.T) {
+func TestServerWorkspaces_ViewReadSetAndRefuse(t *testing.T) {
 	h := servertest.Start(t)
 	if _, err := runWorkspaces(t, h, "create", "Bugs"); err != nil {
 		t.Fatal(err)
 	}
-	out, err := runWorkspaces(t, h, "sort", "Bugs")
-	if err != nil || out != wire.SortNeedsYou+"\n" {
+	out, err := runWorkspaces(t, h, "view", "Bugs")
+	if err != nil || out != "needs-you=on starred=off group=none sort=name\n" {
 		t.Errorf("read = %q (%v), want the default", out, err)
 	}
-	out, err = runWorkspaces(t, h, "sort", "Bugs", "name")
-	if err != nil || out != "name\n" {
-		t.Errorf("set = %q (%v), want name", out, err)
+	out, err = runWorkspaces(t, h, "view", "Bugs", "--needs-you=false", "--starred", "--group", "project", "--sort", "activity")
+	want := "needs-you=off starred=on group=project sort=activity\n"
+	if err != nil || out != want {
+		t.Errorf("set = %q (%v), want %q", out, err, want)
 	}
-	if out, err = runWorkspaces(t, h, "sort", "bugs"); err != nil || out != "name\n" {
-		t.Errorf("read back = %q (%v), want name", out, err)
+	// A flag changes only its own part.
+	if out, err = runWorkspaces(t, h, "view", "bugs", "--group", "status"); err != nil || out != "needs-you=off starred=on group=status sort=activity\n" {
+		t.Errorf("partial set = %q (%v)", out, err)
 	}
 
 	out, err = runWorkspaces(t, h, "list", "--json")
 	var l wire.WorkspaceList
-	if err != nil || json.Unmarshal([]byte(out), &l) != nil || l.Workspaces[1].Sort != wire.SortName {
-		t.Errorf("list --json = %q (%v), want Bugs sort name", out, err)
+	if err != nil || json.Unmarshal([]byte(out), &l) != nil || l.Workspaces[1].View.Group != wire.WorkspaceGroupStatus {
+		t.Errorf("list --json = %q (%v), want Bugs group status", out, err)
 	}
 
-	_, err = runWorkspaces(t, h, "sort", "Bugs", "random")
+	_, err = runWorkspaces(t, h, "view", "Bugs", "--group", "random")
 	if err == nil {
 		t.Fatal("an unknown value exited zero")
 	}
-	help, helpErr := runWorkspaces(t, h, "sort", "--help")
-	if helpErr != nil || len(wire.Sorts) != 5 {
-		t.Fatalf("help err = %v, wire.Sorts = %v, want five values", helpErr, wire.Sorts)
+	help, helpErr := runWorkspaces(t, h, "view", "--help")
+	if helpErr != nil {
+		t.Fatal(helpErr)
 	}
-	for _, v := range wire.Sorts {
+	for _, v := range append(slices.Clone(wire.WorkspaceGroups), wire.Sorts...) {
 		if !strings.Contains(err.Error(), v) {
 			t.Errorf("unknown value err = %v, want it to name %q", err, v)
 		}
@@ -135,14 +138,14 @@ func TestServerWorkspaces_SortReadSetAndRefuse(t *testing.T) {
 			t.Errorf("help = %q, want it to name %q", help, v)
 		}
 	}
-	if _, err = runWorkspaces(t, h, "sort", "Nope", "name"); err == nil {
+	if _, err = runWorkspaces(t, h, "view", "Nope", "--sort", "name"); err == nil {
 		t.Error("an unknown workspace on set exited zero")
 	}
-	if _, err = runWorkspaces(t, h, "sort", "Nope"); err == nil {
+	if _, err = runWorkspaces(t, h, "view", "Nope"); err == nil {
 		t.Error("an unknown workspace on read exited zero")
 	}
-	if out, _ = runWorkspaces(t, h, "sort", "Bugs"); out != "name\n" {
-		t.Errorf("after refusals sort = %q, want name unchanged", out)
+	if out, _ = runWorkspaces(t, h, "view", "Bugs"); out != "needs-you=off starred=on group=status sort=activity\n" {
+		t.Errorf("after refusals view = %q, want it unchanged", out)
 	}
 }
 

@@ -5,12 +5,12 @@ import { copyText } from "../clipboard"
 import { useConnectionContext, useConnectionState } from "../connection"
 import {
   SortActivity,
-  SortDefault,
   SortName,
-  SortNeedsYou,
-  SortProject,
-  SortStatus,
+  WorkspaceGroupNone,
+  WorkspaceGroupProject,
+  WorkspaceGroupStatus,
   type Workspace,
+  type WorkspaceView,
 } from "../generated/server"
 import { CLEANUP_HREF, SETTINGS_HREF, TIPS_HREF } from "../hrefs"
 import { forceRefresh } from "../pwa/forceRefresh"
@@ -26,27 +26,31 @@ import { DevDetails } from "../dev/DevPopover"
 import { DEV_LOOK } from "../dev/DevPill"
 import { setViMode, useViMode } from "../vimode"
 import { postWorkspace } from "../workspaces/postWorkspace"
+import { viewOfWorkspace } from "../workspaces/sidebarModel"
 import { FooterButton, interactiveStyle } from "./FooterButton"
 import { InstallSheet } from "./InstallSheet"
 import { useShell } from "./ShellContext"
 
 interface Props {
   postDevFrontend?: (on: boolean) => Promise<void>
-  postSort?: (workspace: string, sort: string) => Promise<unknown>
-  /** The active workspace once it resolves; Sort stays disabled until then. */
+  postView?: (workspace: string, view: WorkspaceView) => Promise<unknown>
+  /** The active workspace once it resolves; Sort & group stays disabled until then. */
   activeWorkspace?: Workspace
 }
 
-const SORT_OPTIONS = [
-  { value: SortNeedsYou, label: "Needs you first, then by name" },
-  { value: SortActivity, label: "By last activity, newest first" },
-  { value: SortName, label: "Alphabetically by name" },
-  { value: SortProject, label: "By project, then by name" },
-  { value: SortStatus, label: "By status, then by name" },
+const GROUP_OPTIONS = [
+  { value: WorkspaceGroupProject, label: "Project" },
+  { value: WorkspaceGroupStatus, label: "Status" },
+  { value: WorkspaceGroupNone, label: "No grouping" },
 ]
 
-const defaultPostSort = (workspace: string, sort: string) =>
-  postWorkspace("sort", { name: workspace, sort })
+const SORT_OPTIONS = [
+  { value: SortName, label: "Name" },
+  { value: SortActivity, label: "Last activity" },
+]
+
+const defaultPostView = (workspace: string, view: WorkspaceView) =>
+  postWorkspace("view", { name: workspace, view })
 
 const copyVersion = async (build: string) => {
   const ok = await copyText(build, null)
@@ -90,7 +94,7 @@ function DotsIcon() {
 // The app menu: the old top bar's menu, opened from the sidebar footer.
 export function GearMenu({
   postDevFrontend = defaultPostDevFrontend,
-  postSort = defaultPostSort,
+  postView = defaultPostView,
   activeWorkspace,
 }: Props) {
   const dev = useDev()
@@ -114,23 +118,7 @@ export function GearMenu({
     inlineHint: true,
     onCheckedChange: flip,
   })
-  const sort: MenuEntry = activeWorkspace
-    ? {
-        kind: "submenu",
-        value: "sort",
-        label: `Sort · ${activeWorkspace.name}`,
-        inlineHint: true,
-        items: [
-          {
-            kind: "radio-group",
-            value: "sort-order",
-            current: activeWorkspace.sort || SortDefault,
-            onValueChange: (v) => guarded(postSort(activeWorkspace.name, v)),
-            options: SORT_OPTIONS,
-          },
-        ],
-      }
-    : { value: "sort", label: "Sort", disabled: true, onSelect: () => {} }
+  const sort = sortAndGroup(activeWorkspace, postView, toggle)
   const devDetails: MenuEntry = {
     kind: "submenu",
     value: "dev-details",
@@ -239,6 +227,71 @@ export function GearMenu({
   )
 }
 
+const sectionHeading = (value: string, label: string): MenuEntry => ({
+  kind: "content",
+  value,
+  content: (
+    <Box
+      px="3"
+      pt="1.5"
+      pb="0.5"
+      fontSize="11px"
+      fontWeight="700"
+      letterSpacing="0.04em"
+      textTransform="uppercase"
+      color="text.muted"
+    >
+      {label}
+    </Box>
+  ),
+})
+
+// The per-workspace "Sort & group" submenu: On top switches, then Group by and Sort radios.
+function sortAndGroup(
+  workspace: Workspace | undefined,
+  postView: (workspace: string, view: WorkspaceView) => Promise<unknown>,
+  toggle: (label: string, value: string, on: boolean, flip: () => void) => MenuEntry,
+): MenuEntry {
+  if (!workspace)
+    return { value: "sort", label: "Sort & group", disabled: true, onSelect: () => {} }
+  const view = viewOfWorkspace(workspace)
+  const save = (patch: Partial<WorkspaceView>) =>
+    guarded(postView(workspace.name, { ...view, ...patch }))
+  return {
+    kind: "submenu",
+    value: "sort",
+    label: `Sort & group · ${workspace.name}`,
+    inlineHint: true,
+    items: [
+      sectionHeading("on-top-heading", "On top"),
+      toggle("Needs you", "on-top-needs-you", view.needs_you_on_top, () =>
+        save({ needs_you_on_top: !view.needs_you_on_top }),
+      ),
+      toggle("Starred", "on-top-starred", view.starred_on_top, () =>
+        save({ starred_on_top: !view.starred_on_top }),
+      ),
+      { kind: "separator" },
+      sectionHeading("group-heading", "Group by"),
+      {
+        kind: "radio-group",
+        value: "group-by",
+        current: view.group,
+        onValueChange: (group) => save({ group }),
+        options: GROUP_OPTIONS,
+      },
+      { kind: "separator" },
+      sectionHeading("sort-heading", "Sort"),
+      {
+        kind: "radio-group",
+        value: "sort-order",
+        current: view.sort,
+        onValueChange: (sort) => save({ sort }),
+        options: SORT_OPTIONS,
+      },
+    ],
+  }
+}
+
 // A drawn switch: the menu item carries the checkbox role and state, so this is decoration only.
 function MenuSwitch({ on }: { on: boolean }) {
   return (
@@ -255,7 +308,7 @@ function MenuSwitch({ on }: { on: boolean }) {
       justifyContent={on ? "flex-end" : "flex-start"}
       transition="background 0.1s"
     >
-      <Box w="box" h="box" borderRadius="full" bg={on ? "surface" : "text.dim"} />
+      <Box w="14px" h="14px" borderRadius="full" bg={on ? "surface" : "text.dim"} />
     </Box>
   )
 }

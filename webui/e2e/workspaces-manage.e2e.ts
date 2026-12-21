@@ -1,7 +1,18 @@
 import { expect, nav, test } from "./fixture"
 import { goto, sidebarKit, STEP_ROWS, stillMotion } from "./sidebarKit"
 
-// Managing workspaces over the `workspaces` scenario: the Manage dialog, CLI changes and the gear menu's Sort; split
+// Old single-sort names, as the view flags that give the same sidebar.
+const VIEW_FLAGS: Record<string, string[]> = {
+  "needs-you": ["--needs-you=true", "--starred=false", "--group", "none", "--sort", "name"],
+  name: ["--needs-you=false", "--starred=false", "--group", "none", "--sort", "name"],
+  activity: ["--needs-you=false", "--starred=false", "--group", "none", "--sort", "activity"],
+  project: ["--needs-you=false", "--starred=false", "--group", "project", "--sort", "name"],
+  status: ["--needs-you=false", "--starred=false", "--group", "status", "--sort", "name"],
+}
+const setView = (fx: { cli: (...args: string[]) => Promise<string> }, name: string) =>
+  fx.cli("server", "workspaces", "view", "Default workspace", ...VIEW_FLAGS[name]!)
+
+// Managing workspaces over the `workspaces` scenario: the Manage dialog, CLI changes and the gear menu's Sort & group; split
 // from the Workspaces flow so each stays inside its time limit.
 test("Workspaces manage", async ({ page, start }) => {
   test.setTimeout(120_000)
@@ -74,14 +85,14 @@ test("Workspaces manage", async ({ page, start }) => {
   await fx.cli("server", "workspaces", "delete", "studies")
   await expect(page.getByRole("button", nav("Workspace: Default workspace"))).toBeVisible()
 
-  // The gear menu holds AFK, Vi mode, Sort, Restart server, More settings, Cleanup and Tips; Sort is per workspace and follows the CLI.
+  // The gear menu holds AFK, Vi mode, Sort & group, Restart server, More settings, Cleanup and Tips; Sort & group is per workspace and follows the CLI.
   const gear = page.getByRole("button", nav("Menu"))
   const gearItems = page.getByRole("menu").locator('[role^="menuitem"]')
   await gear.click()
   await expect(gearItems).toHaveText([
     /^AFK$/,
     /^Vi mode$/,
-    /^Sort · Default workspace/,
+    /^Sort & group · Default workspace/,
     /^Restart server$/,
     /^More settings\.\.\.$/,
     /^Cleanup/,
@@ -90,42 +101,57 @@ test("Workspaces manage", async ({ page, start }) => {
     /^gx \S+$/,
   ])
   const sortOptions = page.getByRole("menuitemradio")
+  const switches = page.getByRole("menuitemcheckbox").filter({ hasText: /^(Needs you|Starred)$/ })
   const openSort = async (workspace: string) => {
     await closeMenus()
     await gear.click()
     await menuFocused()
     await openSubmenu(
-      page.getByRole("menuitem", { name: new RegExp(`^Sort · ${workspace}`) }),
+      page.getByRole("menuitem", { name: new RegExp(`^Sort & group · ${workspace}`) }),
       sortOptions.first(),
     )
   }
   await openSort("Default workspace")
+  await expect(page.getByRole("menu").last()).toContainText("On top")
+  await expect(page.getByRole("menu").last()).toContainText("Group by")
+  await expect(page.getByRole("menu").last()).not.toContainText("Needs you first")
+  await expect(switches).toHaveText(["Needs you", "Starred"])
+  await expect(switches.nth(0)).toHaveAttribute("aria-checked", "true")
+  await expect(switches.nth(1)).toHaveAttribute("aria-checked", "false")
   await expect(sortOptions).toHaveText([
-    "Needs you first, then by name",
-    "By last activity, newest first",
-    "Alphabetically by name",
-    "By project, then by name",
-    "By status, then by name",
+    "Project",
+    "Status",
+    "No grouping",
+    "Name",
+    "Last activity",
   ])
-  await expect(sortOptions.nth(0)).toHaveAttribute("aria-checked", "true")
-  await sortOptions.nth(1).click()
-  await expect
-    .poll(() => fx.cli("server", "workspaces", "sort", "Default workspace"))
-    .toContain("activity")
-  await fx.cli("server", "workspaces", "sort", "Default workspace", "name")
-  await openSort("Default workspace")
   await expect(sortOptions.nth(2)).toHaveAttribute("aria-checked", "true")
+  await expect(sortOptions.nth(3)).toHaveAttribute("aria-checked", "true")
+  await sortOptions.nth(4).click()
+  await expect
+    .poll(() => fx.cli("server", "workspaces", "view", "Default workspace"))
+    .toBe("needs-you=on starred=off group=none sort=activity\n")
+  await openSort("Default workspace")
+  await switches.nth(1).click()
+  await expect
+    .poll(() => fx.cli("server", "workspaces", "view", "Default workspace"))
+    .toBe("needs-you=on starred=on group=none sort=activity\n")
+  await setView(fx, "name")
+  await openSort("Default workspace")
+  await expect(switches.nth(0)).toHaveAttribute("aria-checked", "false")
+  await expect(switches.nth(1)).toHaveAttribute("aria-checked", "false")
+  await expect(sortOptions.nth(3)).toHaveAttribute("aria-checked", "true")
   await closeMenus()
-  await fx.cli("server", "workspaces", "sort", "Default workspace", "needs-you")
+  await setView(fx, "needs-you")
 
   // By status the draft sits in group "Draft", by project in its project's group.
   const groupOf = (title: string) =>
     row(title).locator("xpath=ancestor::li[1]/preceding-sibling::li[@data-part='group-header'][1]")
-  await fx.cli("server", "workspaces", "sort", "Default workspace", "status")
+  await setView(fx, "status")
   await expect(groupOf("ws-draft")).toHaveText("Draft")
-  await fx.cli("server", "workspaces", "sort", "Default workspace", "project")
+  await setView(fx, "project")
   await expect(groupOf("ws-draft")).toHaveText("demo")
-  await fx.cli("server", "workspaces", "sort", "Default workspace", "needs-you")
+  await setView(fx, "needs-you")
 
   // Rows reorder live and keyboard focus stays on the same row: the last row, which moves furthest when the order flips.
   const navRows = sidebar.locator("a[data-nav]")
@@ -134,17 +160,17 @@ test("Workspaces manage", async ({ page, start }) => {
   const lastName = (await last.getAttribute("href"))!
   const focusedRow = sidebar.locator("a[data-nav]:focus")
   for (const order of ["name", "activity", "needs-you"]) {
-    await fx.cli("server", "workspaces", "sort", "Default workspace", order)
+    await setView(fx, order)
     await expect(focusedRow).toHaveAttribute("href", lastName)
   }
 
   // Under "By last activity", Alt+1 opens the first row of the sorted list.
-  await fx.cli("server", "workspaces", "sort", "Default workspace", "activity")
+  await setView(fx, "activity")
   await goto(page, "#/epics")
   const sortedFirst = (await sidebar.locator(STEP_ROWS).first().getAttribute("href"))!.slice(1)
   await page.keyboard.press("Alt+1")
   await expect.poll(() => new URL(page.url()).hash.slice(1)).toBe(sortedFirst)
-  await fx.cli("server", "workspaces", "sort", "Default workspace", "needs-you")
+  await setView(fx, "needs-you")
   await goto(page, "#/epics")
 
   // A row menu opens from the keyboard: press "." on the focused row, arrow to an item, Enter.
@@ -171,7 +197,9 @@ test("Workspaces manage", async ({ page, start }) => {
   await expect(onHold).toHaveText(`On hold (${heldBefore - 1})`)
   await pick("scratch")
   await openSort("scratch")
-  await expect(sortOptions.nth(0)).toHaveAttribute("aria-checked", "true")
+  await expect(switches.nth(0)).toHaveAttribute("aria-checked", "true")
+  await expect(sortOptions.nth(2)).toHaveAttribute("aria-checked", "true")
+  await expect(sortOptions.nth(3)).toHaveAttribute("aria-checked", "true")
   await closeMenus()
   await pick("Default workspace")
   await gear.click()

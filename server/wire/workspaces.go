@@ -1,9 +1,6 @@
 package wire
 
-import (
-	"strings"
-	"time"
-)
+import "time"
 
 // EventWorkspacesChanged announces that a workspace, a membership or a hold mark changed.
 const EventWorkspacesChanged = "workspaces-changed"
@@ -75,8 +72,8 @@ type Workspace struct {
 	Members int    `json:"members"`
 	// NeedsYou counts the workspace's Needs-you cards; filled in by the server, 0 when none.
 	NeedsYou int `json:"needs_you,omitempty"`
-	// Sort is one of the Sort* values.
-	Sort string `json:"sort,omitempty"`
+	// View is the sidebar's on-top, group and sort setting.
+	View WorkspaceView `json:"view,omitzero"`
 }
 
 // WorkspaceList is the workspaces in order.
@@ -88,14 +85,14 @@ type WorkspaceList struct {
 // new name of a rename. Key is the Design, epic or chat a move or remove acts
 // on (a remove; Name is the target workspace of a move); Targets are the keys a move acts on;
 // Order is the full new order of a reorder.
-// Sort is the Sort* value a sort write sets on Name.
+// View is the view a view write sets on Name.
 type WorkspaceRequest struct {
-	Name    string   `json:"name"`
-	To      string   `json:"to,omitempty"`
-	Key     string   `json:"key,omitempty"`
-	Targets []string `json:"targets,omitempty"`
-	Order   []string `json:"order,omitempty"`
-	Sort    string   `json:"sort,omitempty"`
+	Name    string        `json:"name"`
+	To      string        `json:"to,omitempty"`
+	Key     string        `json:"key,omitempty"`
+	Targets []string      `json:"targets,omitempty"`
+	Order   []string      `json:"order,omitempty"`
+	View    WorkspaceView `json:"view,omitzero"`
 }
 
 // Where a session sits in the sidebar.
@@ -156,27 +153,37 @@ const (
 	ReasonWorkspaceUnknownKey   = "workspace-unknown-key"
 	ReasonWorkspaceFollowsEpic  = "workspace-follows-epic"
 	ReasonWorkspaceNotJoinable  = "workspace-not-joinable"
-	ReasonWorkspaceBadSort      = "workspace-bad-sort"
+	ReasonWorkspaceBadView      = "workspace-bad-view"
 	ReasonWorkspaceNotStarrable = "workspace-not-starrable"
 )
 
-// Sort values of a workspace. The labels live in the web.
+// Group-by values of a workspace view.
 const (
-	SortNeedsYou = "needs-you"
-	SortActivity = "activity"
-	SortName     = "name"
-	SortProject  = "project"
-	SortStatus   = "status"
+	WorkspaceGroupNone    = "none"
+	WorkspaceGroupProject = "project"
+	WorkspaceGroupStatus  = "status"
 )
 
-// SortDefault is what a workspace reads as until a Sort is set.
-const SortDefault = SortNeedsYou
+// Sort values of a workspace view. The labels live in the web.
+const (
+	SortName     = "name"
+	SortActivity = "activity"
+)
+
+// WorkspaceGroups is every Group value, in the order help and refusals name them.
+var WorkspaceGroups = []string{WorkspaceGroupNone, WorkspaceGroupProject, WorkspaceGroupStatus}
 
 // Sorts is every Sort value, in the order help and refusals name them.
-var Sorts = []string{SortNeedsYou, SortActivity, SortName, SortProject, SortStatus}
+var Sorts = []string{SortName, SortActivity}
 
-// SortsPhrase reads Sorts as "a, b or c".
-func SortsPhrase() string {
-	last := len(Sorts) - 1
-	return strings.Join(Sorts[:last], ", ") + " or " + Sorts[last]
+// WorkspaceView is how the sidebar orders and groups one workspace.
+// On-top rows float to the top of their own group; Needs you wins over Starred.
+type WorkspaceView struct {
+	NeedsYouOnTop bool   `json:"needs_you_on_top"`
+	StarredOnTop  bool   `json:"starred_on_top"`
+	Group         string `json:"group"`
+	Sort          string `json:"sort"`
 }
+
+// DefaultWorkspaceView is what a workspace reads as until a view is saved.
+var DefaultWorkspaceView = WorkspaceView{NeedsYouOnTop: true, Group: WorkspaceGroupNone, Sort: SortName}

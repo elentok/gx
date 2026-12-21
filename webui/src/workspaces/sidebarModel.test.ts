@@ -16,6 +16,7 @@ import {
   type EpicListRow,
   type SessionInfo,
   type SessionPlacement,
+  type WorkspaceView,
 } from "../generated/server"
 import { session } from "../agents/agentsTestKit"
 import {
@@ -27,8 +28,12 @@ import {
   rowItemKind,
   rowNavId,
   sidebarEntries,
+  viewOfWorkspace,
 } from "./sidebarModel"
+
 import type { FollowUpList, FollowUpRow } from "../generated/followuplist"
+
+const legacy = (sort: string) => viewOfWorkspace({ sort })
 
 describe("judge rows", () => {
   const fu = (address: string, project: string, over: Partial<FollowUpRow> = {}): FollowUpRow => ({
@@ -107,7 +112,7 @@ describe("judge rows", () => {
   })
 
   it("sits in its project's group in the By project sort, before the epics", () => {
-    const m = build({ sort: "project" })
+    const m = build({ view: legacy("project") })
     expect(m.judges.find((j) => j.key === "waiting:r")!.words).toBe("Queued")
     expect(
       projectGroups(m).map((g) => [g.group, g.judges.length, g.rows.map((r) => r.title)]),
@@ -125,7 +130,7 @@ describe("line 2 parts", () => {
   const build = (sort: string) =>
     buildSidebar({
       ...base,
-      sort,
+      view: legacy(sort),
       rows: [
         row("p:a", { name: "A", status_words: "Idle" }),
         row("p:quiet", { name: "Quiet", status_words: "" }),
@@ -270,7 +275,7 @@ describe("buildSidebar", () => {
           ],
           sessions: [],
           placements: [],
-          sort,
+          view: legacy(sort),
         })
       const plain = mk(false)
       const marked = mk(true)
@@ -536,14 +541,18 @@ describe("buildSidebar", () => {
     it("unknown sort reads as needs-you", () => {
       const rows = [row("p:a", { name: "a" }), row("p:n", { name: "z", section: SectionNeedsYou })]
       expect(
-        keys(buildSidebar({ ...base, rows, sessions: [], placements: [], sort: "bogus" }).rows),
+        keys(
+          buildSidebar({ ...base, rows, sessions: [], placements: [], view: legacy("bogus") }).rows,
+        ),
       ).toEqual(["p:n", "p:a"])
     })
 
     it("name ignores Needs you", () => {
       const rows = [row("p:n", { name: "z", section: SectionNeedsYou }), row("p:a", { name: "a" })]
       expect(
-        keys(buildSidebar({ ...base, rows, sessions: [], placements: [], sort: "name" }).rows),
+        keys(
+          buildSidebar({ ...base, rows, sessions: [], placements: [], view: legacy("name") }).rows,
+        ),
       ).toEqual(["p:a", "p:n"])
     })
 
@@ -562,7 +571,7 @@ describe("buildSidebar", () => {
         place("d1", "epic", { epic: "p:design" }),
         place("c1", "chat", { workspace: "Default" }),
       ]
-      const s = buildSidebar({ ...base, rows, sessions, placements, sort: "activity" })
+      const s = buildSidebar({ ...base, rows, sessions, placements, view: legacy("activity") })
       expect(keys(s.rows)).toEqual(["p:design", "c1", "p:old", "p:also", "p:none"])
     })
 
@@ -573,7 +582,7 @@ describe("buildSidebar", () => {
       ]
       const sessions = [session("s1", "p", { status_changed_at: "2026-03-01T00:00:00Z" } as never)]
       const placements = [place("s1", "epic", { epic: "p:h1" })]
-      const s = buildSidebar({ ...base, rows, sessions, placements, sort: "activity" })
+      const s = buildSidebar({ ...base, rows, sessions, placements, view: legacy("activity") })
       expect(keys(s.held)).toEqual(["p:h1", "p:h2"])
     })
 
@@ -591,7 +600,7 @@ describe("buildSidebar", () => {
         place("o1", "other"),
         place("o2", "other"),
       ]
-      const s = buildSidebar({ ...base, rows, sessions, placements, sort: "name" })
+      const s = buildSidebar({ ...base, rows, sessions, placements, view: legacy("name") })
       expect(s.rows[0].agents.map((a) => a.id)).toEqual(["s2", "s1"])
       expect(s.other.map((a) => a.id)).toEqual(["o2", "o1"])
     })
@@ -604,7 +613,7 @@ describe("buildSidebar", () => {
       ]
       const sessions = [session("c1", "bee", { name: "chat" })]
       const placements = [place("c1", "chat", { workspace: "Default" })]
-      const s = buildSidebar({ ...base, rows, sessions, placements, sort: "project" })
+      const s = buildSidebar({ ...base, rows, sessions, placements, view: legacy("project") })
       expect(s.rows.map((r) => [r.group, r.key])).toEqual([
         ["bee", "b:a"],
         ["bee", "b:b"],
@@ -619,7 +628,13 @@ describe("buildSidebar", () => {
         row("p:b", { section: SectionNeedsYou }),
         row("p:c", { status_words: "Blocked" }),
       ]
-      const s = buildSidebar({ ...base, rows, sessions: [], placements: [], sort: "status" })
+      const s = buildSidebar({
+        ...base,
+        rows,
+        sessions: [],
+        placements: [],
+        view: legacy("status"),
+      })
       expect(s.rows.map((r) => [r.group, r.key])).toEqual([
         ["Needs you", "p:b"],
         ["Blocked", "p:c"],
@@ -637,7 +652,7 @@ describe("buildSidebar", () => {
       ]
       const sessions = [session("c1", "p", { name: "chat", status: { state: "working" } } as never)]
       const placements = [place("c1", "chat", { workspace: "Default" })]
-      const s = buildSidebar({ ...base, rows, sessions, placements, sort: "status" })
+      const s = buildSidebar({ ...base, rows, sessions, placements, view: legacy("status") })
       expect(s.rows.map((r) => [r.group, r.key])).toEqual([
         ["Needs you", "p:n"],
         ["Charting", "p:ch"],
@@ -654,7 +669,7 @@ describe("buildSidebar", () => {
         rows: [row("p:a", {})],
         sessions: [],
         placements: [],
-        sort: "name",
+        view: legacy("name"),
       })
       expect(s.rows[0].group).toBeUndefined()
     })
@@ -692,7 +707,7 @@ describe("buildSidebar", () => {
             rows: f.rows,
             sessions: f.sessions,
             placements: f.nested,
-            sort,
+            view: legacy(sort),
           })
           expect(ids(s.rows[0].agents)).toEqual(expected[sort])
           const o = buildSidebar({
@@ -700,7 +715,7 @@ describe("buildSidebar", () => {
             rows: [],
             sessions: f.sessions,
             placements: f.other,
-            sort,
+            view: legacy(sort),
           })
           expect(ids(o.other)).toEqual(expected[sort])
         })
@@ -719,7 +734,13 @@ describe("buildSidebar", () => {
               last_activity_at: "2026-02-01T00:00:00Z",
             }),
           ]
-          const s = buildSidebar({ ...base, rows, sessions: [], placements: [], sort })
+          const s = buildSidebar({
+            ...base,
+            rows,
+            sessions: [],
+            placements: [],
+            view: legacy(sort),
+          })
           expect(keys(s.held)).toEqual(
             sort === "activity"
               ? ["p:h-new", "p:h-old", "p:h-none"]
@@ -784,7 +805,8 @@ describe("buildSidebar Design drafts", () => {
     sessions: [chat],
     placements: [place("c1", "chat", { workspace: "Default" })],
   }
-  const titles = (sort: string) => buildSidebar({ ...input, sort }).rows.map((r) => r.title)
+  const titles = (sort: string) =>
+    buildSidebar({ ...input, view: legacy(sort) }).rows.map((r) => r.title)
 
   it("builds a draft row for the active workspace only", () => {
     const s = buildSidebar(input)
@@ -827,7 +849,7 @@ describe("buildSidebar Design drafts", () => {
   it("groups a draft by its project and by Draft", () => {
     const groupOf = (sort: string) =>
       Object.fromEntries(
-        buildSidebar({ ...input, sort })
+        buildSidebar({ ...input, view: legacy(sort) })
           .rows.filter((r) => r.kind === "draft")
           .map((r) => [r.title, r.group]),
       )
@@ -836,7 +858,7 @@ describe("buildSidebar Design drafts", () => {
   })
 
   it("numbers drafts with the other own rows, contiguously", () => {
-    const s = buildSidebar({ ...input, sort: "name" })
+    const s = buildSidebar({ ...input, view: legacy("name") })
     expect(s.rows.map((r) => r.number)).toEqual([1, 2, 3, 4, 5])
   })
 
@@ -861,7 +883,7 @@ describe("buildSidebar Design drafts", () => {
       chatDraft("c-away", "Away", { workspace: "Work" }),
     ]
     const withChat = { ...input, drafts: undefined, chatDrafts }
-    const rowsOf = (sort: string) => buildSidebar({ ...withChat, sort }).rows
+    const rowsOf = (sort: string) => buildSidebar({ ...withChat, view: legacy(sort) }).rows
 
     it("builds a row for the active workspace only, never held", () => {
       const s = buildSidebar(withChat)
@@ -903,6 +925,169 @@ describe("buildSidebar Design drafts", () => {
       expect(groupOf("project")).toEqual({ Alpha: "z", Beta: "p" })
       expect(groupOf("status")).toEqual({ Alpha: "Draft", Beta: "Draft" })
       expect(rowsOf("name").map((r) => r.number)).toEqual([1, 2, 3, 4, 5])
+    })
+  })
+})
+
+describe("sort and group view", () => {
+  const view = (over: Partial<WorkspaceView> = {}): WorkspaceView => ({
+    needs_you_on_top: false,
+    starred_on_top: false,
+    group: "none",
+    sort: "name",
+    ...over,
+  })
+  const keys = (rs: { key: string }[]) => rs.map((r) => r.key)
+  const build = (v: WorkspaceView, rows: EpicListRow[]) =>
+    buildSidebar({ ...base, rows, sessions: [], placements: [], view: v })
+
+  it("a workspace with nothing saved has Needs you on top, no Starred, no group, sort by name", () => {
+    expect(viewOfWorkspace(undefined)).toEqual(view({ needs_you_on_top: true }))
+    expect(viewOfWorkspace({})).toEqual(view({ needs_you_on_top: true }))
+    const rows = [
+      row("p:a", { name: "a" }),
+      row("p:n", { name: "z", section: SectionNeedsYou }),
+      row("p:s", { name: "m", starred: true }),
+    ]
+    expect(keys(buildSidebar({ ...base, rows, sessions: [], placements: [] }).rows)).toEqual([
+      "p:n",
+      "p:a",
+      "p:s",
+    ])
+  })
+
+  it("Needs you rows come before Starred rows, then the rest", () => {
+    const rows = [
+      row("p:a", { name: "a" }),
+      row("p:s", { name: "b", starred: true }),
+      row("p:n", { name: "z", section: SectionNeedsYou }),
+      row("p:ns", { name: "y", section: SectionNeedsYou, starred: true }),
+    ]
+    const v = view({ needs_you_on_top: true, starred_on_top: true })
+    expect(keys(build(v, rows).rows)).toEqual(["p:ns", "p:n", "p:s", "p:a"])
+  })
+
+  it("each switch works alone", () => {
+    const rows = [
+      row("p:a", { name: "a" }),
+      row("p:s", { name: "b", starred: true }),
+      row("p:n", { name: "z", section: SectionNeedsYou }),
+    ]
+    expect(keys(build(view({ starred_on_top: true }), rows).rows)).toEqual(["p:s", "p:a", "p:n"])
+    expect(keys(build(view({ needs_you_on_top: true }), rows).rows)).toEqual(["p:n", "p:a", "p:s"])
+    expect(keys(build(view(), rows).rows)).toEqual(["p:a", "p:s", "p:n"])
+  })
+
+  it("chats and drafts take part in the on-top rule", () => {
+    const sessions = [session("c1", "p", { name: "Zed chat" }), session("c2", "p", { name: "Amy" })]
+    const placements = [
+      place("c1", "chat", { workspace: "Default", starred: true }),
+      place("c2", "chat", { workspace: "Default" }),
+    ]
+    const s = buildSidebar({
+      ...base,
+      rows: [],
+      sessions,
+      placements,
+      view: view({ starred_on_top: true }),
+    })
+    expect(keys(s.rows)).toEqual(["c1", "c2"])
+  })
+
+  it("on-top rows float to the top of their own group, with no separate block", () => {
+    const rows = [
+      row("p:a", { name: "a", project: "p" }),
+      row("p:s", { name: "z", project: "p", starred: true }),
+      row("q:a", { name: "b", project: "q" }),
+      row("q:n", { name: "y", project: "q", section: SectionNeedsYou }),
+      row("q:s", { name: "c", project: "q", starred: true }),
+    ]
+    const v = view({ needs_you_on_top: true, starred_on_top: true, group: "project" })
+    const s = build(v, rows)
+    expect(keys(s.rows)).toEqual(["p:s", "p:a", "q:n", "q:s", "q:a"])
+    expect(s.rows.map((r) => r.group)).toEqual(["p", "p", "q", "q", "q"])
+  })
+
+  it("group by project sorts groups by project and rows by name, and hides the project on line 2", () => {
+    const rows = [
+      row("q:b", { name: "b", project: "q" }),
+      row("p:z", { name: "z", project: "p" }),
+      row("q:a", { name: "a", project: "q" }),
+    ]
+    const s = build(view({ group: "project" }), rows)
+    expect(keys(s.rows)).toEqual(["p:z", "q:a", "q:b"])
+    expect(s.rows.map((r) => r.group)).toEqual(["p", "q", "q"])
+    expect(s.rows.every((r) => !r.line2.project && r.line2.status)).toBe(true)
+  })
+
+  it("group by status names the status, orders Needs you, working, then idle, and hides status on line 2", () => {
+    const rows = [
+      row("p:i", { name: "idle", status_words: "Done" }),
+      row("p:n", { name: "needy", section: SectionNeedsYou }),
+      row("p:w", { name: "busy", working: true }),
+    ]
+    const s = build(view({ group: "status" }), rows)
+    expect(keys(s.rows)).toEqual(["p:n", "p:w", "p:i"])
+    expect(s.rows.map((r) => r.group)).toEqual([NEEDS_YOU, "Working", "Done"])
+    expect(s.rows.every((r) => r.line2.project && !r.line2.status)).toBe(true)
+  })
+
+  it("no grouping leaves group unset and line 2 whole", () => {
+    const s = build(view(), [row("p:a", { name: "a" })])
+    expect(s.rows[0].group).toBeUndefined()
+    expect(s.rows[0].line2.project).toBe(true)
+  })
+
+  it("sorts by name, case-insensitively, or by last activity, newest first", () => {
+    const rows = [
+      row("p:b", { name: "beta", last_activity_at: "2026-01-01T00:00:00Z" }),
+      row("p:a", { name: "Alpha", last_activity_at: "2026-03-01T00:00:00Z" }),
+      row("p:n", { name: "none" }),
+    ]
+    expect(keys(build(view(), rows).rows)).toEqual(["p:a", "p:b", "p:n"])
+    expect(keys(build(view({ sort: "activity" }), rows).rows)).toEqual(["p:a", "p:b", "p:n"])
+    const rev = [
+      row("p:x", { name: "x", last_activity_at: "2026-03-01T00:00:00Z" }),
+      row("p:y", { name: "y", last_activity_at: "2026-04-01T00:00:00Z" }),
+    ]
+    expect(keys(build(view({ sort: "activity" }), rev).rows)).toEqual(["p:y", "p:x"])
+  })
+
+  it("sorts within on-top rows and within groups by the chosen sort", () => {
+    const rows = [
+      row("p:old", { name: "a", project: "p", last_activity_at: "2026-01-01T00:00:00Z" }),
+      row("p:new", { name: "b", project: "p", last_activity_at: "2026-02-01T00:00:00Z" }),
+    ]
+    const v = view({ group: "project", sort: "activity" })
+    expect(keys(build(v, rows).rows)).toEqual(["p:new", "p:old"])
+  })
+
+  describe("old saved values migrate", () => {
+    it.each([
+      ["needs-you", view({ needs_you_on_top: true })],
+      ["name", view()],
+      ["activity", view({ sort: "activity" })],
+      ["project", view({ group: "project" })],
+      ["status", view({ group: "status" })],
+    ])("%s", (sort, want) => {
+      expect(viewOfWorkspace({ sort })).toEqual(want)
+    })
+
+    it("an unknown old value or a part of a view reads as the default", () => {
+      expect(viewOfWorkspace({ sort: "bogus" })).toEqual(viewOfWorkspace(undefined))
+      expect(viewOfWorkspace({ view: { group: "bogus", sort: "bogus" } as never })).toEqual(
+        view({ needs_you_on_top: true }),
+      )
+    })
+
+    it("an old project sort still groups by project, with no on-top rows", () => {
+      const rows = [
+        row("q:a", { name: "a", project: "q" }),
+        row("p:n", { name: "z", project: "p", section: SectionNeedsYou }),
+        row("p:a", { name: "b", project: "p" }),
+      ]
+      const s = build(viewOfWorkspace({ sort: "project" }), rows)
+      expect(keys(s.rows)).toEqual(["p:a", "p:n", "q:a"])
     })
   })
 })

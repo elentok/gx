@@ -4583,9 +4583,9 @@ export interface Workspace {
    */
   needs_you?: number /* int */;
   /**
-   * Sort is one of the Sort* values.
+   * View is the sidebar's on-top, group and sort setting.
    */
-  sort?: string;
+  view?: WorkspaceView;
 }
 /**
  * WorkspaceList is the workspaces in order.
@@ -4598,7 +4598,7 @@ export interface WorkspaceList {
  * new name of a rename. Key is the Design, epic or chat a move or remove acts
  * on (a remove; Name is the target workspace of a move); Targets are the keys a move acts on;
  * Order is the full new order of a reorder.
- * Sort is the Sort* value a sort write sets on Name.
+ * View is the view a view write sets on Name.
  */
 export interface WorkspaceRequest {
   name: string;
@@ -4606,7 +4606,7 @@ export interface WorkspaceRequest {
   key?: string;
   targets?: string[];
   order?: string[];
-  sort?: string;
+  view?: WorkspaceView;
 }
 export const PlacementChat = "chat";
 export const PlacementEpic = "epic";
@@ -4677,22 +4677,32 @@ export const ReasonWorkspaceBlankKey = "workspace-blank-key";
 export const ReasonWorkspaceUnknownKey = "workspace-unknown-key";
 export const ReasonWorkspaceFollowsEpic = "workspace-follows-epic";
 export const ReasonWorkspaceNotJoinable = "workspace-not-joinable";
-export const ReasonWorkspaceBadSort = "workspace-bad-sort";
+export const ReasonWorkspaceBadView = "workspace-bad-view";
 export const ReasonWorkspaceNotStarrable = "workspace-not-starrable";
 /**
  * Refusal reasons of the workspace writes.
  */
-export type ReasonWorkspace = typeof ReasonWorkspaceBlankName | typeof ReasonWorkspaceNameTaken | typeof ReasonWorkspaceUnknown | typeof ReasonWorkspaceDefaultFixed | typeof ReasonWorkspaceBadOrder | typeof ReasonWorkspaceBlankKey | typeof ReasonWorkspaceUnknownKey | typeof ReasonWorkspaceFollowsEpic | typeof ReasonWorkspaceNotJoinable | typeof ReasonWorkspaceBadSort | typeof ReasonWorkspaceNotStarrable;
-export const SortNeedsYou = "needs-you";
-export const SortActivity = "activity";
+export type ReasonWorkspace = typeof ReasonWorkspaceBlankName | typeof ReasonWorkspaceNameTaken | typeof ReasonWorkspaceUnknown | typeof ReasonWorkspaceDefaultFixed | typeof ReasonWorkspaceBadOrder | typeof ReasonWorkspaceBlankKey | typeof ReasonWorkspaceUnknownKey | typeof ReasonWorkspaceFollowsEpic | typeof ReasonWorkspaceNotJoinable | typeof ReasonWorkspaceBadView | typeof ReasonWorkspaceNotStarrable;
+export const WorkspaceGroupNone = "none";
+export const WorkspaceGroupProject = "project";
+export const WorkspaceGroupStatus = "status";
+/**
+ * Group-by values of a workspace view.
+ */
+export type WorkspaceGroup = typeof WorkspaceGroupNone | typeof WorkspaceGroupProject | typeof WorkspaceGroupStatus;
 export const SortName = "name";
-export const SortProject = "project";
-export const SortStatus = "status";
+export const SortActivity = "activity";
 /**
- * Sort values of a workspace. The labels live in the web.
+ * Sort values of a workspace view. The labels live in the web.
  */
-export type Sort = typeof SortNeedsYou | typeof SortActivity | typeof SortName | typeof SortProject | typeof SortStatus;
+export type Sort = typeof SortName | typeof SortActivity;
 /**
- * SortDefault is what a workspace reads as until a Sort is set.
+ * WorkspaceView is how the sidebar orders and groups one workspace.
+ * On-top rows float to the top of their own group; Needs you wins over Starred.
  */
-export const SortDefault = SortNeedsYou;
+export interface WorkspaceView {
+  needs_you_on_top: boolean;
+  starred_on_top: boolean;
+  group: string;
+  sort: string;
+}

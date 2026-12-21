@@ -18,7 +18,7 @@ var refusals = map[Reason]string{
 	ReasonUnknownKey:   wire.ReasonWorkspaceUnknownKey,
 	ReasonFollowsEpic:  wire.ReasonWorkspaceFollowsEpic,
 	ReasonNotJoinable:  wire.ReasonWorkspaceNotJoinable,
-	ReasonBadSort:      wire.ReasonWorkspaceBadSort,
+	ReasonBadView:      wire.ReasonWorkspaceBadView,
 	ReasonNotStarrable: wire.ReasonWorkspaceNotStarrable,
 }
 
@@ -93,7 +93,7 @@ func Routes(get func() *Store, listed func() []wire.Workspace) []wire.Route {
 		write("POST /v1/workspaces/rename", func(s *Store, r wire.WorkspaceRequest) error { return s.Rename(r.Name, r.To) }),
 		write("POST /v1/workspaces/delete", func(s *Store, r wire.WorkspaceRequest) error { return s.Delete(r.Name) }),
 		write("POST /v1/workspaces/reorder", func(s *Store, r wire.WorkspaceRequest) error { return s.Reorder(r.Order) }),
-		write("POST /v1/workspaces/sort", func(s *Store, r wire.WorkspaceRequest) error { return s.SetSort(r.Name, r.Sort) }),
+		write("POST /v1/workspaces/view", func(s *Store, r wire.WorkspaceRequest) error { return s.SetView(r.Name, r.View) }),
 		write("POST /v1/workspaces/remove", func(s *Store, r wire.WorkspaceRequest) error { return s.Remove(r.Key) }),
 	}
 }
