@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.61.2 - 2026-12-21
+
+### Changes
+
+- The composer button row now shows the current vi mode as a tag.
+
+### Fixes
+
+- Menus no longer show a white arrow.
+
 ## v0.61.1 - 2026-12-21
 
 ### Changes
