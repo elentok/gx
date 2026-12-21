@@ -89,6 +89,9 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // Several agent worktrees run vitest at once. Each worker loads jsdom (~150 MB),
+    // so the default (cores - 1) workers per run exhausted memory.
+    maxWorkers: 3,
     // Testing Library registers its between-test cleanup only when globals exist.
     globals: true,
     setupFiles: ["./src/test-setup.ts"],
