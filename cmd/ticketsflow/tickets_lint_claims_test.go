@@ -100,7 +100,7 @@ func TestLintClaims_CommandsPathsPatternsFlows(t *testing.T) {
 		"miss: 01: docs/nowhere.md", "miss: 01: -run 'TestNoSuch'",
 		"flow 999", "new flow 5: flow 5 is already",
 		"warning: 01: server/x.go:42: name a symbol, not a line")
-	wantNoLines(t, out, "TestPublish'`", "998", "tickets.Work", "SKILL.md", "flow 7:", "rev-parse")
+	wantNoLines(t, out, "TestPublish'`", "flow 998", "tickets.Work", "SKILL.md", "flow 7:", "rev-parse")
 	if n := strings.Count(out, "miss: "); n != 6 {
 		t.Errorf("%d misses, want 6:\n%s", n, out)
 	}

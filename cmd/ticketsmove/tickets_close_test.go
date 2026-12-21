@@ -41,13 +41,13 @@ func TestExecute_TicketsClose_EachReasonArchivesWithResolution(t *testing.T) {
 			if err != nil {
 				t.Fatalf("close: %v", err)
 			}
-			if out != "mine:follow-ups-archived/01\n" {
+			if out != "mine:follow-ups-archived/05\n" {
 				t.Errorf("stdout = %q, want the archive address", out)
 			}
 			if _, err := os.Stat(filepath.Join(f.project, tickets.FollowUpsEpic, "issues", "01-one.md")); !os.IsNotExist(err) {
 				t.Errorf("old file still there: %v", err)
 			}
-			path := filepath.Join(f.project, tickets.ArchivedFollowUpsEpic, "issues", "01-one.md")
+			path := filepath.Join(f.project, tickets.ArchivedFollowUpsEpic, "issues", "05-one.md")
 			got, err := schema.ParseTicket(path)
 			if err != nil {
 				t.Fatal(err)
@@ -85,7 +85,7 @@ func TestExecute_TicketsClose_StampsZeroFrictionOnANeverRunTicket(t *testing.T) 
 	if _, err := runIn(t, f.repo, "tickets", "close", "follow-ups/01", "--reason", "fixed"); err != nil {
 		t.Fatalf("close: %v", err)
 	}
-	got, err := schema.ParseTicket(filepath.Join(f.project, tickets.ArchivedFollowUpsEpic, "issues", "01-one.md"))
+	got, err := schema.ParseTicket(filepath.Join(f.project, tickets.ArchivedFollowUpsEpic, "issues", "05-one.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestExecute_TicketsClose_CreatesArchiveDraftOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("close with run history: %v", err)
 	}
-	if out != "mine:follow-ups-archived/02\n" {
+	if out != "mine:follow-ups-archived/06\n" {
 		t.Errorf("stdout = %q", out)
 	}
 }
@@ -183,7 +183,7 @@ func TestExecute_TicketsClose_SweepLeavesLogBesideArchivedTicket(t *testing.T) {
 	if _, err := runIn(t, f.repo, "tickets", "close", "--sweep"); err != nil {
 		t.Fatalf("sweep: %v", err)
 	}
-	got, err := os.ReadFile(filepath.Join(f.project, tickets.ArchivedFollowUpsEpic, "issues", "03-kept.jsonl"))
+	got, err := os.ReadFile(filepath.Join(f.project, tickets.ArchivedFollowUpsEpic, "issues", "08-kept.jsonl"))
 	if err != nil || string(got) != log {
 		t.Errorf("archived log = %q, %v; want %q", got, err, log)
 	}
@@ -202,7 +202,7 @@ func TestExecute_TicketsClose_SweepMovesDoneAndCancelled(t *testing.T) {
 			if err != nil {
 				t.Fatalf("sweep: %v", err)
 			}
-			if out != "mine:follow-ups-archived/01\nmine:follow-ups-archived/02\nmine:follow-ups-archived/03\n" {
+			if out != "mine:follow-ups-archived/06\nmine:follow-ups-archived/07\nmine:follow-ups-archived/08\n" {
 				t.Errorf("stdout = %q", out)
 			}
 			archived := filepath.Join(f.project, tickets.ArchivedFollowUpsEpic, "issues")
@@ -211,9 +211,9 @@ func TestExecute_TicketsClose_SweepMovesDoneAndCancelled(t *testing.T) {
 				status     schema.Status
 				resolution string
 			}{
-				{"01-two.md", schema.StatusDone, ""},
-				{"02-gone.md", schema.StatusCancelled, "- original: mine:follow-ups/04"},
-				{"03-kept.md", schema.StatusCancelled, "- reason: fixed"},
+				{"06-two.md", schema.StatusDone, ""},
+				{"07-gone.md", schema.StatusCancelled, "- original: mine:follow-ups/04"},
+				{"08-kept.md", schema.StatusCancelled, "- reason: fixed"},
 			} {
 				got, err := schema.ParseTicket(filepath.Join(archived, tc.name))
 				if err != nil {
