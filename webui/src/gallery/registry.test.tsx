@@ -57,6 +57,7 @@ it("shows every exported primitive in the gallery", () => {
 // MoreActionsButton's cases are its four states. Menu's cases are each device type, closed and open.
 // MultiFilter's cases are how many options are picked, which sets its button text.
 // DayChart, LineChart and StatCard take chart colors, not tones: their cases are the chart colors.
+// MenuSwitch has no tone: its cases are off and on.
 // SpendLineChart has no tone or color: its cases are a forecast line, no forecast, used above the limit and a single sample.
 const untoned = [
   "DayChart",
@@ -71,6 +72,7 @@ const untoned = [
   "ModeText",
   "MoreActionsButton",
   "Menu",
+  "MenuSwitch",
   "Question",
   "FullScreenLoader",
   "TextBox",

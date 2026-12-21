@@ -48,6 +48,7 @@ import { ModeText } from "../ui/expandable-text/ModeText"
 import { LiveDot } from "../ui/live-dot/LiveDot"
 import { BottomSheet } from "../ui/modal/BottomSheet"
 import { GxMenu } from "../ui/menu/Menu"
+import { MenuSwitch } from "../ui/menu/MenuSwitch"
 import { MoreActionsButton } from "../ui/menu/MoreActionsButton"
 import { Modal } from "../ui/modal/Modal"
 import { ProgressBar } from "../ui/progress-bar/ProgressBar"
@@ -555,6 +556,13 @@ export const galleryEntries: GalleryEntry[] = [
         />
       ),
     })),
+  },
+  {
+    name: "MenuSwitch",
+    cases: [
+      { label: "off", node: <MenuSwitch on={false} /> },
+      { label: "on", node: <MenuSwitch on /> },
+    ],
   },
   {
     name: "Menu",
