@@ -248,7 +248,7 @@ export const worktreeBox = (page: Page) => newForm(page).getByRole("combobox", {
 export const promptBox = (page: Page) =>
   newForm(page).getByRole("textbox", { name: "First prompt" })
 export const createButton = (page: Page) =>
-  newForm(page).getByRole("button", { name: "Create chat" })
+  newForm(page).getByRole("button", { name: "Start chat" })
 
 export const created = async (fixture: Fixture, before: SessionInfo[]) => {
   const known = new Set(before.map((s) => s.id))

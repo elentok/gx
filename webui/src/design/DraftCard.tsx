@@ -56,8 +56,11 @@ export function DraftCard({
   start,
   note,
   error,
+  wide,
   children,
 }: {
+  /** The Design draft's card reaches 3px past the page padding on each side, as the mock does. */
+  wide?: boolean
   cardRef?: Ref<HTMLDivElement>
   imgs: DraftImages
   /** The launch picker, rendered in the band. */
@@ -96,6 +99,7 @@ export function DraftCard({
       flex="1"
       minH="0"
       my="3"
+      mx={wide ? "-3px" : undefined}
       display="flex"
       flexDirection="column"
       borderRadius={`${CARD_RADIUS}px`}

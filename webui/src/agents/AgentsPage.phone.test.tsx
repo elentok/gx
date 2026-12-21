@@ -75,5 +75,5 @@ test("phone: the empty panel's New chat button opens the form as a sheet", async
   render([session("s-1", "gx", { name: "plain" })], "/agents", true, entryOptions, false)
   fireEvent.click(screen.getByRole("button", { name: "New chat" }))
   const form = await screen.findByRole("dialog", { name: "New chat" })
-  expect(within(form).getByTestId("grab-handle")).toBeTruthy()
+  expect(within(form).queryByTestId("grab-handle")).toBeNull()
 })

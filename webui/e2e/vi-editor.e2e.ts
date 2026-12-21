@@ -135,9 +135,9 @@ test.describe("123. Vi editor: layouts and touch bar", () => {
     await expect(dialog.getByText("Message", { exact: true })).toBeVisible()
     await expect(dialog.getByText("Saved as you type")).toBeVisible()
     await expect(dialog.getByRole("button", nav("Done"))).toBeVisible()
-    // Done, the band's menu, attach and Send.
+    // Done, the band's model name and menu, attach and Send.
     await expect(dialog.getByRole("button", nav("Composer menu"))).toBeVisible()
-    await expect(dialog.getByRole("button")).toHaveCount(4)
+    await expect(dialog.getByRole("button")).toHaveCount(5)
 
     const text = dialog.getByRole("status")
     await expect(text).toHaveText("INSERT")
@@ -694,12 +694,9 @@ test.describe("207. Inline vi box in the Questions view", () => {
     await expect(card(page, "design-epic")).toBeVisible()
     await page.evaluate(() => (location.hash = "#/d/demo:design-epic"))
     await page.getByRole("button", nav("Start design session")).click()
-    // The first turn must finish before the sheet shows.
-    const working = page.getByRole("status").filter({ hasText: "Working:" })
-    await expect(working).toBeVisible()
-    await expect(working).toBeHidden({ timeout: 45_000 })
+    // The first turn finishes before the sheet shows; its Working line can be gone before the first read.
     const sheet = page.getByRole("group", nav("Questions"))
-    await expect(sheet.getByText("Name the migration")).toBeVisible()
+    await expect(sheet.getByText("Name the migration")).toBeVisible({ timeout: 45_000 })
     const answer = sheet.getByRole("textbox")
     await expect(answer).toBeVisible()
     await expect(sheet.getByTestId("vi-mode-text")).toHaveText("INSERT")

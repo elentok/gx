@@ -1,5 +1,5 @@
 import { MemoryRouter } from "react-router"
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { ClaudeLoginState } from "../generated/claudelogin"
@@ -124,7 +124,26 @@ const options = () =>
   list()
     .queryAllByRole("option")
     .map((o) => o.textContent)
-const submit = () => fireEvent.click(screen.getByRole("button", { name: "Create chat" }))
+const submit = () => fireEvent.click(screen.getByRole("button", { name: "Start chat" }))
+
+/** The band's settings popover holds Harness and Model; open it once, then read the row. */
+async function setting(name: "Harness" | "Model") {
+  if (!screen.queryByLabelText(name))
+    await act(
+      async () => void fireEvent.click(screen.getByRole("button", { name: "Chat settings" })),
+    )
+  return screen.getByLabelText(name) as HTMLSelectElement
+}
+const pick = async (name: "Harness" | "Model", value: string) => {
+  const select = await setting(name)
+  await act(async () => void fireEvent.change(select, { target: { value } }))
+}
+const cancel = async () => {
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Composer menu" })))
+  await act(
+    async () => void fireEvent.click(await screen.findByRole("menuitem", { name: "Cancel" })),
+  )
+}
 
 test("fields and defaults: project prefilled, worktree is the project root", async () => {
   mount({ path: "/e/blog:x" })
@@ -135,8 +154,20 @@ test("fields and defaults: project prefilled, worktree is the project root", asy
   expect(wt.value).toBe("Project root")
   for (const name of ["Title", "First prompt"])
     expect(screen.getByRole("textbox", { name })).toBeTruthy()
-  for (const name of ["Cancel", "Create chat"])
-    expect(screen.getByRole("button", { name })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Start chat" })).toBeTruthy()
+})
+
+test("the card holds the header band, and no loose Harness or Tier select is left", async () => {
+  mount({})
+  await ready()
+  const card = screen.getByRole("group", { name: "Composer" })
+  expect(within(card).getByRole("textbox", { name: "First prompt" })).toBeTruthy()
+  expect(within(card).getByRole("button", { name: "Start chat" })).toBeTruthy()
+  expect(within(card).getByRole("button", { name: "Chat settings" })).toBeTruthy()
+  expect(within(card).getByRole("button", { name: "Composer menu" })).toBeTruthy()
+  expect(screen.queryByRole("combobox", { name: "Harness" })).toBeNull()
+  expect(screen.queryByRole("combobox", { name: "Tier" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull()
 })
 
 const projectValue = async () => {
@@ -290,17 +321,18 @@ test("the create row posts worktree", async () => {
   ])
 })
 
-test("the tier picker lists three tiers with their models, defaults to worker and posts the pick", async () => {
+test("the band's Model row lists the tier models, defaults to worker and posts the picked tier", async () => {
   const { posts, onCreated } = mount()
   await ready()
-  const picker = screen.getByRole("combobox", { name: "Tier" }) as HTMLSelectElement
+  const picker = await setting("Model")
   expect([...picker.options].map((o) => o.textContent)).toEqual([
-    "Light (Claude Haiku)",
-    "Worker (Claude Sonnet)",
-    "Strongest (Claude Opus)",
+    "Claude Sonnet",
+    "Claude Haiku",
+    "Claude Opus",
   ])
-  expect(picker.value).toBe("worker")
-  fireEvent.change(picker, { target: { value: "strongest" } })
+  expect(picker.value).toBe("")
+  expect(screen.queryByLabelText("Effort")).toBeNull()
+  await pick("Model", "opus")
   submit()
   await waitFor(() => expect(onCreated).toHaveBeenCalled())
   expect(posts[0].tier).toBe("strongest")
@@ -318,46 +350,39 @@ test("older servers still show Claude tier models", async () => {
     ],
   })
   await ready()
-  expect(screen.getByRole("option", { name: "Worker (Claude Sonnet 5.5)" })).toBeTruthy()
-  fireEvent.change(screen.getByRole("combobox", { name: "Harness" }), {
-    target: { value: "codex" },
-  })
-  expect(screen.queryByRole("option", { name: /Sonnet/ })).toBeNull()
+  expect(screen.getByRole("button", { name: "Chat settings" }).textContent).toContain(
+    "Claude Sonnet 5.5",
+  )
+  await pick("Harness", "codex")
+  expect(screen.getByRole("button", { name: "Chat settings" }).textContent).not.toContain("Sonnet")
 })
 
-test("switching harness updates the models and keeps the selected tier", async () => {
+test("switching harness lists that harness's models and goes back to the worker tier", async () => {
+  const { posts, onCreated } = mount()
+  await ready()
+  await pick("Model", "opus")
+  await pick("Harness", "codex")
+  const picker = await setting("Model")
+  expect([...picker.options].map((o) => o.textContent)).toEqual([
+    "Codex GPT-5.4",
+    "Codex GPT-5.4-Mini",
+    "Codex custom",
+  ])
+  submit()
+  await waitFor(() => expect(onCreated).toHaveBeenCalled())
+  expect(posts[0]).toMatchObject({ harness: "codex", tier: "worker" })
+})
+
+test("the sheet has a title band, no grab handle, no helper line and a borderless unlabelled prompt", async () => {
   mount()
   await ready()
-  const picker = screen.getByRole("combobox", { name: "Tier" }) as HTMLSelectElement
-  fireEvent.change(picker, { target: { value: "strongest" } })
-  fireEvent.change(screen.getByRole("combobox", { name: "Harness" }), {
-    target: { value: "codex" },
-  })
-  expect([...picker.options].map((o) => o.textContent)).toEqual([
-    "Light (Codex GPT-5.4-Mini)",
-    "Worker (Codex GPT-5.4)",
-    "Strongest (Codex custom)",
-  ])
-  expect(picker.value).toBe("strongest")
-})
-
-test("the Title hint says what a blank title does for each worktree choice", async () => {
-  mount()
-  const wt = await ready()
-  const placeholder = () =>
-    screen.getByRole("textbox", { name: "Title" }).getAttribute("placeholder")
-  const unnamed = "Left blank, gx names the chat."
-  expect(screen.getByText(unnamed)).toBeTruthy()
-  expect(placeholder()).toBe("Title")
-  typeWorktree(wt, "gx-stats")
-  fireEvent.click(list().getByRole("option", { name: /^gx-stats \/dev\/gx-stats$/ }))
-  expect(screen.getByText(unnamed)).toBeTruthy()
-  expect(placeholder()).toBe("Title")
-  typeWorktree(wt, "fresh")
-  fireEvent.click(list().getByRole("option", { name: /Create worktree/ }))
-  expect(screen.getByText("Left blank, the chat is named fresh.")).toBeTruthy()
-  expect(screen.queryByText(unnamed)).toBeNull()
-  expect(placeholder()).toBe("Title")
+  expect(screen.getByText("Chat · gx · Draft")).toBeTruthy()
+  expect(screen.queryByTestId("grab-handle")).toBeNull()
+  expect(screen.queryByText(/Left blank/)).toBeNull()
+  const box = prompt()
+  expect(screen.queryByText(/· optional/)).toBeNull()
+  expect(getComputedStyle(box).borderWidth).toMatch(/^0(px)?$/)
+  expect(screen.getByRole("button", { name: "Chat settings" }).textContent).not.toContain("▾")
 })
 
 test("Escape on the open Project picker closes only its list; the next one closes the form", async () => {
@@ -383,7 +408,7 @@ test("the draft survives a remount and clears on create and on discard", async (
   mount()
   await ready()
   expect((screen.getByRole("textbox", { name: "Title" }) as HTMLInputElement).value).toBe("keep")
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+  await cancel()
   expect(saved()).toBeNull()
   cleanup()
   const { onCreated } = mount()
@@ -496,9 +521,7 @@ test("the menu lists the picked harness's commands, and $ opens for Codex only",
   typeAt("/")
   await screen.findByRole("option", { name: /^\/claude-skill/ })
 
-  fireEvent.change(screen.getByRole("combobox", { name: "Harness" }), {
-    target: { value: "codex" },
-  })
+  await pick("Harness", "codex")
   expect(screen.queryByRole("option", { name: /claude-skill/ })).toBeNull()
   await screen.findByRole("option", { name: /^\/codex-skill/ })
   typeAt("$")
@@ -528,29 +551,26 @@ test("Cmd+Enter does not submit; Enter with the menu closed adds a newline", asy
 test("submit is disabled offline", async () => {
   mount({ connected: false })
   await ready()
-  expect((screen.getByRole("button", { name: "Create chat" }) as HTMLButtonElement).disabled).toBe(
-    true,
+  expect(screen.getByRole("button", { name: "Start chat" }).getAttribute("aria-disabled")).toBe(
+    "true",
   )
 })
 
 test("Harness posts codex when picked", async () => {
   const { posts, onCreated } = mount()
   await ready()
-  fireEvent.change(screen.getByRole("combobox", { name: "Harness" }), {
-    target: { value: "codex" },
-  })
+  await pick("Harness", "codex")
   submit()
   await waitFor(() => expect(onCreated).toHaveBeenCalled())
   expect(posts[0].harness).toBe("codex")
 })
 
-const harnessValue = () =>
-  (screen.getByRole("combobox", { name: "Harness" }) as HTMLSelectElement).value
+const harnessValue = async () => (await setting("Harness")).value
 
 test("the Harness picker starts on the global Default harness and posts it", async () => {
   const { posts, onCreated } = mount({ defaults: { default: "codex", projects: [] } })
   await ready()
-  await waitFor(() => expect(harnessValue()).toBe("codex"))
+  await waitFor(async () => expect(await harnessValue()).toBe("codex"))
   submit()
   await waitFor(() => expect(onCreated).toHaveBeenCalled())
   expect(posts[0].harness).toBe("codex")
@@ -560,15 +580,13 @@ test("a project's Default harness override beats the global one", async () => {
   const project = trees[0].project
   mount({ defaults: { default: "claude", projects: [{ project, harness: "codex" }] } })
   await ready()
-  await waitFor(() => expect(harnessValue()).toBe("codex"))
+  await waitFor(async () => expect(await harnessValue()).toBe("codex"))
 })
 
 test("a picked harness is kept when the Default harness arrives", async () => {
   const { posts, onCreated } = mount({ defaults: { default: "codex", projects: [] } })
   await ready()
-  fireEvent.change(screen.getByRole("combobox", { name: "Harness" }), {
-    target: { value: "claude" },
-  })
+  await pick("Harness", "claude")
   submit()
   await waitFor(() => expect(onCreated).toHaveBeenCalled())
   expect(posts[0].harness).toBe("claude")
@@ -610,16 +628,17 @@ test("the default worktree is main when the project has one", async () => {
   expect((await ready()).value).toBe("main")
 })
 
-const createButton = () => screen.getByRole("button", { name: "Create chat" }) as HTMLButtonElement
+const createButton = () => screen.getByRole("button", { name: "Start chat" }) as HTMLButtonElement
+const blocked = () => createButton().getAttribute("aria-disabled") === "true"
 
 test.each([
   ["logged-out", "Claude is logged out", "Log in to Claude"],
   ["keychain-locked", "The keychain on the gx Mac is locked", "Check again"],
-] as const)("a %s login blocks Create chat and Enter", async (login, title, fix) => {
+] as const)("a %s login blocks Start chat and Enter", async (login, title, fix) => {
   const { posts } = mount({ login })
   await ready()
   type("Title", "kept title")
-  expect(createButton().disabled).toBe(true)
+  expect(blocked()).toBe(true)
   expect(screen.getByText(title)).toBeTruthy()
   expect(screen.getByRole("button", { name: fix })).toBeTruthy()
   fireEvent.submit(createButton().closest("form")!)
@@ -630,19 +649,17 @@ test.each([
 test("a picked Codex harness stays enabled while Claude is logged out", async () => {
   mount({ login: "logged-out" })
   await ready()
-  fireEvent.change(screen.getByRole("combobox", { name: "Harness" }), {
-    target: { value: "codex" },
-  })
-  expect(createButton().disabled).toBe(false)
+  await pick("Harness", "codex")
+  expect(blocked()).toBe(false)
   expect(screen.queryByText("Claude is logged out")).toBeNull()
 })
 
 test.each(["logged-in", "unclear", undefined] as const)(
-  "a %s login leaves Create chat enabled",
+  "a %s login leaves Start chat enabled",
   async (login) => {
     mount({ login })
     await ready()
-    expect(createButton().disabled).toBe(false)
+    expect(blocked()).toBe(false)
     expect(screen.queryByRole("button", { name: /Log in to Claude|Check again/ })).toBeNull()
   },
 )

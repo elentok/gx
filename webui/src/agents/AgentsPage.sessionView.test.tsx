@@ -442,6 +442,21 @@ test("a Fix agent's menu has Copy ID, Stop and Remove after its Agent block", as
   expect(items).not.toContain("Move to workspace›")
 })
 
+test("an idle Fix chat shows the shared composer: attach and Send, no locked line", async () => {
+  render(
+    [session("s-1", "p", { name: "f", fix_of: "gx:m/01", tier: "worker" })],
+    "/agents/s-1",
+    true,
+    chatOf(chat()),
+  )
+  await screen.findByRole("heading", { name: /f/ })
+  await screen.findByPlaceholderText(PLACEHOLDER)
+  const card = within(document.querySelector<HTMLElement>("[data-composer-card]")!)
+  expect(card.getByRole("button", { name: "Add image" })).toBeTruthy()
+  expect(card.getByRole("button", { name: "Send" })).toBeTruthy()
+  expect(screen.queryByText("Composer off")).toBeNull()
+})
+
 test("a chat's menu lists Move to workspace after Rename, with the Agent block above", async () => {
   const s = session("s-1", "p", { name: "c", tier: "worker" })
   const { update } = render([s], "/agents/s-1", true, chatOf(chat()))

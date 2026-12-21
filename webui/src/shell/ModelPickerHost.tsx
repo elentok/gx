@@ -1,5 +1,5 @@
-import { chakra, Kbd, Text } from "@chakra-ui/react"
-import { useMemo, useState, type FormEvent, type KeyboardEvent } from "react"
+import { chakra, Kbd, Popover, Portal, Text } from "@chakra-ui/react"
+import { useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react"
 import { ClaudeGateNote } from "../claude/ClaudeGateNote"
 import { useClaudeGate } from "../claude/useClaudeGate"
 import { useConnectionContext, useConnectionState } from "../connection"
@@ -13,6 +13,7 @@ import {
   type SessionResult,
 } from "../generated/server"
 import { SETTINGS_HREF } from "../hrefs"
+import { modelName } from "../modelName"
 import { Button } from "../ui/button/Button"
 import { Modal } from "../ui/modal/Modal"
 import { useFocusFirstField } from "../ui/modal/useFocusFirstField"
@@ -34,6 +35,12 @@ import {
 
 /** How long to wait before asking again while the server still reads the list in the background. */
 const REFRESH_MS = 1500
+
+/**
+ * The popover sits about 10px above the header band, as in the mock. The positioner adds the arrow's
+ * 6px height to the gutter, so the gutter is the gap minus that.
+ */
+export const POPOVER_GUTTER = 4
 
 const KEY_HINTS = [
   ["↑↓", "model"],
@@ -133,6 +140,112 @@ function useModels(sessionId: string, fetchModels: FetchModels) {
   return models
 }
 
+/** The one-click switch to the session's latest model, with the effort it keeps. */
+function LatestSwitch({
+  session,
+  harness,
+  blocked,
+  pending,
+  run,
+  switchModel,
+}: {
+  session: SessionInfo
+  harness: SessionInfo["harness"]
+  blocked: boolean
+  pending: boolean
+  run: ReturnType<typeof useWrite<SessionResult>>["run"]
+  switchModel: SwitchModel
+}) {
+  const latest = session.latest_model ?? ""
+  const kept = session.latest_effort ?? ""
+  const latestNote = !kept
+    ? "Uses the model's default effort."
+    : kept === (session.effort ?? "")
+      ? `Keeps effort ${kept}. Only this session changes.`
+      : `Changes effort to ${kept}. Only this session changes.`
+  const switchLatest = () => {
+    if (!latest || blocked || pending) return
+    void run(
+      () =>
+        switchModel({
+          id: session.id,
+          state: stateToken(session),
+          model: latest,
+          ...(kept ? { effort: kept } : {}),
+        }),
+      { onDone: closeModelPicker },
+    )
+  }
+  return (
+    <chakra.div mx="3.5" mt="2.5" display="flex" flexDirection="column" gap="1.5" fontSize="xs">
+      <Button
+        type="button"
+        tone="running"
+        h="34px"
+        disabled={blocked || pending}
+        onClick={switchLatest}
+      >
+        Switch to {modelName(latest, harness)}
+      </Button>
+      {!blocked && (
+        <Text color="text.dim" data-testid="latest-note">
+          {latestNote}
+        </Text>
+      )}
+      {!!session.latest_tiers?.length && (
+        <Text color="text.dim" data-testid="tiers-note">
+          Settings use {modelName(session.model ?? "", harness)} for the{" "}
+          {session.latest_tiers.join(", ")} tier
+          {session.latest_tiers.length > 1 ? "s" : ""}.{" "}
+          <chakra.a
+            href={`${SETTINGS_HREF}/s/models`}
+            onClick={closeModelPicker}
+            color="tone.running.fg"
+            textDecoration="underline"
+          >
+            Open Models settings
+          </chakra.a>
+          . This switch does not change Settings.
+        </Text>
+      )}
+    </chakra.div>
+  )
+}
+
+function HarnessRow({ harness }: { harness: SessionInfo["harness"] }) {
+  return (
+    <chakra.div
+      display="flex"
+      justifyContent="space-between"
+      px="3.5"
+      pb="2.5"
+      fontSize="xs"
+      color="text.dim"
+      data-testid="harness-row"
+    >
+      <span>Harness</span>
+      <span>{harness === "codex" ? "Codex" : "Claude Code"}</span>
+    </chakra.div>
+  )
+}
+
+function CurrentCheck() {
+  return (
+    <svg
+      aria-hidden
+      data-testid="current-check"
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+    >
+      <path d="M3 8.5l3.5 3.5L13 4.5" />
+    </svg>
+  )
+}
+
 /** A pick has no session: only the harness decides the list and the effort rules. */
 type PickerTarget =
   | { opened: SessionInfo; pick?: undefined; refused?: CodexRefusal }
@@ -174,7 +287,9 @@ function ModelPicker({
   // The choice survives a later list answer and a filter; it falls to the first match only when
   // the filter hides it.
   const selected = flat.find((r) => r.id === (choice ?? current?.id)) ?? flat[0]
-  const effort = selected ? effortFor(selected, wantedEffort, harness) : ""
+  // A pick has no session effort, so it starts on the model's own default.
+  const startEffort = pick ? (selected?.defaultEffort ?? selected?.efforts[0]) : undefined
+  const effort = selected ? effortFor(selected, wantedEffort ?? startEffort, harness) : ""
   const gate = useClaudeGate(harness)
   // The login note, in the footer, replaces the session's own reason.
   const note = gate || !session ? null : blockedNote(session)
@@ -193,7 +308,9 @@ function ModelPicker({
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
     if (!canSwitch || !selected) return
-    const chosen = { model: selected.id, ...(effort ? { effort } : {}) }
+    // A pick's shown default is not sent: the server applies the same default itself.
+    const sendEffort = effort && (wantedEffort || !pick)
+    const chosen = { model: selected.id, ...(sendEffort ? { effort } : {}) }
     void run(
       () =>
         target.pick
@@ -246,35 +363,41 @@ function ModelPicker({
   // A switch can be refused for the worker model too.
   if (v1?.role === CodexRoleWorker) return <WorkerModelDialog refused={v1} />
 
-  const title = pick ? "Pick another model" : "Switch model"
-  return (
-    <Modal
-      label={title}
-      onClose={closeModelPicker}
-      as="form"
-      onSubmit={submit}
-      onKeyDown={onKeyDown}
-      bg="surface.raised"
-      p="0"
-      gap="0"
-      w="full"
-      maxW="440px"
-      overflow="hidden"
+  const title = "Switch model"
+  // Only a session's own header button anchors it; a pick comes from a draft and has none.
+  const anchor = session ? findModelButton(session.id) : null
+  const refusalAlert = shownRefusal && (
+    <Text
+      role="alert"
+      px="2.5"
+      py="2"
+      borderRadius="control"
+      fontSize="sm"
+      color="tone.paused.fg"
+      bg="tone.paused.bg"
     >
-      <chakra.div
-        display="flex"
-        justifyContent="space-between"
-        alignItems="baseline"
-        px="3.5"
-        py="3"
-        borderBottomWidth="1px"
-        borderColor="border"
-      >
-        <Text fontWeight="600">{title}</Text>
-        <Text fontSize="xs" color="text.dim">
-          {harness === "codex" ? "Codex" : "Claude"}
-          {blocked || pick ? "" : " · this chat only"}
+      {refusalText(shownRefusal)}
+    </Text>
+  )
+  const body = (
+    <>
+      <chakra.div display="flex" justifyContent="space-between" alignItems="center" px="3.5" py="2">
+        <Text fontWeight="400" color="text.dim">
+          {title}
         </Text>
+        {!anchor && (
+          <chakra.button
+            type="button"
+            aria-label="Close picker"
+            onClick={closeModelPicker}
+            color="text.dim"
+            fontSize="2xl"
+            fontWeight="300"
+            lineHeight="1"
+          >
+            ×
+          </chakra.button>
+        )}
       </chakra.div>
       <TextBox
         kind="search"
@@ -309,17 +432,27 @@ function ModelPicker({
           <TokenCostWarning session={session} />
         </chakra.div>
       )}
-      <chakra.div role="radiogroup" aria-label="Model" overflowY="auto" px="1.5" py="2">
+      {session?.latest_model && (
+        <LatestSwitch
+          session={session}
+          harness={harness}
+          blocked={blocked}
+          pending={pending}
+          run={run}
+          switchModel={switchModel}
+        />
+      )}
+      <chakra.div role="radiogroup" aria-label="Model" flexShrink="0" px="1.5" py="1">
         {shown.length === 0 && (
           <Text px="2.5" py="2" fontSize="sm" color="text.dim">
             No model matches.
           </Text>
         )}
         {shown.map((g) => (
-          <chakra.div key={g.family ?? "other"} pb="1">
+          <chakra.div key={g.family ?? "other"}>
             <Text
               px="2.5"
-              py="1"
+              py="0.5"
               fontSize="11px"
               letterSpacing="0.08em"
               textTransform="uppercase"
@@ -343,11 +476,10 @@ function ModelPicker({
                   w="full"
                   textAlign="left"
                   px="2.5"
-                  py="1.5"
+                  py="1"
                   borderRadius="control"
                   fontSize="sm"
-                  color={r.outdated ? "text.faint" : "text"}
-                  bg={on ? "tone.running.bg" : "transparent"}
+                  color={on ? "tone.running.fg" : r.outdated ? "text.faint" : "text"}
                   _disabled={{ opacity: 0.5, cursor: "not-allowed" }}
                 >
                   <chakra.span
@@ -362,7 +494,8 @@ function ModelPicker({
                     boxShadow={on ? "inset 0 0 0 2px var(--chakra-colors-surface-raised)" : "none"}
                   />
                   {r.label}
-                  <chakra.span ml="auto" display="flex" gap="2" fontSize="11px">
+                  <chakra.span ml="auto" display="flex" alignItems="center" gap="2" fontSize="11px">
+                    {r.current && <CurrentCheck />}
                     {r.outdated && (
                       <chakra.span color="tone.paused.fg">newer available</chakra.span>
                     )}
@@ -387,15 +520,13 @@ function ModelPicker({
       {selected && selected.efforts.length > 0 && (
         <chakra.div
           display="flex"
-          alignItems="center"
-          gap="2.5"
-          flexWrap="wrap"
+          flexDirection="column"
+          alignItems="flex-start"
+          gap="1"
           px="3.5"
-          py="2.5"
-          borderTopWidth="1px"
-          borderColor="border"
+          py="1.5"
         >
-          <Text as="span" id="picker-effort" fontSize="xs" color="text.dim" w="48px">
+          <Text as="span" id="picker-effort" fontSize="xs" color="text.dim">
             Effort
           </Text>
           <chakra.div
@@ -419,7 +550,8 @@ function ModelPicker({
                 px="2.5"
                 py="1"
                 fontSize="xs"
-                color={level === effort ? "text" : "text.dim"}
+                textTransform="capitalize"
+                color={level === effort ? "tone.running.fg" : "text.dim"}
                 fontWeight={level === effort ? "600" : "400"}
                 bg={level === effort ? "tone.running.bg" : "transparent"}
               >
@@ -429,20 +561,11 @@ function ModelPicker({
           </chakra.div>
         </chakra.div>
       )}
-      {shownRefusal && (
-        <Text
-          role="alert"
-          mx="3.5"
-          mb="2.5"
-          px="2.5"
-          py="2"
-          borderRadius="control"
-          fontSize="sm"
-          color="tone.paused.fg"
-          bg="tone.paused.bg"
-        >
-          {refusalText(shownRefusal)}
-        </Text>
+      <HarnessRow harness={harness} />
+      {anchor && refusalAlert && (
+        <chakra.div mx="3.5" mb="2.5">
+          {refusalAlert}
+        </chakra.div>
       )}
       <chakra.div
         display="flex"
@@ -450,7 +573,7 @@ function ModelPicker({
         justifyContent="flex-end"
         gap="2.5"
         px="3.5"
-        py="2.5"
+        py="2"
         borderTopWidth="1px"
         borderColor="border"
       >
@@ -489,6 +612,131 @@ function ModelPicker({
           {pick ? "Use model" : "Switch"}
         </Button>
       </chakra.div>
-    </Modal>
+    </>
+  )
+  return (
+    <PickerShell
+      anchor={anchor}
+      title={title}
+      onSubmit={submit}
+      onKeyDown={onKeyDown}
+      body={body}
+      sheetAlert={refusalAlert}
+    />
   )
 }
+
+/** A sheet without an anchor, a popover over the session's model button with one. */
+function PickerShell({
+  anchor,
+  title,
+  onSubmit,
+  onKeyDown,
+  body,
+  sheetAlert,
+}: {
+  anchor: HTMLElement | null
+  title: string
+  onSubmit: (e?: FormEvent) => void
+  onKeyDown: (e: KeyboardEvent) => void
+  body: ReactNode
+  /** The refusal, shown under the sheet's card, not in it. */
+  sheetAlert: ReactNode
+}) {
+  if (!anchor) {
+    return (
+      <Modal
+        label={title}
+        onClose={closeModelPicker}
+        onKeyDown={onKeyDown}
+        bg="transparent"
+        borderWidth="0"
+        p="0"
+        gap="2"
+        w="full"
+        maxW="320px"
+      >
+        <chakra.form
+          data-mock-part="model-switcher-sheet"
+          onSubmit={onSubmit}
+          display="flex"
+          flexDirection="column"
+          minH="0"
+          bg="surface.raised"
+          borderWidth="1px"
+          borderColor="border"
+          borderRadius="box"
+          overflow="hidden"
+        >
+          {body}
+        </chakra.form>
+        {sheetAlert}
+      </Modal>
+    )
+  }
+  return (
+    <Popover.Root
+      open
+      onOpenChange={(e) => !e.open && closeModelPicker()}
+      // A focus move (the composer takes focus when a switch settles) must not close it: the
+      // person opened it a moment ago. A click or Escape still does.
+      onFocusOutside={(e) => e.preventDefault()}
+      positioning={{
+        placement: "top-end",
+        // A tall list must shrink to fit above the button, never flip down over the page.
+        flip: false,
+        gutter: POPOVER_GUTTER,
+        fitViewport: true,
+        overflowPadding: 8,
+        // The popover sits above the whole header band, so the band stays visible.
+        getAnchorRect: () =>
+          (anchor.closest("[data-mock-part=session-header]") ?? anchor).getBoundingClientRect(),
+      }}
+      finalFocusEl={() => anchor}
+    >
+      <Portal>
+        <Popover.Positioner>
+          <Popover.Content
+            role="dialog"
+            aria-label={title}
+            bg="surface.raised"
+            borderWidth="1px"
+            borderColor="border"
+            borderRadius="14px"
+            boxShadow="lg"
+            color="text"
+            w="min(440px, calc(100vw - 16px))"
+            // Leaves the session header band visible above the popover.
+            maxH="min(680px, calc(100dvh - 160px))"
+            display="flex"
+            flexDirection="column"
+            p="0"
+            css={{ "--popover-bg": "colors.surface.raised" }}
+          >
+            {/* The mock's tail sits near the right edge, not over the anchor's centre. */}
+            <Popover.Arrow css={{ left: "auto !important", right: "24px" }}>
+              <Popover.ArrowTip borderColor="border" />
+            </Popover.Arrow>
+            <chakra.form
+              onSubmit={onSubmit}
+              onKeyDown={onKeyDown}
+              display="flex"
+              flexDirection="column"
+              minH="0"
+              borderRadius="14px"
+              overflowY="auto"
+            >
+              {body}
+            </chakra.form>
+          </Popover.Content>
+        </Popover.Positioner>
+      </Portal>
+    </Popover.Root>
+  )
+}
+
+/** The header model button of one session, found by its id so another session's button never counts. */
+const findModelButton = (sessionId: string) =>
+  [...document.querySelectorAll<HTMLElement>("[data-model-button]")].find(
+    (el) => el.dataset.modelButton === sessionId,
+  ) ?? null

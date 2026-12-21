@@ -1,5 +1,5 @@
 import { Box, chakra, Popover, Portal, Text } from "@chakra-ui/react"
-import { useEffect, useState } from "react"
+import { Fragment, useEffect, useState } from "react"
 import { Field } from "../agents/formField"
 import { fetchWorktrees, type FetchWorktrees } from "../agents/newSession"
 import { EFFORTS, HARNESSES, tierOptions, type Harness } from "../agents/tierOptions"
@@ -8,6 +8,7 @@ import type { ProjectWorktrees } from "../generated/server"
 import { useLatest } from "../hooks"
 import { modelName } from "../modelName"
 import { DEFAULT_TIER, type TierId } from "../tiers"
+import { useIsTopLayer } from "../ui/modal/layers"
 import { dropdownLook } from "../ui/text-box/look"
 import { fetchLaunchDefaults, type FetchDefaults, type LaunchDefaults } from "./chatDraftDefaults"
 import type { ChatSettings } from "./useChatDraftAutosave"
@@ -155,6 +156,10 @@ type DraftLaunchPickerProps = {
   tier?: TierId
   /** Sits in a card's header band: a quiet button with no pill border. */
   band?: boolean
+  /** The Design draft's band look: 14px text, a dimmed dot, a capitalised effort. */
+  mockLook?: boolean
+  /** The create route takes a tier, not an effort: the Effort row and its summary text are left out. */
+  noEffort?: boolean
 }
 
 function launchChoices({
@@ -164,6 +169,7 @@ function launchChoices({
   onChange,
   projectHarness,
   tier = DEFAULT_TIER,
+  noEffort,
 }: DraftLaunchPickerProps) {
   const harness =
     settings.harness === "codex" || (!settings.harness && projectHarness === "codex")
@@ -216,7 +222,7 @@ function launchChoices({
   }
   const labelOf = (list: Opt[], value: string) =>
     list.find((o) => o.value === value)?.label ?? value
-  const choices = [
+  const all = [
     {
       label: "Harness",
       value: settings.harness,
@@ -244,22 +250,31 @@ function launchChoices({
         onChange(effort && usingDefaultModel ? { effort, model: defaultModel } : { effort }),
     },
   ]
+  const choices = noEffort ? all.filter((c) => c.label !== "Effort") : all
   // The pill's text: the model and effort in use, led by the harness only when it is not Claude.
-  const summary = [
+  const parts = [
     ...(harness === "claude" ? [] : [labelOf(harnesses, harness)]),
     usingDefaultModel ? defaultModelLabel : labelOf(models, settings.model),
-    labelOf(efforts, settings.effort),
-  ].join(" · ")
-  return { choices, summary }
+    ...(noEffort ? [] : [labelOf(efforts, settings.effort)]),
+  ]
+  return { choices, parts }
 }
+
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /**
  * The harness, model and effort controls: one pill that opens a popover with all three. An unset model or effort shows what the chat will launch
  * with (`defaults`), or its plain name when the server could not say. Never "Default".
  */
 export function DraftLaunchPicker(props: DraftLaunchPickerProps) {
-  const { choices, summary } = launchChoices(props)
+  const { choices, parts } = launchChoices(props)
+  // The band shows the effort capitalised, with a dimmed dot between the parts.
+  const text = props.mockLook
+    ? parts.map((p, i) => (i === parts.length - 1 && parts.length > 1 ? capitalise(p) : p))
+    : parts
   const [open, setOpen] = useState(false)
+  // A layer while open, so Escape closes this popover and not the sheet around it.
+  useIsTopLayer(open)
   return (
     <Popover.Root
       open={open}
@@ -279,7 +294,7 @@ export function DraftLaunchPicker(props: DraftLaunchPickerProps) {
           px={props.band ? "2" : "2.5"}
           minW="0"
           maxW="100%"
-          fontSize="13px"
+          fontSize={props.mockLook ? "14px" : props.band ? "12px" : "13px"}
           color={props.band ? "text.dim" : "text"}
           flexShrink={props.band ? "1" : undefined}
           {...(props.band
@@ -292,11 +307,25 @@ export function DraftLaunchPicker(props: DraftLaunchPickerProps) {
               })}
         >
           <Text as="span" truncate>
-            {summary}
+            {text.map((p, i) => (
+              <Fragment key={p}>
+                {i > 0 &&
+                  (props.mockLook ? (
+                    <Text as="span" data-band-sep="" opacity="0.5">
+                      {" · "}
+                    </Text>
+                  ) : (
+                    " · "
+                  ))}
+                {p}
+              </Fragment>
+            ))}
           </Text>
-          <Text as="span" aria-hidden color="text.dim" fontSize="10px" flexShrink="0">
-            ▾
-          </Text>
+          {!props.band && (
+            <Text as="span" aria-hidden color="text.dim" fontSize="10px" flexShrink="0">
+              ▾
+            </Text>
+          )}
         </chakra.button>
       </Popover.Trigger>
       <Portal>

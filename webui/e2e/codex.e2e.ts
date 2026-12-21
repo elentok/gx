@@ -75,7 +75,9 @@ test("117. Default harness setting", async ({ page, start }) => {
   const before = await sessions(fixture)
   await go(page, "#/agents")
   await openNewAgent(page)
-  await expect(newForm(page).getByRole("combobox", { name: "Harness" })).toHaveValue("codex")
+  await newForm(page).getByRole("button", { name: "Chat settings" }).click()
+  await expect(page.getByRole("combobox", { name: "Harness" })).toHaveValue("codex")
+  await page.keyboard.press("Escape")
   await promptBox(page).fill("hello codex")
   await createButton(page).click()
   const fresh = await created(fixture, before)
@@ -100,11 +102,16 @@ test("117. Default harness setting", async ({ page, start }) => {
   const claude = all.find((s) => s.project === "demo" && !s.queue && s.model)!
   const switched = all.find((s) => s.project === "dotfiles")!
   await label(claude)
-  await expect(page.getByText(new RegExp(`^Claude ${claude.model}$`, "i"))).toBeVisible()
+  // The header no longer names the harness; the model is the composer's model button.
+  const modelButton = (model: string) =>
+    page
+      .getByRole("form", { name: "Composer" })
+      .getByRole("button", { name: new RegExp(model, "i") })
+  await expect(modelButton(claude.model!)).toBeVisible()
   await expect(await menu()).toContainText(new RegExp(`Worker.*Effort.*${claude.effort}`))
   await closeMenu()
   await label(fresh)
-  await expect(page.getByText(new RegExp(`^Codex ${fresh.model}$`, "i"))).toBeVisible()
+  await expect(modelButton(fresh.model!)).toBeVisible()
   await expect(await menu()).toContainText(new RegExp(`Worker.*Effort.*${fresh.effort}`))
   await closeMenu()
   await label(switched)

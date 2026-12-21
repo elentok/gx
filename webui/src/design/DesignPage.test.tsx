@@ -308,7 +308,7 @@ test.each([
     )
     fireEvent.click(await screen.findByRole("button", { name: "Start design session" }))
     if (role === "design") {
-      const picker = within(await screen.findByRole("dialog", { name: "Pick another model" }))
+      const picker = within(await screen.findByRole("dialog", { name: "Switch model" }))
       expect(picker.getByRole("alert").textContent).toContain("old-model is v1")
       expect(openDesign).not.toHaveBeenCalled()
       await picker.findByRole("radio", { name: /gpt-6.1-sol/i })
@@ -336,7 +336,7 @@ test("a live session makes the page forget a failed v1 start", async () => {
   router.setSessions([session("a", { status: { state: "exited" } })])
   fireEvent.click(await screen.findByRole("button", { name: "Continue" }))
   await waitFor(() => expect(openDesign).toHaveBeenCalledWith({ epic: "gx:a" }))
-  expect(screen.queryByRole("dialog", { name: "Pick another model" })).toBeNull()
+  expect(screen.queryByRole("dialog", { name: "Switch model" })).toBeNull()
   expect(screen.queryByText("old-model is v1")).toBeNull()
   expect(router.state.location.state).toEqual({ other: "kept" })
 })

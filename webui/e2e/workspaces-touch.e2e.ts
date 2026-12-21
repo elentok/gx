@@ -307,7 +307,7 @@ test("Workspaces touch", async ({ page, start }) => {
   await expect(chatProject).toHaveValue("demo")
   await chatForm.getByRole("textbox", nav("Title")).fill("demo-made")
   await chatForm.getByRole("textbox", nav("First prompt")).fill("hi")
-  await chatForm.getByRole("button", nav("Create chat")).click()
+  await chatForm.getByRole("button", nav("Start chat")).click()
   await expect(chatForm).toHaveCount(0)
   await goto(page, "#/stats")
   await formsShow("demo")

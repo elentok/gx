@@ -3,9 +3,8 @@ import type { SessionInfo } from "../generated/server"
 import { openModelPicker } from "../shell/modelPickerOpen"
 import { headerButtonStyle } from "./headerButton"
 import { LinkButton } from "./LinkButton"
-import { OutdatedModel } from "./OutdatedModel"
 
-/** The footer model name: the outdated popover, the picker button, or plain text. */
+/** The footer model name: the switcher button, or plain text while a switch runs. */
 export function ModelName({
   session,
   text,
@@ -21,16 +20,14 @@ export function ModelName({
     </chakra.span>
   )
   if (switching) return plain
-  if (session.latest_model) return <OutdatedModel session={session} text={text} />
-  if (session.design) return plain
   return (
     <LinkButton
       data-testid="model-name-button"
+      data-model-button={session.id}
       font="inherit"
       color="inherit"
       minW="0"
       style={headerButtonStyle}
-      _hover={{ textDecoration: "underline" }}
       onClick={() => openModelPicker({ session })}
     >
       {/* The button is a flex box, which cannot show an ellipsis itself; its text can. */}

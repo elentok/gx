@@ -302,7 +302,11 @@ export function AgentComposer({
       {crashed ? (
         <CrashedComposer session={session} />
       ) : onUnlock ? (
-        <LockedComposer session={session} onUnlock={onUnlock} />
+        <LockedComposer
+          session={session}
+          onUnlock={onUnlock}
+          history={session.offers_history ? history.open : undefined}
+        />
       ) : (
         <ComposerImages state={images} inputRef={attach.inputRef} send={sendSlot}>
           {insetActions ? prompt : prompt()}

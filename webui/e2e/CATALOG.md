@@ -1134,10 +1134,11 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     744px the image badge is still before Start design; at 390px the ⋯ ends the title row of the design draft page,
     then of a chat draft page (second start, `chat-draft`) and of an archived epic page (third start,
     `bulk-actions`, after `gx server epics archive demo:bulk-merged`));
-  - **24. Phone, Design page** (Send is dimmed until an answer exists and named "Send" on a phone; a swipe right on a
-    question card, with one question too, leaves the sidebar closed and a swipe left moves to the next question; at
-    390px the footer is one row of the Add a note row, the composer menu and Send with a 44px row and Send, no separator
-    and 12px above, none below; a visual viewport 300px shorter with the question box focused hides the title block
+  - **24. Phone, Design page** (Send is dimmed until an answer exists and named "Send answers"
+    on a phone; a swipe right on a question card, with one question too, leaves the sidebar closed and a swipe left
+    moves to the next question; at 390px the footer is one row of the Add a note row and Send with a 44px row and
+    a 44px-tall Send pill, the composer menu in the band above, no separator and 12px above and below;
+    a visual viewport 300px shorter with the question box focused hides the title block
     and leaves the tabs with the ⋯ at the end of the View toggle's row, and restoring it brings the title back with
     the ⋯ ending its row; a chat page (second start, `workspaces`) has the same placement; the ⋯ menu shows Effort
     and Tier but no Model row, the footer reads the model, and "Open design epic" reaches the epic page; Auto menu shows
@@ -1737,7 +1738,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - with auto-queue on and the map at `branch` (the scenario's `switch-design-impl` epic), "Queuing
     switch-design in …"
     shows and a switch through the route (no popover or chord on a session already on the newest model) removes it. The
-    "Countdown stopped" text is an OS banner, so the page cannot show it. Footer and popover (stories 17, 18, 25 to 31,
+    page's notice is the "Switched to" line; the "Countdown stopped" text is an OS banner. After the switch the
+    session info and the header model name show the switched model. Footer and popover (stories 17, 18, 25 to 31,
     41, 44, 45; the fixture sets the global tiers `agents.claude.model=fable` and `agents.codex.model=gpt-5.4-codex`,
     which the server matches against): the fresh Claude chat on the lagging `fable` alias shows the footer name red
     (`outdated-model`) and its picker has no token warning;

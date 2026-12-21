@@ -36,6 +36,7 @@ export function StartButton({
       aria-disabled={disabled || undefined}
       aria-describedby={reason ? reasonId : undefined}
       {...sendPill}
+      px="11px"
       _disabled={blockedLook}
       {...tip}
       onClick={(e) => {

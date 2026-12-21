@@ -6,6 +6,21 @@ import (
 	"github.com/elentok/gx/commandlist"
 )
 
+func TestSkippedEfforts(t *testing.T) {
+	t.Parallel()
+	list := []commandlist.Model{
+		{Value: "opus", ID: "claude-opus-5-5", Efforts: []string{"low"}},
+		{Value: "default", ID: "claude-sonnet-5-5", Efforts: []string{"low", "medium", "high"}},
+	}
+	got, _ := skippedEfforts(list, "claude-sonnet-5-5")
+	if len(got) != 3 {
+		t.Fatalf("default row efforts = %v, want low, medium, high", got)
+	}
+	if got, _ := skippedEfforts(list, "unknown"); got != nil {
+		t.Fatalf("unknown efforts = %v, want none", got)
+	}
+}
+
 func TestDefaultModel(t *testing.T) {
 	t.Parallel()
 	claude := []commandlist.Model{{Value: "opus", ID: "claude-opus-4-5"}, {Value: "default", ID: "claude-sonnet-4-5"}}

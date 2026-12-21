@@ -62,7 +62,7 @@ export async function costPopoverSteps(page: Page, fixture: Fixture) {
     await open(s)
     await expect(figure(page)).toHaveText(total(s))
     await expect(figure(page)).toHaveAttribute("data-tone", "regular")
-    await expect(figure(page)).toHaveCSS("text-decoration-style", "dotted")
+    await expect(figure(page)).toHaveCSS("text-decoration-line", "none")
     await openPopover()
     await expect(dialog(page).getByText(total(s), { exact: true })).toBeVisible()
     await closePopover()

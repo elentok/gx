@@ -12,7 +12,11 @@ import {
 } from "./agentsKit"
 import { expect, flag, test } from "./fixture"
 
-const tierSelect = (page: Page) => newForm(page).getByRole("combobox", { name: "Tier" })
+// The band's popover holds the tier's model; it renders outside the dialog.
+const modelSelect = async (page: Page) => {
+  await newForm(page).getByRole("button", { name: "Chat settings" }).click()
+  return page.getByRole("combobox", { name: "Model" })
+}
 
 const newSession = async (page: Page) => {
   await openNewAgent(page)
@@ -28,12 +32,14 @@ test("95. New Agents tab session tiers", async ({ page, start }) => {
   await newSession(page)
 
   // Three tiers, each with the model it runs under; Worker is the default.
-  await expect(tierSelect(page).locator("option")).toHaveText([
-    "Light (Claude Haiku)",
-    "Worker (Claude Sonnet 5.5)",
-    "Strongest (Claude Opus)",
+  const models = await modelSelect(page)
+  await expect(models.locator("option")).toHaveText([
+    "Claude Sonnet 5.5",
+    "Claude Haiku",
+    "Claude Opus",
   ])
-  await expect(tierSelect(page)).toHaveValue("worker")
+  await expect(models).toHaveValue("")
+  await page.keyboard.press("Escape")
   await promptBox(page).fill("worker words")
   await createButton(page).click()
   const worker = await created(fixture, before)
@@ -44,7 +50,8 @@ test("95. New Agents tab session tiers", async ({ page, start }) => {
 
   // Strongest launches with the strongest model and effort.
   await newSession(page)
-  await tierSelect(page).selectOption("strongest")
+  await (await modelSelect(page)).selectOption({ label: "Claude Opus" })
+  await page.keyboard.press("Escape")
   await promptBox(page).fill("strongest words")
   await createButton(page).click()
   const strongest = await created(fixture, [...before, worker])

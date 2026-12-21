@@ -266,7 +266,7 @@ func RecordSwitch(meta *Meta, model, effort, tierModel string, list []modelrules
 	if !meta.SwitchUnconfirmed {
 		meta.SwitchPrev = &SwitchTarget{Model: meta.Model, Effort: meta.Effort, ByHand: meta.SwitchedByHand}
 	}
-	meta.SwitchUnconfirmed = true
+	meta.SwitchUnconfirmed, meta.HandoffTier = true, false
 	meta.SwitchedAt = now
 	meta.Model, meta.Effort = model, effort
 	meta.SwitchedByHand = meta.Tier == "" || !sameModel(list, tierModel, model)

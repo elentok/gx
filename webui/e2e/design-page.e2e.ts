@@ -164,10 +164,12 @@ test.describe("74. Question sheet layout (+75)", () => {
       expect(oneLine, "tablet footer label wraps").toBeLessThanOrEqual(lines)
     }
     const sendBox = (await send.boundingBox())!
+    // The header band (model, expand, menu) sits above the bottom row, so only the bottom row is compared.
     for (const b of await composer.getByRole("button").all()) {
       const box = await b.boundingBox()
       if (
         box &&
+        box.y + box.height > sendBox.y &&
         (await b.getAttribute("aria-label")) !== "Send answers" &&
         (await renderedText(b)) !== "Send answers"
       )

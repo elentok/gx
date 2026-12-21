@@ -58,7 +58,7 @@ test("202. Context badge (stories 1 to 28)", async ({ page, start }) => {
   await open(green)
   await expect(composer(page)).toBeVisible()
   await expect(composer(page).getByTestId("footer-line")).toContainText(MODEL)
-  await expect(page.getByTestId("page-header-meta")).not.toContainText(MODEL)
+  await expect(page.getByTestId("page-header-meta").getByTestId("model-name-button")).toHaveCount(0)
   await expect(badge(page)).toHaveText("40K")
   await expect(badge(page)).toHaveAttribute("data-tone", "done")
 
@@ -66,8 +66,9 @@ test("202. Context badge (stories 1 to 28)", async ({ page, start }) => {
   await page.setViewportSize({ width: 320, height: 900 })
   await expect(badge(page)).toBeVisible()
   await expect(ring(page)).toBeVisible()
-  const modelBox = (await footer(page).getByTestId("header-model").boundingBox())!
-  expect(modelBox.width).toBeGreaterThan(24)
+  await expect
+    .poll(async () => (await footer(page).getByTestId("header-model").boundingBox())?.width ?? 0)
+    .toBeGreaterThan(24)
   await page.setViewportSize({ width: 1280, height: 900 })
 
   // Stories 10, 13, 5, 4: the popover, then a usage line grows the count and the ring with no reload.

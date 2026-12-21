@@ -27,7 +27,11 @@ func TestRecordSwitch(t *testing.T) {
 		"no configured model keeps the flag":   {sessions.Meta{Tier: "worker", Model: "opus"}, "sonnet", "", true},
 	} {
 		meta := tc.meta
+		meta.HandoffTier = true
 		sessions.RecordSwitch(&meta, tc.model, "high", tc.tierModel, switchList, now)
+		if meta.HandoffTier {
+			t.Errorf("%s: HandoffTier still set after the switch", name)
+		}
 		if meta.Model != tc.model || meta.Effort != "high" || meta.Tier != tc.meta.Tier {
 			t.Errorf("%s: model/effort/tier = %q/%q/%q", name, meta.Model, meta.Effort, meta.Tier)
 		}

@@ -6,10 +6,11 @@ import { BLOCKED_LOGINS, OPEN_LOGINS } from "../claude/claudeTestKit"
 import type { ClaudeLoginState } from "../generated/claudelogin"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import { postOpenDesign, postResumeSession } from "../design/open"
-import { OutdatedModel } from "../design/OutdatedModel"
 import type { SessionInfo, SessionModelRow, SessionModelsResponse } from "../generated/server"
+import { modelName } from "../modelName"
 import { renderThemed } from "../ui/render"
-import { ModelPickerHost } from "./ModelPickerHost"
+import { ModelName } from "../design/ModelName"
+import { ModelPickerHost, POPOVER_GUTTER } from "./ModelPickerHost"
 import { closeModelPicker, openModelPicker } from "./modelPickerOpen"
 import { buildGroups, effortFor } from "./modelPickerList"
 
@@ -192,6 +193,60 @@ describe("filter and focus", () => {
   })
 })
 
+describe("the look", () => {
+  test("the harness reads Claude Code and the Effort label sits on its own line above the control", async () => {
+    open({ harness: "claude" })
+    await screen.findByRole("radio", { name: "high" })
+    expect(screen.getByTestId("harness-row").textContent).toBe("HarnessClaude Code")
+    const label = screen.getByText("Effort")
+    const control = screen.getByRole("radiogroup", { name: "Effort" })
+    expect(label.parentElement).toBe(control.parentElement)
+    expect(getComputedStyle(label.parentElement as HTMLElement).flexDirection).toBe("column")
+  })
+})
+
+describe("the popover placement", () => {
+  test("with the model button low in the viewport, it opens above it with the caret", async () => {
+    const band = document.createElement("div")
+    band.dataset.mockPart = "session-header"
+    const button = document.createElement("button")
+    button.dataset.modelButton = "s1"
+    band.append(button)
+    document.body.append(band)
+    const rect = { top: 700, bottom: 730, left: 100, right: 360, width: 260, height: 30 } as DOMRect
+    band.getBoundingClientRect = () => rect
+    try {
+      open({ harness: "claude" })
+      const dialog = await screen.findByRole("dialog", { name: "Switch model" })
+      const positioner = dialog.parentElement as HTMLElement
+      await waitFor(() => expect(dialog.getAttribute("data-placement")).toMatch(/^top/))
+      expect(positioner.querySelector("[data-part=arrow]")).not.toBeNull()
+    } finally {
+      band.remove()
+    }
+  })
+})
+
+describe("the mock's look", () => {
+  test("the popover sits 10px above the band: the gutter plus the arrow's 6px", () => {
+    expect(POPOVER_GUTTER + 6).toBe(10)
+  })
+
+  test("the footer model button is plain: no underline on hover and no icon", () => {
+    const { container } = renderThemed(
+      <ModelName session={chat()} text="Sonnet" switching={false} />,
+    )
+    const button = container.querySelector("[data-model-button]") as HTMLElement
+    expect(button.querySelector("svg")).toBeNull()
+    const own = button.className.split(" ").filter(Boolean)
+    const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("")
+    const rules = css.match(/[^{}]+\{[^{}]*\}/g) ?? []
+    const mine = rules.filter((r) => own.some((c) => r.includes(`.${c}`)))
+    expect(mine.length).toBeGreaterThan(0)
+    expect(mine.join("")).not.toMatch(/text-decoration[^;}]*underline/)
+  })
+})
+
 describe("effort", () => {
   test("starts on the session's effort and shows only the model's own efforts", async () => {
     open()
@@ -254,6 +309,16 @@ describe("effort", () => {
     expect(screen.getByRole("status").textContent).toContain("working")
   })
 
+  test("Sonnet 5.5 shows the Effort row with the session effort selected", async () => {
+    open(
+      { harness: "claude", model: "claude-sonnet-5-5", effort: "medium" },
+      list(row("claude-sonnet-5-5", { current: true, family: "sonnet" })),
+    )
+    await screen.findByRole("radio", { name: /Sonnet 5.5/ })
+    expect(screen.getByRole("radiogroup", { name: "Effort" })).toBeTruthy()
+    expect(screen.getByRole("radio", { name: "medium" }).getAttribute("aria-checked")).toBe("true")
+  })
+
   test("a model with no effort control shows none", async () => {
     open({}, list(row("gpt-5.5-sol", { current: true, efforts: [] })))
     await screen.findByRole("radio", { name: /GPT-5.5-Sol/ })
@@ -293,6 +358,46 @@ describe("switching", () => {
     fireEvent.keyDown(filter, { key: "Escape" })
     expect(screen.queryByPlaceholderText("Filter models…")).toBeNull()
     expect(switchModel).not.toHaveBeenCalled()
+  })
+
+  describe.each([
+    ["popover", "s1", true],
+    ["centred sheet", "other", false],
+  ])("anchoring: %s", (_, buttonOf, anchored) => {
+    const setup = () => {
+      const switchModel = vi.fn(async () => ({}))
+      renderHost(
+        <button type="button" data-model-button={buttonOf}>
+          model
+        </button>,
+      )
+      act(() => openModelPicker({ session: chat(), fetchModels: async () => MODELS, switchModel }))
+      return switchModel
+    }
+
+    test("shows the arrow only when the same session's button is on the page", async () => {
+      setup()
+      await screen.findByPlaceholderText("Filter models…")
+      expect(!!document.querySelector("[data-part=arrow]")).toBe(anchored)
+      expect(document.querySelector('[aria-modal="true"]') === null).toBe(anchored)
+    })
+
+    test("arrows, Enter and Esc work", async () => {
+      const switchModel = setup()
+      const filter = await screen.findByPlaceholderText("Filter models…")
+      await screen.findByRole("radio", { name: /GPT-6.1-Sol/ })
+      fireEvent.keyDown(filter, { key: "ArrowUp" })
+      fireEvent.keyDown(filter, { key: "ArrowLeft" })
+      fireEvent.submit(filter.closest("form")!)
+      await waitFor(() => expect(screen.queryByPlaceholderText("Filter models…")).toBeNull())
+      expect(switchModel).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ model: "gpt-6.1-sol", effort: "low" }),
+      )
+      act(() => openModelPicker({ session: chat(), fetchModels: async () => MODELS, switchModel }))
+      fireEvent.keyDown(await screen.findByPlaceholderText("Filter models…"), { key: "Escape" })
+      await waitFor(() => expect(screen.queryByPlaceholderText("Filter models…")).toBeNull())
+      expect(switchModel).toHaveBeenCalledTimes(1)
+    })
   })
 
   test("a refusal shows inside the open dialog", async () => {
@@ -350,6 +455,20 @@ describe("a Codex v1 refusal", () => {
   afterEach(() => vi.unstubAllGlobals())
 
   const use = () => screen.getByRole("button", { name: "Use model" }) as HTMLButtonElement
+
+  test("a pick selects the model's default effort and shows the refusal below the card", async () => {
+    server(refusal("design"))
+    renderHost()
+    act(() => {
+      void postOpenDesign({ epic: "gx:m" })
+    })
+
+    fireEvent.click(await screen.findByRole("radio", { name: /GPT-6.1-Sol/ }))
+    expect(screen.getByRole("radio", { name: "high" }).getAttribute("aria-checked")).toBe("true")
+    const alert = screen.getByRole("alert")
+    expect(alert.closest("form")).toBeNull()
+    expect(screen.getByRole("button", { name: "Close picker" })).toBeTruthy()
+  })
 
   test.each([
     ["open", postOpenDesign, { epic: "gx:m" }, "/v1/designs/open"],
@@ -413,13 +532,13 @@ describe("a Codex v1 refusal", () => {
 
   test("a refused one-click switch opens Switch model with the refusal", async () => {
     const { posts } = server(refusal("design"))
-    renderHost(
-      <OutdatedModel session={chat({ design: true, latest_model: "gpt-6.1-sol" })} text="old" />,
-    )
-    fireEvent.click(screen.getByTestId("outdated-model"))
+    renderHost()
+    act(() => openModelPicker({ session: chat({ design: true, latest_model: "gpt-6.1-sol" }) }))
     fireEvent.click(await screen.findByRole("button", { name: /^Switch to / }))
     const dialog = await screen.findByRole("dialog", { name: "Switch model" })
-    expect(within(dialog).getByRole("alert").textContent).toContain("old-model")
+    await waitFor(() =>
+      expect(within(dialog).getByRole("alert").textContent).toContain("old-model"),
+    )
     expect(await within(dialog).findByRole("radio", { name: /GPT-6.1-Sol/ })).toBeTruthy()
     expect(posts).toHaveLength(1)
   })
@@ -430,6 +549,68 @@ describe("a Codex v1 refusal", () => {
     fireEvent.click(await screen.findByRole("radio", { name: /GPT-6.1-Sol/ }))
     fireEvent.click(switchButton())
     await expectWorkerDialog()
+  })
+})
+
+describe("the latest model and the harness", () => {
+  const latest = (over: Partial<SessionInfo> = {}) =>
+    open({ latest_model: "gpt-6.1-sol", latest_effort: "high", ...over })
+
+  test("shows a check on the current model and the harness dimmed, read-only", async () => {
+    open()
+    await screen.findByRole("radio", { name: /GPT-6.1-Sol/ })
+    expect(
+      within(screen.getByRole("radio", { name: /GPT-5.5-Sol/ })).getByTestId("current-check"),
+    ).toBeTruthy()
+    expect(screen.getAllByTestId("current-check")).toHaveLength(1)
+    const harness = screen.getByTestId("harness-row")
+    expect(harness.textContent).toBe("HarnessCodex")
+    expect(within(harness).queryByRole("button")).toBeNull()
+  })
+
+  test("Switch to latest posts the latest model and keeps the effort", async () => {
+    const switchModel = latest()
+    const button = await screen.findByRole("button", { name: /^Switch to / })
+    expect(button.textContent).toBe(`Switch to ${modelName("gpt-6.1-sol", "codex")}`)
+    expect(screen.getByTestId("latest-note").textContent).toContain("Keeps effort high")
+    fireEvent.click(button)
+    await waitFor(() => expect(switchModel).toHaveBeenCalledOnce())
+    expect((switchModel.mock.calls[0] as unknown[])[0]).toMatchObject({
+      model: "gpt-6.1-sol",
+      effort: "high",
+    })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  })
+
+  test("says when the effort changes", async () => {
+    latest({ latest_effort: "medium" })
+    await screen.findByRole("button", { name: /^Switch to / })
+    expect(screen.getByTestId("latest-note").textContent).toContain("Changes effort to medium")
+  })
+
+  test("names every matching tier and links to Models settings; no tier, no note", async () => {
+    latest({ latest_tiers: ["worker", "light"] })
+    const note = await screen.findByTestId("tiers-note")
+    expect(note.textContent).toContain("worker, light tiers")
+    expect(
+      within(note).getByRole("link", { name: "Open Models settings" }).getAttribute("href"),
+    ).toBe("#/settings/s/models")
+    cleanup()
+    latest()
+    await screen.findByRole("button", { name: /^Switch to / })
+    expect(screen.queryByTestId("tiers-note")).toBeNull()
+  })
+
+  test("a chat with no newer model has no one-click switch", async () => {
+    open()
+    await screen.findByRole("radio", { name: /GPT-6.1-Sol/ })
+    expect(screen.queryByRole("button", { name: /^Switch to / })).toBeNull()
+  })
+
+  test("a working agent disables Switch to latest", async () => {
+    latest({ status: { state: "working" } })
+    const button = (await screen.findByRole("button", { name: /^Switch to / })) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
   })
 })
 

@@ -276,6 +276,15 @@ test("Remove draft is in the composer menu, and Start does not wrap", async () =
   expect(getComputedStyle(start()).whiteSpace).toBe("nowrap")
 })
 
+test("the card holds the prompt, the attach button and the Start pill, with no expand icon", async () => {
+  await mount(fakeDrafts({ slug: "my-epic", idea: "y" }))
+  const card = screen.getByLabelText("Composer")
+  expect(card.contains(screen.getByRole("button", { name: /add image/i }))).toBe(true)
+  expect(card.contains(start())).toBe(true)
+  expect(card.contains(screen.getByRole("textbox", { name: "Prompt" }))).toBe(true)
+  expect(screen.queryByRole("button", { name: /expand/i })).toBeNull()
+})
+
 test("a blocked Start does nothing on click or Enter in the slug field", async () => {
   const open = vi.fn<OpenDesign>(async () => ({ refused: false }) as never)
   await mount(fakeDrafts({ slug: "", idea: "an idea" }), { open })
@@ -963,6 +972,48 @@ describe("History", () => {
     for (const name of ["Load theirs", "Keep mine"])
       expect(screen.getByRole("button", { name })).toBeTruthy()
     expect(prompt().value).toBe("mine")
+  })
+})
+
+describe("the launch picker", () => {
+  const picker = () => screen.getByRole("button", { name: "Design settings" })
+  const pick = (name: string, value: string) =>
+    fireEvent.change(screen.getByRole("combobox", { name }), { target: { value } })
+
+  test("the band is one button: model, a dimmed separator, then a capitalised effort", async () => {
+    vi.useFakeTimers()
+    await mount(
+      fakeDrafts({
+        slug: "fresh",
+        idea: "an idea",
+        launch: { harness: "", model: "claude-opus-4-1", effort: "high" },
+      }),
+    )
+    const band = picker()
+    expect(band.textContent).toContain("High")
+    expect(band.textContent).not.toContain("high")
+    expect(band.querySelectorAll("[data-band-sep]")).toHaveLength(1)
+    await act(async () => void fireEvent.click(band))
+    expect(screen.getByRole("combobox", { name: "Effort" })).toBeTruthy()
+  })
+
+  test("an editable harness: changing it on a project-default draft clears model and effort", async () => {
+    vi.useFakeTimers()
+    const fake = fakeDrafts({
+      slug: "fresh",
+      idea: "an idea",
+      launch: { harness: "", model: "claude-opus-4-1", effort: "high" },
+    })
+    await mount(fake, {
+      defaults: { default: "claude", projects: [{ project: "gx", harness: "claude" }] },
+    })
+    await act(async () => void fireEvent.click(picker()))
+    const harness = screen.getByRole("combobox", { name: "Harness" }) as HTMLSelectElement
+    expect(harness.value).toBe("")
+    expect(harness.textContent).toContain("Project default (Claude)")
+    pick("Harness", "codex")
+    await wait(800)
+    expect(fake.stored.launch).toEqual({ harness: "codex", model: "", effort: "" })
   })
 })
 

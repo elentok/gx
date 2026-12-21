@@ -259,13 +259,19 @@ test("205. Model switch", async ({ page, start }) => {
   await expect(sessionMenu).not.toContainText("switched by hand")
   await page.keyboard.press("Escape")
 
-  // Stories 25, 33, 34: a chat on the lagging `fable` alias shows the footer name red at once; a chat on the latest
-  // model and a chat on an unparseable id show it plain. (An empty model list is a server rule: modelrules tests.)
+  // Stories 25, 33, 34: a chat on the lagging `fable` alias offers the one-click switch in the popover; a chat on
+  // the latest model and a chat on an unparseable id do not. (An empty model list is a server rule: modelrules tests.)
   await setBehaviour("gpt-5.5-codex", "")
   await setBehaviour("opus", "")
-  const outdated = page.getByTestId("outdated-model")
+  const modelButton = page.getByTestId("model-name-button")
+  const popover = page.getByRole("dialog", nav("Switch model"))
   await go(page, `#/agents/${claudeFresh.id}`)
-  await expect(outdated).toBeVisible({ timeout: 15_000 })
+  await expect(modelButton).toBeVisible({ timeout: 15_000 })
+  await modelButton.click()
+  await expect(popover.getByRole("button", { name: /^Switch to / })).toBeVisible({
+    timeout: 15_000,
+  })
+  await page.keyboard.press("Escape")
   // Story 31: the chat with no turns shows no token warning in the picker.
   const warning = page.getByTestId("token-cost-warning")
   dialog = await openPicker(page, claudeFresh, 6)
@@ -273,23 +279,18 @@ test("205. Model switch", async ({ page, start }) => {
   await page.keyboard.press("Escape")
   await startSwitch(claudeFresh, "claude", /Fable 5\.2/)
   await expect(footer).toContainText("Fable")
-  await expect(outdated).toHaveCount(0)
   await startSwitch(claudeFresh, "claude", /mystery-model/)
   await expect(footer).toContainText("mystery-model")
-  await expect(outdated).toHaveCount(0)
-  await expect(page.getByTestId("model-name-button")).toBeVisible()
+  await expect(modelButton).toBeVisible()
 
-  // Stories 44, 45: the plain name in a chat opens the picker; the red popover's "Choose another model" does too.
-  await page.getByTestId("model-name-button").click()
-  await expect(page.getByRole("dialog", nav("Switch model"))).toBeVisible()
-  await page.keyboard.press("Escape")
-  await expect(page.getByRole("dialog", nav("Switch model"))).toHaveCount(0)
-  await go(page, `#/agents/${codex.id}`)
-  await outdated.click()
-  const popover = page.getByRole("dialog", nav("Newer model"))
+  // Stories 44, 45: the model name in a chat opens the switcher.
+  await modelButton.click()
   await expect(popover).toBeVisible()
-  await popover.getByRole("button", nav("Choose another model")).click()
-  await expect(page.getByRole("dialog", nav("Switch model"))).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(popover).toHaveCount(0)
+  await go(page, `#/agents/${codex.id}`)
+  await modelButton.click()
+  await expect(popover.getByRole("radio", { name: /GPT/ }).first()).toBeVisible()
   await page.keyboard.press("Escape")
 
   // Stories 17, 18: the history chat shows the token warning in the picker and the popover with the same text,
@@ -299,7 +300,7 @@ test("205. Model switch", async ({ page, start }) => {
     "Changing the model costs tokens. The whole chat is sent again at the new model's price.",
   )
   await page.keyboard.press("Escape")
-  await outdated.click()
+  await modelButton.click()
   await expect(popover.getByTestId("token-cost-warning")).toHaveText(
     "Changing the model costs tokens. The whole chat is sent again at the new model's price.",
   )
@@ -308,17 +309,17 @@ test("205. Model switch", async ({ page, start }) => {
   // Story 30: on a stopped session the popover button is disabled with the resume note.
   await fixture.cli("agents", "stop", codex.id)
   await go(page, `#/agents/${codex.id}`)
-  await outdated.click()
-  await expect(popover.getByTestId("outdated-note")).toHaveText("Resume the session to switch.")
-  await expect(popover.getByRole("button", nav("Switch to Codex GPT-5.5-Codex"))).toBeDisabled()
+  await modelButton.click()
+  await expect(popover.getByText("Resume the session to switch.")).toBeVisible()
+  await expect(switchButton).toBeDisabled()
   await page.keyboard.press("Escape")
 
   // Story 30: while the agent works (the fixture's slow Claude chat) the popover button is disabled with the wait note.
   await go(page, `#/agents/${claudeWorking.id}`)
-  await outdated.click()
-  await expect(popover.getByTestId("outdated-note")).toHaveText(
-    "The agent is working. Wait until it is idle to switch.",
-  )
+  await modelButton.click()
+  await expect(
+    popover.getByText("The agent is working. Wait until it is idle to switch."),
+  ).toBeVisible()
   await expect(popover.getByRole("button", nav("Switch to Claude Fable 5.2"))).toBeDisabled()
   await page.keyboard.press("Escape")
   await fixture.cli("agents", "resume", codex.id)
@@ -330,8 +331,8 @@ test("205. Model switch", async ({ page, start }) => {
   await go(page, `#/agents/${codex.id}`)
   // The page keeps re-rendering while the resumed agent settles, which can close the popover under the click.
   await expect(async () => {
-    if (!(await popover.isVisible())) await outdated.click()
-    await expect(popover.getByTestId("outdated-note")).toHaveText(
+    if (!(await popover.isVisible())) await modelButton.click()
+    await expect(popover.getByTestId("latest-note")).toHaveText(
       "Keeps effort medium. Only this session changes.",
       {
         timeout: 1_000,
@@ -353,14 +354,13 @@ test("205. Model switch", async ({ page, start }) => {
   await go(page, `#/agents/${design0.id}`)
   // The design session has open questions, so its chat starts in Questions, with no composer.
   await pickView(page, "Chat")
-  await outdated.click()
+  await modelButton.click()
   await expect(popover.getByTestId("tiers-note")).toContainText(
     /Settings use .* for the .* tiers?\./,
   )
   await expect(popover.getByTestId("tiers-note")).toContainText(
     "This switch does not change Settings.",
   )
-  await expect(popover.getByRole("button", nav("Choose another model"))).toHaveCount(0)
   // The popover re-mounts while the design session's state ticks, so a stability-checked click never lands.
   await popover.getByRole("link", nav("Open Models settings")).dispatchEvent("click")
   await expect(page).toHaveURL(/#\/settings\/s\/models/)
@@ -368,9 +368,10 @@ test("205. Model switch", async ({ page, start }) => {
   await expect(notes.first()).toContainText("fable resolves to claude-fable-5-1")
   await expect(page.getByText("gpt-5.4-codex resolves")).toHaveCount(0)
 
-  // Story 43: a switch on the design session stops the auto-advance countdown and the auto-queue one. (The "Countdown
-  // stopped" text is an OS banner, so the page cannot show it: the countdown going away is what the flow sees.)
-  // A refused switch (a stale state token) leaves the countdown running.
+  // Story 43: a switch on the design session stops the auto-advance countdown and the auto-queue one. The page's
+  // notice is the "Switched to" line; the server's "Countdown stopped" text is an OS banner, not page text.
+  // A refused switch (a stale state token) leaves the countdown running. After the switch the session runs on the
+  // switched model.
   await setBehaviour("opus", "")
   const design = (await sessions(fixture)).find((s) => s.design)!
   await go(page, "#/d/demo:switch-design")
@@ -399,7 +400,7 @@ test("205. Model switch", async ({ page, start }) => {
   expect(stale.refused).toBe(true)
   await expect(advancing).toBeVisible()
   // The design chat's composer is off, so the chord has no focus to start from: the footer's model button opens the
-  // "Newer model" popover, whose button switches in one step.
+  // switcher, whose "Switch to latest" button switches in one step.
   const switchDesign = async () => {
     await go(page, `#/agents/${design.id}`)
     await composerForm.getByRole("button", { name: / · (low|medium|high|xhigh)$/ }).click()
@@ -411,18 +412,20 @@ test("205. Model switch", async ({ page, start }) => {
   await go(page, "#/d/demo:switch-design")
   await expect(page.getByRole("region", nav("Chat"))).toContainText("the scripted run is over")
   await expect(advancing).toHaveCount(0)
+  // The restarted session runs on the switched model, in the session info and the header name.
+  await expect(async () => {
+    expect((await sessions(fixture)).find((s) => s.id === design.id)!.model).toContain("fable-5-2")
+  }).toPass({ timeout: 15_000 })
+  await expect(page.getByTestId("model-name-button")).toContainText("Fable")
   // Story 29: the switch changed the session only, not Settings.
   expect((await fixture.cli("config", "get", "agents.claude.model")).trim()).toBe("fable")
 
-  // Story 44: on a design session already on the newest model the footer name is plain text, so a click opens no picker.
+  // Story 44: a design session already on the newest model still has the footer button, and it opens the switcher.
   await go(page, `#/agents/${design.id}`)
   await expect(footer).toContainText("Fable")
-  await expect(page.getByTestId("model-name-button")).toHaveCount(0)
-  await footer
-    .getByText(/Fable 5\.2/)
-    .first()
-    .click()
-  await expect(page.getByRole("dialog", nav("Switch model"))).toHaveCount(0)
+  await page.getByTestId("model-name-button").click()
+  await expect(page.getByRole("dialog", nav("Switch model"))).toBeVisible()
+  await page.keyboard.press("Escape")
   await go(page, "#/d/demo:switch-design")
 
   // The same with the auto-queue countdown: the session is on the newest model now, so no

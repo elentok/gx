@@ -367,9 +367,9 @@ test("24. Phone, Design page", async ({ page, start }) => {
   // Send with gaps: the popover fits the screen and overlaps the sheet.
   const questions = page.getByRole("group", nav("Questions"))
   // Send is dimmed until one question is answered; the other stays open, so the gaps popover shows.
-  await expect(page.getByRole("button", nav("Send"))).toBeDisabled()
+  await expect(page.getByRole("button", nav("Send answers"))).toBeDisabled()
   await page.getByRole("button", { name: /^SQLite/ }).click()
-  await page.getByRole("button", nav("Send")).click()
+  await page.getByRole("button", nav("Send answers")).click()
   const popover = page.getByRole("alertdialog", nav("Unanswered questions"))
   await expect(popover).toBeVisible()
   // It scales in, so it is measured once settled.
@@ -433,7 +433,7 @@ test("24. Phone, Design page", async ({ page, start }) => {
   await questions.getByRole("button", { name: /Yes/ }).click()
   // Send before the answer registers opens the gaps popover instead of sending.
   await expect(questions.getByText("2 of 2 answered")).toBeVisible()
-  await page.getByRole("button", nav("Send")).click()
+  await page.getByRole("button", nav("Send answers")).click()
   // The agent ends the run on the answers; the next round only follows Continue (or the 9s auto-advance, too slow
   // for the expect timeout under load). Under load the run-end update can land after the first press, so press again.
   const cont = page.getByRole("button", { name: /^Continue/ })
@@ -460,7 +460,7 @@ test("24. Phone, Design page", async ({ page, start }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const note = page.getByRole("button", nav("Add a note"))
   const auto = page.getByRole("button", nav("Composer menu"))
-  const send = page.getByRole("button", nav("Send"))
+  const send = page.getByRole("button", nav("Send answers"))
   const buttons = [note, send]
   for (const b of [...buttons, auto]) await expect(b).toBeVisible()
   await expect
@@ -479,19 +479,19 @@ test("24. Phone, Design page", async ({ page, start }) => {
     })
     .toBe(true)
   expect(boxes[0].height).toBe(44)
-  // Send answers is a 44px square with a 12px radius, and the row has 14px above, 10px on the sides and below.
-  expect([boxes[1].width, boxes[1].height]).toEqual([44, 44])
+  // Send answers is a 44px-tall pill with a 12px radius, and the row has 14px above, 10px on the sides and below.
+  expect(boxes[1].height).toBe(44)
   await expect(send).toHaveCSS("border-radius", "12px")
   await expect(page.locator("[data-composer-row]")).toHaveCSS("padding", "14px 10px 10px")
   for (let i = 1; i < boxes.length; i++)
     expect(boxes[i].x).toBeGreaterThanOrEqual(boxes[i - 1].x + boxes[i - 1].width)
-  // The footer has no separator and 12px above, none below.
+  // The footer has no separator and 12px above and below.
   const footer = page.getByRole("form", nav("Composer"))
   const footerBox = (await footer.boundingBox())!
   const cardStrip = footer.locator("..")
   await expect(cardStrip).toHaveCSS("border-top-width", "0px")
   await expect(cardStrip).toHaveCSS("padding-top", "12px")
-  await expect(cardStrip).toHaveCSS("padding-bottom", "0px")
+  await expect(cardStrip).toHaveCSS("padding-bottom", "12px")
   // The card sits 12px in from each screen side (more under a safe-area inset) and is capped at 760px.
   await expect(footer).toHaveCSS("border-top-left-radius", "16px")
   const viewport = page.viewportSize()!

@@ -408,10 +408,12 @@ function DraftForm({
           />
         )}
         <DraftCard
+          wide
           imgs={imgs}
           settings={
             <DraftLaunchPicker
               band
+              mockLook
               label="Design settings"
               settings={launch}
               projectHarness={projectHarness}

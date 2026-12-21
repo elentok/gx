@@ -84,11 +84,14 @@ export function ComposerMenu({
   history,
   switches = [],
   onRemove,
+  onCancel,
 }: {
   history?: () => void
   switches?: AutoSwitch[]
   /** Remove draft (drafts only); opens the registry's confirm. */
   onRemove?: () => void
+  /** Cancel (the New chat sheet): discards the draft and closes. */
+  onCancel?: () => void
 }) {
   const items: MenuEntry[] = [
     ...(history
@@ -120,6 +123,9 @@ export function ComposerMenu({
             onSelect: onRemove,
           } satisfies MenuEntry,
         ]
+      : []),
+    ...(onCancel
+      ? [{ value: "cancel", label: "Cancel", onSelect: onCancel } satisfies MenuEntry]
       : []),
   ]
   if (items.length === 0) return null

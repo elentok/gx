@@ -30,7 +30,8 @@ func Response(cache *commandlist.ModelCache, harnessName, shown, effort string) 
 		out.Models = append(out.Models, modelRow(entries, id, m.Efforts, m.DefaultEffort, effort, codex, id == current))
 	}
 	if current != "" && !seen[current] {
-		out.Models = append(out.Models, modelRow(entries, current, nil, "", effort, codex, true))
+		efforts, codexDefault := skippedEfforts(list, current)
+		out.Models = append(out.Models, modelRow(entries, current, efforts, codexDefault, effort, codex, true))
 	}
 
 	if claude, ok := cache.Models(string(harness.Claude)); ok {
@@ -45,6 +46,17 @@ func Response(cache *commandlist.ModelCache, harnessName, shown, effort string) 
 	out.DefaultModel, out.DefaultEffort = defaultModel(list, codex)
 	out.Refreshing = cache.Refreshing(harnessName)
 	return out
+}
+
+// skippedEfforts are the efforts of the list row for id. Claude's "default" row is left out of the
+// reply but can be the current model, and it still knows that model's efforts.
+func skippedEfforts(list []commandlist.Model, id string) (efforts []string, codexDefault string) {
+	for _, m := range list {
+		if cmp.Or(m.ID, m.Value) == id {
+			return m.Efforts, m.DefaultEffort
+		}
+	}
+	return nil, ""
 }
 
 // ResolvedID is the resolved id of a launch value, or the value itself when the

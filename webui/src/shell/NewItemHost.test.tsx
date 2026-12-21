@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { session } from "../agents/agentsTestKit"
@@ -62,6 +62,28 @@ function mount(path: string, created?: DesignDraft, closeSliding = () => {}) {
 const selected = async () =>
   ((await screen.findByRole("combobox", { name: "Project" })) as HTMLSelectElement).value
 const projectIs = async (want: string) => waitFor(async () => expect(await selected()).toBe(want))
+
+test("the New chat sheet opened by the sidebar, palette and chord holds the shared composer card", async () => {
+  mount("/agents/s1")
+  act(openNewAgent)
+  const sheet = within(await screen.findByRole("dialog", { name: "New chat" }))
+  expect(await sheet.findByRole("group", { name: "Composer" })).toBeTruthy()
+  expect(sheet.getByRole("button", { name: "Start chat" })).toBeTruthy()
+  expect(sheet.queryByRole("button", { name: "Create chat" })).toBeNull()
+})
+
+test("Escape on the open Chat settings popover closes only the popover, the sheet stays", async () => {
+  mount("/agents/s1")
+  act(openNewAgent)
+  const sheet = await screen.findByRole("dialog", { name: "New chat" })
+  fireEvent.click(await within(sheet).findByRole("button", { name: "Chat settings" }))
+  await screen.findByRole("combobox", { name: "Model" })
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
+  await waitFor(() => expect(screen.queryByRole("combobox", { name: "Model" })).toBeNull())
+  expect(screen.getByRole("dialog", { name: "New chat" })).toBeTruthy()
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "New chat" })).toBeNull())
+})
 
 describe("the project a new blank draft starts on", () => {
   test.each([

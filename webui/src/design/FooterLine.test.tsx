@@ -2,7 +2,6 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { ChakraProvider } from "@chakra-ui/react"
 import type { ReactElement } from "react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { BLOCKED_LOGINS, loginConnection, OPEN_LOGINS } from "../claude/claudeTestKit"
 import { system } from "../ui/theme"
 import { AppToaster } from "../ui/toaster"
 import type { SessionInfo, SessionUsage } from "../generated/server"
@@ -12,7 +11,6 @@ import { WideContext } from "../useWide"
 import { COST_COLOR } from "./CostPopover"
 import { FooterLine } from "./FooterLine"
 import { SwitchLine } from "./modelSwitch"
-import { OutdatedModel } from "./OutdatedModel"
 
 const { posted, openPicker } = vi.hoisted(() => ({ posted: vi.fn(), openPicker: vi.fn() }))
 vi.mock("../shell/modelPickerOpen", () => ({ openModelPicker: openPicker }))
@@ -700,154 +698,31 @@ const outdated = (over: Partial<SessionInfo> = {}) =>
     latest_effort: "high",
     ...over,
   })
-const popover = () => screen.findByRole("dialog", { name: "Newer model" })
-const switchButton = (pop: HTMLElement) =>
-  within(pop).getByRole("button", { name: /Switch to/ }) as HTMLButtonElement
 
-test("an outdated model is a red button that opens the switch popover", async () => {
+test("an outdated model shows the normal switcher button, with no red outdated button", () => {
   render(outdated())
-  fireEvent.click(screen.getByTestId("outdated-model"))
-  const pop = await popover()
-  expect(pop.textContent).toContain("A newer Opus model is available")
-  expect(pop.textContent).toContain("Keeps effort high. Only this session changes.")
-  expect(switchButton(pop).textContent).toBe("Switch to Claude Opus 4.8")
-})
-
-async function openPopover(s: SessionInfo, login: Parameters<typeof loginConnection>[0]) {
-  const conn = loginConnection(login)
-  renderThemed(
-    <conn.wrapper>
-      <OutdatedModel session={s} text="Claude Opus 4.7" />
-    </conn.wrapper>,
-  )
-  fireEvent.click(screen.getByTestId("outdated-model"))
-  return popover()
-}
-
-test.each(BLOCKED_LOGINS)(
-  "%s disables the popover's switch, with the note in place of the resume line",
-  async (login, title, fix) => {
-    const pop = await openPopover(outdated({ status: { state: "exited" } as never }), login)
-    expect(switchButton(pop).disabled).toBe(true)
-    expect(within(pop).getByText(title)).toBeTruthy()
-    expect(within(pop).getByRole("button", { name: fix })).toBeTruthy()
-    expect(pop.textContent).not.toContain("Resume the session to switch.")
-  },
-)
-
-test.each(OPEN_LOGINS)("a %s login leaves the popover's switch enabled", async (login) => {
-  expect(switchButton(await openPopover(outdated(), login)).disabled).toBe(false)
-})
-
-test("a Codex popover switches while Claude is logged out", async () => {
-  const pop = await openPopover(outdated({ harness: "codex" }), "logged-out")
-  expect(switchButton(pop).disabled).toBe(false)
-  expect(pop.textContent).not.toContain("Claude is logged out")
-})
-
-test("the popover heading uses the server family, even with digits in it", async () => {
-  render(outdated({ latest_family: "o3" }))
-  fireEvent.click(screen.getByTestId("outdated-model"))
-  const pop = await popover()
-  expect(pop.textContent).toContain("A newer O3 model is available")
-})
-
-test("the switch button posts the latest model and the named effort", async () => {
-  render(outdated({ latest_effort: "medium" }))
-  fireEvent.click(screen.getByTestId("outdated-model"))
-  const pop = await popover()
-  expect(pop.textContent).toContain("Changes effort to medium")
-  fireEvent.click(switchButton(pop))
-  await waitFor(() => expect(posted).toHaveBeenCalledOnce())
-  expect(posted.mock.calls[0][0]).toMatchObject({
-    id: "s-a",
-    model: "claude-opus-4-8",
-    effort: "medium",
-  })
-})
-
-test("a running switch disables the popover button even when the state is idle", async () => {
-  renderThemed(
-    <OutdatedModel
-      session={outdated({ switching_model: "claude-opus-4-6", switching_back: true })}
-      text="Claude Opus 4.7"
-    />,
-  )
-  fireEvent.click(screen.getByTestId("outdated-model"))
-  const pop = await popover()
-  expect(switchButton(pop).disabled).toBe(true)
-})
-
-test("an empty effort uses the default and keeps the button enabled", async () => {
-  render(outdated({ latest_effort: "", effort: "" }))
-  fireEvent.click(screen.getByTestId("outdated-model"))
-  const pop = await popover()
-  expect(pop.textContent).toContain("Uses the model's default effort.")
-  expect(switchButton(pop).disabled).toBe(false)
-})
-
-test("a busy agent disables the button and a stopped one asks for a resume", async () => {
-  const { unmount } = render(outdated({ status: { state: "running" } } as Partial<SessionInfo>))
-  fireEvent.click(screen.getByTestId("outdated-model"))
-  let pop = await popover()
-  expect(pop.textContent).toContain("Wait until it is idle")
-  expect(switchButton(pop).disabled).toBe(true)
-  unmount()
-  render(outdated({ stopped: true }))
-  fireEvent.click(screen.getByTestId("outdated-model"))
-  pop = await popover()
-  expect(pop.textContent).toContain("Resume the session to switch.")
-})
-
-const WARNING =
-  "Changing the model costs tokens. The whole chat is sent again at the new model's price."
-
-test("the popover warns about the token cost only for a chat with history, and still switches", async () => {
-  const { unmount } = render(outdated({ has_history: true }))
-  fireEvent.click(screen.getByTestId("outdated-model"))
-  const pop = await popover()
-  expect(pop.textContent).toContain(WARNING)
-  expect(switchButton(pop).disabled).toBe(false)
-  unmount()
-  render(outdated())
-  fireEvent.click(screen.getByTestId("outdated-model"))
-  expect((await popover()).textContent).not.toContain("costs tokens")
-})
-
-test("a chat popover links to the picker; a design popover does not", async () => {
-  const { unmount } = render(outdated())
-  fireEvent.click(screen.getByTestId("outdated-model"))
-  fireEvent.click(within(await popover()).getByRole("button", { name: "Choose another model" }))
+  expect(screen.queryByTestId("outdated-model")).toBeNull()
+  fireEvent.click(screen.getByTestId("model-name-button"))
   expect(openPicker).toHaveBeenCalledOnce()
-  unmount()
+})
+
+test("a design with a newer model has the switcher button too", () => {
   render(outdated({ design: true }))
-  fireEvent.click(screen.getByTestId("outdated-model"))
-  expect(within(await popover()).queryByRole("button", { name: "Choose another model" })).toBeNull()
+  expect(screen.getByTestId("model-name-button")).toBeTruthy()
 })
 
-test("the popover names every matching tier and links to Models settings; no tier, no note", async () => {
-  const { unmount } = render(outdated({ latest_tiers: ["worker", "light"], design: true }))
-  fireEvent.click(screen.getByTestId("outdated-model"))
-  const note = within(await popover()).getByTestId("tiers-note")
-  expect(note.textContent).toContain("worker, light tiers")
-  expect(note.textContent).toContain("This switch does not change Settings")
-  expect(
-    within(note).getByRole("link", { name: "Open Models settings" }).getAttribute("href"),
-  ).toBe("#/settings/s/models")
-  unmount()
-  render(outdated())
-  fireEvent.click(screen.getByTestId("outdated-model"))
-  expect(within(await popover()).queryByTestId("tiers-note")).toBeNull()
-})
-
-test("a plain chat name opens the picker; a plain design name is text", () => {
+test("a chat name and a design name both open the picker", () => {
   const { unmount } = render(session())
   fireEvent.click(screen.getByTestId("model-name-button"))
   expect(openPicker).toHaveBeenCalledOnce()
   unmount()
-  render(session({ design: true }))
-  expect(screen.queryByTestId("model-name-button")).toBeNull()
-  expect(screen.queryByTestId("outdated-model")).toBeNull()
+  const s = session({ design: true })
+  render(s)
+  fireEvent.click(screen.getByTestId("model-name-button"))
+  expect(openPicker).toHaveBeenCalledTimes(2)
+  expect(openPicker).toHaveBeenLastCalledWith({
+    session: expect.objectContaining({ id: s.id, design: true }),
+  })
 })
 
 const disclosure = (pop: ReturnType<typeof within>) =>

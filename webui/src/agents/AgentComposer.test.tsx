@@ -806,6 +806,51 @@ test("the strip shows above the locked card when the composer is off", () => {
   expect(screen.getByText("gx is driving this session. Turn on to type here.")).toBeTruthy()
 })
 
+test("the locked composer has a header row with the menu above one lock row", () => {
+  const onUnlock = vi.fn()
+  renderThemed(
+    <ConnectionContext.Provider value={conn}>
+      <MemoryRouter>
+        <AgentComposer
+          session={{ ...session("idle"), offers_history: true }}
+          connected
+          onUnlock={onUnlock}
+        />
+      </MemoryRouter>
+    </ConnectionContext.Provider>,
+  )
+  const lockText = screen.getByText("gx is driving this session. Turn on to type here.")
+  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
+  const turnOn = screen.getByRole("button", { name: "Turn on composer" })
+  const lockRow = lockText.parentElement?.parentElement
+  expect(turnOn.parentElement).toBe(lockRow)
+  const menu = screen.getByRole("button", { name: "Composer menu" })
+  expect(lockRow?.previousElementSibling?.contains(menu)).toBe(true)
+  expect(lockRow?.contains(menu)).toBe(false)
+  expect(lockRow?.contains(screen.getByTestId("model-name-button"))).toBe(false)
+  fireEvent.click(turnOn)
+  expect(onUnlock).toHaveBeenCalledTimes(1)
+})
+
+test("a locked composer keeps the model name button in the header row", () => {
+  renderThemed(
+    <ConnectionContext.Provider value={conn}>
+      <MemoryRouter>
+        <AgentComposer
+          session={{ ...session("idle"), offers_history: true }}
+          connected
+          onUnlock={vi.fn()}
+        />
+      </MemoryRouter>
+    </ConnectionContext.Provider>,
+  )
+  const button = screen.getByTestId("model-name-button")
+  const turnOn = screen.getByRole("button", { name: "Turn on composer" })
+  expect(turnOn.parentElement?.contains(button)).toBe(false)
+  expect(screen.getByRole("button", { name: "Composer menu" })).toBeTruthy()
+})
+
 test("a held Next prompt shows Send now before Edit and Cancel only while promptable", async () => {
   const nextCall = vi.fn<NextPromptCall>(async () => ({}))
   const held = { text: "held text", held: true }

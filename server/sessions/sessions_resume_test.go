@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/elentok/gx/server/wire"
@@ -302,6 +303,43 @@ func TestSwitchSession_WebNeedsTheStateToken(t *testing.T) {
 		if code != http.StatusOK || servertest.ReasonOf(t, body) != tc.want {
 			t.Errorf("web switch with %s = %d %s, want %s", tc.name, code, body, tc.want)
 		}
+	}
+}
+
+func TestSwitchAfterHandoffCrashResume_StaysOnSwitchedModel(t *testing.T) {
+	t.Parallel()
+	h, ctx, evs, id, conv := startIdleSwitchable(t)
+	meta := readMeta(t, h, id)
+	meta["tier"], meta["handoff_tier"] = "worker", true
+	data, err := json.Marshal(meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.SessionsDir, id, "meta.json"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if res, err := h.Client.Sessions.Switch(ctx, wire.SessionSwitchRequest{ID: id, Model: "opus", Effort: "high"}); err != nil || res.Refused {
+		t.Fatalf("switch = %+v, %v", res, err)
+	}
+	waitForHolder(t, filepath.Join(h.SessionsDir, id))
+	report(t, conv, agentfake.Control{State: "idle"})
+	waitForSession(ctx, t, h, evs, id, func(s wire.SessionInfo) bool {
+		return s.Status.State == wire.SessionIdle && readMeta(t, h, id)["model"] == "opus"
+	})
+	child := killHolder(t, h, id)
+	t.Cleanup(func() { _ = syscall.Kill(-child, syscall.SIGKILL) })
+	waitForSession(ctx, t, h, evs, id, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionExited })
+
+	if res, err := h.Client.Sessions.Resume(ctx, id); err != nil || res.Refused {
+		t.Fatalf("resume = %+v, %v", res, err)
+	}
+	got := readMeta(t, h, id)
+	if got["model"] != "opus" || got["effort"] != "high" {
+		t.Errorf("model/effort after the crashed resume = %v/%v, want the switched opus/high", got["model"], got["effort"])
+	}
+	if got["handoff_tier"] == true {
+		t.Errorf("handoff_tier still set after the crashed resume")
 	}
 }
 

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from "@testing-library/react"
+import { act, fireEvent, screen, within } from "@testing-library/react"
 import { expect, test, vi } from "vitest"
 import {
   createBodies,
@@ -16,7 +16,7 @@ test("a create from the New chat form opens the new session", async () => {
   const { router } = render([session("s-1", "q")], "/agents", true, entryOptions)
   fireEvent.click(await screen.findByRole("button", { name: "New chat" }))
   await screen.findByRole("combobox", { name: "Project" })
-  fireEvent.click(screen.getByRole("button", { name: "Create chat" }))
+  fireEvent.click(screen.getByRole("button", { name: "Start chat" }))
   await vi.waitFor(() => expect(router.state.location.pathname).toBe("/agents/q-9"))
   expect(createBodies).toHaveLength(1)
   expect(screen.queryByRole("dialog", { name: "New chat" })).toBeNull()
@@ -43,7 +43,9 @@ test.each([
   if (!sessions.length)
     expect(screen.getByText("Chats you start here show up in the sidebar.")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "New chat" }))
-  expect(await screen.findByRole("dialog", { name: "New chat" })).toBeTruthy()
+  const sheet = within(await screen.findByRole("dialog", { name: "New chat" }))
+  expect(sheet.getByRole("group", { name: "Composer" })).toBeTruthy()
+  expect(sheet.getByRole("button", { name: "Start chat" })).toBeTruthy()
 })
 
 test("a just-created chat shows Starting chat… until it is listed, never Agent not found", async () => {

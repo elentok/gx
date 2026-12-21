@@ -221,7 +221,7 @@ test("Workspaces", async ({ page, start }) => {
   await goto(page, "#/epics")
   await sidebar.getByRole("button", { name: "+ New", exact: true }).click()
   await page.getByRole("menuitem", { name: "New chat", exact: true }).click()
-  await page.getByRole("button", { name: "Create chat" }).click()
+  await page.getByRole("button", { name: "Start chat" }).click()
   await expect(sidebar.getByRole("img", nav("Chat"))).toHaveCount(1)
   await expect.poll(members).toBe(before + 2)
   // The new chat stops and goes, and its row leaves with no reload.
