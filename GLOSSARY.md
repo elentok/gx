@@ -1501,6 +1501,10 @@ the other meaning. In the web UI the plain-agent-session meaning wins; the notif
 never called Chat there. A chat is a member of a workspace, keyed by its session label.
 _Avoid_: using "chat" for a Design session or a Queue agent
 
+**Small task** — a change the Person asks for in a **Chat session**, which the Agent delivers to
+trunk (merge or PR) from that one chat, in its own worktree, with no **Design**. It has no spec,
+**Slice** or tracker record. _Avoid_: quick task, mini Design, ad-hoc epic.
+
 ## Web access
 
 **Web login** — one device's signed-in state in the web UI, made by one successful login with the
