@@ -70,17 +70,18 @@ func ContinueAction(ref FlowRef, agent string) []string {
 	}
 	subject := ref.Key
 	if ref.Flow == tickets.FlowDesign {
-		subject = TicketEpic(ref.Key)
+		subject = TicketMap(ref.Key)
 	}
 	return []string{reset, harness.SkillCommand(agent, spec.Skill, spec.ContinueArg(subject))}
 }
 
-// TicketEpic is the epic of a ticket address like "project:epic" or
-// "project:epic/03".
-func TicketEpic(addr string) string {
-	_, rest, _ := strings.Cut(addr, ":")
-	epic, _, _ := strings.Cut(rest, "/")
-	return epic
+// TicketMap is the map address of a ticket address like "project:epic" or
+// "project:epic/03": "project:epic". The project stays, so a skill command
+// typed with it links the session to the same Design, not to a bare name the
+// agent has to guess a project for.
+func TicketMap(addr string) string {
+	mapAddr, _, _ := strings.Cut(addr, "/")
+	return mapAddr
 }
 
 // AcceptsKeys reports whether a session in state can be typed into.

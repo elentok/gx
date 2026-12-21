@@ -33,7 +33,7 @@ func TestAutoAdvance_RunEndSendsContinueAfterTheCountdown(t *testing.T) {
 			if !f.H.Server.Prompt().ReleaseAutoAdvance(f.ID) {
 				t.Fatal("no countdown to release")
 			}
-			waitForSent(t, f, "/clear", "/gx-design map")
+			waitForSent(t, f, "/clear", "/gx-design proj:map")
 			waitForSession(f.Ctx, t, f.H, f.Evs, f.ID, func(s wire.SessionInfo) bool { return s.AutoAdvanceAt == nil && s.Actionable.Reason == "" })
 		})
 	}
@@ -53,7 +53,7 @@ func TestAutoAdvance_RunEndWithBackgroundTaskSendsContinue(t *testing.T) {
 	waitForSession(f.Ctx, t, f.H, f.Evs, f.ID, func(s wire.SessionInfo) bool {
 		return s.Status.Background && s.AutoAdvanceAt != nil
 	})
-	waitForSent(t, f, "/clear", "/gx-design map")
+	waitForSent(t, f, "/clear", "/gx-design proj:map")
 }
 
 // Large: only live runs ending in grilling, a branch or no run-end show none of them starting a countdown.

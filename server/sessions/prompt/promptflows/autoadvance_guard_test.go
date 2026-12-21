@@ -73,7 +73,7 @@ func TestAutoAdvance_InputAndSwitchFlipResetTheCount(t *testing.T) {
 			}
 			// The countdown clears before gx types, and gx blocks the input while
 			// it does.
-			waitForSent(t, f, "/clear", "/gx-design map")
+			waitForSent(t, f, "/clear", "/gx-design proj:map")
 			writeClearedRunEnd(t, f)
 			endTurn(t, f)
 			waitForSession(f.Ctx, t, f.H, f.Evs, f.ID, func(s wire.SessionInfo) bool { return s.AutoAdvanceAt != nil })
@@ -111,7 +111,7 @@ func TestAutoAdvance_ResearchTicketRunsAreNotCounted(t *testing.T) {
 				t.Fatal("no countdown to release")
 			}
 			// gx takes the send back off the count before it types the ticket's address.
-			waitForSent(t, f, "/clear", "/gx-design map/01")
+			waitForSent(t, f, "/clear", "/gx-design proj:map/01")
 			if n := autoSends(t, f); n != want {
 				t.Errorf("auto sends = %d, want %d", n, want)
 			}
@@ -142,5 +142,5 @@ func TestAutoAdvance_SwitchingOnOverARaisedContinueStartsTheCountdown(t *testing
 
 	setSwitch(t, f, true)
 	waitForSession(f.Ctx, t, f.H, f.Evs, f.ID, func(s wire.SessionInfo) bool { return s.AutoAdvanceAt != nil })
-	waitForSent(t, f, "/clear", "/gx-design map")
+	waitForSent(t, f, "/clear", "/gx-design proj:map")
 }

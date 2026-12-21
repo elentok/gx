@@ -185,7 +185,7 @@ func (rs *Resumer) withDesignTicket(dir string, meta Meta, action []string) []st
 	var prompt string
 	var claimed bool
 	rs.mg.UpdateSessionMetaOrWarn(dir, meta.ID, func(m *Meta) bool {
-		prompt, claimed = rs.mg.designTicketPrompt(m, chat.TicketEpic(m.Ticket))
+		prompt, claimed = rs.mg.designTicketPrompt(m, chat.TicketMap(m.Ticket))
 		return claimed
 	})
 	if !claimed {

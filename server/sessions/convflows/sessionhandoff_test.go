@@ -49,7 +49,7 @@ func TestChartingHandoff_FirstPromptNamesTheClaimedMapTicket(t *testing.T) {
 	newConv, _ := meta["conversation_id"].(string)
 	waitForHolder(t, filepath.Join(f.H.SessionsDir, f.ID))
 	report(t, newConv, agentfake.Control{State: "idle"})
-	servertest.WaitForSubmitted(t, newConv, "\"/gx-design map/01\"\n")
+	servertest.WaitForSubmitted(t, newConv, "\"/gx-design proj:map/01\"\n")
 	claimed, err := schema.ParseTicket(filepath.Join(f.Store, "proj", "map", "issues", "01-first.md"))
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +142,7 @@ func TestChartingHandoff_NothingRestartsOutsideAStrongestDesignLaunch(t *testing
 	t.Run("agent-raised action with the Continue's prompts", func(t *testing.T) {
 		f := rigs.StartHandoff(t, "chart")
 		setMapStep(t, f.Store, "resolve-tickets")
-		res, err := f.H.Client.Sessions.MarkActionable(f.Ctx, wire.MarkActionableRequest{ID: f.ID, Reason: "next", Action: []string{"/clear", "/gx-design map"}})
+		res, err := f.H.Client.Sessions.MarkActionable(f.Ctx, wire.MarkActionableRequest{ID: f.ID, Reason: "next", Action: []string{"/clear", "/gx-design proj:map"}})
 		if err != nil || res.Refused {
 			t.Fatalf("mark actionable = %+v, %v", res, err)
 		}

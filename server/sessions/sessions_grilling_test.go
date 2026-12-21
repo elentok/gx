@@ -94,7 +94,7 @@ func TestRunEnd_DetectedOnIdleForDesignSessions(t *testing.T) {
 		action     []string
 		wantAction bool
 	}{
-		"marker":        {text: "Done.\n✅ Map: drafted. Next: start a fresh session", reason: "✅ Map: drafted. Next: start a fresh session", action: []string{"/clear", "/gx-design map"}, wantAction: true},
+		"marker":        {text: "Done.\n✅ Map: drafted. Next: start a fresh session", reason: "✅ Map: drafted. Next: start a fresh session", action: []string{"/clear", "/gx-design proj:map"}, wantAction: true},
 		"grilling wins": {text: grill + "✅ Map: drafted. Next: more", reason: "Grilling: waiting for your answers", wantAction: true},
 		"neither":       {text: "All done, nothing to ask."},
 	} {

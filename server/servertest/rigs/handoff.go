@@ -101,7 +101,7 @@ func (f HandoffFixture) WantRestartedOnWorker(t *testing.T) {
 	}
 	servertest.WaitForHolder(t, filepath.Join(f.H.SessionsDir, f.ID))
 	servertest.Report(t, newConv, agentfake.Control{State: "idle"})
-	servertest.WaitForSubmitted(t, newConv, "\"/gx-design map\"\n")
+	servertest.WaitForSubmitted(t, newConv, "\"/gx-design proj:map\"\n")
 	snap := SessionSnapshotOf(t, f.DesignsFixture, f.ID)
 	if snap.Status.State == wire.SessionExited {
 		t.Errorf("session = %+v, want it alive", snap)

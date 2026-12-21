@@ -108,7 +108,7 @@ func startWaitingAdvance(t *testing.T, c loginCase) (*grillingFixture, *claudefa
 // waitSentOnce waits for the step and checks that it went out one time.
 func waitSentOnce(t *testing.T, f *grillingFixture) {
 	t.Helper()
-	waitForSent(t, f, "/clear", "/gx-design map")
+	waitForSent(t, f, "/clear", "/gx-design proj:map")
 	waitForSession(f.Ctx, t, f.H, f.Evs, f.ID, func(s wire.SessionInfo) bool { return !s.AutoAdvanceWaiting && s.Actionable.Reason == "" })
 	if n := strings.Count(submitted(t, f.Conv), strconv.Quote("/clear")); n != 1 {
 		t.Errorf("/clear sent %d times, want 1", n)
@@ -158,7 +158,7 @@ func TestClaudeLogin_WaitingAdvanceSurvivesARestart(t *testing.T) {
 				fake.Update(lockedLogin.recover)
 			}
 			waitLogin(t, f, claudeauth.StateLoggedIn)
-			waitUntil(t, "the step sent", func() bool { return strings.Contains(submitted(t, f.Conv), strconv.Quote("/gx-design map")) })
+			waitUntil(t, "the step sent", func() bool { return strings.Contains(submitted(t, f.Conv), strconv.Quote("/gx-design proj:map")) })
 			if n := strings.Count(submitted(t, f.Conv), strconv.Quote("/clear")); n != 1 {
 				t.Errorf("/clear sent %d times, want 1", n)
 			}

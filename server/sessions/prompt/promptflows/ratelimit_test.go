@@ -21,7 +21,7 @@ func TestCodexDesign_RetryRateLimitedTurn(t *testing.T) {
 		c.PromptGrace = longPromptGrace
 	}, wire.CreateSessionRequest{Ticket: "proj:map"})
 	f := fromPrompt(rig)
-	const prompt = "$gx-design map"
+	const prompt = "$gx-design proj:map"
 	path, found, err := codexsession.RolloutPathIn(rig.CodexHome, f.conv)
 	if err != nil || !found {
 		t.Fatalf("failed to find fake Codex rollout: %v", err)

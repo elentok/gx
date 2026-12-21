@@ -329,9 +329,9 @@ func TestSessionPrompt_ContinueTypesClearThenGxDesign(t *testing.T) {
 	if res := f.cont(t); res.Refused {
 		t.Fatalf("continue = %+v", res)
 	}
-	waitForSubmitted(t, f.conv, "\"/clear\"\n\"/gx-design map\"\n")
+	waitForSubmitted(t, f.conv, "\"/clear\"\n\"/gx-design proj:map\"\n")
 	evs, ok, err := runlog.ReadServerEvents(f.h.TicketStore)
-	if err != nil || !ok || len(evs) != 1 || evs[0].Action != "continue" || evs[0].Bytes != len("/clear")+len("/gx-design map") {
+	if err != nil || !ok || len(evs) != 1 || evs[0].Action != "continue" || evs[0].Bytes != len("/clear")+len("/gx-design proj:map") {
 		t.Errorf("server events = %+v, ok=%v, err=%v; want one continue", evs, ok, err)
 	}
 }
@@ -369,7 +369,7 @@ func TestWebSessionPrompt_StaleContinueIsRefused(t *testing.T) {
 	if code, out := post("a2"); code != http.StatusOK || servertest.ReasonOf(t, out) != "" {
 		t.Errorf("current message id = %d %s, want sent", code, out)
 	}
-	waitForSubmitted(t, f.conv, "\"/clear\"\n\"/gx-design map\"\n")
+	waitForSubmitted(t, f.conv, "\"/clear\"\n\"/gx-design proj:map\"\n")
 }
 
 func TestWebSessionPrompt_KeepsTheWriteChecks(t *testing.T) {

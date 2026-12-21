@@ -19,8 +19,8 @@ func TestContinueAction_ByFlowAndAgent(t *testing.T) {
 		agent string
 		want  []string
 	}{
-		{"design claude", design, "claude", []string{"/clear", "/gx-design map"}},
-		{"design codex", design, "codex", []string{"/new", "$gx-design map"}},
+		{"design claude", design, "claude", []string{"/clear", "/gx-design proj:map"}},
+		{"design codex", design, "codex", []string{"/new", "$gx-design proj:map"}},
 		{"old triage session claude", triage, "claude", nil},
 		{"old triage session codex", triage, "codex", nil},
 		{"no flow", chat.FlowRef{}, "claude", nil},
@@ -35,7 +35,7 @@ func TestRunEndNext_FinalHasTheLineButNoContinue(t *testing.T) {
 	t.Parallel()
 	ref := chat.FlowRef{Flow: tickets.FlowDesign, Key: "proj:map/03"}
 	next, ok := chat.RunEndNext(agentfake.DesignRunEnd, ref, "claude", false)
-	if !ok || !next.DesignContinue || !slices.Equal(next.Action, []string{"/clear", "/gx-design map"}) {
+	if !ok || !next.DesignContinue || !slices.Equal(next.Action, []string{"/clear", "/gx-design proj:map"}) {
 		t.Errorf("non-final = %+v, %v; want the design Continue", next, ok)
 	}
 	final, ok := chat.RunEndNext(agentfake.DesignRunEnd, ref, "claude", true)
@@ -47,7 +47,7 @@ func TestRunEndNext_FinalHasTheLineButNoContinue(t *testing.T) {
 func TestRunEndNext_NextOnALaterLine(t *testing.T) {
 	t.Parallel()
 	ref := chat.FlowRef{Flow: tickets.FlowDesign, Key: "proj:map/03"}
-	wrapped := "✅ verify: 16 of 36 rows verified. I stopped because the next batch won't fit.\n\n- 221 is fixed.\n- Next: /clear, then /gx-design map."
+	wrapped := "✅ verify: 16 of 36 rows verified. I stopped because the next batch won't fit.\n\n- 221 is fixed.\n- Next: /clear, then /gx-design proj:map."
 	next, ok := chat.RunEndNext(wrapped, ref, "claude", false)
 	if !ok || len(next.Action) == 0 {
 		t.Fatalf("wrapped = %+v, %v; want the design Continue", next, ok)

@@ -426,9 +426,9 @@ func TestSessionInfoModel_ModelSwitchedNote(t *testing.T) {
 func TestContinueAction_ResetsEachHarnessItsOwnWay(t *testing.T) {
 	t.Parallel()
 	for agent, want := range map[string][]string{
-		"claude": {"/clear", "/gx-design epic"},
-		"codex":  {"/new", "$gx-design epic"},
-		"fake":   {"/clear", "/gx-design epic"},
+		"claude": {"/clear", "/gx-design gx:epic"},
+		"codex":  {"/new", "$gx-design gx:epic"},
+		"fake":   {"/clear", "/gx-design gx:epic"},
 	} {
 		if got := chat.ContinueAction(designRef, agent); !slices.Equal(got, want) {
 			t.Errorf("%s action = %q, want %q", agent, got, want)
@@ -441,8 +441,8 @@ func TestChatNext_NamesTheSessionsHarnessCommand(t *testing.T) {
 	t.Parallel()
 	msgs := []transcript.ChatMessage{{Role: transcript.ChatRoleAgent, Kind: transcript.ChatKindText, Text: agentfake.DesignRunEnd}}
 	for kind, want := range map[agentrunner.Kind][]string{
-		harness.Claude: {"/clear", "/gx-design epic"},
-		harness.Codex:  {"/new", "$gx-design epic"},
+		harness.Claude: {"/clear", "/gx-design gx:epic"},
+		harness.Codex:  {"/new", "$gx-design gx:epic"},
 	} {
 		next := chat.ChatNext(msgs, kind, designRef, false)
 		if next == nil || !slices.Equal(next.Action.Action, want) {

@@ -181,7 +181,7 @@ func TestClaudeStartRefusalFlows(t *testing.T) {
 			fake.Update(c.block)
 			waitClaudeLogin(t, f.H, c.state)
 
-			mark, err := f.H.Client.Sessions.MarkActionable(f.Ctx, wire.MarkActionableRequest{ID: f.ID, Reason: "next", Action: []string{"/clear", "/gx-design map"}})
+			mark, err := f.H.Client.Sessions.MarkActionable(f.Ctx, wire.MarkActionableRequest{ID: f.ID, Reason: "next", Action: []string{"/clear", "/gx-design proj:map"}})
 			if err != nil || mark.Refused {
 				t.Fatalf("mark actionable = %+v, %v", mark, err)
 			}

@@ -26,7 +26,7 @@ func TestSessionPrompt_ContinueClaimsTheNextMapTicket(t *testing.T) {
 	if res := f.cont(t); res.Refused {
 		t.Fatalf("continue = %+v", res)
 	}
-	waitForSubmitted(t, f.conv, "\"/clear\"\n\"/gx-design map/03\"\n")
+	waitForSubmitted(t, f.conv, "\"/clear\"\n\"/gx-design proj:map/03\"\n")
 	claimed, err := schema.ParseTicket(filepath.Join(store, "proj", "map", "issues", "03-third.md"))
 	if err != nil {
 		t.Fatal(err)
