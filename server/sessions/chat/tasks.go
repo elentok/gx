@@ -80,6 +80,11 @@ func resolveTask(r transcript.TaskRecord, meta Meta, now time.Time) taskState {
 		finish(r.End.At, taskOutcome(r.End.Outcome))
 	case (r.Kind == transcript.TaskKindCall || r.Kind == transcript.TaskKindSubagent) && !r.TurnEnd.IsZero():
 		finish(r.TurnEnd, "")
+	// An interim notice says the agent waits on its own background work, and a
+	// final one may never come. Its own file ending the turn after that means it
+	// is done; a later message in the file makes it run again.
+	case r.Kind == transcript.TaskKindSubagent && r.InterimNoticed() && !r.SubagentEndedAt.IsZero():
+		finish(r.SubagentEndedAt, "")
 	case r.Trailer != nil:
 		finish(r.Trailer.At, taskOutcome(r.Trailer.Outcome))
 	case r.Kind == transcript.TaskKindMonitor && r.Timeout > 0 && now.After(r.StartedAt.Add(r.Timeout)):

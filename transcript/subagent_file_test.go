@@ -30,3 +30,26 @@ func TestReadSubagentFile_DedupesTokensAndFindsTheOpenCall(t *testing.T) {
 		t.Fatalf("got %+v, %v; want %+v", got, err, want)
 	}
 }
+
+func TestReadSubagentFile_EndedAtIsTheFinalEndTurnMessage(t *testing.T) {
+	t.Parallel()
+	endTurn := `{"isSidechain":true,"type":"assistant","timestamp":"2026-01-02T03:09:00Z","message":{"id":"m3","stop_reason":"end_turn","content":[{"type":"text","text":"done"}]}}`
+	resumed := `{"isSidechain":true,"type":"user","timestamp":"2026-01-02T03:10:00Z","message":{"content":"more"}}`
+	for name, tc := range map[string]struct {
+		lines []string
+		want  time.Time
+	}{
+		"ended":                {[]string{endTurn}, time.Date(2026, 1, 2, 3, 9, 0, 0, time.UTC)},
+		"a later message ends": {[]string{endTurn, resumed}, time.Time{}},
+		"still working":        {[]string{`{"isSidechain":true,"type":"assistant","message":{"id":"m4","stop_reason":"tool_use","content":[]}}`}, time.Time{}},
+	} {
+		p := filepath.Join(t.TempDir(), "agent-x.jsonl")
+		if err := os.WriteFile(p, []byte(strings.Join(tc.lines, "\n")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		got, err := ReadSubagentFile(p)
+		if err != nil || !got.EndedAt.Equal(tc.want) {
+			t.Errorf("%s: EndedAt = %v, %v; want %v", name, got.EndedAt, err, tc.want)
+		}
+	}
+}

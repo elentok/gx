@@ -989,3 +989,34 @@ func TestChatRead_TasksFollowTheClockWithoutReparse(t *testing.T) {
 		t.Fatalf("parsed %d times", loads)
 	}
 }
+
+// A subagent that sent only interim notices has no final one to wait for once
+// its own file shows its turn ended.
+func TestAssembleTasks_InterimSubagentWhoseFileEndedIsFinished(t *testing.T) {
+	t.Parallel()
+	ts := func(m int) string { return taskT0.Add(time.Duration(m) * time.Minute).Format(time.RFC3339Nano) }
+	notice := "<task-notification>\n<task-id>ag1</task-id>\n<status>completed</status>\n<note>the result below may be interim</note>\n</task-notification>"
+	path := filepath.Join(t.TempDir(), "parent.jsonl")
+	writeLines(t, path,
+		fmt.Sprintf(`{"type":"assistant","timestamp":%q,"message":{"id":"m1","content":[{"type":"tool_use","id":"a1","name":"Agent","input":{"description":"fix","prompt":"p"}}]}}`, ts(0)),
+		fmt.Sprintf(`{"type":"user","timestamp":%q,"message":{"content":[{"type":"tool_result","tool_use_id":"a1","content":"launched"}]},"toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"ag1","description":"fix"}}`, ts(0)),
+		fmt.Sprintf(`{"type":"queue-operation","operation":"enqueue","timestamp":%q,"content":%q}`, ts(7), notice),
+	)
+	recs, _, err := transcript.ReadTaskRecords(path)
+	if err != nil || len(recs) != 1 || !recs[0].InterimNoticed() {
+		t.Fatalf("records = %+v, %v", recs, err)
+	}
+	now := taskT0.Add(time.Hour)
+	if got := AssembleTasks(recs, Meta{RunStartedAt: taskT0.Add(-time.Hour)}, now); len(got) != 1 || got[0].Finished {
+		t.Fatalf("before its file ended: %+v", got)
+	}
+	// A finished task alone closes its group, so pair it with a running one.
+	recs[0].SubagentEndedAt = taskT0.Add(8 * time.Minute)
+	other := taskRec(transcript.TaskKindShell, "run", 30*time.Minute)
+	got := AssembleTasks([]transcript.TaskRecord{recs[0], other}, Meta{RunStartedAt: taskT0.Add(-time.Hour)}, now)
+	for _, g := range got {
+		if g.Kind == transcript.TaskKindSubagent && (!g.Finished || g.NoDuration) {
+			t.Errorf("subagent row = %+v, want finished with a duration", g)
+		}
+	}
+}

@@ -23,7 +23,7 @@ func (c *Chat) withSubagentDetails(records []transcript.TaskRecord, parentPath, 
 		},
 		usable: func(d transcript.SubagentDetails) bool { return d != (transcript.SubagentDetails{}) },
 		merge: func(r *transcript.TaskRecord, d transcript.SubagentDetails) {
-			r.Tokens, r.ToolCalls, r.LastCallAt = d.Tokens, d.ToolCalls, d.LastCallAt
+			r.Tokens, r.ToolCalls, r.LastCallAt, r.SubagentEndedAt = d.Tokens, d.ToolCalls, d.LastCallAt, d.EndedAt
 			if d.Model != "" {
 				r.Model = d.Model
 			}

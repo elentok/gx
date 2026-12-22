@@ -101,7 +101,14 @@ type TaskRecord struct {
 	LastCallAt  time.Time
 	EventCount  int
 	LastEventAt time.Time
+	// SubagentEndedAt is when a Claude subagent's own file shows its turn
+	// ended; zero when its file was not read or it still works.
+	SubagentEndedAt time.Time
 }
+
+// InterimNoticed reports whether an async subagent was last heard of as
+// waiting on background work of its own, with no final notice since.
+func (r TaskRecord) InterimNoticed() bool { return !r.interimAt.IsZero() }
 
 // StaleAt is the last instant at which an outstanding task counts as fresh.
 func (r TaskRecord) StaleAt(cap time.Duration) time.Time {

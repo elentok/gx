@@ -81,6 +81,9 @@ func TestReadTaskRecords_AsyncSubagent(t *testing.T) {
 	if r.End != nil {
 		t.Errorf("interim ended it: %+v", r.End)
 	}
+	if !r.InterimNoticed() {
+		t.Error("InterimNoticed = false after an interim notice")
+	}
 	r = readRecords(t, asyncAgentLines(turnEndLine(t1), interim, final)...)[0]
 	if r.End == nil || r.End.Outcome != TaskOutcomeSuccess || !r.End.At.Equal(mustParseTime(t2)) || r.Tokens != 1234 || r.ToolCalls != 7 || !r.TurnEnd.IsZero() {
 		t.Errorf("final = %+v", r)

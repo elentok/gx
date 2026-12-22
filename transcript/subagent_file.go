@@ -17,16 +17,21 @@ type SubagentDetails struct {
 	// LastCallAt is the time of the newest tool call, answered or not; zero when
 	// none.
 	LastCallAt time.Time
+	// EndedAt is when the file's last message ended the subagent's turn
+	// (an assistant message with stop_reason end_turn); zero while it works or
+	// once any later message follows.
+	EndedAt time.Time
 }
 
 type subagentLine struct {
 	Type      string `json:"type"`
 	Timestamp string `json:"timestamp"`
 	Message   struct {
-		ID      string          `json:"id"`
-		Model   string          `json:"model"`
-		Content json.RawMessage `json:"content"`
-		Usage   struct {
+		ID         string          `json:"id"`
+		StopReason string          `json:"stop_reason"`
+		Model      string          `json:"model"`
+		Content    json.RawMessage `json:"content"`
+		Usage      struct {
 			Input  int `json:"input_tokens"`
 			Output int `json:"output_tokens"`
 		} `json:"usage"`
@@ -57,6 +62,15 @@ func ReadSubagentFile(path string) (SubagentDetails, error) {
 		var l subagentLine
 		if json.Unmarshal(b, &l) != nil {
 			return
+		}
+		switch l.Type {
+		case "user":
+			out.EndedAt = time.Time{}
+		case "assistant":
+			out.EndedAt = time.Time{}
+			if l.Message.StopReason == "end_turn" {
+				out.EndedAt, _ = time.Parse(time.RFC3339Nano, l.Timestamp)
+			}
 		}
 		if l.Type == "assistant" {
 			if l.Message.Model != "" {
