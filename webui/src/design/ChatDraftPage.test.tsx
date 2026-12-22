@@ -121,9 +121,8 @@ test("Cmd+Enter does nothing while Start is blocked, and a click on blocked Star
   expect(fake.start).not.toHaveBeenCalled()
 })
 
-test("the composer card has no menu, and Start does not wrap", async () => {
+test("Start does not wrap", async () => {
   await mount(fakeDrafts())
-  expect(screen.queryByRole("button", { name: "Composer menu" })).toBeNull()
   expect(getComputedStyle(startButton()).whiteSpace).toBe("nowrap")
 })
 
@@ -153,19 +152,23 @@ test("a failed Start shows the error, keeps the brief, and Start posts again", a
   expect(where()).toBe("/agents/sess-9 creating")
 })
 
-/** Harness, Model and Effort live in the settings popover; tests that use them mount with it open. */
-const openSettings = () =>
-  act(async () => void fireEvent.click(screen.getByRole("button", { name: "Chat settings" })))
+/** Harness, model and effort live in the model picker; tests that use them mount with it open. */
+const modelButton = () => screen.getByTestId("draft-model-button")
+const openPicker = () => act(async () => void fireEvent.click(modelButton()))
 async function mountOpen(...args: Parameters<typeof mount>) {
   const mounted = await mount(...args)
-  await openSettings()
+  await openPicker()
   return mounted
 }
-/** The text of the option a chip shows. */
-const chipText = (name: string) => {
-  const select = control(name) as HTMLSelectElement
-  return select.options[select.selectedIndex].text
-}
+const radio = (name: RegExp) => screen.getByRole("radio", { name })
+const checkedRows = () =>
+  screen
+    .getAllByRole("radio")
+    .filter((r) => r.getAttribute("aria-checked") === "true")
+    .map((r) => r.textContent)
+const stepperText = () => screen.getByTestId("effort-stepper").textContent
+const step = (name: "Lower effort" | "Higher effort") =>
+  act(async () => void fireEvent.click(screen.getByRole("button", { name })))
 
 test("the page publishes its title row's bottom edge for toasts until it unmounts", async () => {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
@@ -184,9 +187,9 @@ test("the settings and the brief render and Start is enabled", async () => {
   await mountOpen(fakeDrafts())
   expect(control("Project").value).toBe("gx")
   expect(control("Folder").value).toBe("split-auth-abc123")
-  expect(control("Harness").value).toBe("claude")
-  expect(control("Model").value).toBe("opus")
-  expect(control("Effort").value).toBe("high")
+  expect(screen.getByRole("tab", { name: "Claude" }).getAttribute("aria-selected")).toBe("true")
+  expect(checkedRows()).toEqual([expect.stringMatching(/Opus/)])
+  expect(stepperText()).toBe("High")
   expect(screen.getByRole("textbox", { name: "Title" })).toBe(control("Title"))
   expect(control("Title").value).toBe("split-auth")
   expect(brief().value).toBe("Split the auth work out.")
@@ -198,62 +201,36 @@ test("a long Title ends in an ellipsis instead of a hard clip", async () => {
   expect(getComputedStyle(control("Title")).textOverflow).toBe("ellipsis")
 })
 
-test("only tiers with a resolved model are offered as models", async () => {
-  await mountOpen(fakeDrafts())
-  const values = Array.from((control("Model") as HTMLSelectElement).options).map((o) => o.value)
-  // The worker tier is the default row's model, so the pinned draft keeps the one row.
-  expect(values).toEqual(["opus"])
-})
-
-test("a tier that names the default model, or another tier's model, is not listed twice", async () => {
-  tierModels.claude = {
-    light: "haiku",
-    worker: "claude-sonnet-5-5",
-    strongest: "claude-sonnet-5-5-20260101",
-  }
-  try {
-    await mountOpen(fakeDrafts({ model: "", effort: "" }), false, {
-      model: "claude-sonnet-5-5",
-      effort: "high",
-    })
-    const select = control("Model") as HTMLSelectElement
-    const rows = Array.from(select.options).map((o) => [o.value, o.textContent])
-    expect(rows).toEqual([
-      ["", "Claude Sonnet 5.5"],
-      ["haiku", "Claude Haiku"],
-    ])
-    expect(select.value).toBe("")
-  } finally {
-    tierModels.claude = { worker: "opus" }
-  }
-})
-
-test("a model pinned to what the default also is stays selected, once", async () => {
-  tierModels.claude = { worker: "claude-sonnet-5-5" }
-  try {
-    await mountOpen(fakeDrafts({ model: "claude-sonnet-5-5", effort: "" }), false, {
-      model: "claude-sonnet-5-5",
-      effort: "high",
-    })
-    const select = control("Model") as HTMLSelectElement
-    expect(Array.from(select.options).map((o) => o.value)).toEqual(["claude-sonnet-5-5"])
-    expect(select.value).toBe("claude-sonnet-5-5")
-  } finally {
-    tierModels.claude = { worker: "opus" }
-  }
+test("the picker lists the Default row with the tier's model dimmed, then the harness's models, with no tier rows", async () => {
+  await mountOpen(fakeDrafts({ model: "", effort: "" }))
+  const rows = screen.getAllByRole("radio").map((r) => r.textContent)
+  expect(rows).toEqual([
+    expect.stringMatching(/^Default.*Opus/),
+    expect.any(String),
+    expect.any(String),
+  ])
+  expect(rows.slice(1).join(" ")).toMatch(/Opus/)
+  expect(rows.slice(1).join(" ")).toMatch(/Sonnet/)
+  expect(checkedRows()).toEqual([rows[0]])
 })
 
 test.each([
-  ["Harness", "codex", { harness: "codex" }],
-  ["Model", "", { model: "" }],
-  ["Effort", "max", { effort: "max" }],
-  ["Title", "renamed", { name: "renamed" }],
-])("changing %s saves once with the revision and only that field", async (label, value, body) => {
+  [
+    "a tab",
+    () => fireEvent.click(screen.getByRole("tab", { name: "Codex" })),
+    { harness: "codex", model: "", effort: "" },
+  ],
+  ["a model", () => fireEvent.click(radio(/Sonnet/)), { model: "sonnet" }],
+  [
+    "an effort step",
+    () => fireEvent.click(screen.getByRole("button", { name: "Lower effort" })),
+    { effort: "low" },
+  ],
+])("%s saves once with the revision and only those fields", async (_name, act1, body) => {
   vi.useFakeTimers()
   const fake = fakeDrafts()
-  await mount(fake)
-  if (label !== "Title") await openSettings()
-  fireEvent.change(control(label), { target: { value } })
+  await mountOpen(fake)
+  await act(async () => void act1())
   await wait(800)
   expect(fake.save).toHaveBeenCalledTimes(1)
   expect(fake.save).toHaveBeenCalledWith({
@@ -262,6 +239,43 @@ test.each([
     revision: 3,
     ...body,
   })
+})
+
+test("renaming the title saves once with only the name", async () => {
+  vi.useFakeTimers()
+  const fake = fakeDrafts()
+  await mount(fake)
+  fireEvent.change(control("Title"), { target: { value: "renamed" } })
+  await wait(800)
+  expect(fake.save).toHaveBeenCalledTimes(1)
+  expect(fake.save).toHaveBeenCalledWith({
+    id: "c1",
+    brief: "Split the auth work out.",
+    revision: 3,
+    name: "renamed",
+  })
+})
+
+test("a model pick closes the picker and an effort step keeps it open", async () => {
+  const fake = fakeDrafts()
+  await mountOpen(fake)
+  await step("Lower effort")
+  expect(screen.getByRole("dialog", { name: "Choose model" })).toBeTruthy()
+  expect(stepperText()).toBe("Low")
+  await act(async () => void fireEvent.click(radio(/Sonnet/)))
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choose model" })).toBeNull())
+  expect(modelButton().textContent).toMatch(/Sonnet/)
+  expect(screen.getByRole("button", { name: /^Open model picker: .*Sonnet/ })).toBe(modelButton())
+})
+
+test("a model change inside one harness keeps the effort", async () => {
+  vi.useFakeTimers()
+  const fake = fakeDrafts()
+  await mountOpen(fake)
+  await act(async () => void fireEvent.click(radio(/Sonnet/)))
+  await wait(800)
+  expect(fake.save).toHaveBeenCalledWith(expect.not.objectContaining({ effort: expect.anything() }))
+  expect(fake.stored.effort).toBe("high")
 })
 
 test.each([
@@ -342,18 +356,19 @@ test("an unset model and effort show what the chat will launch with, never Defau
     model: "claude-opus-4-5",
     effort: "high",
   })
-  expect(chipText("Model")).toMatch(/Opus/)
-  expect(chipText("Effort")).toBe("high")
-  expect(screen.queryByText("Default")).toBeNull()
+  expect(modelButton().textContent).toMatch(/Opus/)
+  expect(stepperText()).toBe("High")
+  expect(checkedRows()).toEqual([expect.stringMatching(/^Default/)])
 })
 
-test("an unresolved default leaves the plain model name and shows Auto for effort", async () => {
+test("an unresolved default shows Model and Agent default alone, and no Auto", async () => {
   tierModels.claude = {}
   try {
     await mountOpen(fakeDrafts({ model: "", effort: "" }))
-    expect(chipText("Model")).toBe("Model")
-    expect(chipText("Effort")).toBe("Auto")
-    expect((control("Effort") as HTMLSelectElement).disabled).toBe(true)
+    expect(modelButton().textContent).toBe("Model")
+    expect(stepperText()).toBe("Agent default")
+    expect(screen.queryByRole("button", { name: "Higher effort" })).toBeNull()
+    expect(document.body.textContent).not.toMatch(/Auto/)
   } finally {
     tierModels.claude = { worker: "opus" }
   }
@@ -364,12 +379,12 @@ test("an unset model shows the worker tier's model, not the probe's default", as
     model: "claude-haiku-4-5",
     effort: "",
   })
-  expect(chipText("Model")).toBe("Claude Opus")
+  expect(modelButton().textContent).toMatch(/Opus/)
 })
 
 test("a Codex draft shows the worker effort once and starts with the project defaults", async () => {
   const fake = fakeDrafts({ harness: "codex", model: "", effort: "" })
-  const model = "gpt-6.2-sol"
+  const model = "gpt-5.5-codex"
   await mountOpen(fake, false, { model, effort: "low" }, false, {
     fetchTrees: async () => [
       {
@@ -383,31 +398,82 @@ test("a Codex draft shows the worker effort once and starts with the project def
     ],
   })
 
-  expect(screen.getByRole("button", { name: "Chat settings" }).textContent).toContain("· medium")
-  expect(chipText("Effort")).toBe("medium")
-  expect(
-    within(control("Effort"))
-      .getAllByRole("option")
-      .map((option) => option.textContent),
-  ).toEqual(["medium", "low", "high", "xhigh"])
-  expect(control("Effort").value).toBe("")
+  expect(stepperText()).toBe("Medium")
+  expect(screen.getByRole("tab", { name: "Codex" }).getAttribute("aria-selected")).toBe("true")
   await clickStart()
   expect(fake.start).toHaveBeenCalledWith("c1", undefined)
 })
 
-test("picking an effort with no model also saves the default model", async () => {
+test("a step on the Default row saves the tier's model with the effort", async () => {
   vi.useFakeTimers()
   const fake = fakeDrafts({ model: "", effort: "" })
   await mountOpen(fake, false, { model: "claude-opus-4-5", effort: "" })
-  fireEvent.change(control("Effort"), { target: { value: "max" } })
+  await step("Higher effort")
   await wait(800)
   expect(fake.save).toHaveBeenCalledWith({
     id: "c1",
     brief: "Split the auth work out.",
     revision: 3,
-    effort: "max",
+    effort: "low",
     model: "opus",
   })
+})
+
+test("two effort steps on the Default row of an alias tier keep the stepper and one row", async () => {
+  vi.useFakeTimers()
+  const fake = fakeDrafts({ model: "", effort: "" })
+  await mountOpen(fake, false, { model: "", effort: "" }, true, {
+    fetchModels: async () => ({
+      models: [
+        {
+          id: "claude-opus-5-5",
+          family: "opus",
+          version: { major: 5, minor: 5 },
+          efforts: ["low", "medium", "high"],
+        },
+      ],
+      aliases: [],
+      refreshing: false,
+      default_model: "",
+      default_effort: "",
+    }),
+  })
+  await step("Higher effort")
+  await step("Higher effort")
+  expect(screen.getByTestId("effort-stepper")).toBeTruthy()
+  expect(screen.queryByRole("radio", { name: /^Opus$/ })).toBeNull()
+  expect(checkedRows()).toHaveLength(1)
+  expect(checkedRows()[0]).toContain("Opus 5.5")
+  expect(modelButton().textContent).toBe("Opus 5.5")
+})
+
+test("an open picker asks again while the server still reads the list, and shows the rows", async () => {
+  vi.useFakeTimers()
+  const rows = {
+    models: [
+      {
+        id: "claude-opus-5-5",
+        family: "opus",
+        version: { major: 5, minor: 5 },
+        efforts: ["low", "medium", "high"],
+      },
+    ],
+    aliases: [],
+    default_model: "",
+    default_effort: "",
+  }
+  // The page reads once on mount and again on open; only the poll gets the rows.
+  const pending = { ...rows, models: [], refreshing: true }
+  const fetchModels = vi
+    .fn()
+    .mockResolvedValueOnce(pending)
+    .mockResolvedValueOnce(pending)
+    .mockResolvedValue({ ...rows, refreshing: false })
+  await mountOpen(fakeDrafts({ model: "", effort: "" }), false, undefined, true, { fetchModels })
+  expect(screen.queryByRole("radio", { name: /Opus 5.5/ })).toBeNull()
+  await wait(1500)
+  expect(fetchModels).toHaveBeenCalledTimes(3)
+  expect(screen.getAllByRole("radio", { name: /Opus 5.5/ }).length).toBeGreaterThan(0)
 })
 
 const png = (name = "a.png") =>
@@ -451,7 +517,7 @@ test("a stale revision on a settings change shows the banner", async () => {
   const fake = fakeDrafts()
   fake.save.mockResolvedValueOnce({ kind: "conflict" })
   await mountOpen(fake)
-  fireEvent.change(control("Effort"), { target: { value: "low" } })
+  await step("Lower effort")
   await wait(800)
   expect(screen.getByText("This draft changed on another device.")).toBeTruthy()
 })
@@ -464,7 +530,7 @@ test("an empty draft opens with the placeholder, a disabled Start and its blocke
   expect(brief().placeholder).toBe("What should the new chat start from?")
   expect(startBlocked()).toBe(true)
   expect(startReason()).toBeNull()
-  expect(control("Model").value).toBe("")
+  expect(checkedRows()).toEqual([expect.stringMatching(/^Default/)])
   // The draft has no brief and no images, so Remove asks nothing.
   await removeDraft()
   expect(screen.queryByRole("alertdialog")).toBeNull()
@@ -527,6 +593,38 @@ test("a failed save shows Not saved and retries", async () => {
   expect(fake.save).toHaveBeenCalledTimes(2)
   expect(screen.queryByText("Not saved, retrying")).toBeNull()
   expect(fake.stored.brief).toBe("Mine")
+})
+
+async function composerCancel() {
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Composer menu" })))
+  await act(
+    async () => void fireEvent.click(await screen.findByRole("menuitem", { name: "Cancel" })),
+  )
+}
+
+test("the card's Composer menu Cancel on a draft with a brief asks before it deletes", async () => {
+  const fake = fakeDrafts()
+  await mount(fake)
+  await composerCancel()
+  const popover = await screen.findByRole("alertdialog")
+  expect(fake.remove).not.toHaveBeenCalled()
+  fireEvent.click(within(popover).getByRole("button", { name: /^Cancel/ }))
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+  expect(fake.remove).not.toHaveBeenCalled()
+  await composerCancel()
+  const again = await screen.findByRole("alertdialog")
+  await act(async () => fireEvent.click(within(again).getByRole("button", { name: /^Remove/ })))
+  await waitFor(() => expect(fake.remove).toHaveBeenCalledWith("c1"))
+  expect(where()).toBe("/epics This draft was removed.")
+})
+
+test("the card's Composer menu Cancel on an empty draft deletes at once", async () => {
+  const fake = fakeDrafts({ brief: "", images: [] })
+  await mount(fake)
+  await composerCancel()
+  expect(screen.queryByRole("alertdialog")).toBeNull()
+  await waitFor(() => expect(fake.remove).toHaveBeenCalledWith("c1"))
+  await waitFor(() => expect(where()).toBe("/epics This draft was removed."))
 })
 
 test("Remove asks, then deletes the draft and goes to the Epics page with the note", async () => {
@@ -685,12 +783,12 @@ test("changed settings go in Start's edit and unchanged ones stay out", async ()
   vi.useFakeTimers()
   const fake = fakeDrafts()
   await mountOpen(fake)
-  fireEvent.change(control("Effort"), { target: { value: "max" } })
+  await step("Lower effort")
   await clickStart()
   expect(fake.save).not.toHaveBeenCalled()
   expect(fake.start).toHaveBeenCalledWith("c1", {
     brief: "Split the auth work out.",
-    effort: "max",
+    effort: "low",
   })
 })
 
@@ -702,22 +800,22 @@ test("a chat-drafts-changed event that finds the draft gone leaves the page", as
   expect(where()).toBe("/epics This draft was removed.")
 })
 
-test("on a wide screen the settings are one pill too, and the paperclip is in the footer", async () => {
+test("on a wide screen the model button sits in the card, and the paperclip is in the footer", async () => {
   await mount(fakeDrafts())
-  expect(screen.getByRole("button", { name: "Chat settings" })).toBeTruthy()
+  expect(screen.queryByRole("dialog", { name: "Choose model" })).toBeNull()
+  await openPicker()
+  expect(screen.getByRole("tablist", { name: "Harness" })).toBeTruthy()
   expect(screen.queryByRole("combobox", { name: "Effort" })).toBeNull()
-  await openSettings()
-  for (const name of ["Harness", "Model", "Effort"]) expect(control(name)).toBeTruthy()
   const attach = screen.getByRole("button", { name: "Add image" })
   // The settings button, the text, attach and Start all sit in one card; the title does not.
   const card = screen.getByRole("group", { name: "Composer" })
   expect(card.contains(attach)).toBe(true)
   expect(card.contains(screen.getByRole("button", { name: "Start chat" }))).toBe(true)
-  expect(card.contains(screen.getByRole("button", { name: "Chat settings" }))).toBe(true)
+  expect(card.contains(modelButton())).toBe(true)
   expect(card.contains(control("Title"))).toBe(false)
 })
 
-test("on a phone one pill sums up the settings, and its sheet changes them", async () => {
+test("on a phone the model button shows the name, and its popover steps the effort and closes on Escape", async () => {
   await mount(
     fakeDrafts({ model: "", effort: "" }),
     false,
@@ -727,22 +825,19 @@ test("on a phone one pill sums up the settings, and its sheet changes them", asy
     },
     false,
   )
-  expect(screen.queryByRole("combobox", { name: "Effort" })).toBeNull()
-  const pill = screen.getByRole("button", { name: "Chat settings" })
-  expect(pill.textContent).toMatch(/Opus.*· high/)
-  await openSettings()
+  expect(modelButton().textContent).toMatch(/Opus/)
+  await openPicker()
   // A popover, not a bottom sheet.
   expect(screen.queryByTestId("grab-handle")).toBeNull()
-  expect(screen.getByRole("dialog", { name: "Chat settings" })).toBeTruthy()
-  const effort = screen.getByRole("combobox", { name: "Effort" })
-  fireEvent.change(effort, { target: { value: "max" } })
-  expect(screen.getByRole("button", { name: "Chat settings" }).textContent).toMatch(/· max/)
+  expect(screen.getByRole("dialog", { name: "Choose model" })).toBeTruthy()
+  await step("Lower effort")
+  expect(stepperText()).toBe("Low")
   // A loaded run can drop the first Escape before the popover is ready for it; Escape on an open
   // popover is idempotent, so poll the whole action.
   await waitFor(() => {
-    const dialog = screen.queryByRole("dialog", { name: "Chat settings" })
+    const dialog = screen.queryByRole("dialog", { name: "Choose model" })
     if (dialog) fireEvent.keyDown(dialog, { key: "Escape" })
-    expect(screen.queryByRole("combobox", { name: "Effort" })).toBeNull()
+    expect(screen.queryByRole("dialog", { name: "Choose model" })).toBeNull()
   })
 })
 

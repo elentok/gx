@@ -75,9 +75,14 @@ test("117. Default harness setting", async ({ page, start }) => {
   const before = await sessions(fixture)
   await go(page, "#/agents")
   await openNewAgent(page)
-  await newForm(page).getByRole("button", { name: "Chat settings" }).click()
-  await expect(page.getByRole("combobox", { name: "Harness" })).toHaveValue("codex")
-  await page.keyboard.press("Escape")
+  await newForm(page)
+    .getByRole("button", { name: /^Open model picker: / })
+    .click()
+  await expect(
+    page.getByRole("dialog", { name: "Choose model" }).getByRole("tab", { name: "Codex" }),
+  ).toHaveAttribute("aria-selected", "true")
+  await page.getByRole("radio", { name: /^Default/ }).click()
+  await expect(page.getByRole("dialog", { name: "Choose model" })).toHaveCount(0)
   await promptBox(page).fill("hello codex")
   await createButton(page).click()
   const fresh = await created(fixture, before)
@@ -115,7 +120,7 @@ test("117. Default harness setting", async ({ page, start }) => {
   await expect(await menu()).toContainText(new RegExp(`Worker.*Effort.*${fresh.effort}`))
   await closeMenu()
   await label(switched)
-  await expect(page.getByText("Haiku", { exact: true })).toBeVisible()
+  await expect(modelButton("Haiku")).toBeVisible()
   await expect(await menu()).toContainText("switched by hand")
 })
 

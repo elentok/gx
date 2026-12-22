@@ -2,7 +2,16 @@ import { access } from "node:fs/promises"
 import type { Page } from "@playwright/test"
 import { chatOf, png } from "./agentsKit"
 import { designDraftHolds, draftPage } from "./draftKit"
-import { clickPastToasts, expect, nav, openEpics, section, sessionRows, test } from "./fixture"
+import {
+  clickPastToasts,
+  expect,
+  nav,
+  openEpics,
+  section,
+  sessionRows,
+  test,
+  toasts,
+} from "./fixture"
 import { sidebarKit } from "./sidebarKit"
 
 const exists = (path: string) =>
@@ -33,6 +42,13 @@ test("26. New Design form", async ({ page, start }) => {
   await newDesign(page)
   await expect(page).toHaveURL(/#\/drafts\/[^/]+$/)
   const first = idOf(page)
+  // The Design draft's picker shows the harness tabs, on the project's harness.
+  await page.getByRole("button", { name: /^Open model picker: / }).click()
+  await expect(
+    page.getByRole("dialog", nav("Choose model")).getByRole("tab", { name: "Claude" }),
+  ).toHaveAttribute("aria-selected", "true")
+  await page.getByRole("button", { name: /^Open model picker: / }).click()
+  await expect(page.getByRole("dialog", nav("Choose model"))).toHaveCount(0)
   await expect.poll(draftIds).toEqual([first])
   expect(await fixture.cli("server", "epics")).not.toContain(first)
 
@@ -111,6 +127,8 @@ test("26. New Design form", async ({ page, start }) => {
     const second = idOf(page)
     await expect.poll(() => exists(fixture.draftDir(second))).toBe(true)
     await designDraftHolds(fixture, second, "To be removed")
+    // The started Design's "waiting for your answers" toast has a Dismiss button, not the close trigger.
+    await toasts(page).getByRole("button", { name: "Dismiss" }).click()
     await clickPastToasts(page, d.more, d.remove)
     await d.remove.click()
     await page

@@ -15,7 +15,13 @@ import {
 } from "../generated/server"
 import type { NextPromptRequest } from "../generated/ops"
 import { apiFetch } from "../apiFetch"
-import { askForModel, codexRefusal, isCodexV1, type SwitchModel } from "../shell/modelPickerOpen"
+import {
+  askForModel,
+  codexRefusal,
+  currentOpener,
+  isCodexV1,
+  type SwitchModel,
+} from "../shell/modelPickerOpen"
 import { WriteError } from "../useWrite"
 
 export type OpenDesign = (body: DesignOpenRequest) => Promise<SessionResult>
@@ -62,9 +68,10 @@ export async function readWrite<R extends object>(res: Response): Promise<R> {
 function postPickingModel<B extends { model?: string }>(path: string) {
   const post = postJson(path)
   return async (body: B): Promise<SessionResult> => {
+    const opener = currentOpener()
     const res = await post(body)
     if (!res.refused || !isCodexV1(res) || body.model) return res
-    return askForModel(codexRefusal(res), (pick) => post({ ...body, ...pick }))
+    return askForModel(codexRefusal(res), (pick) => post({ ...body, ...pick }), opener)
   }
 }
 

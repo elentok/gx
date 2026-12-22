@@ -7,8 +7,8 @@ import { costPopoverSteps } from "./costPopoverSteps"
 import { expect, nav, test, type Fixture } from "./fixture"
 
 const MODEL = /^(Codex )?[A-Z]\S+/
-// A NoChat session's model text is not a Claude or Codex name, so only a two-word label is pinned.
-const NOCHAT_MODEL = /^\S+ \S+/
+// A NoChat session's model text is not a Claude or Codex name, so only a non-empty label is pinned.
+const NOCHAT_MODEL = /^\S+/
 
 const footer = (page: Page) => page.getByTestId("footer-line")
 const badge = (page: Page) => footer(page).locator("[data-tone][aria-label='Context']")

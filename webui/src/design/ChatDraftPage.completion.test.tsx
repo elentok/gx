@@ -566,10 +566,8 @@ test("a harness switch opens $ at once, reads Codex's list and leaves the brief"
     fireEvent.select(brief())
   })
   expect(menu()).toBeNull()
-  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Chat settings" })))
-  await act(async () => {
-    fireEvent.change(screen.getByLabelText("Harness"), { target: { value: "codex" } })
-  })
+  await act(async () => void fireEvent.click(screen.getByTestId("draft-model-button")))
+  await act(async () => void fireEvent.click(screen.getByRole("tab", { name: "Codex" })))
   expect(rowNames()).toEqual(["$codex-skill"])
   expect(fetchCommands).toHaveBeenCalledWith(
     { project: "gx", dir: "/r/gx-wt/feature-x", harness: "codex" },

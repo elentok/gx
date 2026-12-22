@@ -46,7 +46,7 @@ export function useDraftMenu({ kind, id, name, empty, deleteNow, onRemoved }: Op
       return { kind: "deleted" }
     },
   }
-  const { groups } = useEntityActions(
+  const { groups, get } = useEntityActions(
     entity,
     workspaces,
     {
@@ -65,5 +65,7 @@ export function useDraftMenu({ kind, id, name, empty, deleteNow, onRemoved }: Op
       <GxMenu trigger={<MoreActionsButton />} items={menuGroups(groups)} />
     </span>
   )
-  return { menu, mark: entity.starred ? <StarMark /> : undefined }
+  /** Runs the registry's Remove: it confirms unless the draft is empty. */
+  const remove = () => get("remove")?.run()
+  return { menu, remove, mark: entity.starred ? <StarMark /> : undefined }
 }

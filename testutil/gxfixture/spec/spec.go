@@ -528,6 +528,8 @@ type SessionSpec struct {
 	// offers no History. Model is written onto its meta; it shows while the
 	// session has no reply of its own that names a model.
 	FixOf, Model string
+	// Effort is written onto the settled session's meta, as Model is.
+	Effort string
 	// HostFilesChat appends the host-files scenario's link messages to the chat.
 	HostFilesChat bool
 	// HostFilesSecond runs the session in the host-files feature worktree and

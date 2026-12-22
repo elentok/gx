@@ -30,6 +30,8 @@ export type CodexPick = {
   /** The same action with the pick. */
   retry: (pick: ModelPick) => Promise<SessionResult>
   settle: (res: SessionResult) => void
+  /** The button that started the action; focus goes back to it when the dialog closes. */
+  opener: HTMLElement | null
 }
 
 export type ModelPickerRequest = {
@@ -40,6 +42,8 @@ export type ModelPickerRequest = {
   | {
       session: SessionInfo
       pick?: undefined
+      /** Where focus goes after a switch that closes the picker; the opening button when absent. */
+      focusAfter?: () => HTMLElement | null
       /** A switch made outside the picker and refused; the open picker starts with it. */
       refused?: CodexRefusal
     }
@@ -62,6 +66,11 @@ export const fetchSessionModels: FetchModels = (id) =>
 /** The Codex list for a pick, which may have no session yet. */
 export const fetchCodexModels: FetchModels = () => readModels("harness=codex")
 
+/** The model list of a harness, with no session: the Settings Models cells and the chat draft use it. */
+export type FetchHarnessModels = (harness: string) => Promise<SessionModelsResponse | null>
+export const fetchHarnessModels: FetchHarnessModels = (harness) =>
+  readModels(`harness=${encodeURIComponent(harness)}`)
+
 export const isCodexV1 = (res: SessionResult) => res.reason === ReasonSessionCodexV1
 
 // App-level state like renameOpen: the chord opens one picker and only its host re-renders.
@@ -80,9 +89,21 @@ function set(next: ModelPickerRequest | null) {
 export const openModelPicker = (open: ModelPickerRequest) => set(open)
 export const closeModelPicker = () => set(null)
 
+/**
+ * The focused element, to be read before the action's button disables itself for its request: a
+ * browser then moves focus to <body>.
+ */
+export const currentOpener = () => document.activeElement as HTMLElement | null
+
 /** Opens the picker for a v1 refusal; answers with the retry's result, or the refusal if the person cancels. */
-export const askForModel = (refused: CodexRefusal, retry: CodexPick["retry"]) =>
-  new Promise<SessionResult>((settle) => openModelPicker({ pick: { refused, retry, settle } }))
+export const askForModel = (
+  refused: CodexRefusal,
+  retry: CodexPick["retry"],
+  opener = currentOpener(),
+) =>
+  new Promise<SessionResult>((settle) =>
+    openModelPicker({ pick: { refused, retry, settle, opener } }),
+  )
 
 export function useModelPickerRequest(): ModelPickerRequest | null {
   return useSyncExternalStore(

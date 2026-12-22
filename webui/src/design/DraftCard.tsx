@@ -51,6 +51,7 @@ export function DraftCard({
   cardRef,
   imgs,
   settings,
+  menu,
   start,
   note,
   mode,
@@ -64,6 +65,8 @@ export function DraftCard({
   imgs: DraftImages
   /** The launch picker, rendered in the band. */
   settings: ReactNode
+  /** The composer's ⋯ menu, at the band's right edge. */
+  menu?: ReactNode
   start: {
     label?: string
     reason?: string
@@ -111,7 +114,10 @@ export function DraftCard({
         phone={false}
         header={
           <Box display="flex" alignItems="center" gap="1" minW="0">
-            {settings}
+            <Box flex="1" minW="0" display="flex" alignItems="center">
+              {settings}
+            </Box>
+            {menu}
           </Box>
         }
         footer={

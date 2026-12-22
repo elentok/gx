@@ -7,6 +7,9 @@ export type NewSessionBody = Pick<
   CreateSessionRequest,
   "project" | "dir" | "worktree" | "name" | "prompt" | "tier" | "harness"
 > & {
+  /** The model and effort the new session runs on instead of the tier's; the web route reads them, the wire request has no such fields. Effort needs a model. */
+  model?: string
+  effort?: string
   /** The workspace the chat lands in; the web route reads it, the wire request has no such field. */
   workspace?: string
 }

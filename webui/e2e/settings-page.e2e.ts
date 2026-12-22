@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test"
+import type { Locator, Page } from "@playwright/test"
 import { expect, renderedText, test, type Fixture } from "./fixture"
 
 // What jsdom cannot see on the Settings page: the real server round trip into config.json and project.json, and phone layout.
@@ -267,50 +267,64 @@ test("200. Settings page, global journey (+201)", async ({ page, start }) => {
   await expect(page.getByTestId("group-CPU")).toBeVisible()
   await expect(page.getByTestId("group-Process")).toBeVisible()
 
-  // A Models cell: Enter saves, Escape discards, an empty save writes "", reset removes the key.
+  // A Models cell opens the shared picker. The fixture lists no models, so a model is saved through a typed
+  // name; an effort step keeps the picker open, the top row clears the model and keeps the effort, ↺ removes both.
   await go(page, globalHash("models"), "Models")
   const strongest = cell(page, "agents.claude.strongest.model")
-  const strongestModel = async () => (await fixture.globalConfig()).agents?.claude?.strongest?.model
-  expect(await strongestModel()).toBeUndefined()
-  await strongest.getByRole("button").first().click()
-  // gx's own default for this cell is opus, so the typed values differ from it.
-  await strongest.getByRole("textbox").fill("sonnet")
-  await strongest.getByRole("textbox").press("Enter")
-  await expect.poll(strongestModel).toBe("sonnet")
-  await strongest.getByRole("button", { name: "sonnet", exact: true }).click()
-  await strongest.getByRole("textbox").fill("haiku")
-  await strongest.getByRole("textbox").press("Escape")
-  await expect(strongest.getByRole("textbox")).toHaveCount(0)
-  await expect(strongest.getByRole("button", { name: "sonnet", exact: true })).toBeVisible()
-  expect(await strongestModel()).toBe("sonnet")
-  await strongest.getByRole("button", { name: "sonnet", exact: true }).click()
-  await strongest.getByRole("textbox").fill("")
-  await strongest.getByRole("textbox").press("Enter")
-  await expect.poll(strongestModel).toBe("")
-  await expect(strongest.getByRole("button", { name: "Claude default" })).toBeVisible()
+  const strongestKeys = async () => (await fixture.globalConfig()).agents?.claude?.strongest
+  const picker = page.getByRole("dialog", { name: "Choose model" })
+  const opener = (c: Locator) => c.getByRole("button").first()
+  const confirm = page.getByRole("button", { name: "Use it" })
+  /** Types a name the list lacks and chooses its Use row; the confirm is left to the caller. */
+  const typeName = async (c: Locator, name: string) => {
+    await opener(c).click()
+    await picker.getByRole("searchbox", { name: "Filter models" }).fill(name)
+    await picker.getByRole("radio", { name: `Use "${name}"` }).click()
+    await expect(confirm).toBeVisible()
+  }
+  expect((await strongestKeys())?.model).toBeUndefined()
+  await opener(strongest).click()
+  await expect(picker).toBeVisible()
+  // An effort step writes the effort key and the picker stays open.
+  await picker.getByRole("button", { name: "Lower effort" }).click()
+  await expect.poll(async () => (await strongestKeys())?.effort).toBeTruthy()
+  await expect(picker).toBeVisible()
+  const effort = (await strongestKeys())?.effort as string
+  expect((await strongestKeys())?.model).toBeUndefined()
+  await page.keyboard.press("Escape")
+  await expect(picker).toHaveCount(0)
+  // A name not in the list writes the key only after Confirm; the cell reads "<short> · <effort>".
+  await typeName(strongest, "my-custom-model")
+  expect((await strongestKeys())?.model).toBeUndefined()
+  await confirm.click()
+  await expect.poll(async () => (await strongestKeys())?.model).toBe("my-custom-model")
+  await expect(picker).toHaveCount(0)
+  await expect(opener(strongest)).toContainText(` · ${effort}`, { ignoreCase: true })
+  // The top row clears the model key and keeps the effort.
+  await opener(strongest).click()
+  await picker.getByRole("radio", { name: "Default" }).click()
+  await expect(picker).toHaveCount(0)
+  await expect.poll(async () => (await strongestKeys())?.model).toBe("")
+  expect((await strongestKeys())?.effort).toBe(effort)
+  // ↺ clears both keys (a global reset writes "", as the cell does).
   await strongest.getByRole("button", { name: "Reset agents.claude.strongest.model" }).click()
-  await expect.poll(strongestModel).toBeUndefined()
-  await expect(strongest).not.toHaveAttribute("data-set", "true")
-  await expect(strongest.getByRole("button", { name: "opus", exact: true })).toBeVisible()
+  await expect.poll(async () => (await strongestKeys())?.effort).toBe("")
+  expect((await strongestKeys())?.model).toBe("")
+  await expect(opener(strongest)).toHaveText("Default")
 
-  // An unset judge model reads, faintly, as the worker model and follows it; its effort has its own default.
+  // An unset judge cell reads "Worker model" and offers it as its top row; it keeps following the worker.
   const judge = cell(page, "agents.claude.judge.model")
-  await expect(cell(page, "agents.claude.judge.effort")).toContainText("medium")
-  const worker = cell(page, "agents.claude.model")
-  await worker.getByRole("button").first().click()
-  await worker.getByRole("textbox").fill("haiku")
-  await worker.getByRole("textbox").press("Enter")
-  const inheritedJudge = judge.getByRole("button", { name: "haiku", exact: true })
-  await expect(inheritedJudge).toHaveCSS("font-style", "italic")
-  await inheritedJudge.click()
-  await expect(judge.getByRole("textbox")).toHaveValue("")
-  await judge.getByRole("textbox").fill("opus")
-  await judge.getByRole("textbox").press("Enter")
-  await expect
-    .poll(async () => (await fixture.globalConfig()).agents?.claude?.judge?.model)
-    .toBe("opus")
-  await judge.getByRole("button", { name: "Reset agents.claude.judge.model" }).click()
-  await expect(inheritedJudge).toHaveCSS("font-style", "italic")
+  const judgeKeys = async () => (await fixture.globalConfig()).agents?.claude?.judge
+  await expect(opener(judge)).toContainText("Worker model")
+  await opener(judge).click()
+  await expect(picker.getByRole("radio", { name: "Worker model" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(picker).toHaveCount(0)
+  await typeName(cell(page, "agents.claude.model"), "haiku")
+  await confirm.click()
+  await expect.poll(async () => (await fixture.globalConfig()).agents?.claude?.model).toBe("haiku")
+  await expect(opener(judge)).toContainText("Worker model")
+  expect((await judgeKeys())?.model).toBeUndefined()
 
   // The retired slugs land on the sections that took over their keys.
   await go(page, globalHash("web-ui"), "Access")
@@ -425,6 +439,13 @@ test("200. Settings page, global journey (+201)", async ({ page, start }) => {
   // The phone layout has no sideways scroll on a section, the home and the project's section list.
   await page.setViewportSize({ width: 390, height: 844 })
   await noSideScroll(page)
+  // The Models picker fits the phone width.
+  await go(page, globalHash("models"), "Models")
+  await cell(page, "agents.claude.strongest.model").getByRole("button").first().click()
+  await expect(picker).toBeVisible()
+  await noSideScroll(page)
+  await page.keyboard.press("Escape")
+  await expect(picker).toHaveCount(0)
   // Notifications on a phone: the chips sit under the name at the row's width; the strip has two columns.
   await go(page, globalHash("notifications"), "Notifications")
   await noSideScroll(page)

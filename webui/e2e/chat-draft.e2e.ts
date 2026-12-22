@@ -127,6 +127,7 @@ test("209. Chat draft page", async ({ page, start }) => {
   await goto(page, `#/chat-drafts/${codexId}`)
   await expect(page).toHaveURL(new RegExp(`#/chat-drafts/${codexId}$`))
   await expect(d.brief).toBeVisible()
+  await expect(page.getByRole("button", { name: "Open model picker: GPT-5.5-Codex" })).toBeVisible()
   // The two started drafts are the two History rows; the failed Start added none.
   await popup.open()
   await expect(popup.rows).toHaveCount(2)
@@ -466,13 +467,18 @@ test("209. Chat draft page", async ({ page, start }) => {
   await d.brief.pressSequentially(mixed)
   await expect.poll(() => savedBrief(page, claudeMenu)).toBe(mixed)
   await expect(lineMenu(d.brief)).toHaveCount(0)
-  await page.getByRole("button", nav("Chat settings")).click()
+  // The header button holds the short model name; the picker's Codex tab resets model and effort to Default.
+  await page.getByRole("button", { name: /^Open model picker: / }).click()
+  const picker = page.getByRole("dialog", nav("Choose model"))
   const releaseSave = await holdRoute(page, "**/v1/agents/drafts/save")
-  await page.getByRole("combobox", nav("Harness")).selectOption("codex")
+  await picker.getByRole("tab", nav("Codex")).click()
   await expect(skill("$review-skill").first()).toBeVisible()
   releaseSave()
   // The switch leaves the brief alone, over a reload too.
   await expect.poll(async () => (await savedDraft(page, claudeMenu))?.harness).toBe("codex")
+  const switched = await savedDraft(page, claudeMenu)
+  expect(switched?.model || "").toBe("")
+  expect(switched?.effort || "").toBe("")
   await page.reload()
   await expect(d.brief).toHaveValue(mixed)
   await slash()

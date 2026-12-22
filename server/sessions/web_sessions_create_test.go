@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/servertest"
-	"github.com/elentok/gx/server/wire"
-
 	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/agentfake"
 )
 
@@ -52,15 +52,8 @@ func TestWebSessionCreate_StartsASessionInTheProjectRoot(t *testing.T) {
 	if !sameDir(t, res.Session.Dir, root) || res.Session.Name != "chat" || res.Session.Harness != string(agentfake.HarnessKind) {
 		t.Errorf("session = %+v, want dir %s, name chat, the chat harness", res.Session, root)
 	}
-}
-
-func TestWebSessionCreate_AcceptsASlashPrompt(t *testing.T) {
-	t.Parallel()
-	f := startDesigns(t)
-	root := f.projectRoot(t)
-	code, res := f.webCreate(t, `{"project":"proj","dir":"`+root+`","prompt":"/clear"}`)
-	if code != http.StatusOK || res.Refused || res.Session == nil {
-		t.Errorf("create = %d %+v, want accepted", code, res)
+	if code, res = f.webCreate(t, `{"project":"proj","dir":"`+root+`","prompt":"/clear"}`); code != http.StatusOK || res.Refused || res.Session == nil {
+		t.Errorf("slash prompt create = %d %+v, want accepted", code, res)
 	}
 }
 
@@ -104,7 +97,6 @@ func TestWebSessionCreate_NewWorktreeRunsTheSessionThere(t *testing.T) {
 	}
 }
 
-// workspaceMembers is the member count of each workspace by name.
 func (f designsFixture) workspaceMembers(t *testing.T) map[string]int {
 	t.Helper()
 	l, err := f.h.Client.Reads.Workspaces(f.ctx)
@@ -141,25 +133,42 @@ func TestWebSessionCreate_WorkspaceNameDecidesWhereTheChatLands(t *testing.T) {
 	}
 }
 
-func TestSessionCreate_CliRouteLandsInDefault(t *testing.T) {
+func TestSessionCreate_CliRoute(t *testing.T) {
 	t.Parallel()
 	f := startDesigns(t)
 	if _, err := f.h.Client.Admin.CreateWorkspace(f.ctx, "Bugs"); err != nil {
 		t.Fatal(err)
 	}
-	if res, err := f.h.Client.Sessions.Create(f.ctx, wire.CreateSessionRequest{Project: "proj", Dir: t.TempDir()}); err != nil || res.Session == nil {
-		t.Fatalf("create = %+v, %v", res, err)
+	for _, prompt := range []string{"", "/x"} {
+		res, err := f.h.Client.Sessions.Create(f.ctx, wire.CreateSessionRequest{Project: "proj", Dir: t.TempDir(), Prompt: prompt})
+		if err != nil || res.Refused || res.Session == nil {
+			t.Fatalf("create prompt %q = %+v, %v; want accepted", prompt, res, err)
+		}
 	}
 	if got := f.workspaceMembers(t); got["Bugs"] != 0 {
 		t.Errorf("Bugs members = %d, want 0 (members %v)", got["Bugs"], got)
 	}
 }
 
-func TestSessionCreate_CliRouteStillAcceptsASlashPrompt(t *testing.T) {
+func TestWebSessionCreate_ModelAndEffort(t *testing.T) {
 	t.Parallel()
 	f := startDesigns(t)
-	res, err := f.h.Client.Sessions.Create(f.ctx, wire.CreateSessionRequest{Project: "proj", Dir: t.TempDir(), Prompt: "/x"})
-	if err != nil || res.Refused || res.Session == nil {
-		t.Errorf("create = %+v, %v; want accepted", res, err)
+	body, _ := json.Marshal(sessions.WebCreateSessionRequest{Project: "proj", Dir: f.projectRoot(t), Tier: agent.TierLight, Model: "opus", Effort: "high"})
+	code, res := f.webCreate(t, string(body))
+	if code != http.StatusOK || res.Refused || res.Session == nil {
+		t.Fatalf("create = %d %+v", code, res)
+	}
+	meta := readMeta(t, f.h, res.Session.ID)
+	if meta["model"] != "opus" || meta["effort"] != "high" || meta["tier"] != string(agent.TierLight) {
+		t.Errorf("meta model %v effort %v tier %v, want opus high light", meta["model"], meta["effort"], meta["tier"])
+	}
+}
+
+func TestWebSessionCreate_EffortWithoutModelRefused(t *testing.T) {
+	t.Parallel()
+	f := startDesigns(t)
+	code, res := f.webCreate(t, `{"project":"proj","dir":"`+f.projectRoot(t)+`","effort":"high"}`)
+	if code != http.StatusOK || !res.Refused || res.Reason != wire.ReasonSessionBadRequest || len(f.live(t)) != 0 {
+		t.Errorf("create = %d %+v, want a bad-request refusal and no session", code, res)
 	}
 }

@@ -5,7 +5,7 @@ import type {
   SessionModelsResponse,
 } from "../generated/server"
 import { fuzzyScore } from "../nav/fuzzy"
-import { modelName, type ModelLabel } from "../modelName"
+import { modelShortName, type ModelLabel } from "../modelName"
 
 export type PickerRow = {
   id: string
@@ -16,58 +16,90 @@ export type PickerRow = {
   defaultEffort?: string
 }
 
-/** `family` is absent for the last group, "Other". */
-export type PickerGroup = { family?: string; rows: PickerRow[] }
-
 const cmpVersion = (a?: ModelVersion, b?: ModelVersion) =>
   (b?.major ?? 0) - (a?.major ?? 0) || (b?.minor ?? 0) - (a?.minor ?? 0)
 
 /**
- * The picker's groups: families by their newest version (highest first, ties alphabetical), models
- * inside a family newest first, then "Other" in the server's order. The session's own model is
- * always listed, so a missing list still shows it.
+ * The flat picker list: `rows` is every model in list order, `short` the rows shown at first and
+ * `hidden` those behind "More models (N)"; N is `hidden.length`, and 0 means no More row.
  */
-export function buildGroups(
+export type PickerList = { rows: PickerRow[]; short: PickerRow[]; hidden: PickerRow[] }
+
+/**
+ * The flat list: families by newest version (ties alphabetical), models newest first, family-less
+ * models last. The short list holds each family's newest model, then the current one when it is
+ * not the newest of its family; the rest is hidden. The session's own model is always listed, so a missing list still shows it.
+ */
+export function buildPickerList(
   models: SessionModelsResponse | undefined,
   { harness, model }: Pick<SessionInfo, "harness" | "model">,
-): PickerGroup[] {
-  const rows: SessionModelRow[] = [...(models?.models ?? [])]
+): PickerList {
+  const src: SessionModelRow[] = [...(models?.models ?? [])]
   const own = model ?? ""
-  if (own && !rows.some((r) => r.current || r.id === own)) rows.push({ id: own, efforts: [] })
-  const toRow = (r: SessionModelRow): PickerRow => ({
-    id: r.id,
-    label: modelName(r.id, harness),
-    current: !!r.current || (own !== "" && r.id === own),
-    outdated: !!r.latest,
-    efforts: r.efforts ?? [],
-    defaultEffort: r.switch_effort,
-  })
+  if (own && !src.some((r) => r.current || r.id === own)) src.push({ id: own, efforts: [] })
   const byFamily = new Map<string, SessionModelRow[]>()
-  const other: PickerRow[] = []
-  for (const r of rows) {
-    if (!r.family) other.push(toRow(r))
+  const familyless: SessionModelRow[] = []
+  for (const r of src) {
+    if (!r.family) familyless.push(r)
     else byFamily.set(r.family, [...(byFamily.get(r.family) ?? []), r])
   }
-  const groups = [...byFamily].map(([family, list]) => {
+  const families = [...byFamily].map(([family, list]) => {
     const sorted = [...list].sort((a, b) => cmpVersion(a.version, b.version))
-    return { family, newest: sorted[0].version, rows: sorted.map(toRow) }
+    return { family, newest: sorted[0].version, sorted }
   })
-  groups.sort((a, b) => cmpVersion(a.newest, b.newest) || a.family.localeCompare(b.family))
-  const out: PickerGroup[] = groups.map(({ family, rows }) => ({ family, rows }))
-  if (other.length) out.push({ rows: other })
-  return out
+  families.sort((a, b) => cmpVersion(a.newest, b.newest) || a.family.localeCompare(b.family))
+  const ordered = [...families.flatMap((f) => f.sorted), ...familyless]
+  const rows: PickerRow[] = []
+  const short: PickerRow[] = []
+  const hidden: PickerRow[] = []
+  const pinned: PickerRow[] = []
+  for (const r of ordered) {
+    const current = !!r.current || (own !== "" && r.id === own)
+    const pr: PickerRow = {
+      id: r.id,
+      label: modelShortName(r.id, harness),
+      current,
+      outdated: !!r.latest,
+      efforts: r.efforts ?? [],
+      defaultEffort: r.switch_effort,
+    }
+    rows.push(pr)
+    // The current model, when a newer one exists, comes after the newest of each family.
+    if (current && pr.outdated) pinned.push(pr)
+    else (current || (!!r.family && !r.latest) ? short : hidden).push(pr)
+  }
+  short.push(...pinned)
+  return { rows, short, hidden }
 }
 
-/** The groups left after a fuzzy filter on the model label; empty groups drop out. */
-export function filterGroups(groups: PickerGroup[], query: string): PickerGroup[] {
+/**
+ * A blank query returns the list untouched. Otherwise every model (short and hidden) that matches
+ * comes back as one flat list, best `fuzzyScore` first with list order breaking ties, and nothing
+ * stays hidden.
+ */
+export function filterPickerList(list: PickerList, query: string): PickerList {
   const q = query.trim()
-  return groups
-    .map((g) => ({ ...g, rows: g.rows.filter((r) => fuzzyScore(r.label, q) !== null) }))
-    .filter((g) => g.rows.length > 0)
+  if (!q) return list
+  const ranked = list.rows
+    .map((row, i) => ({ row, i, score: fuzzyScore(row.label, q) }))
+    .filter((m): m is { row: PickerRow; i: number; score: number } => m.score !== null)
+    .sort((a, b) => a.score - b.score || a.i - b.i)
+    .map((m) => m.row)
+  return { rows: ranked, short: ranked, hidden: [] }
 }
 
 // Mirrors claudeEfforts in modelrules/modelrules.go.
 const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"]
+
+/**
+ * The id of the list row a tier model stands for. A tier may name a family alias (`opus`) that no
+ * row carries, so it takes the family's newest row (the list is newest first). A model with no
+ * matching row comes back unchanged.
+ */
+export function resolveTierModel(list: PickerList, model: string, harness: string): string {
+  if (!model || list.rows.some((r) => r.id === model) || harness !== "claude") return model
+  return list.rows.find((r) => r.id.startsWith(`claude-${model}-`))?.id ?? model
+}
 
 /**
  * The effort a model runs with, following modelrules.Effort: an empty wanted effort stays empty,

@@ -6,7 +6,7 @@ export type ModelLabel = string & { readonly [modelLabelBrand]: true }
 
 const label = (text: string) => text as ModelLabel
 
-const CLAUDE_ALIASES = new Set(["opus", "sonnet", "haiku"])
+const CLAUDE_ALIASES = new Set(["opus", "sonnet", "haiku", "fable"])
 const HARNESS_NAMES = { claude: "Claude", codex: "Codex" } as const
 type KnownHarness = keyof typeof HARNESS_NAMES
 
@@ -24,35 +24,59 @@ function inferHarness(base: string): KnownHarness | undefined {
   return undefined
 }
 
+// The short forms: no harness word, no family prefix.
 function prettyClaude(base: string): string | undefined {
-  if (CLAUDE_ALIASES.has(base)) return `Claude ${capitalise(base)}`
+  if (CLAUDE_ALIASES.has(base)) return capitalise(base)
   const match = /^claude-([a-z]+)-(\d+(?:-\d+)*)$/.exec(base.replace(/-\d{8}$/, ""))
   if (!match) return undefined
-  return `Claude ${capitalise(match[1])} ${match[2].replaceAll("-", ".")}`
+  return `${capitalise(match[1])} ${match[2].replaceAll("-", ".")}`
 }
 
 function prettyCodex(base: string): string | undefined {
   if (!base.startsWith("gpt-")) return undefined
-  const words = base.split("-").map((w) => (w === "gpt" ? "GPT" : capitalise(w)))
-  return `Codex ${words.join("-")}`
+  return base
+    .split("-")
+    .map((w) => (w === "gpt" ? "GPT" : capitalise(w)))
+    .join("-")
 }
 
-export function modelName(id: string, harness?: string): ModelLabel {
+interface Parsed {
+  text: string
+  known?: KnownHarness
+  /** The harness and the short name, when the ID can be prettified. */
+  pretty?: { harness: KnownHarness; short: string }
+}
+
+function parse(id: string, harness?: string): Parsed {
   const explicit = harness?.toLowerCase()
   const known: KnownHarness | undefined =
     explicit === "claude" || explicit === "codex" ? explicit : undefined
   const text = id.trim()
-
-  if (text === "") return label(known ? `${HARNESS_NAMES[known]} CLI default` : "")
+  if (text === "") return { text, known }
 
   const suffix = /\[([^\]]*)\]$/.exec(text)
   const base = stripCloudPrefix(suffix ? text.slice(0, suffix.index) : text)
   const oneM = suffix?.[1].toLowerCase() === "1m" ? " (1M)" : ""
 
   const resolved = known ?? inferHarness(base)
-  if (!resolved) return label(text)
+  const short = resolved && (resolved === "claude" ? prettyClaude(base) : prettyCodex(base))
+  return {
+    text,
+    known,
+    pretty: resolved && short ? { harness: resolved, short: short + oneM } : undefined,
+  }
+}
 
-  const pretty = resolved === "claude" ? prettyClaude(base) : prettyCodex(base)
-  if (pretty) return label(pretty + oneM)
+export function modelName(id: string, harness?: string): ModelLabel {
+  const { text, known, pretty } = parse(id, harness)
+  if (text === "") return label(known ? `${HARNESS_NAMES[known]} CLI default` : "")
+  if (pretty) return label(`${HARNESS_NAMES[pretty.harness]} ${pretty.short}`)
   return label(known ? `${HARNESS_NAMES[known]} ${text}` : text)
+}
+
+/** The footer's short form: "Opus 5.5", "GPT-5.5-Codex". An ID it cannot prettify stays raw. */
+export function modelShortName(id: string, harness?: string): ModelLabel {
+  const { text, known, pretty } = parse(id, harness)
+  if (text === "") return label(known ? `${HARNESS_NAMES[known]} CLI default` : "")
+  return label(pretty ? pretty.short : text)
 }

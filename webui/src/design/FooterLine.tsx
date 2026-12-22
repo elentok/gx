@@ -1,9 +1,7 @@
 import { Box, chakra, Flex } from "@chakra-ui/react"
 import type { ReactNode } from "react"
-import { useWide } from "../useWide"
 import type { SessionInfo } from "../generated/server"
-import { modelName } from "../modelName"
-import { agentDetails } from "./agentDetails"
+import { modelShortName } from "../modelName"
 import { ContextBadge } from "./ContextBadge"
 import { CostPopover, costLevel } from "./CostPopover"
 import { switchRunning } from "./modelSwitch"
@@ -18,28 +16,12 @@ export function FooterLine({
   /** The band's right end: the expand and menu buttons. */
   actions?: ReactNode
 }) {
-  const wide = useWide()
   const switching = switchRunning(session)
-  // While a switch runs, the target stands in for the old model and its effort.
-  const { model, effort } = switching
-    ? {
-        model: modelName(session.switching_model ?? "", session.harness),
-        effort: session.switching_effort ?? "",
-      }
-    : agentDetails(session)
-  // A Claude model shows its family only. Another harness is dimmed apart from the model, which
-  // stays regular weight.
-  const [, harnessWord = "", rest] = /^(Claude|Codex) (.+)$/.exec(model) ?? [model, "", model]
-  // An ID modelName cannot prettify stays raw ("claude-sonnet-5-5-preview"), so read its family too.
-  const raw = /^claude-([a-z]+)-/.exec(rest)?.[1]
-  const family =
-    harnessWord !== "Claude"
-      ? undefined
-      : (/^[A-Z][a-z]+(?= \d|$)/.exec(rest)?.[0] ??
-        (raw && raw.charAt(0).toUpperCase() + raw.slice(1)))
-  const harness = harnessWord === "Claude" && family ? "" : harnessWord
-  const short = family ?? rest
-  const text = wide && effort ? `${short} · ${effort}` : short
+  // While a switch runs, the target stands in for the old model. The footer shows the name only.
+  const text = modelShortName(
+    switching ? (session.switching_model ?? "") : (session.model ?? ""),
+    session.harness,
+  )
   // The server sends no context reading for a harness other than Claude or Codex.
   const { context_tokens: tokens, context_level: level, context_ceiling: ceiling } = session
   const cost = session.usage?.estimated_cost
@@ -82,11 +64,6 @@ export function FooterLine({
           color="text.dim"
           fontWeight="normal"
         >
-          {harness && (
-            <chakra.span data-testid="header-harness" color="text.dim" whiteSpace="pre">
-              {harness}{" "}
-            </chakra.span>
-          )}
           <ModelName session={session} text={text} switching={switching} />
           {switching && <chakra.span data-testid="switching-hint"> · switching</chakra.span>}
         </chakra.span>

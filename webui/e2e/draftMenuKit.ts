@@ -9,7 +9,14 @@ export const savedDraft = (page: Page, id: string) =>
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id }),
     })
-    type Draft = { brief: string; folder: string; dir: string; harness: string }
+    type Draft = {
+      brief: string
+      folder: string
+      dir: string
+      harness: string
+      model?: string
+      effort?: string
+    }
     return ((await res.json()) as { draft?: Draft }).draft
   }, id)
 

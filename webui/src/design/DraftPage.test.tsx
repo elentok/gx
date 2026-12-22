@@ -12,6 +12,7 @@ import { DeviceContext, type Device } from "../useWide"
 import type { DraftResult, DraftsClient } from "./drafts"
 import type { OpenDesign } from "./open"
 import { DraftPage } from "./DraftPage"
+import { fakeModels } from "./ChatDraftPage.testutil"
 import { designHref } from "../hrefs"
 import { slugProblem } from "./draftSlug"
 import { PAGE_HEADER_BOTTOM_VAR } from "../page/usePublishHeaderBottom"
@@ -156,6 +157,7 @@ async function mount(
                     pickHistory={pickHistory}
                     listHistory={listHistory}
                     fetchDefaults={async () => defaults}
+                    fetchModels={fakeModels}
                   />
                 }
               />
@@ -974,44 +976,58 @@ describe("History", () => {
 })
 
 describe("the launch picker", () => {
-  const picker = () => screen.getByRole("button", { name: "Design settings" })
-  const pick = (name: string, value: string) =>
-    fireEvent.change(screen.getByRole("combobox", { name }), { target: { value } })
+  const button = () => screen.getByTestId("draft-model-button")
+  const open = () => act(async () => void fireEvent.click(button()))
+  const tab = (name: string) => screen.getByRole("tab", { name })
+  const selected = (name: string) => tab(name).getAttribute("aria-selected")
+  const codexProject = { default: "claude", projects: [{ project: "gx", harness: "codex" }] }
+  const draft = { slug: "fresh", idea: "an idea" }
 
-  test("the band is one button: model, a dimmed separator, then a capitalised effort", async () => {
+  test("the tabs show the project's harness when the draft has none, with no Project default", async () => {
     vi.useFakeTimers()
-    await mount(
-      fakeDrafts({
-        slug: "fresh",
-        idea: "an idea",
-        launch: { harness: "", model: "claude-opus-4-1", effort: "high" },
-      }),
-    )
-    const band = picker()
-    expect(band.textContent).toContain("High")
-    expect(band.textContent).not.toContain("high")
-    expect(band.querySelectorAll("[data-band-sep]")).toHaveLength(1)
-    await act(async () => void fireEvent.click(band))
-    expect(screen.getByRole("combobox", { name: "Effort" })).toBeTruthy()
+    await mount(fakeDrafts(draft), { defaults: codexProject })
+    await open()
+    expect(selected("Codex")).toBe("true")
+    expect(selected("Claude")).toBe("false")
+    expect(screen.queryByText(/Project default/)).toBeNull()
+    expect(screen.queryByText("Auto")).toBeNull()
   })
 
-  test("an editable harness: changing it on a project-default draft clears model and effort", async () => {
+  test("a tab click stores an explicit harness and resets model and effort", async () => {
     vi.useFakeTimers()
     const fake = fakeDrafts({
-      slug: "fresh",
-      idea: "an idea",
-      launch: { harness: "", model: "claude-opus-4-1", effort: "high" },
+      ...draft,
+      launch: { harness: "", model: "opus", effort: "high" },
     })
-    await mount(fake, {
-      defaults: { default: "claude", projects: [{ project: "gx", harness: "claude" }] },
-    })
-    await act(async () => void fireEvent.click(picker()))
-    const harness = screen.getByRole("combobox", { name: "Harness" }) as HTMLSelectElement
-    expect(harness.value).toBe("")
-    expect(harness.textContent).toContain("Project default (Claude)")
-    pick("Harness", "codex")
+    await mount(fake, { defaults: codexProject })
+    await open()
+    await act(async () => void fireEvent.click(tab("Claude")))
     await wait(800)
-    expect(fake.stored.launch).toEqual({ harness: "codex", model: "", effort: "" })
+    expect(fake.stored.launch).toEqual({ harness: "claude", model: "", effort: "" })
+  })
+
+  test("an explicit harness stays when the project's harness differs", async () => {
+    const fake = fakeDrafts({ ...draft, launch: { harness: "claude", model: "", effort: "" } })
+    await mount(fake, { defaults: codexProject })
+    await open()
+    expect(selected("Claude")).toBe("true")
+  })
+
+  test("a model pick closes the picker and an effort step keeps it open", async () => {
+    vi.useFakeTimers()
+    const fake = fakeDrafts({ ...draft, launch: { harness: "", model: "opus", effort: "high" } })
+    await mount(fake)
+    await open()
+    await act(
+      async () => void fireEvent.click(screen.getByRole("button", { name: "Lower effort" })),
+    )
+    await wait(800)
+    expect(fake.stored.launch).toEqual({ harness: "", model: "opus", effort: "low" })
+    expect(screen.getByRole("tablist", { name: "Harness" })).toBeTruthy()
+    await act(async () => void fireEvent.click(screen.getByRole("radio", { name: /Sonnet/ })))
+    await wait(800)
+    expect(fake.stored.launch).toEqual({ harness: "", model: "sonnet", effort: "low" })
+    expect(screen.queryByRole("tablist", { name: "Harness" })).toBeNull()
   })
 })
 
@@ -1023,20 +1039,17 @@ describe("Claude cannot start", () => {
     const fake = fakeDrafts(draft)
     const open = vi.fn<OpenDesign>(async () => ({ refused: false }))
     const options = { open, login: "logged-out" } as const
-    const picker = () => screen.getByRole("button", { name: "Design settings" })
+    const picker = () => screen.getByTestId("draft-model-button")
     await mount(fake, options)
     expect(startBlocked()).toBe(true)
     await act(async () => void fireEvent.click(picker()))
-    fireEvent.change(screen.getByRole("combobox", { name: "Harness" }), {
-      target: { value: "codex" },
-    })
+    await act(async () => void fireEvent.click(screen.getByRole("tab", { name: "Codex" })))
     expect(startBlocked()).toBe(false)
     await wait(800)
     expect(fake.stored.launch).toEqual({ harness: "codex", model: "", effort: "" })
 
     cleanup()
     await mount(fake, options)
-    expect(picker().textContent).toContain("Codex")
     expect(startBlocked()).toBe(false)
     await act(async () => void fireEvent.click(start()))
     expect(open).toHaveBeenCalledWith(

@@ -30,10 +30,14 @@ import { useViMode } from "../vimode"
 import { briefCommands, ChatDraftBrief } from "./ChatDraftBrief"
 import { realChatDrafts, type ChatDraftsClient } from "./chatDrafts"
 import type { FetchDefaults } from "./chatDraftDefaults"
-import { ChatDraftCrumb, DraftLaunchPicker, useLaunchDefaults, useTrees } from "./ChatDraftSettings"
+import { ChatDraftCrumb, useTrees } from "./ChatDraftSettings"
+import { DraftModelPicker } from "./DraftModelPicker"
+import { useLaunchDefaults } from "./launchState"
+import type { FetchHarnessModels } from "../shell/modelPickerOpen"
 import { chatDraftImages } from "./draftImageApi"
 import { DraftSlots, useDraftImages } from "./useDraftImages"
 import { DraftBanner } from "./DraftBanner"
+import { ComposerMenu } from "./ComposerMenu"
 import { DraftCard } from "./DraftCard"
 import { useDraftMenu } from "./useDraftMenu"
 import { SaveIndicator } from "./SaveIndicator"
@@ -48,6 +52,8 @@ interface PageProps {
   fetchTrees?: FetchWorktrees
   /** Replaces the launch-default fetch, for tests. */
   fetchDefaults?: FetchDefaults
+  /** Replaces the picker's model list fetch, for tests. */
+  fetchModels?: FetchHarnessModels
   pickHistory?: PickChatHistory
   listHistory?: ListHistory
   /** Replaces the command list fetch, for tests. */
@@ -59,6 +65,7 @@ export function ChatDraftPage({
   drafts = realChatDrafts,
   fetchTrees,
   fetchDefaults,
+  fetchModels,
   pickHistory,
   listHistory,
   fetchCommands,
@@ -111,6 +118,7 @@ export function ChatDraftPage({
       initial={loaded}
       fetchTrees={fetchTrees}
       fetchDefaults={fetchDefaults}
+      fetchModels={fetchModels}
       pickHistory={pickHistory}
       listHistory={listHistory}
       fetchCommands={fetchCommands}
@@ -123,6 +131,7 @@ function ChatDraftForm({
   initial,
   fetchTrees,
   fetchDefaults,
+  fetchModels,
   pickHistory = postChatPick,
   listHistory,
   fetchCommands,
@@ -131,6 +140,7 @@ function ChatDraftForm({
   initial: ChatDraft
   fetchTrees?: FetchWorktrees
   fetchDefaults?: FetchDefaults
+  fetchModels?: FetchHarnessModels
   pickHistory?: PickChatHistory
   listHistory?: ListHistory
   fetchCommands?: FetchCommands
@@ -286,15 +296,15 @@ function ChatDraftForm({
           cardRef={setCard}
           imgs={imgs}
           settings={
-            <DraftLaunchPicker
-              band
-              label="Chat settings"
+            <DraftModelPicker
               settings={settings}
               tree={trees.find((p) => p.project === settings.project)}
               defaults={defaults}
               onChange={editSettings}
+              fetchModels={fetchModels}
             />
           }
+          menu={<ComposerMenu onCancel={draftMenu.remove} />}
           start={{
             label: "Start chat",
             reason: startReason,

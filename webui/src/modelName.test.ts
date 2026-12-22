@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
-import { type ModelLabel, modelName } from "./modelName"
+import { type ModelLabel, modelName, modelShortName } from "./modelName"
 
 describe("modelName", () => {
   const rows: [string, string | undefined, string][] = [
@@ -16,6 +16,7 @@ describe("modelName", () => {
     ["sonnet", undefined, "Claude Sonnet"],
     ["opus", "claude", "Claude Opus"],
     ["haiku", undefined, "Claude Haiku"],
+    ["fable", undefined, "Claude Fable"],
     ["claude-3-5-sonnet-20241022", undefined, "claude-3-5-sonnet-20241022"],
     ["claude-3-5-sonnet-20241022", "claude", "Claude claude-3-5-sonnet-20241022"],
     ["gpt-6.1-sol", undefined, "Codex GPT-6.1-Sol"],
@@ -28,6 +29,22 @@ describe("modelName", () => {
 
   it.each(rows)("%j with harness %j reads %j", (id, harness, want) => {
     expect(modelName(id, harness)).toBe(want)
+  })
+
+  const shortRows: [string, string | undefined, string][] = [
+    ["claude-sonnet-5-5", "claude", "Sonnet 5.5"],
+    ["us.anthropic.claude-opus-5-5", undefined, "Opus 5.5"],
+    ["claude-opus-5[1m]", undefined, "Opus 5 (1M)"],
+    ["opus", "claude", "Opus"],
+    ["fable", "claude", "Fable"],
+    ["gpt-5.5-codex", "codex", "GPT-5.5-Codex"],
+    ["claude-3-5-sonnet-20241022", "claude", "claude-3-5-sonnet-20241022"],
+    ["my-model", "codex", "my-model"],
+    ["", "claude", "Claude CLI default"],
+  ]
+
+  it.each(shortRows)("short %j with harness %j reads %j", (id, harness, want) => {
+    expect(modelShortName(id, harness)).toBe(want)
   })
 
   it("rejects a raw string where a ModelLabel is expected", () => {

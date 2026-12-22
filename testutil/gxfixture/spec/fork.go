@@ -1,6 +1,8 @@
 package spec
 
 import (
+	"strings"
+
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil/agentfake"
@@ -36,6 +38,10 @@ func ForkSourceScenario() scenario {
 		Chat:        true,
 		Codex:       true,
 		ForkHooks:   true,
+		// The fakes' full model lists, so the picker shows More models and an Effort row.
+		Commands:     &agentfake.ProbeConfig{Models: forkSourceModels()},
+		ModelFakes:   true,
+		ProjectExtra: map[string]string{project: forkSourceAgents},
 		Sessions: []sessionSpec{
 			{Project: project, Prompt: "hello", Read: true, Workspace: WorkspaceFork},
 			{Project: project, Harness: "codex", Prompt: "hello", Read: true, Workspace: WorkspaceFork},
@@ -45,6 +51,34 @@ func ForkSourceScenario() scenario {
 			{"server", "workspaces", "move", forkDesign, WorkspaceFork},
 		},
 	}
+}
+
+// forkSourceAgents is modelSwitchAgents with the strongest Claude tier on Medium effort,
+// the mock's draft effort.
+var forkSourceAgents = strings.Replace(modelSwitchAgents,
+	`"strongest":{"model":"opus","effort":"high"}`, `"strongest":{"model":"opus","effort":"medium"}`, 1)
+
+// forkSourceModels is the Codex rows of the model-switch list and the Claude rows
+// of the draft picker mock (08-picker-mock-review-update): the same set, with no
+// "default" or "mystery" row. Only fork-source has them: other scenarios count the shared defaults.
+func forkSourceModels() []agentfake.ProbeModel {
+	all := []string{"low", "medium", "high", "xhigh"}
+	var models []agentfake.ProbeModel
+	for _, id := range []string{
+		"claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2",
+		"claude-haiku-4-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6",
+		"claude-sonnet-5", "claude-fable-5-1", "claude-fable-5",
+	} {
+		models = append(models, agentfake.ProbeModel{Value: id, ID: id, Efforts: all, Harness: "claude"})
+	}
+	// The Codex dialog mock lists GPT-5.5-Codex with More models (2): no newer family
+	// than 5.5, so the 6-mini and 5.6 rows stay out.
+	for _, m := range modelSwitchModels() {
+		if m.Harness == "codex" && m.ID != "gpt-6-mini" && m.ID != "gpt-5.6-codex" {
+			models = append(models, m)
+		}
+	}
+	return models
 }
 
 // ChatDraftScenario is fork-ws holding three chat drafts to start: Claude,

@@ -23,6 +23,22 @@ export function useFocusRequest(ready: boolean, serve: () => void) {
 export const focusPrompt = (container: RefObject<HTMLElement | null>) =>
   container.current?.querySelector<HTMLElement>(PROMPT_BOX_SELECTOR)?.focus()
 
+const composers = new Map<string, RefObject<HTMLElement | null>>()
+
+/** The session host registers its composer, so a model switch settled elsewhere can focus it. */
+export function useSwitchFocus(sessionId: string, container: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    composers.set(sessionId, container)
+    return () => {
+      if (composers.get(sessionId) === container) composers.delete(sessionId)
+    }
+  }, [sessionId, container])
+}
+
+/** The switch trigger: the prompt box of the session's composer once its switch settles, if one is on the page. */
+export const switchFocusTarget = (sessionId: string) => (): HTMLElement | null =>
+  composers.get(sessionId)?.current?.querySelector<HTMLElement>(PROMPT_BOX_SELECTOR) ?? null
+
 /** Focuses the textarea inside `container` when this location was opened with a focus request. */
 export function usePromptFocus(container: RefObject<HTMLElement | null>) {
   useFocusRequest(true, () => focusPrompt(container))

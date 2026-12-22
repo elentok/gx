@@ -24,7 +24,7 @@ import { Modal } from "../ui/modal/Modal"
 import { PageHeader } from "../page/PageHeader"
 import { AgentChat } from "./AgentChat"
 import { AgentComposer } from "./AgentComposer"
-import { focusPrompt, useFocusRequest } from "./promptFocus"
+import { focusPrompt, useFocusRequest, useSwitchFocus } from "./promptFocus"
 import { tildePath } from "./homePath"
 import { loginHoldLine, stateLabel } from "./rules"
 import { StatusMark } from "./SessionGlyphs"
@@ -223,6 +223,7 @@ export function SessionView({
       : chat
   const chatView = useAgentChatView({ session, chat: shown ?? undefined, refetch })
   const composer = useRef<HTMLDivElement>(null)
+  useSwitchFocus(session.id, composer)
   // Which one takes focus depends on the view, so the request waits for the chat, unless none will come.
   useFocusRequest(!chatty || notFound || !!shown, () => {
     if (chatView.view === "questions") chatView.wantAnswer()

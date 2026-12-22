@@ -8,6 +8,7 @@ import { renderThemed } from "../ui/render"
 import { clearCommandListCache, type FetchCommands } from "../commands/useCommandList"
 import type { CreateSession, DefaultHarnesses, NewSessionBody } from "./newSession"
 import { ShellContext, type Shell } from "../shell/ShellContext"
+import type { FetchHarnessModels } from "../shell/modelPickerOpen"
 import { NewSessionForm } from "./NewSessionForm"
 import { DeviceContext, type Device } from "../useWide"
 
@@ -98,6 +99,7 @@ function mount(
               fetchDefaults={async () => over.defaults ?? { default: "claude", projects: [] }}
               create={create}
               fetchCommands={over.fetchCommands}
+              fetchModels={fetchModels}
               onCreated={onCreated}
               onClose={onClose}
             />
@@ -126,17 +128,48 @@ const options = () =>
     .map((o) => o.textContent)
 const submit = () => fireEvent.click(screen.getByRole("button", { name: "Start chat" }))
 
-/** The band's settings popover holds Harness and Model; open it once, then read the row. */
-async function setting(name: "Harness" | "Model") {
-  if (!screen.queryByLabelText(name))
-    await act(
-      async () => void fireEvent.click(screen.getByRole("button", { name: "Chat settings" })),
-    )
-  return screen.getByLabelText(name) as HTMLSelectElement
+const modelButton = () => screen.getByRole("button", { name: /^Open model picker: / })
+const fetchModels: FetchHarnessModels = async (harness) => ({
+  models:
+    harness === "codex"
+      ? [{ id: "gpt-5.4", efforts: ["low", "high"] }]
+      : [
+          {
+            id: "claude-opus-5-5",
+            family: "opus",
+            version: { major: 5, minor: 5 },
+            efforts: ["low", "high"],
+          },
+          {
+            id: "claude-sonnet-5-5",
+            family: "sonnet",
+            version: { major: 5, minor: 5 },
+            efforts: ["low", "high"],
+          },
+          { id: "claude-haiku-5-5", family: "haiku", version: { major: 5, minor: 5 }, efforts: [] },
+        ],
+  aliases: [],
+  refreshing: false,
+  default_model: "",
+  default_effort: "",
+})
+/** Opens the band's shared picker once. */
+async function openPicker() {
+  if (!screen.queryByRole("dialog", { name: "Choose model" }))
+    await act(async () => void fireEvent.click(modelButton()))
+  return screen.findByRole("dialog", { name: "Choose model" })
 }
-const pick = async (name: "Harness" | "Model", value: string) => {
-  const select = await setting(name)
-  await act(async () => void fireEvent.change(select, { target: { value } }))
+const row = async (name: string | RegExp) =>
+  within(await openPicker()).findByRole("radio", { name })
+const click = (el: HTMLElement) => act(async () => void fireEvent.click(el))
+const pickRow = async (name: string | RegExp) => {
+  await click(await row(name))
+  // A pick closes the popover; wait, so the next open is a fresh click.
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choose model" })).toBeNull())
+}
+const pickHarness = async (name: "Claude" | "Codex") => {
+  await openPicker()
+  await click(screen.getByRole("tab", { name }))
 }
 const cancel = async () => {
   await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Composer menu" })))
@@ -163,7 +196,7 @@ test("the card holds the header band, and no loose Harness or Tier select is lef
   const card = screen.getByRole("group", { name: "Composer" })
   expect(within(card).getByRole("textbox", { name: "First prompt" })).toBeTruthy()
   expect(within(card).getByRole("button", { name: "Start chat" })).toBeTruthy()
-  expect(within(card).getByRole("button", { name: "Chat settings" })).toBeTruthy()
+  expect(within(card).getByRole("button", { name: /^Open model picker: / })).toBeTruthy()
   expect(within(card).getByRole("button", { name: "Composer menu" })).toBeTruthy()
   expect(screen.queryByRole("combobox", { name: "Harness" })).toBeNull()
   expect(screen.queryByRole("combobox", { name: "Tier" })).toBeNull()
@@ -321,56 +354,107 @@ test("the create row posts worktree", async () => {
   ])
 })
 
-test("the band's Model row lists the tier models, defaults to worker and posts the picked tier", async () => {
+const created = async (go: () => Promise<void>) => {
   const { posts, onCreated } = mount()
   await ready()
-  const picker = await setting("Model")
-  expect([...picker.options].map((o) => o.textContent)).toEqual([
-    "Claude Sonnet",
-    "Claude Haiku",
-    "Claude Opus",
-  ])
-  expect(picker.value).toBe("")
-  expect(screen.queryByLabelText("Effort")).toBeNull()
-  await pick("Model", "opus")
+  await go()
   submit()
   await waitFor(() => expect(onCreated).toHaveBeenCalled())
-  expect(posts[0].tier).toBe("strongest")
+  return posts[0]
+}
+const checked = async () =>
+  (await within(await openPicker()).findAllByRole("radio"))
+    .filter((r) => r.getAttribute("aria-checked") === "true")
+    .map((r) => r.textContent)
+
+test("the picker has Default, tier rows without Worker, and hides the tiers while filtering", async () => {
+  mount()
+  await ready()
+  const rows = (await within(await openPicker()).findAllByRole("radio")).map((r) => r.textContent)
+  expect(rows.slice(0, 3)).toEqual([
+    "DefaultSonnet 5.5",
+    "Light (Haiku 5.5)",
+    "Strongest (Opus 5.5)",
+  ])
+  fireEvent.change(screen.getByRole("searchbox", { name: "Filter models" }), {
+    target: { value: "opus" },
+  })
+  expect(screen.queryByRole("radio", { name: /^Strongest/ })).toBeNull()
 })
 
-test("older servers still show Claude tier models", async () => {
+test("Default posts the worker tier with no model", async () => {
+  const body = await created(() => pickRow(/^Default/))
+  expect(body).toMatchObject({ tier: "worker", harness: "claude" })
+  expect(body.model).toBeUndefined()
+  expect(body.effort).toBeUndefined()
+})
+
+test("a tier row posts its tier with no model and stays the only checked row", async () => {
+  const body = await created(() => pickRow(/^Strongest/))
+  expect(body.tier).toBe("strongest")
+  expect(body.model).toBeUndefined()
+})
+
+test("a model row posts the default tier and is the only checked row, even beside a tier row with that model", async () => {
+  mount()
+  await ready()
+  await pickRow(/^Strongest/)
+  await pickRow(/^Opus 5\.5/)
+  const on = await checked()
+  expect(on).toHaveLength(1)
+  expect(on[0]).toMatch(/^Opus 5\.5/)
+})
+
+test("a model row sends the default tier, the model and the held effort", async () => {
+  const body = await created(async () => {
+    await pickRow(/^Sonnet 5\.5/)
+    await openPicker()
+    await click(screen.getByRole("button", { name: "Higher effort" }))
+  })
+  expect(body).toMatchObject({ tier: "worker", model: "claude-sonnet-5-5", effort: "low" })
+})
+
+test("an effort step on a tier row sends the tier, its model and the effort, and the row stays checked", async () => {
+  const { posts, onCreated } = mount()
+  await ready()
+  await pickRow(/^Strongest/)
+  await openPicker()
+  await click(screen.getByRole("button", { name: "Higher effort" }))
+  expect(await checked()).toEqual(["Strongest (Opus 5.5)"])
+  submit()
+  await waitFor(() => expect(onCreated).toHaveBeenCalled())
+  expect(posts[0]).toMatchObject({ tier: "strongest", model: "opus", effort: "low" })
+})
+
+test("a second effort step on a tier row still works and the tier row stays checked", async () => {
+  mount()
+  await ready()
+  await pickRow(/^Strongest/)
+  await openPicker()
+  await click(screen.getByRole("button", { name: "Lower effort" }))
+  await click(screen.getByRole("button", { name: "Lower effort" }))
+  expect(await checked()).toEqual(["Strongest (Opus 5.5)"])
+  expect(screen.getByTestId("effort-stepper")).toBeTruthy()
+})
+
+test("a harness change resets to the Default row", async () => {
+  const body = await created(async () => {
+    await pickRow(/^Strongest/)
+    await pickHarness("Codex")
+  })
+  expect(body).toMatchObject({ harness: "codex", tier: "worker" })
+  expect(body.model).toBeUndefined()
+})
+
+test("an unknown tier model shows Agent default alone, with no arrows", async () => {
   mount({
-    fetchTrees: async () => [
-      {
-        project: "gx",
-        root: "/dev/gx",
-        worktrees: [],
-        tiers: { light: "haiku", worker: "claude-sonnet-5-5", strongest: "opus" },
-      },
-    ],
+    fetchTrees: async () => [{ project: "gx", root: "/dev/gx", worktrees: [], tiers: {} }],
   })
   await ready()
-  expect(screen.getByRole("button", { name: "Chat settings" }).textContent).toContain(
-    "Claude Sonnet 5.5",
-  )
-  await pick("Harness", "codex")
-  expect(screen.getByRole("button", { name: "Chat settings" }).textContent).not.toContain("Sonnet")
-})
-
-test("switching harness lists that harness's models and goes back to the worker tier", async () => {
-  const { posts, onCreated } = mount()
-  await ready()
-  await pick("Model", "opus")
-  await pick("Harness", "codex")
-  const picker = await setting("Model")
-  expect([...picker.options].map((o) => o.textContent)).toEqual([
-    "Codex GPT-5.4",
-    "Codex GPT-5.4-Mini",
-    "Codex custom",
-  ])
-  submit()
-  await waitFor(() => expect(onCreated).toHaveBeenCalled())
-  expect(posts[0]).toMatchObject({ harness: "codex", tier: "worker" })
+  await openPicker()
+  expect(screen.getByText("Agent default")).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Higher effort" })).toBeNull()
+  expect(screen.getByRole("radio", { name: "Light" })).toBeTruthy()
 })
 
 test("the sheet has a title band, no grab handle, no helper line and a borderless unlabelled prompt", async () => {
@@ -382,7 +466,7 @@ test("the sheet has a title band, no grab handle, no helper line and a borderles
   const box = prompt()
   expect(screen.queryByText(/· optional/)).toBeNull()
   expect(getComputedStyle(box).borderWidth).toMatch(/^0(px)?$/)
-  expect(screen.getByRole("button", { name: "Chat settings" }).textContent).not.toContain("▾")
+  expect(modelButton().textContent).not.toContain("▾")
 })
 
 test("Escape on the open Project picker closes only its list; the next one closes the form", async () => {
@@ -521,7 +605,7 @@ test("the menu lists the picked harness's commands, and $ opens for Codex only",
   typeAt("/")
   await screen.findByRole("option", { name: /^\/claude-skill/ })
 
-  await pick("Harness", "codex")
+  await pickHarness("Codex")
   expect(screen.queryByRole("option", { name: /claude-skill/ })).toBeNull()
   await screen.findByRole("option", { name: /^\/codex-skill/ })
   typeAt("$")
@@ -559,13 +643,16 @@ test("submit is disabled offline", async () => {
 test("Harness posts codex when picked", async () => {
   const { posts, onCreated } = mount()
   await ready()
-  await pick("Harness", "codex")
+  await pickHarness("Codex")
   submit()
   await waitFor(() => expect(onCreated).toHaveBeenCalled())
   expect(posts[0].harness).toBe("codex")
 })
 
-const harnessValue = async () => (await setting("Harness")).value
+const harnessValue = async () => {
+  await openPicker()
+  return screen.getByRole("tab", { selected: true }).textContent?.toLowerCase()
+}
 
 test("the Harness picker starts on the global Default harness and posts it", async () => {
   const { posts, onCreated } = mount({ defaults: { default: "codex", projects: [] } })
@@ -586,7 +673,7 @@ test("a project's Default harness override beats the global one", async () => {
 test("a picked harness is kept when the Default harness arrives", async () => {
   const { posts, onCreated } = mount({ defaults: { default: "codex", projects: [] } })
   await ready()
-  await pick("Harness", "claude")
+  await pickHarness("Claude")
   submit()
   await waitFor(() => expect(onCreated).toHaveBeenCalled())
   expect(posts[0].harness).toBe("claude")
@@ -649,7 +736,7 @@ test.each([
 test("a picked Codex harness stays enabled while Claude is logged out", async () => {
   mount({ login: "logged-out" })
   await ready()
-  await pick("Harness", "codex")
+  await pickHarness("Codex")
   expect(blocked()).toBe(false)
   expect(screen.queryByText("Claude is logged out")).toBeNull()
 })

@@ -850,6 +850,9 @@ var Scenarios = map[string]scenario{
 	// lagging alias, a chat with no turns and a design session, over fake model lists.
 	// Start it with --fakecodex. See spec.ModelSwitchScenario.
 	"model-switch": spec.ModelSwitchScenario(),
+	// model-picker: one idle Claude chat on Opus 4.8 with High effort and the session picker mock's
+	// model list (Haiku 5.5, Opus 5.5, Sonnet 5.5, Fable 5.2 and seven older models). See spec.ModelPickerScenario.
+	"model-picker": spec.ModelPickerScenario(),
 
 	// settings: a config with non-default values, three projects and a pending
 	// restart. See standalone.SettingsScenario.

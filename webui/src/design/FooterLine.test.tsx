@@ -50,7 +50,7 @@ const fill = () => Number(screen.getByTestId("context-ring").getAttribute("data-
 
 test("shows the model family and effort, with no badge before the first reply", () => {
   render(session())
-  expect(screen.getByTestId("header-model").textContent).toBe("Opus · high")
+  expect(screen.getByTestId("header-model").textContent).toBe("Opus 4.7")
   expect(badge()).toBeNull()
 })
 
@@ -75,9 +75,15 @@ test("the actions slot holds the buttons the caller passes, at the band's right 
   ).toBeTruthy()
 })
 
-test("a phone drops the effort", () => {
-  render(session(), { wide: false })
-  expect(screen.getByTestId("header-model").textContent).toBe("Opus")
+test("a phone and a wide screen both show only the short name, as a picker button", () => {
+  for (const wide of [false, true]) {
+    render(session(), { wide })
+    expect(screen.getByTestId("header-model").textContent).toBe("Opus 4.7")
+    const button = screen.getByTestId("model-name-button")
+    expect(button.textContent).toBe("Opus 4.7")
+    expect(screen.getByRole("button", { name: /model picker/i })).toBe(button)
+    cleanup()
+  }
 })
 
 test("the band reads model, context with a token count, then cost, with no percentage", () => {
@@ -133,15 +139,17 @@ test("only the model name shrinks; cost and context keep their size", () => {
   }
 })
 
-test("a Claude model shows its family only, with no harness word", () => {
+test("a Claude model shows no harness word", () => {
   render(session({ model: "claude-fable-5-2" }))
-  expect(screen.getByTestId("header-model").textContent).toBe("Fable · high")
+  expect(screen.getByTestId("header-model").textContent).toBe("Fable 5.2")
   expect(screen.queryByTestId("header-harness")).toBeNull()
 })
 
-test("a Claude ID modelName cannot prettify still shows its family", () => {
+test("an ID the formatter cannot prettify stays raw", () => {
   render(session({ model: "claude-sonnet-5-5-extended-context-preview-2026-long-name" }))
-  expect(screen.getByTestId("header-model").textContent).toBe("Sonnet · high")
+  expect(screen.getByTestId("header-model").textContent).toBe(
+    "claude-sonnet-5-5-extended-context-preview-2026-long-name",
+  )
 })
 
 test("orange and red cost resolve to different colours", () => {
@@ -153,14 +161,12 @@ test("orange and red cost resolve to different colours", () => {
   expect(system.token(`colors.${COST_COLOR.red}`)).toBe("#ff7066")
 })
 
-test("the harness is dim and apart from the regular-weight model name", () => {
-  render(session({ harness: "codex", model: "gpt-5" }))
-  expect(screen.getByTestId("header-harness").textContent).toBe("Codex ")
+test("a Codex model has no dim harness word before the regular-weight name", () => {
+  render(session({ harness: "codex", model: "gpt-5.5-codex" }))
+  expect(screen.queryByTestId("header-harness")).toBeNull()
+  expect(screen.getByTestId("header-model").textContent).toBe("GPT-5.5-Codex")
   expect(getComputedStyle(screen.getByTestId("header-model")).fontWeight).toBe(
     "var(--chakra-font-weights-normal)",
-  )
-  expect(screen.getByTestId("header-model").contains(screen.getByTestId("header-harness"))).toBe(
-    true,
   )
 })
 
@@ -617,17 +623,19 @@ test("no ceiling, no badge", () => {
   expect(badge()).toBeNull()
 })
 
-test("while a switch runs, the footer shows the target model and effort with a switching hint", () => {
+test("while a switch runs, the footer shows the target's short name as plain text with a switching hint", () => {
   render(session({ switching_model: "claude-opus-4-8", switching_effort: "max" }))
   const footer = screen.getByTestId("footer-line")
-  expect(footer.textContent).toContain("Opus · max")
+  expect(screen.getByTestId("header-model").textContent).toBe("Opus 4.8 · switching")
   expect(footer.textContent).not.toContain("Opus 4.7")
+  expect(footer.textContent).not.toContain("max")
+  expect(screen.queryByTestId("model-name-button")).toBeNull()
   expect(screen.getByTestId("switching-hint").textContent).toContain("switching")
 })
 
 test("a switch back shows the old model with the hint", () => {
   render(session({ switching_model: "claude-opus-4-6", switching_back: true }))
-  expect(screen.getByTestId("footer-line").textContent).toContain("Opus")
+  expect(screen.getByTestId("footer-line").textContent).toContain("Opus 4.6")
   expect(screen.getByTestId("switching-hint")).toBeTruthy()
 })
 
@@ -719,6 +727,7 @@ test("a chat name and a design name both open the picker", () => {
   expect(openPicker).toHaveBeenCalledTimes(2)
   expect(openPicker).toHaveBeenLastCalledWith({
     session: expect.objectContaining({ id: s.id, design: true }),
+    focusAfter: expect.any(Function),
   })
 })
 

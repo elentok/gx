@@ -1,4 +1,4 @@
-import { expect, nav, test } from "./fixture"
+import { expect, flag, nav, test } from "./fixture"
 import {
   ask,
   composer,
@@ -39,7 +39,18 @@ test("85. Create session", async ({ page, start }) => {
   await expect(projectSelect(page)).toHaveValue("demo")
   await expect(worktreeBox(page)).toHaveValue("Project root")
   await promptBox(page).fill("first words")
+  await newForm(page)
+    .getByRole("button", { name: /^Open model picker: / })
+    .click()
+  const picker = page.getByRole("dialog", { name: "Choose model" })
+  await picker.getByRole("radio", { name: /^Light \(/ }).click()
+  await expect(picker).toHaveCount(0)
   await createButton(page).click()
+  await expect
+    .poll(async () => flag((await fixture.launches()).at(-1) ?? [], "model"))
+    .toBe("haiku")
+  // The `agents` fixture's tier models list no effort levels, so the picker has no stepper and none launches.
+  expect(flag((await fixture.launches()).at(-1) ?? [], "effort")).toBeUndefined()
 
   const made = await created(fixture, before)
   expect(made.project).toBe("demo")
@@ -88,7 +99,7 @@ test("85. Create session", async ({ page, start }) => {
   await openNewAgent(page, "other")
   await createButton(page).click()
   const interactive = await created(fixture, beforeOther)
-  const label = page.getByText("Sonnet · medium", { exact: true })
+  const label = page.getByRole("button", { name: "Open model picker: Sonnet" })
   const tierShown = async () => {
     await moreActions(page).click()
     await expect(

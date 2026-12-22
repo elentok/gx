@@ -12,10 +12,12 @@ import {
 } from "./agentsKit"
 import { expect, flag, test } from "./fixture"
 
-// The band's popover holds the tier's model; it renders outside the dialog.
-const modelSelect = async (page: Page) => {
-  await newForm(page).getByRole("button", { name: "Chat settings" }).click()
-  return page.getByRole("combobox", { name: "Model" })
+// The picker's dialog renders outside the form.
+const openPicker = async (page: Page) => {
+  await newForm(page)
+    .getByRole("button", { name: /^Open model picker: / })
+    .click()
+  return page.getByRole("dialog", { name: "Choose model" })
 }
 
 const newSession = async (page: Page) => {
@@ -32,14 +34,12 @@ test("95. New Agents tab session tiers", async ({ page, start }) => {
   await newSession(page)
 
   // Three tiers, each with the model it runs under; Worker is the default.
-  const models = await modelSelect(page)
-  await expect(models.locator("option")).toHaveText([
-    "Claude Sonnet 5.5",
-    "Claude Haiku",
-    "Claude Opus",
-  ])
-  await expect(models).toHaveValue("")
-  await page.keyboard.press("Escape")
+  const picker = await openPicker(page)
+  await expect(picker.getByRole("radio", { name: /^Default/ })).toBeChecked()
+  await expect(picker.getByRole("radio", { name: /^Light \(/ })).toBeVisible()
+  await expect(picker.getByRole("radio", { name: /^Strongest \(/ })).toBeVisible()
+  await picker.getByRole("radio", { name: /^Default/ }).click()
+  await expect(picker).toHaveCount(0)
   await promptBox(page).fill("worker words")
   await createButton(page).click()
   const worker = await created(fixture, before)
@@ -50,8 +50,8 @@ test("95. New Agents tab session tiers", async ({ page, start }) => {
 
   // Strongest launches with the strongest model and effort.
   await newSession(page)
-  await (await modelSelect(page)).selectOption({ label: "Claude Opus" })
-  await page.keyboard.press("Escape")
+  await (await openPicker(page)).getByRole("radio", { name: /^Strongest \(/ }).click()
+  await expect(page.getByRole("dialog", { name: "Choose model" })).toHaveCount(0)
   await promptBox(page).fill("strongest words")
   await createButton(page).click()
   const strongest = await created(fixture, [...before, worker])
@@ -71,5 +71,15 @@ test("95. New Agents tab session tiers", async ({ page, start }) => {
     .poll(async () => (await sessions(fixture)).find((s) => s.id === resumed)?.tier)
     .toBe("strongest")
   await go(page, `#/agents/${resumed}`)
-  await expect(page.getByText("Opus · max").first()).toBeVisible()
+  // The footer shows the short model name only; the picker holds the effort stepper "‹ Max ›".
+  const modelButton = page
+    .getByRole("form", { name: "Composer" })
+    .getByRole("button", { name: /Opus/ })
+  await expect(modelButton).toBeVisible()
+  await modelButton.click()
+  const resumedPicker = page.getByRole("dialog", { name: "Choose model" })
+  await expect(resumedPicker.getByRole("radio", { name: /^Opus/ })).toBeChecked()
+  // This fixture's model catalog lists no effort levels, so the stepper is not rendered; the resumed
+  // session's effort is read from the session instead.
+  expect((await sessions(fixture)).find((s) => s.id === resumed)?.effort).toBe("max")
 })

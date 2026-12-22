@@ -41,6 +41,7 @@ import {
 } from "../epics/queue"
 import { diffHref, epicHref, mapHref } from "../hrefs"
 import { chatDraftPageActions, draftPageActions } from "../shell/draftPageActions"
+import { switchFocusTarget } from "../agents/promptFocus"
 import { openModelPicker } from "../shell/modelPickerOpen"
 import { openRename, type DraftIdentity } from "../shell/renameOpen"
 import { bulkUnarchive } from "../select/bulkWrites"
@@ -454,7 +455,9 @@ export function useActions(entity: Entity | undefined, ctx: ActionContext) {
       case "rename":
         return runRename(e)
       case "switch-model":
-        return e.session ? openModelPicker({ session: e.session }) : undefined
+        return e.session
+          ? openModelPicker({ session: e.session, focusAfter: switchFocusTarget(e.session.id) })
+          : undefined
       case "promote":
         return runPromote(e)
       case "new-session":

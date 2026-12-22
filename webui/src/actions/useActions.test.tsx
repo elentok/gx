@@ -420,7 +420,7 @@ test("Switch model opens the picker; Promote posts the promote prompt", async ()
   const chat: Entity = { kind: "chat", key: "c1", name: "Chat", session: s }
   const { act1 } = setup(chat, { post }, { promote: { lastMessage: "m9", connected: true } })
   act(() => act1("switch-model").run())
-  expect(openModelPicker).toHaveBeenCalledWith({ session: s })
+  expect(openModelPicker).toHaveBeenCalledWith({ session: s, focusAfter: expect.any(Function) })
   act(() => act1("promote").run())
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith({ id: "c1", text: "", last_message: "m9", promote: true }),

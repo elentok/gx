@@ -321,7 +321,7 @@ func (f sessionSeeder) settleSession(s sessionSpec, id string) error {
 			return err
 		}
 	}
-	if s.FixOf != "" || s.Model != "" || s.Next != "" {
+	if s.FixOf != "" || s.Model != "" || s.Effort != "" || s.Next != "" {
 		dir := f.sessionDir(id)
 		meta, err := sessions.ReadMeta(dir)
 		if err != nil {
@@ -329,6 +329,7 @@ func (f sessionSeeder) settleSession(s sessionSpec, id string) error {
 		}
 		meta.FixOf = cmp.Or(s.FixOf, meta.FixOf)
 		meta.Model = cmp.Or(s.Model, meta.Model)
+		meta.Effort = cmp.Or(s.Effort, meta.Effort)
 		if s.Next != "" {
 			meta.NextPrompt = &wire.NextPrompt{Text: s.Next, Held: s.NextHeld}
 			if s.NextImage {

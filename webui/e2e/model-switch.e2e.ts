@@ -6,6 +6,8 @@ import { expect, nav, test, type Fixture } from "./fixture"
 import { go, moreActions, pickView, sessions } from "./agentsKit"
 
 const LEADER = "ControlOrMeta+e"
+const TOKEN_COST_WARNING =
+  "Changing the model costs tokens. The whole chat is sent again at the new model's price."
 
 /** The launch log of every session in a harness's fake dir, keyed by the log's file name: one argv per line. */
 async function launches(dir: string) {
@@ -41,12 +43,15 @@ async function openPicker(page: Page, session: SessionInfo, rows = 2) {
   await expect(async () => {
     await page.keyboard.press(LEADER)
     await page.keyboard.press("m")
-    await expect(page.getByRole("dialog", nav("Switch model"))).toBeVisible({ timeout: 1_000 })
+    await expect(page.getByRole("dialog", nav("Choose model"))).toBeVisible({ timeout: 1_000 })
   }).toPass({ timeout: 10_000 })
-  const dialog = page.getByRole("dialog", nav("Switch model"))
-  await expect(dialog.getByRole("radiogroup", nav("Model")).getByRole("radio")).toHaveCount(rows, {
-    timeout: 15_000,
-  })
+  const dialog = page.getByRole("dialog", nav("Choose model"))
+  // The list shows a short set with a "More models" row, so `rows` is a minimum.
+  await expect
+    .poll(() => dialog.getByRole("radiogroup", nav("Model")).getByRole("radio").count(), {
+      timeout: 15_000,
+    })
+    .toBeGreaterThanOrEqual(rows)
   return dialog
 }
 
@@ -71,17 +76,53 @@ test("205. Model switch", async ({ page, start }) => {
   const claudeWorking = chats.find((s) => s.harness !== "codex" && s.status.state === "working")!
   await page.setViewportSize({ width: 1280, height: 800 })
 
-  // The picker's rows, filter, keys and Esc are pinned in ModelPickerHost.test.tsx. Here: Enter on a changed
-  // choice starts the switch, and the fake agent logs the relaunch. The held launch keeps the chat busy for the next steps.
+  // The picker's rows, filter, keys and Esc are pinned in ModelPickerHost.test.tsx. Here: a pick only stages,
+  // Switch is off until the pick differs, Cancel drops it, and Switch on a chat with history asks first.
+  // The held launch keeps the chat busy for the next steps.
   await editFakes(fixture, (cfg) => {
     for (const m of cfg.models) if (m.value === "gpt-5.4-codex") m.behaviour = "hold"
   })
-  let dialog = await openPicker(page, codex, 5)
-  const filter = dialog.getByRole("searchbox", nav("Filter models"))
+  const composerForm = page.getByRole("form", nav("Composer"))
+  const composerBox = composerForm.getByRole("textbox")
+  // The shared confirm: its title is "Switch to <model>?" and its button reads "Switch model" plus a key hint.
+  const confirm = page.getByRole("alertdialog", { name: /^Switch to .*\?$/ })
+  // The busy note sits in the picker's outer dialog, above "Choose model".
+  const note = page.getByRole("dialog", nav("Choose model")).getByRole("status")
+  const confirmSwitch = confirm.getByRole("button", { name: /^Switch model/ })
+  // One click on the footer model button opens the picker while the message box has focus.
+  await go(page, `#/agents/${codex.id}`)
+  await composerBox.focus()
+  await expect(composerBox).toBeFocused()
+  await page.getByTestId("model-name-button").click()
+  await expect(page.getByRole("dialog", nav("Choose model"))).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog", nav("Choose model"))).toHaveCount(0)
+  let dialog = await openPicker(page, codex)
   const switchButton = dialog.getByRole("button", nav("Switch"))
-  await page.keyboard.press("ArrowRight")
-  await page.keyboard.press("Enter")
+  const disabledReason = dialog.getByText("Pick another model or effort")
+  const higher = dialog.getByRole("button", nav("Higher effort"))
+  await expect(switchButton).toBeDisabled()
+  await expect(disabledReason).toBeVisible()
+  const footerBefore = (await page.getByTestId("footer-line").textContent()) ?? ""
+  await higher.click()
+  await expect(switchButton).toBeEnabled()
+  await expect(disabledReason).toHaveCount(0)
+  await expect(page.getByTestId("footer-line")).toHaveText(footerBefore)
+  await dialog.getByRole("button", nav("Lower effort")).click()
+  await expect(switchButton).toBeDisabled()
+  await expect(disabledReason).toBeVisible()
+  // Cancel drops the pick.
+  await higher.click()
+  await dialog.getByRole("button", nav("Cancel")).click()
   await expect(dialog).toHaveCount(0)
+  dialog = await openPicker(page, codex)
+  await expect(switchButton).toBeDisabled()
+  await higher.click()
+  await switchButton.click()
+  await expect(confirm.getByText(TOKEN_COST_WARNING)).toBeVisible()
+  await confirmSwitch.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(composerBox).toBeFocused()
   await expect(async () => {
     const logs = await launches(fakes.codex_dir)
     expect(Object.values(logs).map((l) => l.length)).toEqual([2])
@@ -90,13 +131,17 @@ test("205. Model switch", async ({ page, start }) => {
   }).toPass({ timeout: 15_000 })
 
   // Stories 15, 16: with the agent working the picker is disabled with the busy note, and the route refuses.
-  dialog = await openPicker(page, codex, 5)
-  await expect(dialog.getByRole("status")).toHaveText(
-    "The agent is working. Wait until it is idle to switch.",
-  )
-  await expect(filter).toBeDisabled()
+  dialog = await openPicker(page, codex)
+  await expect(note).toHaveText("The agent is working. Wait until it is idle to switch.")
+  await expect(dialog.getByRole("searchbox", nav("Filter models"))).toBeDisabled()
   await expect(dialog.getByRole("radio").first()).toBeDisabled()
+  await expect(higher).toBeDisabled()
   await expect(switchButton).toBeDisabled()
+  await expect(dialog.getByRole("button", nav("Close"))).toBeVisible()
+  await expect(dialog.getByRole("button", nav("Cancel"))).toHaveCount(0)
+  // While the switch runs the footer model name is plain text with the hint.
+  await expect(page.getByTestId("switching-hint")).toBeVisible()
+  await expect(page.getByTestId("model-name-button")).toHaveCount(0)
   const busy = (await sessions(fixture)).find((s) => s.id === codex.id)!
   expect(busy.status.state).not.toBe("idle")
   const refused = await page.request.post(new URL("/v1/sessions/switch", page.url()).href, {
@@ -115,8 +160,8 @@ test("205. Model switch", async ({ page, start }) => {
     expect((await sessions(fixture)).find((s) => s.id === codex.id)!.status.state).toBe("idle")
   }).toPass({ timeout: 20_000 })
   await fixture.cli("agents", "stop", codex.id)
-  dialog = await openPicker(page, codex, 5)
-  await expect(dialog.getByRole("status")).toHaveText("Resume the session to switch.")
+  dialog = await openPicker(page, codex)
+  await expect(note).toHaveText("Resume the session to switch.")
   await expect(switchButton).toBeDisabled()
   await page.keyboard.press("Escape")
   await expect(dialog).toHaveCount(0)
@@ -133,16 +178,29 @@ test("205. Model switch", async ({ page, start }) => {
         if (m.value === model) Object.assign(m, { behaviour, errorCode })
       }
     })
-  const startSwitch = async (session: SessionInfo, harness: "claude" | "codex", row: RegExp) => {
-    const picker = await openPicker(page, session, harness === "claude" ? 6 : 5)
+  // `history` is whether the chat has turns: Switch then asks first, and the answer is "Switch model".
+  const startSwitch = async (
+    session: SessionInfo,
+    _harness: "claude" | "codex",
+    row: RegExp,
+    explicitHistory?: boolean,
+  ) => {
+    // Chats gain history as the flow sends messages, so unless the call names it, ask the server.
+    const history =
+      explicitHistory ?? !!(await sessions(fixture)).find((s) => s.id === session.id)?.has_history
+    const picker = await openPicker(page, session)
+    // Older and fresher models sit behind "More models".
+    const more = picker.getByRole("button", { name: /^More models/ })
+    if (await more.count()) await more.click()
     await picker.getByRole("radio", { name: row }).click()
     await picker.getByRole("button", nav("Switch")).click()
+    if (history) await confirmSwitch.click()
+    else await expect(confirm).toHaveCount(0)
     await expect(picker).toHaveCount(0)
   }
   const switchLine = page.getByTestId("switch-line")
   const footer = page.getByTestId("footer-line")
   // The prompt box is the Send button: it is off while a switch runs, with text typed.
-  const composerForm = page.getByRole("form", nav("Composer"))
   const sendButton = composerForm.getByRole("button", { name: /^Send/ })
   const boxOff = async () => {
     await composerForm.getByRole("textbox").fill("hello")
@@ -177,7 +235,7 @@ test("205. Model switch", async ({ page, start }) => {
   await writeFile(join(fakes.claude_dir, `${claudeKey}.release`), "")
   await expect(switchLine).toHaveText("Switched to Claude Fable 5.2.")
   await expect(page.getByTestId("switching-hint")).toHaveCount(0)
-  await expect(footer).toContainText(/Fable · (low|medium|high|xhigh)/)
+  await expect(footer).toContainText("Fable 5.2")
   await boxOn()
   const oldModel = await agentModel(claude)
   expect(oldModel).toContain("fable-5-2")
@@ -215,11 +273,11 @@ test("205. Model switch", async ({ page, start }) => {
   await setBehaviour("claude-fable-5-2", "hold")
   await setBehaviour("fable", "hold")
   await sendMessage("are you there?")
-  await expect(switchLine).toHaveText("Switching back to Claude fable…")
+  await expect(switchLine).toHaveText("Switching back to Claude Fable…")
   await boxOff()
   await writeFile(release, "")
-  await expect(switchLine).toHaveText("Switch to Claude Opus 5.5 failed. Still on Claude fable.")
-  await expect(footer).toContainText("fable")
+  await expect(switchLine).toHaveText("Switch to Claude Opus 5.5 failed. Still on Claude Fable.")
+  await expect(footer).toContainText("Fable")
   await expect(footer).not.toContainText("Opus")
   expect(await agentModel(claude)).toContain("fable")
   await expect(async () => {
@@ -259,110 +317,46 @@ test("205. Model switch", async ({ page, start }) => {
   await expect(sessionMenu).not.toContainText("switched by hand")
   await page.keyboard.press("Escape")
 
-  // Stories 25, 33, 34: a chat on the lagging `fable` alias offers the one-click switch in the popover; a chat on
-  // the latest model and a chat on an unparseable id do not. (An empty model list is a server rule: modelrules tests.)
+  // Stories 36, 37: a chat with no history switches with no confirm, focus lands on the composer, and the footer
+  // model button opens the picker.
   await setBehaviour("gpt-5.5-codex", "")
   await setBehaviour("opus", "")
   const modelButton = page.getByTestId("model-name-button")
-  const popover = page.getByRole("dialog", nav("Switch model"))
+  // The page re-renders while a switch settles, which can close the picker under the click: click again.
+  const openFromFooter = () =>
+    expect(async () => {
+      if (!(await dialog.isVisible())) await modelButton.click()
+      await expect(dialog).toBeVisible({ timeout: 1_000 })
+    }).toPass({ timeout: 10_000 })
   await go(page, `#/agents/${claudeFresh.id}`)
   await expect(modelButton).toBeVisible({ timeout: 15_000 })
-  await modelButton.click()
-  await expect(popover.getByRole("button", { name: /^Switch to / })).toBeVisible({
-    timeout: 15_000,
-  })
-  await page.keyboard.press("Escape")
-  // Story 31: the chat with no turns shows no token warning in the picker.
-  const warning = page.getByTestId("token-cost-warning")
-  dialog = await openPicker(page, claudeFresh, 6)
-  await expect(warning).toHaveCount(0)
-  await page.keyboard.press("Escape")
-  await startSwitch(claudeFresh, "claude", /Fable 5\.2/)
+  await startSwitch(claudeFresh, "claude", /Fable 5\.2/, false)
+  await expect(composerBox).toBeFocused()
   await expect(footer).toContainText("Fable")
-  await startSwitch(claudeFresh, "claude", /mystery-model/)
+  await startSwitch(claudeFresh, "claude", /mystery-model/, false)
   await expect(footer).toContainText("mystery-model")
   await expect(modelButton).toBeVisible()
+  await openFromFooter()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toHaveCount(0)
 
-  // Stories 44, 45: the model name in a chat opens the switcher.
-  await modelButton.click()
-  await expect(popover).toBeVisible()
-  await page.keyboard.press("Escape")
-  await expect(popover).toHaveCount(0)
-  await go(page, `#/agents/${codex.id}`)
-  await modelButton.click()
-  await expect(popover.getByRole("radio", { name: /GPT/ }).first()).toBeVisible()
-  await page.keyboard.press("Escape")
-
-  // Stories 17, 18: the history chat shows the token warning in the picker and the popover with the same text,
-  // and Switch works with it visible (the popover switch below).
-  dialog = await openPicker(page, codex, 5)
-  await expect(dialog.getByTestId("token-cost-warning")).toHaveText(
-    "Changing the model costs tokens. The whole chat is sent again at the new model's price.",
-  )
-  await page.keyboard.press("Escape")
-  await modelButton.click()
-  await expect(popover.getByTestId("token-cost-warning")).toHaveText(
-    "Changing the model costs tokens. The whole chat is sent again at the new model's price.",
-  )
-  await page.keyboard.press("Escape")
-
-  // Story 30: on a stopped session the popover button is disabled with the resume note.
-  await fixture.cli("agents", "stop", codex.id)
-  await go(page, `#/agents/${codex.id}`)
-  await modelButton.click()
-  await expect(popover.getByText("Resume the session to switch.")).toBeVisible()
+  // Story 33: while the agent works (the fixture's slow Claude chat) the picker is off with the wait note.
+  await go(page, `#/agents/${claudeWorking.id}`)
+  await openFromFooter()
+  await expect(note).toHaveText("The agent is working. Wait until it is idle to switch.")
   await expect(switchButton).toBeDisabled()
   await page.keyboard.press("Escape")
 
-  // Story 30: while the agent works (the fixture's slow Claude chat) the popover button is disabled with the wait note.
-  await go(page, `#/agents/${claudeWorking.id}`)
-  await modelButton.click()
-  await expect(
-    popover.getByText("The agent is working. Wait until it is idle to switch."),
-  ).toBeVisible()
-  await expect(popover.getByRole("button", nav("Switch to Claude Fable 5.2"))).toBeDisabled()
-  await page.keyboard.press("Escape")
-  await fixture.cli("agents", "resume", codex.id)
-  await expect(async () => {
-    expect((await sessions(fixture)).find((s) => s.id === codex.id)!.status.state).toBe("idle")
-  }).toPass({ timeout: 20_000 })
-
-  // Stories 26, 27: the popover says what the switch does with the effort, and its button runs the switch.
-  await go(page, `#/agents/${codex.id}`)
-  // The page keeps re-rendering while the resumed agent settles, which can close the popover under the click.
-  await expect(async () => {
-    if (!(await popover.isVisible())) await modelButton.click()
-    await expect(popover.getByTestId("latest-note")).toHaveText(
-      "Keeps effort medium. Only this session changes.",
-      {
-        timeout: 1_000,
-      },
-    )
-    await popover
-      .getByRole("button", nav("Switch to Codex GPT-5.5-Codex"))
-      .click({ timeout: 2_000 })
-  }).toPass({ timeout: 20_000 })
-  await expect(footer).toContainText("GPT-5.5-Codex")
-  await expect(async () => {
-    const logs = Object.values(await launches(fakes.codex_dir))
-    expect(logs.some((l) => l.at(-1)?.includes("gpt-5.5-codex"))).toBe(true)
-  }).toPass({ timeout: 15_000 })
-
-  // Stories 28, 29, 41: the design session's popover names its tier and links to the Models settings; the switch
+  // Stories 28, 29, 41: the design session's picker names its tier and links to the Models settings; the switch
   // leaves Settings alone, and the Models section notes the lagging alias but not a Codex model.
   const design0 = (await sessions(fixture)).find((s) => s.design)!
   await go(page, `#/agents/${design0.id}`)
   // The design session has open questions, so its chat starts in Questions, with no composer.
   await pickView(page, "Chat")
-  await modelButton.click()
-  await expect(popover.getByTestId("tiers-note")).toContainText(
-    /Settings use .* for the .* tiers?\./,
-  )
-  await expect(popover.getByTestId("tiers-note")).toContainText(
-    "This switch does not change Settings.",
-  )
-  // The popover re-mounts while the design session's state ticks, so a stability-checked click never lands.
-  await popover.getByRole("link", nav("Open Models settings")).dispatchEvent("click")
+  await openFromFooter()
+  await expect(dialog.getByText(/Settings use .* for the .* tiers?/)).toBeVisible()
+  // The picker re-mounts while the design session's state ticks, so a stability-checked click never lands.
+  await dialog.getByRole("link", nav("Open Models settings")).dispatchEvent("click")
   await expect(page).toHaveURL(/#\/settings\/s\/models/)
   const notes = page.getByTestId("alias-note")
   await expect(notes.first()).toContainText("fable resolves to claude-fable-5-1")
@@ -400,13 +394,15 @@ test("205. Model switch", async ({ page, start }) => {
   expect(stale.refused).toBe(true)
   await expect(advancing).toBeVisible()
   // The design chat's composer is off, so the chord has no focus to start from: the footer's model button opens the
-  // switcher, whose "Switch to latest" button switches in one step.
-  const switchDesign = async () => {
-    await go(page, `#/agents/${design.id}`)
-    await composerForm.getByRole("button", { name: / · (low|medium|high|xhigh)$/ }).click()
-    await page.getByRole("button", nav("Switch to Claude Fable 5.2")).click()
+  // picker; the confirm shows when the session has history.
+  await go(page, `#/agents/${design.id}`)
+  await openFromFooter()
+  await dialog.getByRole("radio", { name: /Fable 5\.2/ }).click()
+  await dialog.getByRole("button", nav("Switch")).click()
+  if ((await sessions(fixture)).find((s) => s.id === design.id)?.has_history) {
+    await confirmSwitch.click()
   }
-  await switchDesign()
+  await expect(dialog).toHaveCount(0)
   // Only a page that was open while the switch ran shows this line, so read it here, not after navigating.
   await expect(page.getByTestId("switch-line")).toHaveText("Switched to Claude Fable 5.2.")
   await go(page, "#/d/demo:switch-design")
@@ -423,8 +419,7 @@ test("205. Model switch", async ({ page, start }) => {
   // Story 44: a design session already on the newest model still has the footer button, and it opens the switcher.
   await go(page, `#/agents/${design.id}`)
   await expect(footer).toContainText("Fable")
-  await page.getByTestId("model-name-button").click()
-  await expect(page.getByRole("dialog", nav("Switch model"))).toBeVisible()
+  await openFromFooter()
   await page.keyboard.press("Escape")
   await go(page, "#/d/demo:switch-design")
 
@@ -459,8 +454,38 @@ test("205. Model switch", async ({ page, start }) => {
   await editFakes(fixture, (cfg) => {
     cfg.modelsFail = true
   })
-  dialog = await openPicker(page, claudeFresh, 6)
-  await expect(dialog.getByRole("radio", { name: /mystery-model/ })).toHaveText(
-    /^Claude mystery-model\s*current$/,
-  )
+  dialog = await openPicker(page, claudeFresh, 1)
+  await expect(dialog.getByRole("radio", { name: /mystery-model/ })).toContainText("mystery-model")
+  await page.keyboard.press("Escape")
+  await editFakes(fixture, (cfg) => {
+    cfg.modelsFail = false
+  })
+
+  // Story 44: on a phone with the keyboard up (the visual viewport shrunk to 508, as probe 06 did) the picker fits
+  // inside it, and the stepper and the buttons are reachable.
+  await page.setViewportSize({ width: 390, height: 844 })
+  // A Codex chat has effort levels, so the stepper exists.
+  await go(page, `#/agents/${codex.id}`)
+  await page.evaluate(() => {
+    Object.defineProperty(window.visualViewport, "height", { get: () => 508, configurable: true })
+    window.visualViewport!.dispatchEvent(new Event("resize"))
+  })
+  await openFromFooter()
+  const sheet = page.getByRole("dialog", nav("Choose model"))
+  await expect(sheet).toBeVisible()
+  await expect(async () => {
+    const box = (await sheet.boundingBox())!
+    expect(box.y).toBeGreaterThanOrEqual(0)
+    expect(box.y + box.height).toBeLessThanOrEqual(508)
+  }).toPass({ timeout: 5_000 })
+  const reachable = async (name: string) => {
+    const button = sheet.getByRole("button", nav(name))
+    await button.scrollIntoViewIfNeeded()
+    const box = (await button.boundingBox())!
+    expect(box.y + box.height).toBeLessThanOrEqual(508)
+    await expect(button).toBeVisible()
+  }
+  await reachable("Higher effort")
+  await reachable("Cancel")
+  await reachable("Switch")
 })

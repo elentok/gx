@@ -109,7 +109,7 @@ test("the box is open with Send beside it and none of the design parts", () => {
 
 test("the footer shows the model, plus the badge once there is a count", () => {
   const { unmount } = render({ s: { ...session(), model: "claude-opus-4-7", effort: "high" } })
-  expect(screen.getByTestId("header-model").textContent).toBe("Opus · high")
+  expect(screen.getByTestId("header-model").textContent).toBe("Opus 4.7")
   expect(screen.queryByRole("button", { name: "Context" })).toBeNull()
   unmount()
   render({

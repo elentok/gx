@@ -26,7 +26,11 @@ import {
   sendButton,
   type,
 } from "./agentsTestKit"
-import { FOCUS_PROMPT_STATE } from "./promptFocus"
+import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
+import { ModelPickerHost } from "../shell/ModelPickerHost"
+import { openModelPicker } from "../shell/modelPickerOpen"
+import { renderThemed } from "../ui/render"
+import { FOCUS_PROMPT_STATE, switchFocusTarget } from "./promptFocus"
 import { actionableCount } from "./rules"
 
 const PLACEHOLDER = "Message"
@@ -1174,4 +1178,49 @@ test.each<[string, string, unknown]>([
   await screen.findByRole("group", { name: "View" })
   expectChat()
   expect(tabWaits()).toBe(false)
+})
+
+test("a settled model switch focuses the composer; the picker names no composer itself", async () => {
+  render([idle()], "/agents/s-1")
+  await screen.findByPlaceholderText(PLACEHOLDER)
+  const switchModel = vi.fn(async () => ({}))
+  const state = { snapshot: { sessions: [] }, connected: true } as unknown as ConnectionState
+  const conn = {
+    getState: () => state,
+    subscribe: () => () => {},
+    onEvent: () => () => {},
+  } as unknown as Connection
+  renderThemed(
+    <ConnectionContext.Provider value={conn}>
+      <ModelPickerHost />
+    </ConnectionContext.Provider>,
+  )
+  act(() =>
+    openModelPicker({
+      session: { ...idle(), harness: "codex", model: "gpt-5.5-sol" },
+      fetchModels: async () => ({
+        models: [
+          {
+            id: "gpt-5.5-sol",
+            efforts: [],
+            current: true,
+            family: "sol",
+            version: { major: 5, minor: 5 },
+          },
+          { id: "gpt-6.1-sol", efforts: [], family: "sol", version: { major: 6, minor: 1 } },
+        ],
+        aliases: [],
+        refreshing: false,
+        default_model: "",
+        default_effort: "",
+      }),
+      switchModel,
+      focusAfter: switchFocusTarget("s-1"),
+    }),
+  )
+  const other = await screen.findByRole("radio", { name: /GPT-6.1-Sol/ })
+  fireEvent.click(other)
+  fireEvent.click(within(other.closest("form")!).getByRole("button", { name: "Switch" }))
+  await waitFor(() => expect(switchModel).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(document.activeElement).toBe(box()))
 })

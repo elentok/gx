@@ -9,6 +9,7 @@ import type { ClaudeLoginState } from "../generated/claudelogin"
 import type { ChatDraft, ChatDraftSaveRequest, ProjectWorktrees } from "../generated/server"
 import type { ListHistory, PickChatHistory } from "../history/api"
 import { ConfirmHost } from "../shell/ConfirmHost"
+import type { FetchHarnessModels } from "../shell/modelPickerOpen"
 import { renderThemed } from "../ui/render"
 import { setViMode } from "../vimode"
 import { WideContext } from "../useWide"
@@ -78,6 +79,26 @@ export const trees = async (): Promise<ProjectWorktrees[]> => [
   { project: "other", root: "/r/other", worktrees: [], tiers: {} },
 ]
 
+/** The picker's model lists: Claude's Opus and Sonnet, Codex's one model. */
+export const fakeModels: FetchHarnessModels = async (harness) => ({
+  models:
+    harness === "codex"
+      ? [{ id: "gpt-5.5-codex", efforts: ["low", "medium", "high"] }]
+      : [
+          { id: "opus", family: "opus", version: { major: 5, minor: 5 }, efforts: ["low", "high"] },
+          {
+            id: "sonnet",
+            family: "sonnet",
+            version: { major: 5, minor: 5 },
+            efforts: ["low", "high"],
+          },
+        ],
+  aliases: [],
+  refreshing: false,
+  default_model: "",
+  default_effort: "",
+})
+
 export async function mount(
   fake: ReturnType<typeof fakeDrafts>,
   viMode = false,
@@ -88,6 +109,7 @@ export async function mount(
     listHistory?: ListHistory
     fetchCommands?: FetchCommands
     fetchTrees?: FetchWorktrees
+    fetchModels?: FetchHarnessModels
     login?: ClaudeLoginState
     /** The snapshot's row for draft c1 carries the Starred flag. */
     starred?: boolean
@@ -127,6 +149,7 @@ export async function mount(
                     drafts={fake.client}
                     fetchTrees={trees}
                     fetchDefaults={async () => defaults}
+                    fetchModels={fakeModels}
                     {...page}
                   />
                 }

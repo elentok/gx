@@ -479,12 +479,7 @@ function SectionRows({
           >
             {g.table ? (
               <>
-                <ModelsTable
-                  agent={g.name}
-                  entries={g.entries}
-                  project={project}
-                  onWrite={onWrite}
-                />
+                <ModelsTable entries={g.entries} project={project} onWrite={onWrite} />
                 {/* A table has no row to carry a note: the lagging-alias notes sit under it. */}
                 {g.entries.map((e) => {
                   const note = noteFor?.(e)

@@ -44,7 +44,10 @@ import { useReadyWhen } from "../useReady"
 import { ModeText } from "../ui/expandable-text/ModeText"
 import type { ViMode } from "../ui/expandable-text/types"
 import { DraftBanner } from "./DraftBanner"
-import { DraftLaunchPicker, useLaunchDefaults, useTrees } from "./ChatDraftSettings"
+import { useTrees } from "./ChatDraftSettings"
+import { DraftModelPicker } from "./DraftModelPicker"
+import type { FetchHarnessModels } from "../shell/modelPickerOpen"
+import { useLaunchDefaults } from "./launchState"
 import { defaultLaunch, hasLaunchOverrides, type Fields } from "./draftFields"
 import { slugProblem } from "./draftSlug"
 import { useDraftAutosave } from "./useDraftAutosave"
@@ -95,6 +98,8 @@ interface PageProps {
   listHistory?: ListHistory
   /** Replaces the Default harness read, for tests. */
   fetchDefaults?: FetchDefaultHarnesses
+  /** Replaces the picker's model list read, for tests. */
+  fetchModels?: FetchHarnessModels
 }
 
 interface Loaded {
@@ -184,6 +189,7 @@ export function DraftPage({ drafts = realDrafts, ...props }: PageProps) {
       pickHistory={props.pickHistory}
       listHistory={props.listHistory}
       fetchDefaults={props.fetchDefaults}
+      fetchModels={props.fetchModels}
       loaded={loaded}
     />
   )
@@ -196,6 +202,7 @@ function DraftForm({
   pickHistory = postDesignPick,
   listHistory,
   fetchDefaults,
+  fetchModels,
   loaded: { draft: initial, restored, restoredLaunch, lastProject },
 }: Omit<PageProps, "id" | "projects"> & {
   projects: string[]
@@ -413,16 +420,14 @@ function DraftForm({
           wide
           imgs={imgs}
           settings={
-            <DraftLaunchPicker
-              band
-              mockLook
-              label="Design settings"
+            <DraftModelPicker
               settings={launch}
               projectHarness={projectHarness}
               tree={trees.find((tree) => tree.project === draft.project)}
               defaults={defaults}
               tier="strongest"
               onChange={(edit) => patch({ launch: { ...launch, ...edit } })}
+              fetchModels={fetchModels}
             />
           }
           start={{

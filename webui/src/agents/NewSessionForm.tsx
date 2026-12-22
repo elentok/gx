@@ -15,7 +15,9 @@ import { refusalText, useWrite } from "../useWrite"
 import { useShell } from "../shell/ShellContext"
 import { TextBox } from "../ui/text-box/TextBox"
 import { ComposerMenu } from "../design/ComposerMenu"
-import { DraftLaunchPicker } from "../design/ChatDraftSettings"
+import { DraftModelPicker } from "../design/DraftModelPicker"
+import type { LaunchSettings } from "../design/launchState"
+import type { FetchHarnessModels } from "../shell/modelPickerOpen"
 import {
   fetchWorktrees,
   postCreateSession,
@@ -26,7 +28,7 @@ import {
 import { useDefaultHarness } from "./useDefaultHarness"
 import { ClaudeGateNote } from "../claude/ClaudeGateNote"
 import { useClaudeGate } from "../claude/useClaudeGate"
-import { tierOptions, type Harness } from "./tierOptions"
+import type { Harness } from "./tierOptions"
 import { trimmed, useNewSessionDraft, type NewSessionDraft } from "./useNewSessionDraft"
 import { baseName, WorktreePicker, type Option } from "./WorktreePicker"
 import { setLastProject, type DraftsClient } from "../design/drafts"
@@ -134,6 +136,7 @@ export function NewSessionForm({
   fetchDefaults,
   create = postCreateSession,
   fetchCommands,
+  fetchModels,
   onCreated,
   onClose,
 }: {
@@ -145,6 +148,8 @@ export function NewSessionForm({
   create?: CreateSession
   /** Replaces the command-list fetch, for tests. */
   fetchCommands?: FetchCommands
+  /** Replaces the harness model-list fetch, for tests. */
+  fetchModels?: FetchHarnessModels
   /** Runs with the new session's id once the server accepted the create. */
   onCreated: (id: string) => void
   /** Closing keeps the draft. */
@@ -154,6 +159,7 @@ export function NewSessionForm({
   const focusFirst = useFocusFirstField()
   const [loadError, setLoadError] = useState(false)
   const [tier, setTier] = useState<TierId>(DEFAULT_TIER)
+  const [launch, setLaunch] = useState({ model: "", effort: "" })
   const [pickedHarness, setHarness] = useState<Harness>()
   const { draft, update, clear } = useNewSessionDraft()
   const { connected } = useConnectionState(useConnectionContext())
@@ -191,16 +197,9 @@ export function NewSessionForm({
   const patch = (p: Partial<NewSessionDraft>) => update({ project, ...p })
   const pick = (o: Option) =>
     patch(o.create ? { create: o.create, dir: "" } : { create: "", dir: o.path })
-  const tiers = tierOptions(current, harness)
-  // The create route takes a tier, so the picker's model row is the tier: a model picks the tier that holds it.
-  const pickLaunch = (p: { harness?: string; model?: string }) => {
-    if (p.harness) {
-      setHarness(p.harness as Harness)
-      setTier(DEFAULT_TIER)
-    } else if (p.model !== undefined) {
-      const held = tiers.find((t) => t.id === tier)?.model === p.model
-      setTier(held ? tier : (tiers.find((t) => t.model === p.model)?.id ?? DEFAULT_TIER))
-    }
+  const pickLaunch = (p: Partial<LaunchSettings>) => {
+    if (p.harness) setHarness(p.harness as Harness)
+    setLaunch((l) => ({ model: l.model, effort: l.effort, ...p }))
   }
   const discard = () => {
     clear()
@@ -219,6 +218,8 @@ export function NewSessionForm({
           prompt: trimmed(draft.prompt),
           tier,
           harness,
+          ...(launch.model ? { model: launch.model } : {}),
+          ...(launch.model && launch.effort ? { effort: launch.effort } : {}),
           ...(workspace ? { workspace } : {}),
         }),
       {
@@ -321,21 +322,12 @@ export function NewSessionForm({
               fetcher={fetchCommands}
               header={
                 <Box display="flex" alignItems="center" gap="1" minW="0">
-                  <DraftLaunchPicker
-                    band
-                    noEffort
-                    label="Chat settings"
-                    settings={{
-                      harness,
-                      model:
-                        tier === DEFAULT_TIER
-                          ? ""
-                          : (tiers.find((t) => t.id === tier)?.model ?? ""),
-                      effort: "",
-                    }}
+                  <DraftModelPicker
+                    settings={{ harness, ...launch }}
                     tree={current}
                     defaults={{ model: "", effort: "" }}
-                    tier={tier}
+                    tierPick={{ tier, onTier: setTier }}
+                    fetchModels={fetchModels}
                     onChange={pickLaunch}
                   />
                   <Box flex="1" />

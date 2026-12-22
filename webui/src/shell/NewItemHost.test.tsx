@@ -72,14 +72,17 @@ test("the New chat sheet opened by the sidebar, palette and chord holds the shar
   expect(sheet.queryByRole("button", { name: "Create chat" })).toBeNull()
 })
 
-test("Escape on the open Chat settings popover closes only the popover, the sheet stays", async () => {
+test("Escape on the open model popover closes only the popover, the sheet stays", async () => {
   mount("/agents/s1")
   act(openNewAgent)
   const sheet = await screen.findByRole("dialog", { name: "New chat" })
-  fireEvent.click(await within(sheet).findByRole("button", { name: "Chat settings" }))
-  await screen.findByRole("combobox", { name: "Model" })
+  fireEvent.click(await within(sheet).findByRole("button", { name: /^Open model picker: / }))
+  const picker = await screen.findByRole("dialog", { name: "Choose model" })
+  // The popover hears Escape one frame after it mounts, when zag stamps its layer index.
+  const content = picker.closest<HTMLElement>('[data-part="content"]')!
+  await waitFor(() => expect(content.style.getPropertyValue("--layer-index")).not.toBe(""))
   fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
-  await waitFor(() => expect(screen.queryByRole("combobox", { name: "Model" })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Choose model" })).toBeNull())
   expect(screen.getByRole("dialog", { name: "New chat" })).toBeTruthy()
   fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "New chat" })).toBeNull())

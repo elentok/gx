@@ -837,7 +837,9 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     page;
   - the old draft URL landing on the Design page and an unknown id on the Epics page with "This draft was removed.";
   - Remove from the composer menu (an `alertdialog` popover with Cancel and Remove when the draft has a prompt or
-    images, no confirmation on an empty draft) with the second context following;
+    images, no confirmation on an empty draft) with the second context following (the started Design's Dismiss toast
+    is closed first);
+  - the draft's model picker shows the harness tabs, Claude selected for the project's harness;
   - no image strip in the Design chat. History saves: the Design drafts popup on a new draft page shows the started
     Design (text and slug) as its newest row, and a Remove of a non-empty draft from the composer menu, from the
     sidebar row menu (an `alertdialog` popover) and with Leader then `x` (a modal dialog, since a chord has no button
@@ -1320,9 +1322,12 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     row's chips sit under the name at the row's width and the strip has two columns with no sideways scroll; secrets are
     never in the read response or the DOM and a set Slack webhook is not echoed; Access holds the listen address, the
     allowed hosts and the one-time code switch; Display and development and Watchdogs open; a startup-only key (Agents,
-    Runner wait) says "Restart needed to apply"; a Models cell saves on Enter, discards on Escape, writes `""` when
-    saved empty (the cell reads "Claude default") and Reset removes the key, each checked in config.json; the unset
-    judge model reads faintly as the worker model and follows it, with effort `medium`, and sets and resets;
+    Runner wait) says "Restart needed to apply"; a Models cell opens `dialog "Choose model"`: an effort step writes
+    the effort key and keeps the picker open, a typed name shows the `Use "<text>"` row and writes the model key only
+    after Confirm (the cell reads "<short> · <effort>"), the top row "Default" writes `""` and keeps the effort, and
+    ↺ clears both keys, each checked in config.json (the fixture lists no models, so no row pick); the unset judge
+    cell reads "Worker model", offers it as the top row and keeps following the worker; the 390 px section opens the
+    Models picker with no sideways scroll;
     `#/settings/s/web-ui`, `cpu-watchdog` and `process-watchdog` land on Access, Watchdogs and Watchdogs; the
     Keybindings section lists the two Leader keys and vi escape with the "Press it to see the chords" help and no chord
     letters, the defaults `cmd+e`/`ctrl+e` each work on their own platform (pages with `navigator.platform` and
@@ -1407,10 +1412,15 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - a removed one leaves and a newly created one arrives.
 - **`agents-create.e2e.ts`:** **85. Create session**
   - (the worktree session's slash first prompt holds U+1BCA0 and lands once; first the Agents page "New session" button,
-    which focuses Title; then the sidebar footer "+ New" > "New chat");
+    which focuses Title; then the sidebar footer "+ New" > "New chat"; the first session picks the Light tier row in the
+    model picker and launches `haiku` with no effort, since this fixture lists no effort levels; the model-label step
+    reads the composer's "Open model picker: Sonnet" button);
   - **88. Phone, Agents page** (the page alone with the sidebar slid away; "Show sidebar" and a row open a session; the
     footer "+ New" is an anchored popover that flips above, and its "New chat" opens the form as a bottom sheet).
 - **`agents-tiers.e2e.ts`:** **95. New Agents tab session tiers.**
+  - The model button opens `dialog "Choose model"` with the Default, Light and Strongest tier rows; Worker launches
+    `claude-sonnet-5-5`/`medium`, Strongest `opus`/`max` with tier "strongest", and resume keeps the tier and effort.
+    The resumed chat's picker shows the Opus row checked (the fixture lists no effort levels, so no stepper).
 - **`agents-session.e2e.ts`:** **75. Read a session** and **75. Tools in flight and Interrupt**
   - (a second flow, split for the 45 s slow limit, holds every `agents-tools` step: from "on `agents-tools` a session
     with only a shell call" through the 390px steps, and renaming the Working chat; the first flow holds the rest; the
@@ -1509,8 +1519,9 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     off brings the textarea back)
   - (the new-worktree draft lists the project root's commands; picking the `feature` folder lists `feature-only-skill`
     after the save, as `agents commands --dir` does, and "Source folder" drops it)
-  - (switching the Claude draft to Codex opens the `$` menu at once, with the save held; after a reload the brief is
-    unchanged and `/` lists Codex built-ins)
+  - (the Codex draft's header button reads `Open model picker: GPT-5.5-Codex`; the Claude draft's picker Codex tab
+    opens the `$` menu at once, with the save held, and saves harness `codex` with model and effort back at
+    Default; after a reload the brief is unchanged and `/` lists Codex built-ins)
 - **`agents-preview.e2e.ts`:** **223. Option preview card**
   - (scenario `option-preview`, shape `all`, 390px then 1280px: the pane shows the first drawing and then each tapped
     option's; the composer is hidden with no sideways scroll; the pane is under the options on the
@@ -1726,7 +1737,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - (scenario `model-switch`, 1280 px; the fixture's fake model lists are per harness, and its controls are
     `fixture.modelFakes`: `fake_config` (rewrite it to set a model's `behaviour`, e.g. `hold`, or `modelsFail`) and the
     launch log dirs `claude_dir` and `codex_dir`). The picker's rows, filter, keys and Esc are in
-    `ModelPickerHost.test.tsx`. On the Codex chat with the outdated model, `{leader} m` opens the picker;
+    `ModelPickerHost.test.tsx`. On the Codex chat with the outdated model, one click on the footer model button
+    opens the picker while the message box has focus. Then `{leader} m` opens it;
   - Enter on a changed choice logs the relaunch (the held launch keeps the chat Working);
   - the picker then shows the busy note with the filter, models and Switch disabled and the switch route answers a 4xx;
   - after `gx agents stop` the note reads "Resume the session to switch." Switch feedback and
