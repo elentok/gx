@@ -489,7 +489,8 @@ no round counter. A "step" is one entry of the list. There are two kinds. A Desi
 list of gx-design steps (Chart, Resolve tickets, Spec, Review, Grill findings, Create tickets,
 Branch, Done), read from the stored `design_step` only; a run is one gx-design invocation, and many
 runs can stay in one step. A **Chat session**'s Progress is the list of steps a skill declares and
-reports while it runs there. It is show-only and does not make the chat a **Stepped session**.
+reports while it runs there. Each of its steps is to do, current, done, skipped (not needed) or
+stopped (the skill ended there early). It is show-only and does not make the chat a **Stepped session**.
 _Avoid_: lifecycle (for a skill's steps), "next step" for the run-end Continue action.
 
 **Session failure** — the `failure` the server derives on an interactive session: `crashed`, `ended`,
