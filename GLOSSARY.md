@@ -484,11 +484,13 @@ name is used up), and removed by the server after Branch. _Avoid_: map branch.
 **Design worktree** — the server-made worktree on the Design branch, where every Design session of
 that map runs. _Avoid_: design checkout.
 
-**Progress** — the list of gx-design steps for a Design (Chart, Resolve tickets, Spec, Review, Grill
-findings, Create tickets, Branch, Done), read from the stored `design_step` only. It shows current
-state only and has no round counter. A "step" is one of these;
-a run is one gx-design invocation, and many runs can stay in one step. _Avoid_: "next step" for the
-run-end Continue action.
+**Progress** — a list of steps that shows which one is current. It shows current state only and has
+no round counter. A "step" is one entry of the list. There are two kinds. A Design's Progress is the
+list of gx-design steps (Chart, Resolve tickets, Spec, Review, Grill findings, Create tickets,
+Branch, Done), read from the stored `design_step` only; a run is one gx-design invocation, and many
+runs can stay in one step. A **Chat session**'s Progress is the list of steps a skill declares and
+reports while it runs there. It is show-only and does not make the chat a **Stepped session**.
+_Avoid_: lifecycle (for a skill's steps), "next step" for the run-end Continue action.
 
 **Session failure** — the `failure` the server derives on an interactive session: `crashed`, `ended`,
 `auth`, `rate-limit`, `stalled` or `blocked`, with a plain label and a button named after what the
