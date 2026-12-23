@@ -279,9 +279,12 @@ Mock checks finish without a stream of questions.
 
 ### Later tickets' parts
 
-- `gx mock save` takes a list of part names to leave out. It hides them in the running prototype
-  before the clicks, and the capture drops them. A stored mock is never changed with CSS to hide a
-  part.
+- `gx mock save` takes a list of part names to leave out. After the page loads and settles, and
+  before the first click, it hides them in the running prototype with its own `display: none` rule.
+  The capture removes each named element with its contents, and does not copy that rule into the
+  mock. A stored mock is never changed with CSS to hide a part.
+- A save fails, and names the part, when a left-out part is still visible at capture time, or when a
+  left-out name matches no element in any state.
 - A state holds one variant per set of later parts, saved when tickets are created and again when
   parts move between tickets.
 - A ticket checks against its own variant. Every reader of a stored mock uses the full state unless
@@ -289,8 +292,8 @@ Mock checks finish without a stream of questions.
 - The end check uses the full state, except that it leaves out parts that only a later, unfinished
   epic of the same design builds.
 - Tickets that share a mock state are chained with `blocked_by`. A part name covers everything that
-  ticket adds, wrappers and dividers included. A state that only a later part can reach is skipped
-  for that ticket.
+  ticket adds, wrappers, borders and dividers included. A state that only a later part can reach is
+  skipped for that ticket.
 
 ### The screen check
 
@@ -634,10 +637,11 @@ Later tickets' parts (story 12)
 
 - Flows: none.
 - CLI: `gx mock save` with a left-out part name writes a variant in which that part is absent, not
-  hidden. A check for a ticket that does not build the part reports no difference for it. A check of
-  the full state reports it when the build lacks it. The end check leaves out a part that only a later
-  unfinished epic of the same design builds. A state that only a later part can reach is skipped for
-  the earlier ticket.
+  hidden, with its part name and gx's hiding rule both absent. A save with a name that matches
+  nothing, or a part that stays visible, fails and names it. A check for a ticket that does not build
+  the part reports no difference for it. A check of the full state reports it when the build lacks
+  it. The end check leaves out a part that only a later unfinished epic of the same design builds. A
+  state that only a later part can reach is skipped for the earlier ticket.
 - New flows or scenarios to write: Go tests with a two-ticket mock in a temporary store.
 
 The screen check (stories 13 to 20)
