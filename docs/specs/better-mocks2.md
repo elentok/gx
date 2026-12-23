@@ -317,10 +317,12 @@ Mock checks finish without a stream of questions.
   environment plus the project's `agents.env` rows). Every tool is looked up on that environment's
   `PATH`, `playwright-cli` included, also for `gx mock save` and `gx mock look`.
 - Before it runs, gx checks the tools it needs (Go, Node, pnpm, web dependencies, `playwright-cli`
-  and a browser that it can open) and names a missing one. It tests the browser by opening it. For a
-  tool missing from `PATH`, the message names both fixes: a `PATH` row in `agents.env`, or
-  `gx server install` from a shell that has the tool. gx installs web dependencies from the lockfile
-  and builds the web app of the worktree it checks, so a check never measures an old build.
+  and a browser that it can open) and names a missing one. It tests the browser by opening it.
+  `playwright-cli` picks its browser from the config of the folder it runs in, so gx runs this test
+  from the same folder as the check. For a tool missing from `PATH`, the message names both fixes: a
+  `PATH` row in `agents.env`, or `gx server install` from a shell that has the tool. gx installs web
+  dependencies from the lockfile and builds the web app of the worktree it checks, so a check never
+  measures an old build.
 - `gx mock look` stays as an aid for a page the Agent drove. It records nothing. It refuses a touch
   state and names the screen check command.
 
