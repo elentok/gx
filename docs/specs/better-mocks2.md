@@ -310,9 +310,14 @@ Mock checks finish without a stream of questions.
   visible effect are ignored. Text inside a `data-mock-sample` element is skipped, wording and width;
   its font and colour still count. Data from a fixture scenario is not sample text.
 - Hover and focus highlights are removed from both sides, except in a state marked to show them.
+- The screen check runs in the project's launch environment, the one its Agents get (the server's
+  environment plus the project's `agents.env` rows). Every tool is looked up on that environment's
+  `PATH`, `playwright-cli` included, also for `gx mock save` and `gx mock look`.
 - Before it runs, gx checks the tools it needs (Go, Node, pnpm, web dependencies, `playwright-cli`
-  with Chromium) and names a missing one. gx installs web dependencies from the lockfile and builds
-  the web app of the worktree it checks, so a check never measures an old build.
+  and a browser that it can open) and names a missing one. It tests the browser by opening it. For a
+  tool missing from `PATH`, the message names both fixes: a `PATH` row in `agents.env`, or
+  `gx server install` from a shell that has the tool. gx installs web dependencies from the lockfile
+  and builds the web app of the worktree it checks, so a check never measures an old build.
 - `gx mock look` stays as an aid for a page the Agent drove. It records nothing. It refuses a touch
   state and names the screen check command.
 
@@ -641,7 +646,9 @@ The screen check (stories 13 to 20)
 - CLI: the check command on a ticket in a temporary store runs each listed state on a fresh fixture
   and writes a pass or a fail with its differences and two pictures. Running it twice gives the same
   results, with no difference from the fixture's repo path. A wrong click, a page that never settles,
-  a missing part and a missing `playwright-cli` each fail with a message that names it. After the
+  a missing part and a missing `playwright-cli` each fail with a message that names it, and the
+  missing-tool message names the `agents.env` and `gx server install` fixes. A `playwright-cli` that
+  is only on an `agents.env` `PATH` row is found. After the
   build click list is corrected the state passes, and the other states' results stay fresh. A
   different wording inside `data-mock-sample` is no difference; a different colour there is one; a
   changed wrapper tag is none; an element at opacity 0 against one at opacity 1 is one. A hover
@@ -821,8 +828,7 @@ with a waiting review cannot merge.
 - A research estimate (2026-12-23) puts a 13-state mock at about two minutes of checking. No story
   rests on it.
 - Not tried in research: the hover-rule change on other pages, grid layouts and side popovers for
-  left-out parts, the gx server's own tool path for `playwright-cli` (a missing tool is named and the
-  ticket pauses with Retry), and a check on a cold Go cache.
+  left-out parts, a full screen check in the server's environment, and a check on a cold Go cache.
 
 ## Self-decided design questions
 
