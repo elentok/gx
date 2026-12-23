@@ -101,7 +101,7 @@ Mock checks finish without a stream of questions.
 14. As a Person, I want gx to wait until the page has really stopped changing before each click and
     before it measures, so that late data does not give false differences.
 15. As a build Agent, I want a failed screen check to name its cause (a click, a page that did not
-    settle, a missing part, a missing tool), so that I know what to repair.
+    settle, a page with none of its parts, a missing tool), so that I know what to repair.
 16. As a build Agent, I want to correct the build click list of a state when a button was renamed, so
     that the screen can still be opened.
 17. As a Person, I want only differences that can be seen to count, with sample text skipped, so that
@@ -135,8 +135,8 @@ Mock checks finish without a stream of questions.
 28. As a ticket Agent, I want to repair a state from the built page when every difference on it has a
     proof, so that a correct build is not bent back to an old mock.
 29. As a Person, I want gx to accept a commit as proof only when it is on main, changes the web
-    source and is newer than the commit the state was saved from, so that the epic cannot prove
-    itself right.
+    source, is in the checked build and was not yet in the commit the state was saved from, so that
+    the epic cannot prove itself right.
 30. As a Person, I want a written decision (an answered card, a closed map ticket or a spec heading)
     to count as proof, so that a decided change updates the mock.
 31. As a Person, I want a difference with no proof fixed in the build before any repair, so that a
@@ -166,14 +166,16 @@ Mock checks finish without a stream of questions.
     built.
 42. As a Person, I want "Keep the build" to update the mock, so that I am not asked again.
 43. As a Person, I want a fix that changes only the look to start no new verify round, and a fix that
-    changes behaviour to get one, so that rounds happen only when they can find something.
-44. As a Person, I want gx to check only the rejected screens again and show a second, smaller review
-    only for those that still differ, so that I never review a screen twice for nothing.
+    changes behaviour to get one that also reviews its code, so that rounds happen only when they can
+    find something.
+44. As a Person, I want gx to check every screen of the epic again after the fixes and show a next,
+    smaller review only for rejected screens that still differ and screens with a new difference, so
+    that a fix cannot break a screen unseen and I never review a screen twice for nothing.
 
 ### The review page
 
-45. As a Person, I want a list of groups beside the open group on desktop, and on a phone a list that
-    opens a group on tap, so that I can move through the review on both.
+45. As a Person, I want a list of groups beside the open group on desktop and tablet, and on a phone
+    a list that opens a group on tap, so that I can move through the review on all three.
 46. As a Person, I want side by side, slider, overlay and blink views, with side by side first on
     desktop and blink first on a phone, so that I can see the change in my own way.
 47. As a Person, I want to scroll the page with one finger or the wheel, zoom the pictures with pinch
@@ -199,7 +201,8 @@ Mock checks finish without a stream of questions.
 57. As a keyboard user, I want focus to follow the group I open and return to its row, so that I
     never lose my place.
 58. As a Person, I want a screen that gx could not open shown as its own group that can only be
-    fixed, so that a broken screen is not approved by mistake.
+    fixed, and a check that could not run at all to pause once with its cause, so that a broken screen
+    is not approved by mistake and a machine problem makes no fix tickets.
 59. As a Person, I want the review page of an epic with no waiting review to say so, so that an old
     link is not a blank page.
 60. As a Person at the terminal, I want the waiting review shown as waiting, with a note to answer on
@@ -227,8 +230,8 @@ Mock checks finish without a stream of questions.
     picker epic did.
 68. As a Person, I want the waiting epics' tickets updated to the rebuilt mocks, so that I can queue
     them.
-69. As a Person, I want `gx:rebase-mid-implement-impl-2` queued first and watched by an Agent, so
-    that the new flow is proved on real work.
+69. As a Person, I want `gx:rebase-mid-implement-impl-2` queued first and its logs checked by a
+    check ticket once it completes, so that the new flow is proved on real work.
 70. As a Person, I want the other waiting epics to stay unqueued until that run passes, so that a
     fault in the flow costs one epic only.
 
@@ -257,6 +260,10 @@ Mock checks finish without a stream of questions.
   to update the branch, build and save again), a state with no scenario, and a non-standard size with
   no reason. Other commits on main do not block it.
 - The save opens and measures each state with the same script and the same rules as the screen check.
+- A capture stores the scroll of each scrolled element inside the page, and the stored mock restores
+  it. The ticket that builds this closes `gx:follow-ups/2448`.
+- A submenu panel has its own part name (`submenu`), so a menu with an open submenu can be saved. The
+  ticket that builds this closes `gx:follow-ups/2449`.
 - A state 744px wide or less is a touch state. One function holds this rule. Each state is captured
   in its own browser context, with touch when the rule says so, and desktop states too get their own
   context. There is no command that turns touch on or off.
@@ -276,6 +283,8 @@ Mock checks finish without a stream of questions.
 - Early looks may use typed-in data. The Agent moves it into a fixture scenario before the approved
   look is saved. A new scenario is written on the prototype branch. The first build ticket that needs
   it copies it into the build, and tickets that check those screens are blocked by that ticket.
+- When today's app cannot serve a scenario's data, the prototype branch may hold throwaway server code
+  that serves it in the planned shape. The build ticket copies the scenario, not that server code.
 
 ### Later tickets' parts
 
@@ -307,7 +316,11 @@ Mock checks finish without a stream of questions.
   is open except event streams; fonts are loaded; no finite animation runs; and the painted page has
   then been unchanged for 300ms. After 20 seconds the state fails and names the open request. This
   rule applies before each click and before measuring, to the built page and the mock page.
-- A state fails by name when a click fails, the page does not settle, or a part it names is missing.
+- A state fails to open, by name, when a click fails, the page does not settle, or none of the parts
+  it lists is there (the wrong page). When the page opens and settles and only some listed parts are
+  missing, each is a difference on that part, and the other parts are still compared.
+- The check scrolls each scrolled element of the built page to the position the mock stores for it
+  before it measures.
 - What counts: everything that can be seen, position included, with 1px tolerance and exact colours.
   The check compares the effective opacity of each element. Tags, wrappers and properties with no
   visible effect are ignored. Text inside a `data-mock-sample` element is skipped, wording and width;
@@ -330,6 +343,10 @@ Mock checks finish without a stream of questions.
 
 - A new check command under `gx tickets mock` runs the screen check for a ticket's listed states and
   writes the results, the differences and the pictures. The implementer names it.
+- A new command under `gx tickets mock` replaces the build click list of one state, makes only that
+  state's results stale and records who changed it. The implementer names it.
+- One new named migration step covers the new ticket type, the pause reason, the new fields and the
+  section names, and the schema snapshot changes in the same commit.
 - `gx tickets mock add` keeps `unchecked` (which settles nothing) and terminal mocks. It refuses a
   pass or fail for a web mock, and refuses the terminal flag on a mock that holds web state records.
   Both refusals name the check command.
@@ -341,6 +358,9 @@ Mock checks finish without a stream of questions.
 - A state is **checked** when each listed part has a fresh pass or a fresh fail. The finish check
   asks for checked states only. A fail no longer blocks a finish. An unchecked or stale state still
   does. Fork copy, hand-over, the premise-rejected question and the wrong-mock question stay.
+- A state that fails to open measures no part, so it is not checked and blocks the finish. The Agent
+  corrects the clicks or the build, or asks the broken-mock question. Only the end check turns such a
+  state into a group.
 - The 90K context note counts unchecked states.
 
 ### Follow-on tickets and pauses
@@ -358,6 +378,7 @@ Mock checks finish without a stream of questions.
 - The "remove an approved part" question card shows the mock and the build side by side, with zoom
   and pan. A repair that removes a part is refused without the Person's approving answer from the web
   or the terminal. The terminal shows the question with a note that the pictures are on the web.
+  "Keep the build" on a missing part in the mock review is such an approving answer.
 - Approvals written before the build, with a citation, stay. An approved difference needs no work
   during the ticket. The final-check Agent uses the citation as the proof for a repair, so the change
   still shows in the review.
@@ -371,8 +392,9 @@ Mock checks finish without a stream of questions.
 
 - A new repair command takes a new picture of one state from the built page, on the state's fixture
   scenario. The other states stay as they are. It takes the proof for each difference.
-- A commit is a proof only when gx confirms it is on main, changes the web source and is newer than
-  the commit the state was saved from. A commit of the epic being built does not count. A written
+- A commit is a proof only when gx confirms it is on main, changes the web source, is in the history
+  of the checked build and is not in the history of the state's stored commit. A commit of the epic
+  being built does not count. A written
   decision is a proof when it is a card the Person answered, a closed map ticket or a spec heading; gx
   checks that it exists, not what it means. gx cannot check that a proof causes a difference. The
   Person judges that in the review.
@@ -387,12 +409,15 @@ Mock checks finish without a stream of questions.
 
 - A new ticket type, the mock review ticket. gx makes sure an epic has one as soon as one of its
   tickets has a `## Mock check`, and again before the epic could count as complete, so no planner can
-  forget it. An epic has at most one.
+  forget it. An epic has at most one. gx adds none to an epic that is complete, merged or archived.
 - It waits on every other ticket of the epic, the code review, the verify and their children
   included. The code review and the verify never wait on it. Because it is not done, gx does not
   merge the epic (neither by itself nor from the Merge button) and the retro waits.
 - When it is free to run, gx claims it and checks every state of every mock the epic's tickets list.
   A server restart runs the check again.
+- A check that cannot run (a missing tool, a failed web build, a fixture that does not start) is not
+  a failed state. It makes no groups and starts no final-check Agent. The ticket pauses with an
+  existing failure reason that names the cause, and Retry runs the check again.
 - The final-check Agent then runs as that ticket's Agent when there is any open difference or any
   screen that failed. It reads all open differences and the ticket Agents' notes, looks at the screens
   whose result changed, may correct build click lists and repair states that have proof, and writes
@@ -415,23 +440,32 @@ Mock checks finish without a stream of questions.
 - Each "Fix the build" group gets a fix ticket. A group with more than four states gets several,
   chained. Fix tickets that share a state are chained. Fix tickets are ordinary implement tickets
   with no parent link to the review ticket, because a child would wait for its paused parent. The
-  review ticket then waits on them. They get no new code review.
+  review ticket then waits on them. A look-only fix gets no new code review.
 - The Agent of a fix ticket reports whether behaviour changed. If it did, gx adds one verify ticket
-  for that fix only, and the review ticket waits on it too.
+  for that fix only, which also reviews that fix's commits, and the review ticket waits on it too.
 - "Keep the build" is the Person's proof. When every difference of a state is kept or proven, gx
   updates that state. When a state also has a "Fix the build" difference, gx records the kept ones as
   the Person's approvals, and updates the state after the fixes, once only kept or proven differences
   remain. A build error that is still to be fixed never enters the mock.
+- When a state still has parts that an unfinished epic of the same design builds, gx records the kept
+  differences as the Person's approvals and does not update the state. The last epic that builds a
+  part of that state updates it. A mock repair of such a state is refused.
 - An undone repair brings the old state back and creates a fix ticket. The same proof cannot repair
   those differences again.
-- When the fix tickets are done, gx checks the rejected screens again. If some still differ, a second
-  review holds only those. Otherwise the review ticket is done and the epic merges.
+- When the fix tickets are done, gx checks every state of every mock the epic's tickets list again,
+  with no Agent for the check itself. A next review holds only the rejected screens that still differ
+  and any screen with a new difference. Differences the Person kept do not come back. With none of
+  these, the review ticket is done and the epic merges. A screen in none of those mocks is not
+  checked.
+- Reviews repeat with the same rules while such screens remain. The Person can end them with "Keep
+  the build", except for a screen that does not open.
 
 ### Review page
 
 - The standard page header, with a ring that counts answered groups. A new route under the epic.
 - Desktop: a list of groups beside the open group. Phone: the list is one screen, a tap opens a
-  group, and "All groups" goes back.
+  group, and "All groups" goes back. Widths of 640px and up, tablet included, follow every desktop
+  rule of this page (layout, first view, Escape). Narrower widths follow the phone rules.
 - A group shows its title, reason and pictures. The recommendation shows only as "★ recommended" on
   that answer. The two answers are "Fix the build" (creates a fix ticket) and "Keep the build" (gx
   updates the mock). To decide later, the Person leaves the group unanswered.
@@ -452,7 +486,8 @@ Mock checks finish without a stream of questions.
 - "Finish review" is disabled until every group is answered, with "N left. Answers are kept." beside
   it in the same row, so the reason shows wherever the button shows, with the phone keyboard open
   too. A second finish of the same review is refused with a message.
-- After finishing, a summary shows the fix tickets, the mock updates and each group's answer.
+- After finishing, a summary shows the fix tickets, the mock updates with their before and after
+  pictures, and each group's answer.
 - The page of an epic with no waiting and no finished review says that no mock review is waiting.
 
 **Counts**
@@ -548,11 +583,13 @@ never asserted as the program's real wording. All texts below are samples and no
   updates that epic's tickets, which also gives the epic its mock review ticket.
 - Today the waiting ones are `gx:better-prs-impl-2`, `gx:better-prs-impl-3`,
   `gx:rebase-mid-implement-impl-2` and `gx:follow-up-priority-impl`, with three mock files.
-- The Person queues `gx:rebase-mid-implement-impl-2` first and an Agent watches it. It passes only if:
-  the Agent asks no mock question while building (except before removing an approved part); the
-  Person gets one grouped review (a smaller second one is fine); mock work causes no "finished with
-  no commits" pause; and a fix that changes only the look starts no new verify round. If one point
-  fails, the other epics stay unqueued until the cause is fixed.
+- Each Person step of Slice 2 is a question card: approving rebuilt mocks (with a link to the mock),
+  installing Slice 1, and queuing an epic.
+- The Person queues `gx:rebase-mid-implement-impl-2` first. After it completes, one check ticket reads
+  its logs. It passes only if: the Agent asked no mock question while building (except before
+  removing an approved part); the Person got one grouped review (smaller later ones are fine); mock
+  work caused no "finished with no commits" pause; and a fix that changed only the look started no new
+  verify round. If one point fails, the other epics stay unqueued until the cause is fixed.
 
 ## Testing Decisions
 
@@ -589,10 +626,12 @@ and page, loaded in the same headless browser.
   delays one request. Defective side (measured on element count and height only): the two runs differ.
   Fixed side: both runs give the same result.
 - Wrong page: three Codex dialog states that used a prototype-only URL flag passed with no dialog on
-  screen. Defective side: the state fails and names the missing part. Fixed side (the dialog is
+  screen. Defective side: the state fails and names the missing parts. Fixed side (the dialog is
   opened): the parts are compared.
-- Stale branch: the model picker prototype branch lacked the radius and width commits of main.
-  Defective side: the save refuses. Fixed side (branch updated): the save passes.
+
+**Stale branch defect pair** (save refusal). The artifact is a temporary git repo with a main branch
+and a prototype branch, built from the model picker prototype that lacked the radius and width commits
+of main. Defective side: the save exits 1 and says to update. Fixed side (branch updated): it exits 0.
 
 ## New e2e flows
 
@@ -620,7 +659,10 @@ Keeping and saving mocks (stories 1 to 7)
   state, scenario, page, size, both click lists, branch, commit and time, and no port or session id. A
   390px and a 744px state are captured with touch: the saved file holds no hover or pointer media
   feature, and `gx mock shot` in a mouse browser shows the touch look. A project without the gx
-  fixture saves as before, with no scenario.
+  fixture saves as before, with no scenario. A box scrolled inside the page keeps its scroll in the
+  saved file, and a check of it against the same page reports no position difference. A menu with an
+  open submenu saves, with parts `menu` and `submenu`. The stale branch defect pair passes. A scenario
+  served by throwaway prototype code can be saved from.
 - Skill text: the prototype skills say to update the branch before saving, to use fixture data only,
   to write a missing scenario on the prototype branch and to name the first ticket that copies it.
 - New flows or scenarios to write: Go tests for each refusal, with a temporary git repo.
@@ -652,8 +694,11 @@ The screen check (stories 13 to 20)
 - CLI: the check command on a ticket in a temporary store runs each listed state on a fresh fixture
   and writes a pass or a fail with its differences and two pictures. Running it twice gives the same
   results, with no difference from the fixture's repo path. A wrong click, a page that never settles,
-  a missing part and a missing `playwright-cli` each fail with a message that names it, and the
-  missing-tool message names the `agents.env` and `gx server install` fixes. A `playwright-cli` that
+  a page with none of its listed parts and a missing `playwright-cli` each fail with a message that
+  names it, and the missing-tool message names the `agents.env` and `gx server install` fixes. One
+  missing part on an opened page is a difference on that part, and the other parts are compared. The
+  click list command replaces one state's build list, makes only its results stale and records who
+  changed it. A `playwright-cli` that
   is only on an `agents.env` `PATH` row is found. After the
   build click list is corrected the state passes, and the other states' results stay fresh. A
   different wording inside `data-mock-sample` is no difference; a different colour there is one; a
@@ -663,7 +708,8 @@ The screen check (stories 13 to 20)
   exits 1; on a terminal mock it works as before. `gx mock look` on a 390px state exits 1 and names the
   check command.
 - New flows or scenarios to write: browser tests with self-contained HTML for the settle rule, touch,
-  opacity and the four defect pairs; Go tests for the refusals.
+  opacity and the three screen check defect pairs (hover rules, late data, wrong page); Go tests for
+  the refusals.
 
 Finishing, forks and questions (stories 21 to 27)
 
@@ -675,7 +721,7 @@ Finishing, forks and questions (stories 21 to 27)
   states; a second in the same chain exits 1. A screen-check follow-on reported finished with no
   commits is done with no pause; with uncommitted changes it pauses. A repair that removes a part is
   refused until the Person answers "yes" from the web or the terminal. A verify ticket with a failed
-  mock row finishes a clean round.
+  mock row finishes a clean round. A ticket with a state that fails to open cannot finish.
 - Web: the "remove a part" card shows both pictures side by side and they zoom and pan; the other
   question cards look as before.
 - New flows or scenarios to write: the question card pictures as web unit tests; the fixture scenario
@@ -687,7 +733,8 @@ Mock repair (stories 28 to 33)
 - CLI: the repair command with a proof for every difference replaces one state, keeps the others and
   their results, removes the fixed differences' approvals and keeps the old state and both pictures. It
   exits 1 when: one difference has no proof; the commit is not on main, does not touch the web source,
-  is older than the state's saved commit or belongs to the epic being built; the cited card, map ticket
+  is not in the checked build's history, is already in the history of the state's stored commit or
+  belongs to the epic being built; the cited card, map ticket
   or heading does not exist; a part of the state belongs to a later open ticket; the state changed
   after the compare; a part would be removed with no answer from the Person.
 - New flows or scenarios to write: Go tests with a temporary git repo and ticket store.
@@ -704,16 +751,23 @@ The end of the epic (stories 34 to 44)
   and one notification is sent when notifications are on. "Finish review" creates one fix ticket per
   "Fix the build" group (several for more than four states). A state with only kept differences is
   updated at once; a state that also has a fix difference is updated only after the fix. A fix reported
-  as changing behaviour adds one verify ticket; a look-only fix adds none. Rejected screens that still
-  differ give a second review with only those; otherwise the epic merges. Retry re-runs the check and
-  keeps matching answers.
+  as changing behaviour adds one verify ticket that also reviews its commits; a look-only fix adds
+  none. After the fixes every state is checked again. Rejected screens that still differ and screens
+  with a new difference (such as one a fix to a shared part broke) give a next review with only those,
+  again after each round of fixes; a kept difference does not return. Otherwise the epic merges. Retry re-runs the check and keeps matching answers. A finished,
+  merged or archived epic with a `## Mock check` gets no review ticket. With the browser tool missing,
+  a failed web build or a fixture that does not start, the ticket pauses once with the cause, with no
+  groups. In a two-epic design, "Keep the build" in the first epic records approvals and leaves the
+  state with later parts unchanged; the second epic's review updates it. A store written before this
+  change migrates and reads.
 - New flows or scenarios to write: fixture scenario `mock-review`; server tests with the fake agent for
   each step.
 
 The review page (stories 45 to 60)
 
 - Flows: new flows "Mock review: answer and finish" and "Mock review: zoom, pan and scroll".
-- Web, on the fixture scenario `mock-review` at 390px and 1280px: list and open group; "All groups" on
+- Web, on the fixture scenario `mock-review` at 390px and 1280px, and at 744px for the desktop layout,
+  side by side first and the desktop Escape rule: list and open group; "All groups" on
   the phone; side by side, slider, overlay and blink, with side by side first on desktop and blink
   first on the phone; change boxes on and off; "★ recommended" on one answer and none on a per-screen
   group; the note box after a pick; "Answer each screen" with "Mixed", and switching it off clears
@@ -745,10 +799,12 @@ Old mocks and proof (stories 67 to 70)
 - Flows: none.
 - CLI: for each unfinished epic with a mock, the check command opens every state (none fails for a
   missing scenario), and each ticket's mock check names the rebuilt states. The Person's approval of
-  each visible change is an answered card. `gx:rebase-mid-implement-impl-2` is queued from the web
-  Queue button and watched: no mock question while building except a part removal, one grouped review
-  (a smaller second is fine), no "no commits" pause from mock work, no verify round for a look-only
-  fix. The other three waiting epics stay unqueued until this passes.
+  each visible change, the install and the queuing are answered cards.
+  `gx:rebase-mid-implement-impl-2` is queued from the web Queue button, and after it completes a check
+  ticket reads its logs: no mock question while building except a part removal, one grouped review
+  (smaller later ones are fine), no "no commits" pause from mock work, no verify round for a look-only
+  fix. `gx:better-prs-impl-2`, `gx:better-prs-impl-3` and `gx:follow-up-priority-impl` stay unqueued
+  until this passes.
 - New flows or scenarios to write: none.
 
 **Mock states**
@@ -765,7 +821,7 @@ fixture scenario `mock-review`.
 - `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-partial-desktop`, 1280, `mock-review`, parts: progress, group-list, compare-tools, compare-panes, screens, switch, answers, finish-row
 - `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-answered-group-desktop`, 1280, `mock-review`, parts: progress, group-list, compare-tools, compare-panes, screens, switch, answers, note, finish-row
 - `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-mock-update-desktop`, 1280, `mock-review`, parts: progress, group-list, mock-update, compare-tools, compare-panes, finish-row
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-finished-desktop`, 1280, `mock-review`, parts: progress, review-summary, mock-update
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-finished-desktop`, 1280, `mock-review`, parts: progress, review-summary, mock-update, compare-tools, compare-panes
 
 States to add in the re-save:
 
@@ -781,6 +837,10 @@ States to add in the re-save:
 - `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-empty-desktop`, 1280, `mock-review`, parts: review-empty
 - `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `remove-part-question-phone`, 390, `mock-review`, parts: question-pictures, answers
 - `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `remove-part-question-desktop`, 1280, `mock-review`, parts: question-pictures, answers
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-open-ipad`, 744, `mock-review`, parts: progress, group-list, compare-tools, compare-panes, screens, switch, answers, finish-row
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-mock-update-phone`, 390, `mock-review`, parts: progress, mock-update, compare-tools, compare-panes, finish-row
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-finished-phone`, 390, `mock-review`, parts: progress, review-summary, mock-update, compare-tools, compare-panes
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-failed-screen-phone`, 390, `mock-review`, parts: answers, finish-row
 
 ## Out of Scope
 
@@ -806,6 +866,8 @@ scenario, and it lacks states. Before tickets are created:
    states need (a waiting review, a second review, a review with only mock updates, a review whose
    saves fail, a finished review, an epic with no review, and an open "remove a part" question) with
    their pictures. The prototype reads this data and types in none of it, except the sample texts.
+   Throwaway server code on that branch serves the parts today's app cannot, such as the review
+   ticket type, its pause reason and its route.
 3. The prototype draws the missing states and changes:
    - the note box on the answered group;
    - "Answer each screen" on, with "Mixed" in the list;
@@ -817,7 +879,9 @@ scenario, and it lacks states. Before tickets are created:
    - a review with only mock updates;
    - "Could not save" with "Try again";
    - the page with no waiting review;
-   - the "remove a part" question card with pictures, on phone and desktop.
+   - the "remove a part" question card with pictures, on phone and desktop;
+   - the open group at 744px;
+   - the open mock update, the finished summary and a failed screen on phone.
 4. It is saved again at the standard sizes (two states are now at other sizes), and the Person
    approves the change.
 
@@ -833,8 +897,10 @@ with a waiting review cannot merge.
 - The glossary gains: mock state, part, screen check, mock repair, mock review and mock review ticket.
 - A research estimate (2026-12-23) puts a 13-state mock at about two minutes of checking. No story
   rests on it.
-- Not tried in research: the hover-rule change on other pages, grid layouts and side popovers for
-  left-out parts, a full screen check in the server's environment, and a check on a cold Go cache.
+- Not tried in research: the hover-rule change on other pages; the screen check as one
+  `playwright-cli run-code` call; a full screen check in the server's environment; a check on a cold
+  Go cache; and, for left-out parts, the refusals for a visible part and an unmatched name, a whole
+  popover, phone-width popovers, wrapped text and the review mock.
 
 ## Self-decided design questions
 
@@ -843,7 +909,7 @@ with a waiting review cannot merge.
 | How does the review ticket wait? | A new pause reason with "Open review" | "Needs you", pause cards, the terminal and ADR 0042 already work for pauses. |
 | Who creates the review ticket? | gx, when a ticket gets a mock check and again before completion | A planner step can be forgotten, and then the epic would merge. |
 | What does Retry do on it? | Runs the check again and keeps matching answers | Retry keeps its usual meaning. |
-| Are review fix tickets children, and code-reviewed? | No parent link, no new code review | A child of a paused ticket never runs. Look fixes are checked by gx again. |
+| Are review fix tickets children, and code-reviewed? | No parent link. Code review only when behaviour changed | A child of a paused ticket never runs. Look fixes are checked by gx again, and a behaviour change is reviewed by its verify ticket. |
 | What if one state has both "Fix" and "Keep" differences? | Update the state only after the fix | Otherwise a build error becomes the approved look. |
 | What about a screen that does not open? | Only "Fix the build" | gx has no picture to keep. |
 | A group with more than four states? | Several chained fix tickets | Implement tickets keep the four-state cap. |
