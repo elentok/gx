@@ -93,7 +93,7 @@ them. Other sessions that grill stay as they are.
 28. As the Person, I want to be asked again only when my note is unclear or raises a new question of
     the five kinds, so that a clear note ends the matter.
 29. As the Person, I want the closing summary to list what my note changed, so that I can catch a
-    misread note before I queue the work.
+    misread note.
 30. As the Person, I want a later run of the same design not to show the Final review again, so that a
     restart costs me nothing.
 31. As the Person, I want a design with nothing to review to create its tickets with no card, so that
@@ -442,7 +442,9 @@ Late gaps (stories 46 to 48)
 - Estimate from the research on 34 past designs (2026-12-24): about 14 cards per design, range 11 to
   18, against 32. It is a judgement by one reader, not a measurement, and no story rests on it.
 - Accepted tradeoff: the Person may notice a misread Final review note only in the closing summary,
-  before queueing the tickets.
+  after the tickets are created. With the Design session's Auto-queue switch on, the server queues
+  every Slice after a countdown once the design reaches Branch, so work may be queued before the
+  Person corrects the note.
 - The work answers `gx:follow-ups/2062`, `gx:follow-ups/2236` and `gx:follow-ups/1380`.
 
 ## Self-decided design questions
