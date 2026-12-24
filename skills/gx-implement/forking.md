@@ -69,11 +69,9 @@ Otherwise, and for a kind-mismatch, fork:
    self-limiting. Do this **autonomously** — no pause for user approval; this exists to keep the
    outer loop unattended.
 
-   **Size the child from what you measured.** Start at your own `expected_context_window`. Raise it
-   by what you measured: take **work** from your last `gx agent context-window` check, count again
-   the exploration and design reading the child must redo in its fresh context, then add its edits,
-   tests and checks. Go below your estimate only when the remaining work is clearly smaller, and
-   say why in one line in the child's body. gx warns on a lower estimate and still opens the ticket.
+   **Size the child by the work that is left.** Count the exploration the child must redo in its
+   fresh context, then its edits, tests and checks. When that is over 60K, open two or more
+   children, each at or under it. gx refuses a larger one.
 4. **Close the original**, with `gx tickets set <addr> --iteration-status finished`. gx stamps
    `actual_context_window` and `prefix_tokens` itself, so write no token count into the ticket. gx
    also does the merge that sets `status: done`: the report can only start a merge, never conclude

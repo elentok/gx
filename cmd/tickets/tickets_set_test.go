@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
+	"github.com/elentok/gx/tickets/ticketspec"
 )
 
 func TestTicketsSchemaText_HasTicketAndEpicSections(t *testing.T) {
@@ -848,56 +850,58 @@ func TestExecute_TicketsSet_AgentBranch_AlreadyOpenIsNoOp(t *testing.T) {
 	})
 }
 
-func TestExecute_TicketsSet_ChildEstimateWarning(t *testing.T) {
+func TestExecute_TicketsSet_OversizedChild(t *testing.T) {
 	t.Parallel()
+	over := strconv.Itoa(ticketspec.SplitLimitTokens + 1)
+	limit := strconv.Itoa(ticketspec.SplitLimitTokens)
+	estimate := "expected_context_window: " + over + "\n"
+	draft := "type: implement\nstatus: draft\nparent: \"04\"\n"
+	open := "type: implement\nstatus: open\nparent: \"04\"\n"
+	paused := "type: implement\nstatus: paused\npause_reason: manual\nparent: \"04\"\n"
+	setOpen := "--status=open"
 	cases := []struct {
-		name     string
-		child    string
-		flags    []string
-		warnings int
-		refused  bool
+		name    string
+		fields  string
+		flags   []string
+		refused bool
 	}{
-		{name: "lower from the flag", child: "status: draft\nparent: \"04\"\n", flags: []string{"--expected-context-window=30000"}, warnings: 1},
-		{name: "lower in the draft", child: "status: draft\nparent: \"04\"\nexpected_context_window: 30000\n", warnings: 1},
-		{name: "parent set in the same call", child: "status: draft\nexpected_context_window: 30000\n", flags: []string{"--parent=04"}, warnings: 1},
-		{name: "equal", child: "status: draft\nparent: \"04\"\nexpected_context_window: 45000\n"},
-		{name: "paused", child: "status: paused\npause_reason: manual\nparent: \"04\"\nexpected_context_window: 30000\n"},
-		{name: "already open", child: "status: open\nparent: \"04\"\nexpected_context_window: 30000\n"},
-		{name: "parent not found", child: "status: draft\nparent: \"09\"\nexpected_context_window: 30000\n"},
-		{name: "refused write", child: "status: draft\nparent: \"04\"\nexpected_context_window: 30000\n", flags: []string{"--blocked-by=99"}, refused: true},
+		{name: "open a draft", fields: draft + estimate, flags: []string{setOpen}, refused: true},
+		{name: "estimate set while opening", fields: draft, flags: []string{setOpen, "--expected-context-window=" + over}, refused: true},
+		{name: "parent set while opening", fields: "type: implement\nstatus: draft\n" + estimate, flags: []string{setOpen, "--parent=04"}, refused: true},
+		{name: "open a paused child", fields: paused + estimate, flags: []string{setOpen}, refused: true},
+		{name: "raise an open estimate", fields: open + "expected_context_window: 30000\n", flags: []string{"--expected-context-window=" + over}, refused: true},
+		{name: "lower while opening", fields: draft + estimate, flags: []string{setOpen, "--expected-context-window=" + limit}},
+		{name: "lower an open estimate", fields: open + "expected_context_window: 90000\n", flags: []string{"--expected-context-window=" + limit}},
+		{name: "same open estimate", fields: open + estimate, flags: []string{"--expected-context-window=" + over}},
+		{name: "other change to an open child", fields: open + estimate, flags: []string{"--blocked-by="}},
+		{name: "repeat open", fields: open + estimate, flags: []string{setOpen}},
+		{name: "draft estimate", fields: draft, flags: []string{"--expected-context-window=" + over}},
+		{name: "no parent", fields: "type: implement\nstatus: draft\n" + estimate, flags: []string{setOpen}},
+		{name: "verify child", fields: "type: verify\nstatus: draft\nparent: \"04\"\n" + estimate, flags: []string{setOpen}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			issues := filepath.Join(t.TempDir(), "epic", "issues")
-			if err := os.MkdirAll(issues, 0755); err != nil {
-				t.Fatal(err)
-			}
-			cmdtest.WriteTicketFile(t, filepath.Join(issues, "04-parent.md"),
-				"---\nid: \"04\"\nstatus: done\ntype: implement\nexpected_context_window: 45000\n---\n\n# Parent\n")
-			path := filepath.Join(issues, "04b-ticket.md")
-			cmdtest.WriteTicketFile(t, path, "---\nid: \"04b\"\ntype: implement\n"+c.child+"---\nBody.\n")
-			var stdout, stderr bytes.Buffer
-			d := testDeps(t, &stdout, &stderr, cmdtest.NonAgentGetwd(t))
+			dir := t.TempDir()
+			cmdtest.WriteTicket(t, filepath.Join(dir, "04-parent.md"), "04", "done", "implement")
+			path := filepath.Join(dir, "04b-ticket.md")
+			before := "---\nid: \"04b\"\n" + c.fields + "---\nBody.\n"
+			cmdtest.WriteTicketFile(t, path, before)
+			d := testDeps(t, bytes.NewBuffer(nil), bytes.NewBuffer(nil), cmdtest.NonAgentGetwd(t))
 
-			err := execute(t, append([]string{"tickets", "set", path, "--status=open"}, c.flags...), d)
-			if (err != nil) != c.refused {
-				t.Fatalf("set err = %v, want refused = %v", err, c.refused)
-			}
+			err := execute(t, append([]string{"tickets", "set", path}, c.flags...), d)
 
-			if got := strings.Count(stderr.String(), "warning:"); got != c.warnings {
-				t.Fatalf("stderr = %q, want %d warnings", stderr.String(), c.warnings)
-			}
-			if strings.Contains(stdout.String(), "warning:") {
-				t.Errorf("stdout = %q, want no warning", stdout.String())
-			}
-			if c.warnings == 0 {
+			if !c.refused {
+				if err != nil {
+					t.Fatalf("execute tickets set: %v", err)
+				}
 				return
 			}
-			for _, want := range []string{"04b", "30000", "45000", "--expected-context-window <tokens>"} {
-				if !strings.Contains(stderr.String(), want) {
-					t.Errorf("stderr = %q, want %q", stderr.String(), want)
-				}
+			if err == nil || !strings.Contains(err.Error(), "two or more child tickets, each at or under "+limit) {
+				t.Errorf("err = %v, want a refusal that says to split", err)
+			}
+			if raw, _ := os.ReadFile(path); string(raw) != before {
+				t.Errorf("refused set changed the ticket:\n%s", raw)
 			}
 		})
 	}

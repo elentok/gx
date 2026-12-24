@@ -177,6 +177,10 @@ func TestSplitLimits(t *testing.T) {
 	t.Run("to-tickets", func(t *testing.T) {
 		checkSplitLimit(t, "gx-to-tickets/SKILL.md", `more than (\d+)K tokens`, ticketspec.SplitLimitTokens)
 	})
+	t.Run("fork child", func(t *testing.T) {
+		checkSplitLimit(t, "gx-implement/forking.md", `over (\d+)K, open two or more`, ticketspec.SplitLimitTokens)
+		checkSplitLimit(t, "gx-tracker-forking.md", `estimate over (\d+)K`, ticketspec.SplitLimitTokens)
+	})
 	t.Run("verify-epic", func(t *testing.T) {
 		checkSplitLimit(t, verifyEpicPartBody, `at most (\d+)K tokens`, ticketspec.VerifySplitLimitTokens)
 	})

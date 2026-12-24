@@ -20,8 +20,8 @@ to mix a plumbing/infra concern with a feature-on-top concern. `parent` is the w
    - It writes the ticket `open` and prints its address, so nothing is left to hand over. The
      scheduler may claim it at once.
    - Pass `--type` only when the child is not an `implement` ticket.
-   - gx refuses to open an implement ticket that has a parent and no estimate. It warns when the
-     estimate is below an implement parent's: size it by step 3 of gx-implement's
+   - gx refuses to open an implement ticket that has a parent and no estimate, or an estimate
+     over 60K: size it by step 3 of gx-implement's
      [fork rule](gx-implement/SKILL.md#forking-when-the-ticket-outgrows-budget).
    - A refused add creates nothing: fix the body file and run the same command again. Fix a claim
      lint miss in the body; pass `--allow-claim-misses` only for a false alarm. Fix a file overlap

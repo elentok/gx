@@ -23,8 +23,8 @@ func TestApplySetFlags_AgentOpen(t *testing.T) {
 	t.Run("claimed keeps its status", func(t *testing.T) {
 		t.Parallel()
 		got, tk := apply(t, schema.StatusClaimed, true, "--status=open")
-		if tk.Status != schema.StatusClaimed || !got.statusKept || got.opened {
-			t.Errorf("status=%s kept=%v opened=%v, want claimed kept not opened", tk.Status, got.statusKept, got.opened)
+		if tk.Status != schema.StatusClaimed || !got.statusKept {
+			t.Errorf("status=%s kept=%v, want claimed kept", tk.Status, got.statusKept)
 		}
 		if got.changed == nil || len(got.changed) != 0 {
 			t.Errorf("changed = %#v, want empty non-nil", got.changed)
@@ -33,14 +33,14 @@ func TestApplySetFlags_AgentOpen(t *testing.T) {
 	t.Run("draft opens", func(t *testing.T) {
 		t.Parallel()
 		got, tk := apply(t, schema.StatusDraft, true, "--status=open")
-		if tk.Status != schema.StatusOpen || got.statusKept || !got.opened {
-			t.Errorf("status=%s kept=%v opened=%v, want open not kept opened", tk.Status, got.statusKept, got.opened)
+		if tk.Status != schema.StatusOpen || got.statusKept {
+			t.Errorf("status=%s kept=%v, want open not kept", tk.Status, got.statusKept)
 		}
 	})
 	t.Run("no flags leaves changed nil", func(t *testing.T) {
 		t.Parallel()
 		got, _ := apply(t, schema.StatusOpen, false)
-		if got.changed != nil || got.statusKept || got.opened {
+		if got.changed != nil || got.statusKept {
 			t.Errorf("outcome = %#v, want zero", got)
 		}
 	})

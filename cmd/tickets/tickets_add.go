@@ -109,9 +109,6 @@ func runTicketsAddBody(d Deps, epicPath, parent, slug, body string, flags addFro
 			fmt.Fprintf(stderr, "warning: body says id %q; the allocated id wins: %s\n", fm.ID, got)
 		}
 	}
-	if stderr != nil {
-		warnLowChildEstimate(stderr, path)
-	}
 	return PingAndPrintTicketRef(d.Env, path, jsonOut, w)
 }
 
@@ -418,44 +415,31 @@ func refuseHeldNewEpic(epicPath string) error {
 	return epicname.Refuse(projectDir, tickets.ProjectName(projectDir), name)
 }
 
-// checkChildEstimate refuses an open implement ticket with a parent and no
-// estimate: a fork published without one gives the overrun flag and the finish
-// checks nothing to compare with. Callers run it only when a ticket becomes
-// open, so tickets already open stay as they are.
-func checkChildEstimate(t schema.Ticket) error {
-	if t.Status != schema.StatusOpen || t.Type != schema.TypeImplement || t.Parent == nil || t.ExpectedContextWindow > 0 {
-		return nil
-	}
-	return fmt.Errorf("an implement ticket with a parent cannot open without a context estimate; pass --expected-context-window <tokens>")
+// isImplementChild reports whether t is an open implement ticket with a parent,
+// the only kind the child estimate checks cover.
+func isImplementChild(t schema.Ticket) bool {
+	return t.Status == schema.StatusOpen && t.Type == schema.TypeImplement && t.Parent != nil
 }
 
-// warnLowChildEstimate warns when the just-opened implement ticket at path is
-// estimated below its implement parent. It never fails the command, so a
-// ticket or parent it cannot read is silent. The parent is read without the
-// epic lock: `set --parent` still holds it here.
-func warnLowChildEstimate(w io.Writer, path string) {
-	abs, err := filepath.Abs(path)
-	if err != nil || filepath.Base(filepath.Dir(abs)) != "issues" {
-		return
+// checkChildEstimate refuses an open implement ticket with a parent and no
+// estimate (a fork published without one gives the overrun flag and the finish
+// checks nothing to compare with), or with one over the split limit. Callers
+// run it only when a ticket becomes open, so tickets already open stay as they
+// are.
+func checkChildEstimate(t schema.Ticket) error {
+	if isImplementChild(t) && t.ExpectedContextWindow <= 0 {
+		return fmt.Errorf("an implement ticket with a parent cannot open without a context estimate; pass --expected-context-window <tokens>")
 	}
-	child, err := schema.ParseTicket(abs)
-	if err != nil || child.Status != schema.StatusOpen || child.Type != schema.TypeImplement || child.Parent == nil {
-		return
+	return checkChildSize(t)
+}
+
+// checkChildSize is the split limit half of checkChildEstimate.
+func checkChildSize(t schema.Ticket) error {
+	if !isImplementChild(t) || t.ExpectedContextWindow <= ticketspec.SplitLimitTokens {
+		return nil
 	}
-	epicPath := filepath.Dir(filepath.Dir(abs))
-	for _, t := range tickets.LoadEpic(filepath.Dir(epicPath), filepath.Base(epicPath)).Tickets {
-		if t.Identifier != string(*child.Parent) {
-			continue
-		}
-		parent, err := schema.ParseTicket(t.Path)
-		if err != nil || parent.Type != schema.TypeImplement || child.ExpectedContextWindow >= parent.ExpectedContextWindow {
-			return
-		}
-		label := ticketref.TicketLabel(abs)
-		fmt.Fprintf(w, "warning: %s: expected_context_window %d is below its parent %s's %d; raise it with `gx tickets set %s --expected-context-window <tokens>`\n",
-			label, child.ExpectedContextWindow, ticketref.TicketLabel(t.Path), parent.ExpectedContextWindow, label)
-		return
-	}
+	return fmt.Errorf("expected_context_window %d is over the split limit %d for an implement ticket with a parent; split the remaining work into two or more child tickets, each at or under %d",
+		t.ExpectedContextWindow, ticketspec.SplitLimitTokens, ticketspec.SplitLimitTokens)
 }
 
 // liveSiblingWithTitle returns the address of a ticket under parent in epic

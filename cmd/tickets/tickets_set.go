@@ -493,10 +493,11 @@ func runTicketsSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer,
 					return err
 				}
 			}
-			if err := checkEstimateBeforeOpen(c, path); err != nil {
-				return err
-			}
 		}
+	}
+
+	if err := checkChildEstimateOnSet(c, path); err != nil {
+		return err
 	}
 
 	if c.Flags().Changed("iteration-status") {
@@ -566,9 +567,6 @@ func runTicketsSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer,
 	}
 	label := ticketref.TicketLabel(path)
 	ticketref.PingLabels(dial, label)
-	if outcome.opened {
-		warnLowChildEstimate(c.ErrOrStderr(), path)
-	}
 	if jsonOut, _ := c.Flags().GetBool("json"); jsonOut {
 		return cmdbase.WriteStamped(w, struct {
 			Address string   `json:"address"`
@@ -592,7 +590,6 @@ func runTicketsSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer,
 type setOutcome struct {
 	changed    []string // field=value, nil when nothing changed unless statusKept
 	statusKept bool     // an agent's open on a ticket that is not a draft
-	opened     bool     // this call moved the ticket from draft to open
 }
 
 // applySetFlags applies the changed flags to t. Call it under the write lock:
@@ -619,7 +616,6 @@ func applySetFlags(c *cobra.Command, t *schema.Ticket, agentOpen bool) setOutcom
 	if !wasCommitless && t.IsCommitless() {
 		t.Base = ""
 	}
-	out.opened = wasDraft && t.Status == schema.StatusOpen
 	return out
 }
 
@@ -807,23 +803,33 @@ func isRalphLoopBranch(getwd func() (string, error)) (branch string, ok bool) {
 	return repair.IsRalphLoopBranch(getwd)
 }
 
-// checkEstimateBeforeOpen runs checkChildEstimate on a draft as this call
-// would leave it, so --expected-context-window, --parent and --type count.
-func checkEstimateBeforeOpen(c *cobra.Command, path string) error {
-	t, err := schema.ParseTicket(path)
+// checkChildEstimateOnSet checks the ticket as this call would leave it, so
+// --expected-context-window, --parent and --type count. A draft gets all of
+// checkChildEstimate. Any other ticket is checked only for size, and only when
+// this call opens it or changes its estimate.
+func checkChildEstimateOnSet(c *cobra.Command, path string) error {
+	if !c.Flags().Changed("status") && !c.Flags().Changed("expected-context-window") {
+		return nil
+	}
+	before, err := schema.ParseTicket(path)
 	if err != nil {
 		return err
 	}
-	if t.Status != schema.StatusDraft {
-		return nil
-	}
+	after := before
 	for _, f := range ticketSetFields {
 		if c.Flags().Changed(f.flag) {
 			value, _ := c.Flags().GetString(f.flag)
-			f.apply(&t, value)
+			f.apply(&after, value)
 		}
 	}
-	if err := checkChildEstimate(t); err != nil {
+	check := checkChildEstimate
+	if before.Status != schema.StatusDraft {
+		if before.Status == schema.StatusOpen && after.ExpectedContextWindow == before.ExpectedContextWindow {
+			return nil
+		}
+		check = checkChildSize
+	}
+	if err := check(after); err != nil {
 		return fmt.Errorf("%s: %w", ticketref.TicketLabel(path), err)
 	}
 	return nil

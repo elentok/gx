@@ -501,10 +501,9 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"parent folder of `gx tickets root`", "`.archive`", "`--hidden`", "read-only",
 		}},
 		{"implement fork sizing", "gx-implement/forking.md", []string{
-			"**Size the child from what you measured.**",
-			"Start at your own `expected_context_window`",
-			"**work** from your last `gx agent context-window` check",
-			"say why in one line in the child's body",
+			"**Size the child by the work that is left.**",
+			"the exploration the child must redo",
+			"open two or more children",
 		}},
 		{"tracker fork steps", "gx-tracker-forking.md", []string{
 			"`gx tickets add <epic> --parent <original-id> --slug <descriptive-slug> --expected-context-window <tokens> --body - < <file>`",
