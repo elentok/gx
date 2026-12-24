@@ -206,6 +206,7 @@ skills/
   gx-tracker-questions.md — tracker role file: the question block
   gx-tracker-repair.md — tracker role file: repairing paused tickets
   gx-failing-tests.md  — the shared rule for sorting a failing test
+  gx-subagent-build.md — the shared brief, implement and review steps for one subagent
   gx-flake-tickets.md  — the shared rule for writing flake and timeout tickets
   gx-handoff.md        — the shared rules for the brief that starts a Design or a fork
   gx-ticket-writing.md — the shared rules for a ticket body, also in the Judge's prompt

@@ -26,6 +26,7 @@ var requiredFiles = []string{
 	"gx.md",
 	"gx-local-tracker.md",
 	"gx-shell-rules.md",
+	"gx-subagent-build.md",
 	"gx-tracker-epics.md",
 	"gx-tracker-follow-ups.md",
 	"gx-tracker-forking.md",

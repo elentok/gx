@@ -67,8 +67,8 @@ Never stop for size once the build has started.
 
 ## Build
 
-Use [gx-implement-subagent](../gx-implement-subagent/SKILL.md) unchanged: one subagent for a
-one-step task, one per plan step in order for a plan.
+Follow [gx-subagent-build.md](../gx-subagent-build.md): one subagent for a one-step task, one per
+plan step in order for a plan.
 
 - A subagent starts only after the Agent reviewed and committed the previous step.
 - Subagents never commit. The Agent reviews the diff and commits once per step. A review fix goes
@@ -82,7 +82,7 @@ After the last step, run `gx check --since <trunk>` in the task worktree, never 
 - Exit 3 (no applicable checks): tell the Person and go on.
 - Exit 2 (gx could not run): stop with a report. Nothing is merged or pushed.
 - A failed check goes to a build subagent through step 3 of
-  [gx-implement-subagent](../gx-implement-subagent/SKILL.md), for at most 2 fix rounds. Then ask the
+  [gx-subagent-build.md](../gx-subagent-build.md), for at most 2 fix rounds. Then ask the
   Person.
 - Sort a failing test with [gx-failing-tests.md](../gx-failing-tests.md) first, so a flaky test is
   not treated as a branch fault.

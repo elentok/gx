@@ -52,13 +52,13 @@ web entry.
 25. As a Person, I want a "Start the build with this plan?" yes/no card and no subagent before I answer, so that I approve the plan first.
 26. As a Person, I want the Agent to stop after grilling or planning and offer a Design with the same idea when the work is too big for one reviewable PR, so that big work gets a Design. A stop after the grilling makes no worktree, branch or link. A stop after the plan deletes the uncommitted plan file and removes the worktree, branch and link the Agent made in this run, and removes nothing of a reused own worktree.
 27. As a Person, I want the Agent never to stop for size once the build has started, so that a started build is not abandoned half way.
-28. As a Person, I want the build to reuse `gx-implement-subagent` unchanged, one subagent for a one-step task and one per plan step in order for a plan, so that the Person can still run that skill alone.
+28. As a Person, I want the build to reuse the `gx-implement-subagent` steps (shared in `gx-subagent-build.md`), one subagent for a one-step task and one per plan step in order for a plan, so that the Person can still run that skill alone.
 29. As a Person, I want each subagent to start only after the Agent reviewed and committed the previous step, so that a later step sees the real code of earlier steps.
 30. As a Person, I want subagents never to commit and the Agent to review the diff and commit once per step (a review fix goes into the same commit, and the plan checkbox is ticked in that commit), so that history has one commit per step.
 31. As a Person, I want each subagent to run only the smallest checks for its step, so that the build stays fast.
 32. As a Person, I want the Agent to run `gx check --since <trunk>` in the task worktree after the last step, never `--full`, so that only the task's files are checked.
 33. As a Person, I want exit code 3 (no applicable checks) reported to me with the run going on, and exit code 2 (gx could not run) to stop the run with a report with nothing merged or pushed, so that I know when nothing was checked.
-34. As a Person, I want a failed check sent to a build subagent through `gx-implement-subagent` step 3 for at most 2 fix rounds, then the Agent asks me, so that fixes do not loop.
+34. As a Person, I want a failed check sent to a build subagent through `gx-subagent-build.md` step 3 for at most 2 fix rounds, then the Agent asks me, so that fixes do not loop.
 35. As a Person, I want a failing test sorted with the failing-tests guide first, so that a flaky test is not treated as a branch fault.
 36. As a Person, I want the Agent never to weaken, skip or delete an assertion to get green, and to ask me when a fix needs a design choice, a raised limit or a guard exemption, so that checks stay honest.
 37. As a Person, I want the plan file deleted in a last commit before the merge or PR, so that trunk gets no plan file.
@@ -94,8 +94,8 @@ web entry.
 
 ### Skill
 
-A new manual-only skill `gx-small-task`. It links to `gx-implement-subagent` (relative link to its
-`SKILL.md`), `gx-merge`, `gx-grilling` and the failing-tests guide, and never calls the Skill tool. It
+A new manual-only skill `gx-small-task`. It links to `gx-subagent-build.md` (the steps it shares with
+the manual-only `gx-implement-subagent`), `gx-merge`, `gx-grilling` and the failing-tests guide, and never calls the Skill tool. It
 holds no copy of those skills' steps. It uses neutral tool phrases, and does not copy the bundle's one
 allowed subagent-wait sentence.
 
@@ -285,7 +285,7 @@ Grilling and plan (stories 19 to 27)
 
 Build and commits (stories 28 to 31, 37)
 - Flows: none.
-- Checks: after a real run with a 2-step plan, `git log` in the task worktree shows one commit per step and a last commit that deletes the plan file; no commit is authored by a subagent step before the Agent's review; the plan's checkboxes are ticked in the matching step commits. The bundled text links `gx-implement-subagent` and does not edit it (`git diff` of that skill's directory is empty).
+- Checks: after a real run with a 2-step plan, `git log` in the task worktree shows one commit per step and a last commit that deletes the plan file; no commit is authored by a subagent step before the Agent's review; the plan's checkboxes are ticked in the matching step commits. The bundled text of both `gx-small-task` and `gx-implement-subagent` links `gx-subagent-build.md`.
 - New flows or scenarios to write: none.
 
 Checks and fixes (stories 32 to 36)
