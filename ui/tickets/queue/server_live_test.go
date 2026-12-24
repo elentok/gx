@@ -91,9 +91,14 @@ func TestSyncRunState_LaunchStepGivesTheLaunchingPhase(t *testing.T) {
 	s := Server{Summaries: map[string]wire.EpicSummary{"alpha": {State: wire.EpicStateRunning, Active: []wire.SummaryTicket{
 		{Address: "gx:alpha/01", LaunchStep: wire.LaunchStep{Label: "creating worktree", Position: 1, Total: 4}},
 		{Address: "gx:alpha/02"},
+		{Address: "gx:alpha/03", LaunchStep: wire.LaunchStep{Label: "checking mock screens"}},
 	}}}}
+	epic.Tickets = append(epic.Tickets, tickets.Ticket{Identifier: "03", Path: "gx:alpha/03", Title: "C", Status: "claimed"})
 	s, _ = s.SyncRunState([]tickets.Epic{epic}, spinner.New())
 
+	if got := s.Live["alpha"]["03"].LaunchStep; got != "checking mock screens" {
+		t.Errorf("screen check label = %q, want no step number", got)
+	}
 	launching := s.Live["alpha"]["01"]
 	if launching.Phase != rowfmt.LivePhaseLaunching || launching.LaunchStep != "creating worktree (1/4)" {
 		t.Errorf("launching ticket = %+v", launching)

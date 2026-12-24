@@ -179,7 +179,10 @@ func (s Server) SyncRunState(epics []gxtickets.Epic, sp spinner.Model) (Server, 
 			state := rowfmt.LiveTicketState{Running: true, Phase: phase, StartedAt: a.ClaimedAt}
 			if a.LaunchStep.Label != "" {
 				state.Phase = rowfmt.LivePhaseLaunching
-				state.LaunchStep = fmt.Sprintf("%s (%d/%d)", a.LaunchStep.Label, a.LaunchStep.Position, a.LaunchStep.Total)
+				state.LaunchStep = a.LaunchStep.Label
+				if a.LaunchStep.Total > 0 {
+					state.LaunchStep += fmt.Sprintf(" (%d/%d)", a.LaunchStep.Position, a.LaunchStep.Total)
+				}
 			}
 			live[epic.Name][t.Identifier] = state
 			running[epic.Name] = true

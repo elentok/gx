@@ -165,7 +165,7 @@ func (l LaunchTimings) Total() time.Duration {
 
 func (l *LaunchTimings) add(step LaunchStep, d time.Duration) {
 	switch step {
-	case StepCreatingWorktree:
+	case StepCreatingWorktree, StepCheckingMocks:
 		l.Worktree += d
 	case StepInstallingDeps:
 		l.Deps += d
@@ -188,6 +188,9 @@ const (
 	StepRunningSetup     LaunchStep = "running setup"
 	StepStartingAgent    LaunchStep = "starting agent"
 	StepSendingPrompt    LaunchStep = "sending prompt"
+	// StepCheckingMocks is a mock review's screen check. It is not one of the
+	// numbered steps, and its time counts as worktree time.
+	StepCheckingMocks LaunchStep = "checking mock screens"
 )
 
 // Registry is the server's own record of launched iterations, keyed by

@@ -165,8 +165,12 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 			dropReservation(l, ticketAddr, entry.StartedAt)
 		}
 	}()
-	if t.IsMockReview() && !l.Mocks.Run(c.root, ticket, t, dir, repo, epics, agentKind, c.manual, l.handBackStopped) {
-		return false, nil
+	if t.IsMockReview() {
+		l.setLaunchStep(ticketAddr, runs.StepCheckingMocks)
+		if !l.Mocks.Run(c.root, ticket, t, dir, repo, epics, agentKind, c.manual, l.handBackStopped) {
+			return false, nil
+		}
+		l.setLaunchStep(ticketAddr, runs.StepCreatingWorktree)
 	}
 	if err := budget.ClearLongTicketMark(t.Path); err != nil {
 		l.Log.Warn("clear long-ticket mark", "ticket", ticketAddr, "err", err)

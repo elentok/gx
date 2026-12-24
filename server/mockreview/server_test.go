@@ -217,6 +217,33 @@ func TestServer_ChecksTheMocksOfAFreeMockReviewWithNoAgent(t *testing.T) {
 	}
 }
 
+func TestServer_AMockReviewsTicketSaysItChecksTheScreens(t *testing.T) {
+	t.Parallel()
+	f := servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{
+		"01": {Status: "done", Sections: checkSection},
+		"02": {},
+	}, func(_ *servertest.SchedFixture, p *servertest.Turn, id string) {
+		servertest.CommitWork(t, p, id)
+	}, func(c *server.Config) {
+		// Runs until the server stops.
+		c.CheckMocks = func(ctx context.Context, _ tickets.Epic, _ mockcapture.Browser, _ io.Writer, _ mockrun.Deps) mockreview.Result {
+			<-ctx.Done()
+			return mockreview.Result{}
+		}
+	})
+	commitFixture(t, f.Repo)
+	f.QueueEpic(t.Context(), t, "02")
+
+	want := wire.LaunchStep{Label: "checking mock screens"}
+	servertest.WaitFor(t, 20*time.Second, "a ticket that says it checks the screens", func() bool {
+		snap, err := f.H.Client.Snapshot(t.Context())
+		if err != nil {
+			t.Fatalf("snapshot: %v", err)
+		}
+		return slices.ContainsFunc(snap.Tickets, func(tk wire.TicketInfo) bool { return tk.LaunchStep == want })
+	})
+}
+
 // openReview is an epic whose check leaves something open, so an Agent starts on
 // the mock review ticket; review is that Agent's turn.
 func openReview(t *testing.T, checks *atomic.Int32, review func(p *servertest.Turn, path string)) (*servertest.SchedFixture, func() string) {

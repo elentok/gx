@@ -33,6 +33,11 @@ describe("verdictText", () => {
     )
   })
 
+  it("shows no step number for a label outside the steps", () => {
+    const step = { label: "checking mock screens", position: 0, total: 0 }
+    expect(verdictText(undefined, "gx:e/1", step)).toBe("Launching: checking mock screens")
+  })
+
   it("relabels the cap verdict and keeps the server's reason", () => {
     expect(verdictText([cap], "gx:e/1")).toBe("Waiting for a slot: epic cap 3/2, global cap 4/4")
   })

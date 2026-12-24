@@ -109,3 +109,21 @@ func TestRegistry_MarkAgentStartSurvivesARestart(t *testing.T) {
 		t.Fatalf("saved runs = %+v, want one launched at %v", saved, at)
 	}
 }
+
+func TestLaunchStep_ScreenCheckHasNoNumberAndCountsAsWorktreeTime(t *testing.T) {
+	t.Parallel()
+	r, _ := waitingRegistry(t, 0)
+	const addr = "proj:epic-a/01"
+	started := time.Now().Add(-time.Hour)
+	r.Put(TrackedRun{Run: Run{Address: addr}, StartedAt: started, LaunchStep: StepCreatingWorktree})
+
+	r.SetLaunchStep(addr, StepCheckingMocks)
+	if label, pos, total := r.LaunchStepOf(addr); label != "checking mock screens" || pos != 0 || total != 0 {
+		t.Errorf("during the check = %q %d/%d", label, pos, total)
+	}
+	r.SetLaunchStep(addr, StepCreatingWorktree)
+	got, _ := r.EndLaunch(addr)
+	if got.Worktree < time.Hour || got.Total() != got.Worktree {
+		t.Errorf("timings = %+v, want all of it on the worktree", got)
+	}
+}

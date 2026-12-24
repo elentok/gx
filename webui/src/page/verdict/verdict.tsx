@@ -35,8 +35,10 @@ export function launchOrVerdictText(
   verdictWord: string | undefined,
   reason: string | undefined,
 ): string | undefined {
-  if (launchStep?.label)
-    return `Launching: ${launchStep.label} (${launchStep.position}/${launchStep.total})`
+  if (launchStep?.label) {
+    const { label, position, total } = launchStep
+    return total ? `Launching: ${label} (${position}/${total})` : `Launching: ${label}`
+  }
   if (!verdictWord || verdictWord === CLAIMED) return undefined
   const verdict = verdictWord === VerdictConcurrencyCap ? "Waiting for a slot" : verdictWord
   return reason ? `${verdict}: ${reason}` : verdict
