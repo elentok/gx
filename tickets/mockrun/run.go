@@ -290,9 +290,20 @@ func (o Options) record(u mockmisses.Unit, got mockcapture.Compared, checkErr er
 }
 
 // storeReview replaces the screen's pictures and difference record, and removes
-// them when nothing differs. A screen that did not open keeps its mock picture.
+// them when nothing differs. A screen that did not open keeps its mock picture,
+// or all of both while the unfinished review round holds differences of it, so
+// that the Person's answers on them stay.
 func (o Options) storeReview(u mockmisses.Unit, got mockcapture.Compared, differences []mockreview.Difference) error {
 	unit := mockresults.PictureUnit{TicketPath: o.TicketPath, File: u.File, State: u.State, Width: u.Width}
+	epic := filepath.Dir(filepath.Dir(o.TicketPath))
+	screen := mockreview.Screen{File: u.File, State: u.State, Width: u.Width}
+	// No parts: the screen did not open.
+	if got.Parts == nil {
+		data, err := mockreview.Load(epic)
+		if err != nil || data.Holds(screen) {
+			return err
+		}
+	}
 	var err error
 	switch {
 	// Only a state that did not open has a mock picture and no parts.
@@ -310,13 +321,10 @@ func (o Options) storeReview(u mockmisses.Unit, got mockcapture.Compared, differ
 	if err != nil {
 		return err
 	}
-	return mockreview.Update(filepath.Dir(filepath.Dir(o.TicketPath)), func(data *mockreview.Data) error {
+	return mockreview.Update(epic, func(data *mockreview.Data) error {
 		data.SetMeasurement(mockreview.Measurement{
-			GroupScreen: mockreview.GroupScreen{
-				Screen:      mockreview.Screen{File: u.File, State: u.State, Width: u.Width},
-				Differences: differences,
-			},
-			MockSize: got.Mock.Size, BuiltSize: got.Build.Size,
+			GroupScreen: mockreview.GroupScreen{Screen: screen, Differences: differences},
+			MockSize:    got.Mock.Size, BuiltSize: got.Build.Size,
 		})
 		return nil
 	})

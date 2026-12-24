@@ -27,7 +27,8 @@ func newTicketsMockGroupsCmd(d Deps) *cobra.Command {
 			"out goes to a group for its screen. A group with no title, another\n" +
 			"recommendation, no screens, a screen with no differences or a difference that\n" +
 			"is not open is refused. gx adds the screens that did not open or have a part\n" +
-			"the mock cannot show. Without --groups there are no given groups.",
+			"the mock cannot show. A screen that did not open keeps the differences the\n" +
+			"round already has of it. Without --groups there are no given groups.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			path, err := ticketref.ResolveWriteRef(d.dirs(), d.Getwd, args[0])

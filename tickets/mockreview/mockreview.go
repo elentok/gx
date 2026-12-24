@@ -195,6 +195,22 @@ type Proof struct {
 	Proof    string `json:"proof"`
 }
 
+// Unfinished are the groups of the current round, none once it is finished.
+func (d Data) Unfinished() []Group {
+	n := len(d.Rounds)
+	if n == 0 || d.Rounds[n-1].Finished {
+		return nil
+	}
+	return d.Rounds[n-1].Groups
+}
+
+// Holds says whether the unfinished round has differences of screen.
+func (d Data) Holds(screen Screen) bool {
+	return slices.ContainsFunc(d.Unfinished(), func(g Group) bool {
+		return slices.ContainsFunc(g.Screens, func(s GroupScreen) bool { return s.Screen == screen && len(s.Differences) > 0 })
+	})
+}
+
 // Settled says whether a finished round showed the repair, so no review owes the
 // Person a look at it.
 func (d Data) Settled(repair string) bool {

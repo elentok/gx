@@ -177,12 +177,8 @@ func validate(given []reviewdata.Group) error {
 // standingGroups are the groups of the unfinished round whose differences are
 // all still open. A group with no differences comes from fixOnlyGroups again.
 func standingGroups(e tickets.Epic, data reviewdata.Data) []reviewdata.Group {
-	n := len(data.Rounds)
-	if n == 0 || data.Rounds[n-1].Finished {
-		return nil
-	}
 	open := openDifferences(e, data)
-	return slices.DeleteFunc(slices.Clone(data.Rounds[n-1].Groups), func(g reviewdata.Group) bool {
+	return slices.DeleteFunc(slices.Clone(data.Unfinished()), func(g reviewdata.Group) bool {
 		for _, s := range g.Screens {
 			if len(s.Differences) == 0 {
 				return true
@@ -199,6 +195,8 @@ func standingGroups(e tickets.Epic, data reviewdata.Data) []reviewdata.Group {
 
 func groupsOf(e tickets.Epic, data reviewdata.Data, given, fixOnly []reviewdata.Group) ([]reviewdata.Group, error) {
 	open := openDifferences(e, data)
+	// Before the given groups take their differences from open.
+	fixOnly = keepEarlier(data, open, fixOnly)
 	var groups []reviewdata.Group
 	for _, g := range given {
 		var screens []reviewdata.GroupScreen
@@ -228,6 +226,28 @@ func groupsOf(e tickets.Epic, data reviewdata.Data, given, fixOnly []reviewdata.
 		}
 	}
 	return append(groups, fixOnly...), nil
+}
+
+// keepEarlier leaves out the "did not open" group of a screen the unfinished
+// round already has items of: its open differences stay in their groups, and an
+// item about a part the mock cannot show takes the group's place.
+func keepEarlier(data reviewdata.Data, open []reviewdata.GroupScreen, fixOnly []reviewdata.Group) []reviewdata.Group {
+	var out []reviewdata.Group
+	for _, g := range fixOnly {
+		if s := g.Screens[0]; s.NotOpened {
+			earlier := data.Unfinished()
+			i := slices.IndexFunc(earlier, func(old reviewdata.Group) bool {
+				return old.Screens[0].Screen == s.Screen && len(old.Screens[0].Unshown) > 0
+			})
+			if i >= 0 {
+				g = earlier[i]
+			} else if slices.ContainsFunc(open, func(o reviewdata.GroupScreen) bool { return o.Screen == s.Screen }) {
+				continue
+			}
+		}
+		out = append(out, g)
+	}
+	return out
 }
 
 // take removes from open the difference of screen that is the same as d.
