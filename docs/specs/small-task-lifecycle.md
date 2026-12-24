@@ -117,6 +117,8 @@ gx removes a list because of why a conversation started, never because its id ch
 | Claude | `clear` | `compact`, `resume`, `fork`, `startup` |
 | Codex | `clear`, or `startup` with an id other than the chat's current one | `compact`, `resume`, `fork` |
 
+The Codex rules cover chats with the App Server pilot on as well as off.
+
 - A new hook command, `gx agent session-start`, reads the hook payload from standard input and reports
   it to the server. It prints nothing and always exits 0, because a harness may add a hook's output to
   the conversation. It does nothing outside a Chat session.
@@ -164,11 +166,12 @@ gx removes a list because of why a conversation started, never because its id ch
   including a read of an archived Codex rollout and a read with no transcript. `gx agents chat --json`
   shows it. The panel takes its starred links from the same read. A star change announces the session
   as changed, so the page reads the chat again.
-- Every new server route needs a CLI verb and an allowlist entry. The web-written ones are remove
-  list, star and unstar: `gx agents remove-progress <id>`, `gx agents star-link <id> <url>` and
-  `gx agents unstar-link <id> <url>`. Unstarring a link that has no star succeeds and changes
-  nothing. Remove with no list succeeds. All three work on an Exited chat. The agent report and
-  session-start routes are not served to the web.
+- Every new server route needs a CLI verb, and a route the web serves also needs an allowlist entry.
+  The web-written ones are remove list, star and unstar: `gx agents remove-progress <id>`,
+  `gx agents star-link <id> <url>` and `gx agents unstar-link <id> <url>`. Unstarring a link that has
+  no star succeeds and changes nothing. Remove with no list succeeds. All three work on an Exited
+  chat. The agent report and session-start routes are CLI-only: they get no allowlist entry and
+  answer 404 on the web.
 - Refusals are new and only on the new commands. No existing command starts to refuse an input.
 - The server wire package and the sessions package are at their size limits. New behaviour goes in new
   packages, and any line added to those two is paid for by moving code out. The implementer picks
@@ -483,8 +486,6 @@ sample text.
   remove button covers it.
 - Rare: a chat that was already running before the update keeps its list after `/clear` until it is
   resumed. The remove button covers it.
-- Rare: the `/clear` signal with the Codex App Server pilot on was not probed. If none arrives, the
-  list stays and the remove button covers it.
 
 ## Further Notes
 
