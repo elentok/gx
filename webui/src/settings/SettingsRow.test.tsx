@@ -561,9 +561,24 @@ describe("SettingsRow", () => {
       expect(inProject(evolve({})).getByText("Evolve for this project")).toBeTruthy()
     })
 
+    // "gx mock save" refuses a page where two rendered parts share a name, and every row has these.
+    it("names a row's repeated mock parts after its setting key", () => {
+      const v = inProject(cap({ set: true, value: 2, restart: true }))
+      const names = [...v.container.querySelectorAll("[data-mock-part]")].map((e) =>
+        e.getAttribute("data-mock-part"),
+      )
+      expect(names).toEqual(
+        expect.arrayContaining([
+          "title-row-project.max-agents",
+          "restart-badge-project.max-agents",
+          "reset-link-project.max-agents",
+        ]),
+      )
+    })
+
     it("the reset link stays on the title row, which never wraps, so a long label wraps instead", () => {
       const v = inProject(cap({ set: true, value: 2 }))
-      const row = v.container.querySelector("[data-mock-part=title-row]") as HTMLElement
+      const row = v.container.querySelector("[data-mock-part^=title-row]") as HTMLElement
       const link = v.getByRole("button", { name: "Remove cap" })
       expect(row.contains(link)).toBe(true)
       expect(getComputedStyle(row).flexWrap).not.toBe("wrap")

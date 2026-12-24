@@ -36,6 +36,9 @@ Follow the [Shell rules](../gx-shell-rules.md): never pipe `gx brief` or `gx che
   `--fakecodex <binary>`: `go build -o "$TMPDIR/fakecodex" ./testutil/agentfake/cmd/fakecodex`.
   The value must be an executable file.
 - `go run ./testutil/gxfixture --help` lists every flag and scenario.
+- Only a screen check and `gx mock save` pass `--stable-root`: the root is then one fixed dir, so
+  the repo paths on screen are the same every run. One such fixture runs per machine; a second one,
+  a save or a check, says it is waiting and starts when the first ends.
 - Run it as a background shell call (see the Tool names table in
   [gx-local-tracker](../gx-local-tracker.md)). It prints one JSON line, then keeps running until SIGTERM.
 - Never start it with `nohup` or `&`. Only a background shell call lets the harness track and stop it; a

@@ -61,6 +61,7 @@ func TestPauseRows_TableMatchesSpec(t *testing.T) {
 		{PausePRDirtyTrunk, PauseClassAnswer, ReceiverGx, []PauseVerb{VerbStashMerge, VerbMergeAgain}},
 		{PausePRTrunkUpdate, PauseClassRepair, "", []PauseVerb{VerbMergeAgain}},
 		{PauseConflictMarkers, PauseClassRepair, "", []PauseVerb{VerbRetry, VerbStartOver}},
+		{PauseMockReview, PauseClassAnswer, ReceiverGx, []PauseVerb{VerbRetry}},
 	}
 	for _, c := range cases {
 		row, ok := c.reason.Row()
@@ -161,6 +162,7 @@ func TestPausedAskingAndForRepair(t *testing.T) {
 		{PauseSelfReported, true, false},
 		{PauseManual, false, true},
 		{PauseDirtyTrunk, false, true},
+		{PauseMockReview, false, false},
 		{PauseIterationError, false, true},
 	}
 	for _, c := range cases {

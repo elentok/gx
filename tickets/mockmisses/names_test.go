@@ -49,6 +49,21 @@ func TestStateParts(t *testing.T) {
 	}
 }
 
+// A saved click selector may look like a part attribute; it names no part.
+func TestStateParts_StoredClickSelector(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "saved.html")
+	section := `<section data-mock-state="a" data-mock-clicks="[&#34;[data-mock-part=\&#34;x\&#34;]&#34;]">` +
+		`<iframe srcdoc='<b data-mock-part="y"></b>'></iframe></section>`
+	if err := os.WriteFile(file, []byte(section), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := loadMock(file)
+	if err != nil || !slices.Equal(doc.states, []string{"a"}) || !slices.Equal(doc.all, []string{"y"}) {
+		t.Errorf("states = %q, parts = %q, %v", doc.states, doc.all, err)
+	}
+}
+
 func TestStateParts_StoredMocks(t *testing.T) {
 	t.Parallel()
 	root := config.DefaultTicketStoreConfig().Path

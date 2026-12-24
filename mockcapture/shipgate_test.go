@@ -2,10 +2,14 @@ package mockcapture
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
+	"maps"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -19,6 +23,74 @@ import (
 )
 
 const shipGateDir = "testdata/shipgate"
+
+const touchRulesPage = `<!doctype html><head><style>
+button { opacity: 0 }
+@media (hover: none) { #plain { opacity: .5 } }
+.card { @media (any-hover: none) { #nested { opacity: .5 } } }
+@media (hover: none) and (max-width: 500px) { #combined { opacity: .5 } }
+@media not (hover: hover) { #negated { opacity: .5 } }
+@media (any-pointer: fine), (pointer: coarse) { #list { opacity: .5 } }
+</style>
+<style media="(pointer: coarse)">#sheet { opacity: .5 }</style>
+<link rel="stylesheet" href="/linked.css" media="(hover: none)">
+<style>@import url("/imported.css") (pointer: coarse);</style></head><body>
+<button id="plain"></button><div class="card"><button id="nested"></button></div>
+<button id="combined"></button><button id="negated"></button><button id="list"></button>
+<button id="sheet"></button><button id="linked"></button><button id="imported"></button>`
+
+// TestShipGate_TouchRules is the capture side of the hover-rule defect pair.
+func TestShipGate_TouchRules(t *testing.T) {
+	b := openShipGateBrowser(t)
+	mux := http.NewServeMux()
+	for path, file := range map[string][2]string{
+		"/":             {"text/html", touchRulesPage},
+		"/linked.css":   {"text/css", "#linked { opacity: .5 }"},
+		"/imported.css": {"text/css", "#imported { opacity: .5 }"},
+	} {
+		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", file[0])
+			_, _ = io.WriteString(w, file[1])
+		})
+	}
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+
+	step, err := captureStep(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got capturedState
+	if err := OpenState(context.Background(), b, StateOpen{URL: server.URL, Width: 390, Height: 844, Step: step}, &got); err != nil {
+		t.Fatal(err)
+	}
+	if found := regexp.MustCompile(`\((any-)?(hover|pointer)\s*[:)]`).FindAllString(got.Doc, -1); found != nil {
+		t.Errorf("saved document holds media features %q", found)
+	}
+
+	doc, err := json.Marshal(got.Doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The session's own page is a mouse browser.
+	for width, combined := range map[int]string{390: "0.5", 1280: "0"} {
+		var opacity map[string]string
+		code := fmt.Sprintf(`async page => {
+			await page.setViewportSize({ width: %d, height: 800 });
+			await page.setContent(%s);
+			return page.evaluate(() => Object.fromEntries(
+				[...document.querySelectorAll('button')].map(el => [el.id, getComputedStyle(el).opacity])));
+		}`, width, doc)
+		if err := b.RunCode(code, &opacity); err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]string{"plain": "0.5", "nested": "0.5", "combined": combined, "negated": "0.5",
+			"list": "0.5", "sheet": "0.5", "linked": "0.5", "imported": "0.5"}
+		if !maps.Equal(opacity, want) {
+			t.Errorf("width %d: opacity = %v, want %v", width, opacity, want)
+		}
+	}
+}
 
 type shipGateFinding struct {
 	Part, Property, Verdict string
@@ -295,33 +367,41 @@ func shipGateLook(t *testing.T, b Browser, state, mock, snapshot string, width, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	content, err := json.Marshal(string(data))
-	if err != nil {
-		t.Fatal(err)
-	}
-	code := fmt.Sprintf(`async page => {
-		await page.setViewportSize({width: %d, height: %d});
-		await page.setContent(%s);
-		await page.evaluate(async () => { await document.fonts.ready; });
-		return true;
-	}`, width, height, content)
-	var loaded bool
-	if err := b.RunCodeFile(code, &loaded); err != nil {
-		t.Fatalf("load %s: %v", snapshot, err)
-	}
-	if !loaded {
-		t.Fatalf("browser did not confirm loading %s", snapshot)
-	}
+	loadShipGatePage(t, b, string(data), width, height, "")
 	mock, err = filepath.Abs(mock)
 	if err != nil {
 		t.Fatal(err)
 	}
 	out := t.TempDir()
-	if err := Look(b, LookRequest{ShootRequest: ShootRequest{File: mock, Out: out, States: []string{state}}}, io.Discard); err != nil {
+	if err := Look(b, LookRequest{ShootRequest: ShootRequest{File: mock, Out: out, States: []string{state}}, allowTouch: true}, io.Discard); err != nil {
 		t.Fatalf("look at %s: %v", mock, err)
 	}
 	path := filepath.Join(out, "look.tsv")
 	return readShipGateRows(t, path, state), path
+}
+
+// loadShipGatePage sets the built page. then is JavaScript run on it afterwards.
+func loadShipGatePage(t *testing.T, b Browser, document string, width, height int, then string) {
+	t.Helper()
+	content, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := fmt.Sprintf(`async page => {
+		await page.setViewportSize({width: %d, height: %d});
+		await page.mouse.move(-1, -1);
+		await page.setContent(%s);
+		await page.evaluate(async () => { await document.fonts.ready; });
+		%s
+		return true;
+	}`, width, height, content, then)
+	var loaded bool
+	if err := b.RunCodeFile(code, &loaded); err != nil {
+		t.Fatalf("load page: %v", err)
+	}
+	if !loaded {
+		t.Fatal("browser did not confirm loading the page")
+	}
 }
 
 func readShipGateRows(t *testing.T, path, state string) []shipGateRow {

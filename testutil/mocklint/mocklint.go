@@ -4,7 +4,7 @@
 //
 // A saved state keeps a captured page in an iframe srcdoc. That page invents no
 // values, so only the script and switcher rules apply inside it, and it may hold
-// one scroll line script.
+// one scroll line script: the window scroll, alone or followed by mockcapture.ScrollRestore.
 package mocklint
 
 import (
@@ -53,8 +53,13 @@ var (
 	switcher   = regexp.MustCompile(`(?:^|[\s"'.])` + SwitcherClass + `(?:[\s"'{.:\[,>]|$)`)
 	stateTag   = regexp.MustCompile(`(?is)<[a-z][^>]*\sdata-mock-state\b[^>]*>`)
 	widthAttr  = regexp.MustCompile(`\sdata-mock-width\b`)
-	scrollLine = regexp.MustCompile(`<script data-mock-scroll>scrollTo\(-?\d+(?:\.\d+)?, -?\d+(?:\.\d+)?\)</script>`)
+	scrollLine = regexp.MustCompile(`<script data-mock-scroll>scrollTo\(-?\d+(?:\.\d+)?, -?\d+(?:\.\d+)?\)(?:` +
+		regexp.QuoteMeta(mockcapture.ScrollRestore) + `)?</script>`)
 )
+
+// openAttrs matches what a save stores to open a state again. It is selectors,
+// paths and prose, not styling or markup, so no rule reads it.
+var openAttrs = regexp.MustCompile(`\sdata-mock-(?:scenario|page|clicks|build-clicks|size-reason|branch)="[^"]*"`)
 
 // cutSaved takes the content of each saved state out of text, as mockcapture
 // finds it. It returns the rest of the file and the documents as the browser
@@ -81,6 +86,7 @@ func dropScrollLine(doc string) string {
 // Lint returns one finding per problem in the mock file's text.
 func Lint(file, text string) []Finding {
 	text, docs := cutSaved(text)
+	text = openAttrs.ReplaceAllString(text, "")
 	var out []Finding
 	add := func(rule, msg string) { out = append(out, Finding{file, rule, msg}) }
 

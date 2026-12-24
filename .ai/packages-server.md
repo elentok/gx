@@ -128,6 +128,8 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
   - `server/merge/mergetest/`: shared fixtures:
     `Fixture`, `PauseRoot`, `AssertRootQueued`, `EpicMD`, `AssertStamps`, `FinishCommitless`
   - `server/merge/mergeflows/`: end-to-end merge tests
+- `server/mockreview/`: `EnsureAdded` adds an epic's one mock review ticket when a ticket has a
+  `## Mock check` (imports `tickets` packages only)
 - `server/epics/`: epic read models
   (ticket detail, epic list and detail, epic and design cards, map progress, recently finished)
   and epic-state predicates; routes `tickets/detail`, `epics`, `epics/detail`

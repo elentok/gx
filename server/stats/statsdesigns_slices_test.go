@@ -62,7 +62,10 @@ func TestStats_DesignListedSliceMissingFromTheStoreAddsNothing(t *testing.T) {
 	saved := "design_gx_version: v1\n"
 	get := statsStore(t, func(store string) {
 		rigs.WriteProjectEpic(t, store, "proj", "gap", withSlices(designMap("done", 1, saved), "gap-impl", "gap-2-impl"), nil)
-		rigs.WriteProjectEpic(t, store, "proj", "gap-impl", sliceOpen, map[string]string{"01-a.md": sliceTicket("01", "1", false)})
+		rigs.WriteProjectEpic(t, store, "proj", "gap-impl", sliceOpen, map[string]string{
+			"01-a.md": sliceTicket("01", "1", false),
+			"02-m.md": implIssue("02", "mock-review", "done", "", ""),
+		})
 	})
 	rows := get("").Designs.Rows
 	if len(rows) != 1 {

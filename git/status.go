@@ -94,6 +94,14 @@ func TrunkBaseRef(repoRoot, trunk string) string {
 	return ""
 }
 
+// HeadLacksChanges reports whether a commit that changes path (relative to the
+// repo's top) is reachable from any of refs and not from dir's HEAD.
+func HeadLacksChanges(dir, path string, refs ...string) (bool, error) {
+	args := append([]string{"rev-list", "-1"}, refs...)
+	out, _, err := run.Exec(dir, append(args, "^HEAD", "--", ":/"+path))
+	return strings.TrimSpace(out) != "", err
+}
+
 func syncBetween(repoRoot, localRef, remoteRef string) (SyncStatus, error) {
 	localHash := revVerify(repoRoot, localRef)
 	remoteHash := revVerify(repoRoot, remoteRef)

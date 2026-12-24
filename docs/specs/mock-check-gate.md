@@ -1,5 +1,9 @@
 # Mock check gate
 
+> **Note:** [`docs/specs/better-mocks2.md`](better-mocks2.md) replaces these rules below: a fail
+> blocks the finish until each difference is approved; hand-written pass and fail results; approval
+> questions for one difference; the verify mock gate; results bound to the whole mock file.
+
 ## Problem Statement
 
 The skills already say that an implement ticket with a `## Mock check` section must not report `finished` while a listed state is unchecked, and that an unrun mock check is not a finishing step. Agents ignored both rules and gx did not stop them. In the unified-composer epic, 2 of 45 mock state rows ended as `pass`. The rest were moved to fork children (20), left `unchecked` (12), kept as `fail` on the Agent's own judgement (8), or fixed and not re-shot by their own ticket (3). Three Slice verifies then merged with `unchecked` and `fail` Mock rows, noted as "accepted". The composer and working card shipped looking very different from the approved mocks.

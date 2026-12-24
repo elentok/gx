@@ -5,7 +5,9 @@ export function Switch({
   on,
   disabled,
   onToggle,
+  label = "Run on this machine",
 }: {
+  label?: string
   on: boolean
   disabled: boolean
   onToggle: () => void
@@ -15,14 +17,15 @@ export function Switch({
       type="button"
       role="switch"
       aria-checked={on}
-      aria-label="Run on this machine"
+      aria-label={label}
       data-mock-part="switch"
       disabled={disabled}
       onClick={(e) => {
         e.stopPropagation()
         onToggle()
       }}
-      onKeyDown={(e: KeyboardEvent) => e.stopPropagation()}
+      // Keys stay off the row around the switch, but Escape is the page's and the dialog's.
+      onKeyDown={(e: KeyboardEvent) => e.key !== "Escape" && e.stopPropagation()}
       flex="none"
       w="40px"
       h="22px"

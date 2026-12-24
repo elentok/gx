@@ -22,6 +22,7 @@ const PILL_TONE: Record<string, Tone> = {
   "Needs you": "waiting",
   Permission: "waiting",
   Paused: "paused",
+  "Mock review": "paused",
   Stopped: "paused",
   Deadlocked: "deadlocked",
   "Merge blocked": "deadlocked",

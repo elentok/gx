@@ -1,5 +1,11 @@
 import { EpicCostsPage } from "./epiccosts/EpicCostsPage"
 import type { FetchEpicCosts } from "./epiccosts/fetch"
+import type {
+  FetchMockReview,
+  FinishMockReview,
+  SaveMockAnswer,
+  SaveMockMark,
+} from "./mock-review/fetch"
 import { RestKindBedtime, RestKindBreak } from "./generated/server"
 import { RestDemoPage } from "./RestDemoPage"
 import { lazy, type ComponentProps } from "react"
@@ -89,6 +95,11 @@ const FileViewerPage = lazy(() =>
 )
 const BacklogPage = lazy(() =>
   import("./backlog/BacklogPage").then(({ BacklogPage }) => ({ default: BacklogPage })),
+)
+const MockReviewPage = lazy(() =>
+  import("./mock-review/MockReviewPage").then(({ MockReviewPage }) => ({
+    default: MockReviewPage,
+  })),
 )
 const OneOffsPage = lazy(() =>
   import("./oneoffs/OneOffsPage").then(({ OneOffsPage }) => ({ default: OneOffsPage })),
@@ -318,6 +329,10 @@ export interface RouteFetchers {
   deleteSchedule?: PostDelete
   archivedEpic?: FetchEpicDetail
   epicCosts?: FetchEpicCosts
+  mockReview?: FetchMockReview
+  mockAnswer?: SaveMockAnswer
+  mockFinish?: FinishMockReview
+  mockMark?: SaveMockMark
   checksStatus?: FetchChecksStatus
   saveChecks?: SaveChecks
   stats?: FetchStats
@@ -527,6 +542,17 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
           fetchArchivedEpic={fetchers.archivedEpic}
           addComment={fetchers.diffAddComment}
           fetchComments={fetchers.diffComments}
+        />
+      ),
+    },
+    {
+      path: "/e/:address/mock-review",
+      element: (
+        <MockReviewPage
+          fetchReview={fetchers.mockReview}
+          saveAnswer={fetchers.mockAnswer}
+          finishReview={fetchers.mockFinish}
+          saveMark={fetchers.mockMark}
         />
       ),
     },

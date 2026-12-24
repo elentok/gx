@@ -31,6 +31,17 @@ func TestRenderRounds_OpenRoundShowsQuestionBlockAndHandoff(t *testing.T) {
 	}
 }
 
+func TestRenderRounds_NotesThatPicturesAreOnTheWeb(t *testing.T) {
+	ev := LogEvent{Seq: 1, Type: EventPauseQuestion, Summary: "Remove it?"}
+	if got := RenderRounds([]LogEvent{ev}); strings.Contains(got, "web") {
+		t.Errorf("RenderRounds without pictures =\n%s\nwant no web note", got)
+	}
+	ev.Pictures = &QuestionPictures{}
+	if got := RenderRounds([]LogEvent{ev}); !strings.Contains(got, "pictures are on the web") {
+		t.Errorf("RenderRounds with pictures =\n%s\nwant a web note", got)
+	}
+}
+
 func TestRenderRounds_AnsweredRoundShowsAnswer(t *testing.T) {
 	events := []LogEvent{
 		{Seq: 1, Type: EventPauseQuestion, Summary: "Which?", Text: "body"},

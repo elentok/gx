@@ -430,7 +430,7 @@ describe("SettingsShellView", () => {
 
     it("shows hit counts in the sidebar, lists only categories with hits and restores it on clear", () => {
       const { container, getByLabelText, getByRole, queryByRole } = renderShell("Budget")
-      const nav = within(container.querySelector("[data-mock-part=sidebar]") as HTMLElement)
+      const nav = within(container.querySelector("[data-mock-part=settings-nav]") as HTMLElement)
       type(getByLabelText, "scratch")
       expect(queryByRole("button", { name: /Ralph loop/ })).toBeNull()
       const cat = getByRole("button", { name: /Experiments/ })

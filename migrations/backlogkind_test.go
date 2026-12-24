@@ -32,8 +32,8 @@ func TestDefault_LastStepsAndBacklogEpicKindRewritesAreaKind(t *testing.T) {
 	names := Default.Names()
 	// The epic step sums what the session step lowered, and the reprice runs on
 	// the recomputed totals, so the order matters.
-	last := names[len(names)-16:]
-	if want := []string{"design-writer-stats", "backfill-design-stats", "login-held-event", "judge-skip-pace-field", "slice-list", "slice-entry-fields", "slice-entry-needs", "impl-step-stats", "design-grilling-stats", "ticket-model-costs", "impl-step-models", "design-step-models", "removable-blockers", "codex-cwd-project", "claude-root-fill", "epic-rebase-fields"}; !slices.Equal(last, want) {
+	last := names[len(names)-26:]
+	if want := []string{"design-writer-stats", "backfill-design-stats", "login-held-event", "judge-skip-pace-field", "slice-list", "slice-entry-fields", "slice-entry-needs", "impl-step-stats", "design-grilling-stats", "ticket-model-costs", "impl-step-models", "design-step-models", "removable-blockers", "codex-cwd-project", "claude-root-fill", "epic-rebase-fields", "mock-review", "mock-measurements", "mock-repair-record", "mock-review-told", "mock-review-finished", "mock-review-each", "mock-review-fix-verifies", "mock-review-told-repairs", "mock-review-fix-tickets", "mock-review-screen-reason"}; !slices.Equal(last, want) {
 		t.Fatalf("last steps = %q, want %q", last, want)
 	}
 	root := t.TempDir()

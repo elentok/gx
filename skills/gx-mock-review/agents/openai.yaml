@@ -1,0 +1,5 @@
+interface:
+  display_name: "Mock Review"
+  short_description: "Group the open differences of an epic's mock review"
+policy:
+  allow_implicit_invocation: false

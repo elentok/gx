@@ -1,10 +1,13 @@
 package mockapprovals
 
 import (
+	"cmp"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
@@ -230,26 +233,42 @@ func TestRemoveUnit_QuestionWithoutUnit(t *testing.T) {
 	}
 }
 
+// noFixtureProject is a project whose repo trunk holds no testutil/gxfixture.
+func noFixtureProject(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	testutil.WriteFile(t, dir, "project.json", fmt.Sprintf(`{"repo": %q}`, testutil.TempRepo(t)))
+	return dir
+}
+
 func TestCheckAsk(t *testing.T) {
-	path := writeTicket(t, answerBody)
-	declined := ask(t, path, diffBlock)
-	answer(t, path, declined, ticketlog.SourceWeb, "no", false)
+	path := writeTicket(t, answerBody+"- /m/t.html | default | 80 | row | fail | tree:t | h | row color; row width\n")
+	for _, block := range []string{"type: yes-no\ndifference: \"default | row | width\"\n", "type: yes-no\nunit: \"empty\"\n"} {
+		answer(t, path, ask(t, path, block), ticketlog.SourceWeb, "no", false)
+	}
 	events, _ := ticketlog.ReadLog(path)
+	exempt := noFixtureProject(t)
 	tests := []struct {
-		name string
-		q    ticketlog.Question
-		want error
+		name    string
+		project string
+		q       ticketlog.Question
+		want    error
 	}{
-		{"no key", ticketlog.Question{}, nil},
-		{"unknown difference", ticketlog.Question{Difference: "default | badge | size"}, ErrUnknownDifference},
-		{"unknown unit", ticketlog.Question{Unit: "ghost"}, ErrUnknownUnit},
-		{"both keys", ticketlog.Question{Difference: "x", Unit: "empty"}, ErrBothKeys},
-		{"listed unit", ticketlog.Question{Unit: "default | card"}, nil},
-		{"declined", ticketlog.Question{Difference: "default | badge | color"}, ErrDeclined},
+		{name: "no key", q: ticketlog.Question{}},
+		{name: "fork chain", q: ticketlog.Question{Fork: true}},
+		{name: "unknown difference", q: ticketlog.Question{Difference: "default | badge | size"}, want: ErrUnknownDifference},
+		{name: "unknown unit", q: ticketlog.Question{Unit: "ghost"}, want: ErrUnknownUnit},
+		{name: "both keys", q: ticketlog.Question{Difference: "x", Unit: "empty"}, want: ErrBothKeys},
+		{name: "listed unit", q: ticketlog.Question{Unit: "default | card"}},
+		{name: "web difference", q: ticketlog.Question{Difference: "default | badge | color"}, want: ErrDifferenceWaits},
+		{name: "terminal difference", q: ticketlog.Question{Difference: "default | row | color"}},
+		{name: "web difference without the gx fixture", project: exempt, q: ticketlog.Question{Difference: "default | badge | color"}},
+		{name: "declined unit", q: ticketlog.Question{Unit: "empty"}, want: ErrDeclined},
+		{name: "declined terminal difference", q: ticketlog.Question{Difference: "default | row | width"}, want: ErrDeclined},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := CheckAsk("/p", body(t, path), tt.q, events); !errors.Is(err, tt.want) {
+			if err := CheckAsk(cmp.Or(tt.project, "/p"), body(t, path), tt.q, events); !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
 		})

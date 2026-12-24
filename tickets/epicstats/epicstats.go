@@ -61,7 +61,7 @@ func PartOf(parents tickets.ForkParents, t tickets.Ticket) (schema.ImplPart, boo
 			return schema.PartVerifyFixes, true
 		}
 		return schema.PartImplementation, true
-	case schema.TypeCodeReview:
+	case schema.TypeCodeReview, schema.TypeMockReview:
 		return schema.PartCodeReview, true
 	case schema.TypeVerify:
 		return schema.PartVerify, true

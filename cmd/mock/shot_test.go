@@ -157,12 +157,12 @@ func lookReply(t *testing.T, parts map[string]lookPair) *fakeBrowser {
 
 func lookValues() map[string]string {
 	return map[string]string{
-		"box": "40px 20px", "box-x": "8px", "box-y": "16px",
+		"opacity": "1", "box": "40px 20px", "box-x": "8px", "box-y": "16px",
 		"color": "rgba(0, 0, 0, 1)", "background": "rgba(0, 0, 0, 0)",
 		"border": "none", "outline": "none", "box-shadow": "none",
 		"fill": "none", "stroke": "none", "transform": "none",
 		"font-family": "sans-serif", "font-size": "16px", "font-weight": "400",
-		"padding": "0px", "margin": "0px", "gap": "8px", "radius": "0px",
+		"padding": "0px", "gap": "8px", "radius": "0px",
 		"child-count": "3", "text": "Title",
 	}
 }
@@ -192,7 +192,8 @@ func TestLook_BothForms(t *testing.T) {
 		name, html, state, part, children string
 	}{
 		{"hand-written", handSection, "list", "title", "4"},
-		{"saved", savedSection, "menu", "head", "2"},
+		// look refuses a touch state.
+		{"saved", strings.Replace(savedSection, `"390"`, `"1280"`, 1), "menu", "head", "2"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			expected := lookValues()
@@ -238,8 +239,9 @@ func TestLook_MissingBuiltPart(t *testing.T) {
 				"title": {Mock: lookReading{"present", lookValues()}, Built: lookReading{Status: status}},
 			})
 			r := look(t, f, handSection, "--part", "title")
-			if r.err != nil {
-				t.Fatal(r.err)
+			// The only listed part is gone, so the page is reported as the wrong one.
+			if r.err == nil || !strings.Contains(r.err.Error(), "wrong page") {
+				t.Fatalf("error = %v, want a wrong page error", r.err)
 			}
 			want := "list\ttitle\tpart\tpresent\tabsent\tmissing"
 			if rows := lookRows(t, r); !slices.Equal(rows, []string{want}) {
@@ -253,7 +255,7 @@ func TestLook_MissingBuiltPart(t *testing.T) {
 }
 
 func TestLook_BadMockParts(t *testing.T) {
-	const html = `<section data-mock-state="a" data-mock-width="300">
+	const html = `<section data-mock-state="a" data-mock-width="1000">
 <p data-mock-part="ok">x</p><p data-mock-part="gone">x</p>
 <p data-mock-part="twice">x</p><p data-mock-part="twice">y</p>
 </section>`
@@ -337,7 +339,7 @@ func TestLook_WholeStateEvidence(t *testing.T) {
 }
 
 func TestLook_NoParts(t *testing.T) {
-	const html = `<section data-mock-state="a" data-mock-width="300"><p>Text</p></section>`
+	const html = `<section data-mock-state="a" data-mock-width="1000"><p>Text</p></section>`
 	r := look(t, lookReply(t, nil), html)
 	if r.err != nil {
 		t.Fatal(r.err)

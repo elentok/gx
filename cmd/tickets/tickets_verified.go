@@ -30,7 +30,7 @@ func newTicketsVerifiedAddCmd(d Deps) *cobra.Command {
 			"current worktree. A second call for the unit replaces both. History entries and findings\n" +
 			"are not changed.\n\n" +
 			"--units records the same verdict and note for many Story units in one write, for example\n" +
-			"--units 1-10,13. Mock states units stay single-form only (use gx tickets mock add).",
+			"--units 1-10,13. Mock states units stay single-form only (use gx tickets mock check).",
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			results, lines, err := verifiedAddResults(r, units)
@@ -49,7 +49,7 @@ func newTicketsVerifiedAddCmd(d Deps) *cobra.Command {
 		value *string
 		usage string
 	}{
-		{"unit", &r.Unit, `the unit key as written in ## Stories: "Story <n>" (a "Mock states: <name>" unit is refused: use gx tickets mock add). Required unless --units is given`},
+		{"unit", &r.Unit, `the unit key as written in ## Stories: "Story <n>" (a "Mock states: <name>" unit is refused: use gx tickets mock check). Required unless --units is given`},
 		{"verdict", &r.Verdict, "pass, fail or unchecked"},
 		{"note", &r.Note, "the covering check, the failure or the reason"},
 	} {
@@ -61,7 +61,7 @@ func newTicketsVerifiedAddCmd(d Deps) *cobra.Command {
 	cmd.Flags().StringVar(&units, "units", "",
 		`Story numbers and ascending ranges, for example "1-10,13": each n records "Story <n>" with the same verdict and note (Story units only; refused with --unit or --mock-label)`)
 	cmd.Flags().StringVar(&r.MockLabel, "mock-label", "",
-		`refused: a Mock states unit is recorded part by part with "gx tickets mock add"`)
+		`refused: a Mock states unit is recorded by "gx tickets mock check"`)
 	return cmd
 }
 

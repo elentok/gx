@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/ticketops"
+	"github.com/elentok/gx/server/mockreview"
 	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/queue"
@@ -81,7 +82,13 @@ func (s *Landing) IterationModeFor(addr tickets.Address, t tickets.Ticket) Itera
 	if typ == schema.TypePRText {
 		return s.prTextMode(addr)
 	}
-	m := IterationMode{Commitless: addr.Project == projects.ScratchProject || addr.Epic == queue.OneOffsEpic || typ == schema.TypePrompt || typ == schema.TypeInvestigate || typ == schema.TypeEvolve || typ == schema.TypeDiagnose || typ == schema.TypeJudge}
+	m := IterationMode{Commitless: addr.Project == projects.ScratchProject || addr.Epic == queue.OneOffsEpic || typ == schema.TypePrompt || typ == schema.TypeInvestigate || typ == schema.TypeEvolve || typ == schema.TypeDiagnose || typ == schema.TypeJudge || typ == schema.TypeMockReview}
+	// Its Agent's finished report hands the review to the Person, never closes it.
+	if typ == schema.TypeMockReview {
+		m.finishCheck = func(d deps.Deps, o ralphloop.OneIteration, w ralphloop.IterationWorktree, pane string) (ralphloop.FinishOutcome, bool, error) {
+			return s.pauseForReview(addr, d, o, w, pane)
+		}
+	}
 	switch {
 	// A Judge reads the project's own files, so a scratch subdir is no use to it.
 	case typ == schema.TypeJudge && s.projectHasNoVCS(addr.Project):
@@ -121,6 +128,28 @@ func (s *Landing) prTextMode(addr tickets.Address) IterationMode {
 		return out, true, nil
 	}
 	return m
+}
+
+// pauseForReview leaves any other end, an ask, no report or a review with
+// nothing left, to the commitless finish.
+func (s *Landing) pauseForReview(
+	addr tickets.Address, d deps.Deps, o ralphloop.OneIteration, w ralphloop.IterationWorktree, pane string,
+) (ralphloop.FinishOutcome, bool, error) {
+	t, err := schema.ParseTicket(o.Ticket.Path)
+	if err != nil || t.IterationStatus != schema.IterationStatusFinished {
+		return ralphloop.FinishOutcome{}, false, err
+	}
+	epic, ok := s.writer.FreshEpic(addr.Project, addr.Epic)
+	if !ok {
+		return ralphloop.FinishOutcome{}, false, fmt.Errorf("epic %s not found", addr.Epic)
+	}
+	if done, err := mockreview.NothingLeft(epic.Path); err != nil || done {
+		return ralphloop.FinishOutcome{}, false, err
+	}
+	out, err := ralphloop.PauseFinishedCommitless(d, o, w, pane, func() error {
+		return mockreview.Pause(s.writer, o.ScratchDir, addr, o.Ticket, epic.Path)
+	})
+	return out, true, err
 }
 
 // targetCheckout is the directory where addr's root epic merges: the checkout

@@ -35,8 +35,8 @@ func buildClaudeUsage(days []tokenledger.ClaudeDay, win limits.StatsWindow, proj
 	return out, nil
 }
 
-func claudeGroups(buckets []tokenledger.ClaudeBucket, project string) []claudeusage.Group {
-	groups := map[string]*claudeusage.Group{}
+func claudeGroups(buckets []tokenledger.ClaudeBucket, project string) []claudeusage.UsageGroup {
+	groups := map[string]*claudeusage.UsageGroup{}
 	reasons := map[string]*claudeusage.OtherReason{}
 	for _, b := range buckets {
 		if project != "" && b.Project != project {
@@ -44,7 +44,7 @@ func claudeGroups(buckets []tokenledger.ClaudeBucket, project string) []claudeus
 		}
 		g := groups[b.Group]
 		if g == nil {
-			g = &claudeusage.Group{Group: b.Group}
+			g = &claudeusage.UsageGroup{Group: b.Group}
 			groups[b.Group] = g
 		}
 		g.Add(amountOf(b))
@@ -58,7 +58,7 @@ func claudeGroups(buckets []tokenledger.ClaudeBucket, project string) []claudeus
 		}
 		r.Add(amountOf(b))
 	}
-	out := []claudeusage.Group{}
+	out := []claudeusage.UsageGroup{}
 	for _, g := range groups {
 		if g.Group == tokenledger.GroupOther {
 			for _, r := range reasons {

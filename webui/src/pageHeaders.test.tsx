@@ -539,6 +539,13 @@ const rows: Row[] = [
   },
 
   {
+    name: "mock review loading",
+    pattern: "/e/:address/mock-review",
+    path: "/e/gx:map/mock-review",
+    fetchers: { mockReview: never },
+    marker: "Mock review",
+  },
+  {
     name: "epic loading",
     pattern: "/e/*",
     path: "/e/gx:map",

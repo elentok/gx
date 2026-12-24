@@ -28,6 +28,7 @@ func TestParseArgs(t *testing.T) {
 			scenario: "mixed", autoAdvance: "1s", commandListAge: "2s", stallThreshold: "3s",
 			mockDir: "/m", shape: "stale", gx: "/gx", fakeClaude: "/fc", fakeCodex: "/fx", fakeSecurity: "/fs",
 		}},
+		{name: "stable root", args: []string{"--stable-root", "ready"}, want: opts{scenario: "ready", stableRoot: true}},
 		{name: "evidence dir", args: []string{"--evidence-dir", "/e", "ready"}, want: opts{scenario: "ready", evidenceDir: "/e"}},
 		{name: "repeated config", args: []string{"--config", "a.b=1", "edge", "--config", "c.d=true"}, want: opts{scenario: "edge", configs: []string{"a.b=1", "c.d=true"}}},
 		{name: "last positional wins", args: []string{"ready", "mixed"}, want: opts{scenario: "mixed"}},
@@ -97,7 +98,7 @@ func TestParseArgs(t *testing.T) {
 
 func TestUsage_ListsFlagsAndScenarios(t *testing.T) {
 	got := usage()
-	for _, want := range []string{"--fakecodex <binary>", "--config <dotted.key>=<json>", "--hold", "--help", "--web-build", "stop <scenario|pid>", "env <scenario|pid>", "env <pid>", "dirty-trunk", "--judge-usage <source>:<window>=<percent>", "judge-usage <scenario|pid> <value>..."} {
+	for _, want := range []string{"--fakecodex <binary>", "--config <dotted.key>=<json>", "--hold", "--help", "--web-build", "--stable-root", "stop <scenario|pid>", "env <scenario|pid>", "env <pid>", "dirty-trunk", "--judge-usage <source>:<window>=<percent>", "judge-usage <scenario|pid> <value>..."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("usage lacks %q:\n%s", want, got)
 		}

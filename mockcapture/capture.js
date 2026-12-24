@@ -1,6 +1,7 @@
-// Turns the page, as it looks now, into one standalone document. Run it as `(<this file>)()`.
-// It returns { doc, sample } and throws on anything it cannot carry over. It edits a clone only.
-async () => {
+// Turns the page, as it looks now, into one standalone document. Run it as `(<this file>)(settleMedia)`.
+// It returns { doc, sample, matched } and throws on anything it cannot carry over. It edits a clone only.
+// The parts named in leftOut are removed; matched says which of the names it found.
+async (settleMedia, leftOut = []) => {
   const SWITCHER = ".mk-sw, mk-sw"
   const SWITCHER_SELECTOR = /\.mk-sw(?![\w-])/
   const PSEUDO = ["hover", "focus", "focus-visible", "focus-within", "active"]
@@ -34,8 +35,27 @@ async () => {
   const live = [document.documentElement, ...document.documentElement.querySelectorAll("*")]
   const copies = [clone, ...clone.querySelectorAll("*")]
   const copyOf = new Map(live.map((el, i) => [el, copies[i]]))
+  // Before anything reads the copies, so that nothing of a left-out part is fetched.
+  const matched = new Set()
+  for (const el of live) {
+    const name = el.getAttribute("data-mock-part")
+    if (name === null || !leftOut.includes(name) || el.closest(SWITCHER)) continue
+    matched.add(name)
+    const box = el.getBoundingClientRect()
+    if (el.checkVisibility({ visibilityProperty: true }) && box.width && box.height) {
+      throw new Error(`left-out part "${name}" is still visible`)
+    }
+    copyOf.get(el)?.remove()
+    for (const gone of [el, ...el.querySelectorAll("*")]) copyOf.delete(gone)
+  }
   const scrollX = Math.round(window.scrollX)
   const scrollY = Math.round(window.scrollY)
+  // The root is left out: the window scroll covers it. A column-reverse box scrolls to negative values.
+  for (const [el, copy] of copyOf) {
+    if (el === document.documentElement) continue
+    if (el.scrollLeft) copy.setAttribute("data-mock-scroll-left", el.scrollLeft)
+    if (el.scrollTop) copy.setAttribute("data-mock-scroll-top", el.scrollTop)
+  }
 
   for (const name of PSEUDO) {
     for (const el of document.querySelectorAll(":" + name)) {
@@ -67,7 +87,7 @@ async () => {
       copy.removeAttribute("sizes")
       if (el.parentElement?.localName === "picture") {
         for (const source of el.parentElement.querySelectorAll(":scope > source")) {
-          copyOf.get(source).remove()
+          copyOf.get(source)?.remove()
         }
       }
     } else if (el instanceof SVGImageElement) {
@@ -131,6 +151,16 @@ async () => {
       .join(" ")
   }
 
+  // A saved touch state is viewed with a mouse, so each feature that tells the two apart becomes
+  // this browser's answer. Replacing the feature alone keeps `and`, `not` and comma lists right.
+  const POINTER_FEATURE = /\(\s*(?:any-)?(?:hover|pointer)\s*(?::\s*[\w-]+\s*)?\)/gi
+  const media = (text) =>
+    settleMedia
+      ? text.replace(POINTER_FEATURE, (feature) =>
+          matchMedia(feature).matches ? "(min-width: 0px)" : "(max-width: 0px)",
+        )
+      : text
+
   const linked = new Set()
   // `parent` is the selector of the enclosing style rule, which a nested rule's `&` stands for.
   const rule = (r, base, parent) => {
@@ -140,7 +170,7 @@ async () => {
       let css = r.styleSheet ? sheet(r.styleSheet, url) : ""
       if (r.supportsText) css = `@supports (${r.supportsText}) {\n${css}\n}`
       if (r.layerName !== null) css = `@layer ${r.layerName} {\n${css}\n}`
-      return r.media.length ? `@media ${r.media.mediaText} {\n${css}\n}` : css
+      return r.media.length ? `@media ${media(r.media.mediaText)} {\n${css}\n}` : css
     }
     const children = (inside) => [...r.cssRules].map((c) => rule(c, base, inside)).join("\n")
     if (r instanceof CSSStyleRule) {
@@ -156,6 +186,7 @@ async () => {
     if (r instanceof CSSGroupingRule && !(window.CSSPageRule && r instanceof CSSPageRule)) {
       let prelude = r.cssText.slice(0, r.cssText.indexOf("{")).trim()
       if (prelude.startsWith("@scope")) prelude = frozen(prelude)
+      if (r instanceof CSSMediaRule) prelude = media(prelude)
       return `${prelude} {\n${children(parent)}\n}`
     }
     return absolute(r.cssText, base)
@@ -174,9 +205,11 @@ async () => {
   for (const link of document.querySelectorAll("link[rel~=stylesheet][href]")) {
     if (!link.disabled && !link.relList.contains("alternate")) linked.add(link.href)
   }
-  const sheets = [...document.styleSheets, ...document.adoptedStyleSheets].map((s) => {
+  // gx's own hiding rule is not part of the page.
+  const own = [...document.styleSheets].filter((s) => !s.ownerNode?.hasAttribute("data-mock-hide"))
+  const sheets = [...own, ...document.adoptedStyleSheets].map((s) => {
     const css = sheet(s, s.href ?? s.ownerNode?.baseURI ?? document.baseURI)
-    return s.media.length && !s.disabled ? `@media ${s.media.mediaText} {\n${css}\n}` : css
+    return s.media.length && !s.disabled ? `@media ${media(s.media.mediaText)} {\n${css}\n}` : css
   })
 
   const styled = []
@@ -275,12 +308,19 @@ async () => {
   // The root's value rules the viewport, and an inline !important beats the app's smooth scrolling.
   if (scrolled) clone.style.setProperty("scroll-behavior", "auto", "important")
 
+  // Asked of the clone, so a box that was dropped above does not count.
+  const boxes = clone.querySelector("[data-mock-scroll-left], [data-mock-scroll-top]") !== null
+  // A copy of mockcapture.ScrollRestore; a Go test holds the two together.
+  const restore = boxes
+    ? ';(() => { const restore = () => { for (const el of document.querySelectorAll("[data-mock-scroll-left], [data-mock-scroll-top]")) el.scrollTo({ left: el.getAttribute("data-mock-scroll-left"), top: el.getAttribute("data-mock-scroll-top"), behavior: "instant" }) }; restore(); addEventListener("load", restore); document.fonts.ready.then(restore) })()'
+    : ""
+
   let doc = "<!doctype html>" + clone.outerHTML
-  if (scrolled) {
+  if (scrolled || boxes) {
     // Spliced into the string: an element would serialize as data-mock-scroll="", which lint refuses.
     const at = doc.lastIndexOf("</body>")
-    const line = `<script data-mock-scroll>scrollTo(${scrollX}, ${scrollY})</script>`
+    const line = `<script data-mock-scroll>scrollTo(${scrollX}, ${scrollY})${restore}</script>`
     doc = doc.slice(0, at) + line + doc.slice(at)
   }
-  return { doc, sample: clone.querySelector("[data-mock-sample]") !== null }
+  return { doc, sample: clone.querySelector("[data-mock-sample]") !== null, matched: [...matched] }
 }

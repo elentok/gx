@@ -1,0 +1,141 @@
+package mockcapture
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+//go:embed openstate.js
+var openStateScript string
+
+//go:embed settle.js
+var stopChangingScript string
+
+const (
+	touchMaxWidth      = 744
+	defaultSettleLimit = 20 * time.Second
+)
+
+// stateSessions numbers the sessions of this process's runs.
+var stateSessions atomic.Int64
+
+// StateOpen is one state to bring on screen.
+type StateOpen struct {
+	URL           string
+	Width, Height int
+	// Clicks are selectors, clicked in order.
+	Clicks []string
+	// SignIn and Step are JavaScript functions of the page of the new context.
+	// SignIn, which may be empty, runs before the URL is opened. Step runs once
+	// the state has settled, and what it returns is the result.
+	SignIn, Step string
+	// Hide, which may be empty, is a function of the document. It runs on the
+	// settled page before each click and before Step.
+	Hide string
+	// LeftOut is the parts Hide hides. A failed click then says whether only one
+	// of them holds its target.
+	LeftOut []string
+	// SettleLimit is how long the page may keep changing; 0 means 20s.
+	SettleLimit time.Duration
+}
+
+// StateFailure is why a state did not open.
+type StateFailure struct {
+	// Kind is "sign-in", "open", "click", "settle" or "step".
+	Kind string `json:"kind"`
+	// Click is the selector of a failed click.
+	Click   string `json:"click"`
+	Message string `json:"message"`
+	// Unreachable says the failed click matches only inside StateOpen.LeftOut.
+	Unreachable bool `json:"unreachable"`
+}
+
+func (f *StateFailure) Error() string {
+	switch f.Kind {
+	case "click":
+		return fmt.Sprintf("click %q failed: %s", f.Click, f.Message)
+	case "settle":
+		return "the page did not settle: " + f.Message
+	}
+	return f.Kind + " failed: " + f.Message
+}
+
+// Touch says whether a state of this width runs on a touch screen.
+func Touch(width int) bool { return width <= touchMaxWidth }
+
+// OpenState brings one state on screen with one run-code call, in a new browser
+// context of its own session, and decodes what s.Step returned into result,
+// which may be nil. b.Session is not used. A state that did not open is a
+// *StateFailure. Cancelling ctx stops the run by closing its session: killing
+// the client would leave the code running.
+func OpenState(ctx context.Context, b Browser, s StateOpen, result any) (err error) {
+	code, err := stateScript(s)
+	if err != nil {
+		return err
+	}
+	b.Session = fmt.Sprintf("gx-state-%d-%d", os.Getpid(), stateSessions.Add(1))
+	closeSession := sync.OnceValue(func() error { return b.command("close") })
+	defer func() { err = errors.Join(err, closeSession()) }()
+	if err := b.command("open", "about:blank"); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	var reply struct {
+		Value   json.RawMessage `json:"value"`
+		Failure *StateFailure   `json:"failure"`
+	}
+	done := make(chan error, 1)
+	go func() { done <- b.RunCodeFile(code, &reply) }()
+	select {
+	case err := <-done:
+		switch {
+		case err != nil:
+			return err
+		case reply.Failure != nil:
+			return reply.Failure
+		case result == nil || reply.Value == nil:
+			return nil
+		}
+		return json.Unmarshal(reply.Value, result)
+	case <-ctx.Done():
+		closeErr := closeSession()
+		<-done
+		return errors.Join(ctx.Err(), closeErr)
+	}
+}
+
+func stateScript(s StateOpen) (string, error) {
+	settle := s.SettleLimit
+	if settle == 0 {
+		settle = defaultSettleLimit
+	}
+	signIn := s.SignIn
+	if signIn == "" {
+		signIn = "async () => {}"
+	}
+	hide := s.Hide
+	if hide == "" {
+		hide = "null"
+	}
+	job, err := json.Marshal(map[string]any{
+		"url": s.URL, "width": s.Width, "height": s.Height, "touch": Touch(s.Width),
+		"clicks": append([]string{}, s.Clicks...), "settleMs": settle.Milliseconds(), "leftOut": append([]string{}, s.LeftOut...),
+	})
+	if err != nil {
+		return "", err
+	}
+	// One pass, so that nothing inside an inserted value is replaced again.
+	return strings.NewReplacer("__JOB__", string(job), "__SIGN_IN__", signIn, "__STEP__", s.Step, "__HIDE__", hide, "__REACH__", reachScript, "__SETTLE__", stopChangingScript).
+		Replace(openStateScript), nil
+}

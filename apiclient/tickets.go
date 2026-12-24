@@ -10,6 +10,7 @@ import (
 
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/mockapprove"
+	"github.com/elentok/gx/server/wire/mockreview"
 	"github.com/elentok/gx/server/wire/ops"
 )
 
@@ -169,6 +170,40 @@ func (s *Tickets) AgentAnswer(ctx context.Context, address, decision, text strin
 // prompt being answered and the source of the decision.
 func (s *Tickets) AgentAnswerRequest(ctx context.Context, req wire.QueueRequest) (wire.QueueResult, error) {
 	return s.t.queueWriteTo(ctx, "/v1/agents/answer", req)
+}
+
+// MockReview reads the mock review of the epic at address ("project:epic").
+func (s *Tickets) MockReview(ctx context.Context, address string) (mockreview.Review, error) {
+	var res mockreview.Review
+	err := s.t.get(ctx, "/v1/mock-review?address="+url.QueryEscape(address), &res)
+	return res, err
+}
+
+// SaveMockAnswer saves or clears the Person's answer in a waiting mock review.
+func (s *Tickets) SaveMockAnswer(ctx context.Context, req mockreview.AnswerRequest) (mockreview.Saved, error) {
+	var res mockreview.Saved
+	err := s.t.post(ctx, "/v1/mock-review/answer", req, &res)
+	return res, err
+}
+
+// SaveMockMark saves the Person's Undo or Keep on one repair.
+func (s *Tickets) SaveMockMark(ctx context.Context, req mockreview.MarkRequest) (mockreview.Saved, error) {
+	var res mockreview.Saved
+	err := s.t.post(ctx, "/v1/mock-review/mark", req, &res)
+	return res, err
+}
+
+// FinishMockReview finishes a waiting mock review.
+func (s *Tickets) FinishMockReview(ctx context.Context, req mockreview.FinishRequest) (mockreview.Finished, error) {
+	var res mockreview.Finished
+	err := s.t.post(ctx, "/v1/mock-review/finish", req, &res)
+	return res, err
+}
+
+// MockReviewPicture reads a picture by the URL a Review names it with.
+func (s *Tickets) MockReviewPicture(ctx context.Context, path string) ([]byte, error) {
+	data, _, err := s.t.getBytes(ctx, path)
+	return data, err
 }
 
 // Screen reads a loop ticket agent's screen as plain text rows.

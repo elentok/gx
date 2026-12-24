@@ -443,5 +443,8 @@ func (s *Epics) decorateRow(row *wire.EpicDetailRow, root queue.RootRef, e ticke
 	}
 	if t.PausedClass() != "" {
 		row.Reason = t.PauseReason.Label()
+		if t.PauseReason == schema.PauseMockReview {
+			row.ReviewLink = mockReviewLink(root)
+		}
 	}
 }

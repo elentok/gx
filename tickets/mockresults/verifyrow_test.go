@@ -8,8 +8,42 @@ import (
 
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/schema"
 )
+
+// A verify row reads the values of its fail from the stored measurement, so an
+// approval for other values does not settle it.
+func TestVerifyRow_ApprovalSeesTheRecordedValues(t *testing.T) {
+	f := verifyFixture(t)
+	screen := mockreview.Screen{File: f.mock, State: "down", Width: "390"}
+	err := mockreview.Update(filepath.Join(f.project, "demo"), func(d *mockreview.Data) error {
+		d.SetMeasurement(mockreview.Measurement{GroupScreen: mockreview.GroupScreen{Screen: screen,
+			Differences: []mockreview.Difference{{Part: "pill", Property: "color", MockValue: "red", BuiltValue: "blue"}}}})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seen []string
+	o := f.options("fail")
+	o.Part, o.Note, o.Terminal = "pill", "pill color", true
+	o.Approved = func(_, _, _ string, d mockreview.Difference) bool {
+		seen = append(seen, d.MockValue+"/"+d.BuiltValue)
+		return false
+	}
+	for _, part := range []string{"strip", "strip2"} {
+		if err := f.record(t, part, "pass", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Add(o); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(seen, []string{"red/blue"}) {
+		t.Errorf("the approver saw %v, want [red/blue]", seen)
+	}
+}
 
 // verifyFixture is perStateCheck's implement ticket 02 (down: pill, strip), a
 // second implement ticket 04 (down: strip2) and a verify ticket 03 with the
@@ -32,11 +66,13 @@ func (f fixture) record(t *testing.T, part, verdict, note string, approved ...st
 	t.Helper()
 	o := f.options(verdict)
 	o.Part, o.Note = part, note
+	// Add takes a pass or a fail only for a terminal mock; the row rule is the same.
+	o.Terminal = verdict != "unchecked"
 	if verdict == "pass" {
 		o.PNGs = []string{writeTestPNG(t, 32), writeTestPNG(t, 32)}
 	}
-	o.Approved = func(_, _, _, part, property string) bool {
-		return slices.Contains(approved, part+" "+property)
+	o.Approved = func(_, _, _ string, d mockreview.Difference) bool {
+		return slices.Contains(approved, d.Part+" "+d.Property)
 	}
 	return Add(o)
 }

@@ -100,7 +100,7 @@ func hookContextTotal(d Deps, harnessName string, payload contextPayloadFields) 
 	return 0, fmt.Errorf("unknown harness %q", harnessName)
 }
 
-// unsettledMockLine is the extra note line for a ticket with unsettled mock
+// unsettledMockLine is the extra note line for a ticket with unchecked mock
 // states, or "" when the ticket cannot be found or read, or has none.
 func unsettledMockLine(d Deps, cwd string) string {
 	branch, err := git.CurrentBranch(cwd)
@@ -124,11 +124,12 @@ func unsettledMockLine(d Deps, cwd string) string {
 	if err != nil {
 		return ""
 	}
-	n := mockresults.UnsettledCount(root, addr, ticket.Body, repo.Root, mockapprovals.Approver(ticket.Path))
+	n := mockresults.UnsettledCount(root, addr, ticket.Body, repo.Root,
+		mockapprovals.AcceptedApprover(ticket.Path, ticketref.LogReader(d.Dirs(), cwd)))
 	if n == 0 {
 		return ""
 	}
-	return fmt.Sprintf("This ticket has %d unsettled mock states. They are not finishing steps: each needs a mock check run and about 14K of work, so fork now.", n)
+	return fmt.Sprintf("This ticket has %d unchecked mock states. They are not finishing steps: each needs a mock check run and about 14K of work, so fork now.", n)
 }
 
 // writeContextNote prints the hook output when the payload's session first

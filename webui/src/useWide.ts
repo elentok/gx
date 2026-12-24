@@ -26,6 +26,9 @@ function useMedia(query: string, fallback: boolean) {
   return matches
 }
 
+/** Viewport width of 640px and up, whatever the device or pointer. Without matchMedia (tests) true. */
+export const useMinSmWidth = () => useMedia("(min-width: 640px)", true)
+
 /** Without matchMedia (tests) the device is desktop. */
 export const useDevice = (): Device => {
   const forced = useContext(DeviceContext)

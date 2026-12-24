@@ -81,9 +81,17 @@ func runTicketsAddBody(d Deps, epicPath, parent, slug, body string, flags addFro
 	if err := refuseMissingMocks(epicPath, text); err != nil {
 		return err
 	}
+	if opts.OpenDifferences {
+		if parent == "" {
+			return fmt.Errorf("--%s needs --parent", OpenDifferencesFlag)
+		}
+		if opts.NoMockCheck {
+			return fmt.Errorf("--%s cannot be combined with --%s", OpenDifferencesFlag, NoMockCheckFlag)
+		}
+	}
 	var link *forkLink
 	if parent != "" && !opts.NoMockCheck {
-		if link, err = checkForkProgress(d, epicPath, parent, text); err != nil {
+		if link, err = checkForkProgress(d, epicPath, parent, text, opts.OpenDifferences); err != nil {
 			return err
 		}
 	}
@@ -154,6 +162,8 @@ type AddOptions struct {
 	SourceEpics []string
 	// NoMockCheck is --no-mock-check.
 	NoMockCheck bool
+	// OpenDifferences is --open-differences.
+	OpenDifferences bool
 }
 
 // addFieldFlags are add's per-field flags, keyed by flag name, with the YAML

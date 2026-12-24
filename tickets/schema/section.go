@@ -50,6 +50,21 @@ func bodyLinesOutsideFences(lines []string) (outside []bool, opener int) {
 	return outside, opener
 }
 
+// HasHeading reports whether the markdown text has a heading of any level with
+// exactly the text heading, outside code fences.
+func HasHeading(text, heading string) bool {
+	lines := strings.Split(text, "\n")
+	outside, _ := bodyLinesOutsideFences(lines)
+	for i, line := range lines {
+		rest := strings.TrimLeft(line, "#")
+		level := len(line) - len(rest)
+		if outside[i] && level >= 1 && level <= 6 && strings.HasPrefix(rest, " ") && strings.TrimSpace(rest) == heading {
+			return true
+		}
+	}
+	return false
+}
+
 // UnclosedFenceLine returns the 1-based line of a code fence opener that body
 // never closes, or 0 when the fences are balanced.
 func UnclosedFenceLine(body string) int {

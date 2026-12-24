@@ -56,6 +56,8 @@ import (
 	"github.com/elentok/gx/server/lifecycle"
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/merge"
+	"github.com/elentok/gx/server/mockreview"
+	"github.com/elentok/gx/server/mockreview/mockreviewwire"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/sessions/chat/filecache"
@@ -683,6 +685,9 @@ func New(cfg Config) (*Server, error) {
 	s.idx.OnRescan(s.designs.ScanCleanups)
 	s.idx.OnRescan(s.designs.DraftProgressStep())
 	s.idx.OnRescan(members{s}.pruneEpicMembers)
+	if cfg.AddMockReviews {
+		s.idx.OnRescan(func() { mockreview.AddMissing(s.log, s.idx.Loaded()) })
+	}
 	// Until the start-up migrations end no code may read or change tickets.
 	s.idx.SetReady(func() bool { return !s.migrator.Migrating() })
 	s.routes = assembleRoutes(s)
@@ -709,14 +714,14 @@ func New(cfg Config) (*Server, error) {
 	// The explanation reads the scheduler's caps and the claim pass asks it for holds.
 	s.explain = newExplainer(s)
 	s.scheduler.Explain = s.explain
-	s.launcher = sched.NewLauncher(sched.LauncherDeps{
+	s.launcher = mockreviewwire.NewLauncher(sched.LauncherDeps{
 		Log: s.log, Host: s.scheduler, Projects: s.projects, Recovery: s.recovery, Sessions: s.sessions,
 		Settings: &s.settings, Registry: s.registry, Guards: s.guards, Events: s.events, Index: s.idx,
 		Budget: s.budget, Writer: s.writer, Harness: s.harness, Landing: s.landing, Merger: s.merger,
 		OneOffs: s.oneOffs, Chat: s.chat, Progress: s.progress, Blocks: s.sessions.Blocks,
 		Judges: s.judges, Socket: SocketPath(cfg.StateDir), ClaudeVersion: cfg.ClaudeVersion,
 		Pace: s.explain.Pace,
-	})
+	}, s.explain, cfg.CheckMocks)
 	s.scheduler.Launcher = s.launcher
 	s.reclaimer = sched.NewReclaimer(s.log, reclaimHost{s}, s.registry, savedRuns)
 	return s, nil

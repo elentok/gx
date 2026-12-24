@@ -109,7 +109,7 @@ stories:
 				"Story 1":     "gx tickets verified add <addr> --unit 'Story 1'",
 				"Story 2":     "gx tickets verified add <addr> --unit 'Story 2'",
 				"Story 3":     "gx tickets verified add <addr> --unit 'Story 3'",
-				"Mock states": "gx tickets mock add <addr> --mock '<mock path>' --state calm ",
+				"Mock states": "gx tickets mock check <addr> (for a terminal mock: gx tickets mock add <addr> --terminal --mock '<mock path>' --state calm ",
 			}
 			for unit, cmd := range cmds {
 				if n := strings.Count(body, cmd); n != 1 {

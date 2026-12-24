@@ -3,6 +3,7 @@ package wire
 import (
 	"time"
 
+	"github.com/elentok/gx/server/wire/mockreview"
 	"github.com/elentok/gx/server/wire/subagent"
 )
 
@@ -532,15 +533,14 @@ type QuestionCardQuestion struct {
 	Yes     string               `json:"yes,omitempty"`
 	No      string               `json:"no,omitempty"`
 	Options []QuestionCardOption `json:"options,omitempty"`
-	// Highlighted is the id of the option whose preview a preview card read off
-	// the screen shows, as only that preview is drawn.
+	// Highlighted is the option whose preview a preview card read off the screen.
 	Highlighted string         `json:"highlighted,omitempty"`
 	Recommended string         `json:"recommended,omitempty"`
 	Links       []QuestionLink `json:"links,omitempty"`
 	Note        string         `json:"note,omitempty"`
-	// Question is a Codex question's raw text, without the header the Title
-	// carries. Not shown; the answer check compares it with the screen.
-	Question string `json:"question,omitempty"`
+	// Question is a Codex question's raw text without the Title's header, unshown.
+	Question string                      `json:"question,omitempty"`
+	Pictures []mockreview.ComparePicture `json:"pictures,omitempty"`
 }
 
 // QuestionCard is one source item the person answers: a hook dialog, a Codex

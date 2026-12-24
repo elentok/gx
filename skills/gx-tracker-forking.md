@@ -36,7 +36,7 @@ the states). A fork child still gets **no** `blocked_by` naming the original. `p
 is the only structural edge there is, and both the blocking predicate and the Queue tab's tree derive
 everything from it.
 
-**Progress rule.** A link must settle at least one inherited mock state. gx refuses the add of a
+**Progress rule.** A link makes progress when it checked at least one inherited mock state. gx refuses the add of a
 first no-progress link unless the fork body has a `## Recovery plan` section (what blocks the states
 and what the child does differently). When the add is refused for a second no-progress link, run
 `gx tickets ask`.

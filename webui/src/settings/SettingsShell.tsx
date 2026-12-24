@@ -151,7 +151,7 @@ function Sidebar({
   const toggle = (name: string) =>
     setOverrides({ section, open: { ...open, [name]: !isOpen(name) } })
   return (
-    <chakra.nav data-mock-part="sidebar" display="grid" gap="0.5" alignSelf="start">
+    <chakra.nav data-mock-part="settings-nav" display="grid" gap="0.5" alignSelf="start">
       <ScopePicker projects={projects} project={project} onScope={onScope} />
       <SearchBox value={query} onChange={onQuery} />
       <CategoryNav

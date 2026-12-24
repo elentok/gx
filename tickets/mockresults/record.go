@@ -12,6 +12,7 @@ import (
 
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
+	"github.com/elentok/gx/tickets/mockmisses"
 )
 
 // Heading is the section the result lines live in. Lines it does not recognise
@@ -54,11 +55,15 @@ func ParseLine(line string) (Result, bool) {
 	return Result{f[0], f[1], f[2], f[3], f[4], f[5], f[6], strings.TrimSpace(f[7])}, true
 }
 
-// Fresh reports whether r still has the tree id it was recorded on and the
-// content hash of its mock file.
-func (r Result) Fresh(ids IDs, mockHash string) bool {
-	return r.MockHash == mockHash && r.Binding == binding(strings.HasPrefix(r.Binding, treeKind+":"), ids)
+// Fresh reports whether r still has the tree id it was recorded on and the hash
+// its unit has now. leftOut is as Hashes.Of.
+func (r Result) Fresh(ids IDs, hashes Hashes, leftOut []string) bool {
+	terminal := r.Terminal()
+	return r.MockHash == hashes.Of(r.File, r.State, terminal, leftOut) && r.Binding == binding(terminal, ids)
 }
+
+// Terminal says whether r is a terminal mock's result.
+func (r Result) Terminal() bool { return strings.HasPrefix(r.Binding, treeKind+":") }
 
 // IDs are the tree ids a result binds to.
 type IDs struct {
@@ -84,13 +89,31 @@ func CurrentIDs(dir string) (IDs, error) {
 	return ids, nil
 }
 
-// MockHash is the content hash of a mock file, or "" when it cannot be read.
-func MockHash(path string) string {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return ""
+// Hashes answers what hash a unit has now, reading each mock file once. Use one
+// value for one judgement, as it does not see later changes to a file.
+type Hashes map[string]map[string]string // file, then state; "" is the whole file
+
+// Of is the hash of state in the mock file: a web result binds to the state, a
+// terminal one to the whole file. It is "" when there is nothing to hash.
+// leftOut is the sorted later parts of the ticket for the state: a web result
+// binds to them too, as they pick the variant it was measured against.
+func (h Hashes) Of(file, state string, terminal bool, leftOut []string) string {
+	if terminal {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return ""
+		}
+		sum := sha256.Sum256(data)
+		return hex.EncodeToString(sum[:])
 	}
-	sum := sha256.Sum256(data)
+	if _, ok := h[file]; !ok {
+		h[file] = mockmisses.StateHashes(file)
+	}
+	hash := h[file][state]
+	if hash == "" || len(leftOut) == 0 {
+		return hash
+	}
+	sum := sha256.Sum256([]byte(hash + " " + strings.Join(leftOut, " ")))
 	return hex.EncodeToString(sum[:])
 }
 

@@ -61,6 +61,7 @@ import { FoldRow } from "./FoldRow"
 import { foldRows, toggleFold } from "./folds"
 import { NotStartedLine } from "./NotStartedLine"
 import { SliceLine } from "./SliceLine"
+import { MockReviewStrip } from "./MockReviewStrip"
 import { sliceOpenButtons } from "./sliceButtons"
 
 function EpicBody({
@@ -763,6 +764,7 @@ function EpicPageBody({
             refetch={refetch}
             readOnly={readOnly}
           />
+          {!readOnly && <MockReviewStrip detail={detail} />}
           <PrActivity entries={detail.pr_activity} />
           {!!detail.stopping?.length && (
             <Text

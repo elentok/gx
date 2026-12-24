@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/mockreview"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -91,7 +93,29 @@ func TicketAskCard(address string, q ticketlog.Question, state string) []wire.Qu
 	for _, o := range q.Options {
 		cq.Options = append(cq.Options, wire.QuestionCardOption{ID: o.ID, Label: o.Label, Consequence: o.Consequence})
 	}
+	cq.Pictures = ComparePictures(address, q.Pictures)
 	return []wire.QuestionCard{{Source: wire.CardSourceTicketAsk, ID: address + "#" + state, Questions: []wire.QuestionCardQuestion{cq}}}
+}
+
+// ComparePictures is the question's two pictures, with the URLs that serve them.
+// address is the ticket's; the picture route takes its epic.
+func ComparePictures(address string, p *ticketlog.QuestionPictures) []mockreview.ComparePicture {
+	if p == nil {
+		return nil
+	}
+	epic, _, _ := strings.Cut(address, "/")
+	side := func(label string, pic ticketlog.QuestionPicture) mockreview.ComparePicture {
+		query := url.Values{"address": {epic}, "question": {pic.File}}
+		marks := pic.Marks
+		if marks == nil {
+			marks = [][4]float64{}
+		}
+		return mockreview.ComparePicture{
+			Label: label, Src: mockreview.PicturePath + "?" + query.Encode(),
+			W: pic.Width, H: pic.Height, Marks: marks,
+		}
+	}
+	return []mockreview.ComparePicture{side("Mock", p.Mock), side("Build", p.Build)}
 }
 
 // SplitTicketAskID is the ticket address and state token of a ticket-ask card id.

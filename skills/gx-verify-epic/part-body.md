@@ -18,8 +18,8 @@ This is the one definition of a part's body format. gx-to-tickets and the collec
   width, scenario, parts), and its estimate from `gx tickets verify-plan --table`.
 - Each story block and each Mock states line ends with its own record command, with the unit key
   filled in and `<addr>` left literal: `gx tickets verified add <addr> --unit 'Story 3' --verdict
-  <pass|fail|unchecked> --note '<note>'`. A Mock states line ends with a `gx tickets mock add <addr> --mock <file>
-  --state <s> --width <w> --part <p> --verdict <pass|fail> ...` command template instead. A story that points at a shared block still ends with its own command. Parts
+  <pass|fail|unchecked> --note '<note>'`. A Mock states line ends with `gx tickets mock check <addr>` instead (a terminal mock: a
+  `gx tickets mock add <addr> --terminal ...` template). A story that points at a shared block still ends with its own command. Parts
   written by hand carry it too.
 - The part also tells the agent: run every fixture CLI check with `$GXF_GX`, never the `gx` on PATH;
   record same-verdict stories with `--units 1-10,13` in one call; never cite a test you did not run

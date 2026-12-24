@@ -298,8 +298,10 @@ All quality checks stay.
 - A hand-written section with its parts directly inside stays valid, and one file may hold both
   forms. Stored mocks need no conversion. Only the iframe form needs `data-mock-height`.
 - A scrolled state's document holds the line `<script data-mock-scroll>scrollTo(x, y)</script>`, with
-  the position the page had at the save. The mock lint allows exactly this line, with any two
-  numbers, and refuses every other script.
+  the position the page had at the save. When a box inside the page is scrolled, the box's copy holds
+  `data-mock-scroll-left` / `data-mock-scroll-top`, and the line holds the `scrollTo` (`0, 0` for an
+  unscrolled window) followed by the fixed restore code `mockcapture.ScrollRestore`, which reads them.
+  The mock lint allows exactly these two forms, with any two numbers, and refuses every other script.
 - The mock lint skips its color and `system-ui` rules inside the `srcdoc` of an iframe section,
   because a captured page invents no values. Its script and variant switcher rules still apply there.
   Everything outside a `srcdoc`, hand-written sections included, is checked as today.

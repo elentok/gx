@@ -31,10 +31,10 @@ export interface OtherReason extends Amount {
   reason: string;
 }
 /**
- * Group is one Agent group's day. Reasons is set on Other only and adds up to
- * the group's amount.
+ * UsageGroup is one Agent group's day. Reasons is set on Other only and adds up
+ * to the group's amount.
  */
-export interface Group extends Amount {
+export interface UsageGroup extends Amount {
   group: string;
   reasons?: OtherReason[];
 }
@@ -45,7 +45,7 @@ export interface Group extends Amount {
 export interface Day {
   day: string;
   coverage: string;
-  groups: Group[];
+  groups: UsageGroup[];
 }
 /**
  * Usage has one Day per entry of Stats.Days. Coming days carry no point.

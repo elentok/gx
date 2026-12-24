@@ -19,6 +19,19 @@ const latest: DetailRound = {
   options: [{ id: "a", label: "First choice" }],
 }
 
+test("a round with pictures shows them on the answer page", () => {
+  const side = (label: string) => ({ label, src: `/${label}.png`, w: 10, h: 20, marks: [] })
+  const { container } = renderThemed(
+    <QuestionBody
+      latest={{ ...latest, pictures: [side("Mock"), side("Build")] }}
+      answer={{}}
+      onChange={() => {}}
+      footer={null}
+    />,
+  )
+  expect(container.querySelector('[data-mock-part="question-pictures"]')).toBeTruthy()
+})
+
 test("with the bionic switch on, the answer page's option rows are split", () => {
   setBionicReading(true)
   renderThemed(<QuestionBody latest={latest} answer={{}} onChange={() => {}} footer={null} />)

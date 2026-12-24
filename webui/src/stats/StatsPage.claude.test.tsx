@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
-import type { Day, Group } from "../generated/claudeusage"
+import type { Day, UsageGroup } from "../generated/claudeusage"
 import { toaster } from "../ui/toaster"
 import type { FetchStats } from "./stats"
 import { cardEl, renderStats as renderStatsAt, statsOf } from "./StatsPage.testutil"
@@ -29,7 +29,9 @@ const usageDay = (
 ): Day => ({
   day,
   coverage,
-  groups: Object.entries(groups).map(([group, dollars]): Group => ({ group, ...amt(dollars) })),
+  groups: Object.entries(groups).map(
+    ([group, dollars]): UsageGroup => ({ group, ...amt(dollars) }),
+  ),
 })
 
 const claudeStats = (usage: Day[]) =>

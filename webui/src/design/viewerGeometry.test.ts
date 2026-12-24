@@ -3,13 +3,34 @@ import {
   actualScale,
   clampPan,
   clampScale,
+  compareFit,
   fitScale,
   fitView,
+  recentre,
   toggleView,
   zoomAt,
 } from "./viewerGeometry"
 
 const stage = { w: 400, h: 800 }
+
+test("the compare Fit shows the whole pair and never enlarges it", () => {
+  expect(compareFit({ w: 800, h: 400 }, stage)).toBe(0.5)
+  expect(compareFit({ w: 400, h: 1600 }, stage)).toBe(0.5)
+  expect(compareFit({ w: 100, h: 100 }, stage)).toBe(1)
+})
+
+test("a new stage size keeps the zoom relative to Fit and the middle point", () => {
+  const img = { w: 800, h: 800 }
+  const from = { w: 400, h: 400 }
+  // Fit is 0.5 here and 0.25 in the narrower stage; the view is at 4x Fit with (300, 500) in the middle.
+  const view = { scale: 2, x: 200 - 300 * 2, y: 200 - 500 * 2 }
+  const to = { w: 200, h: 400 }
+  expect(recentre(view, img, from, to, compareFit)).toEqual({
+    scale: 1,
+    x: 100 - 300,
+    y: 200 - 500,
+  })
+})
 
 test("Fit shows a wide, a tall-ish and a square image whole", () => {
   expect(fitScale({ w: 800, h: 400 }, stage)).toBe(0.5)

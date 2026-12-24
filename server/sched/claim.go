@@ -390,6 +390,7 @@ func (s *Scheduler) ClaimAndLaunch(root queue.RootRef, queued tickets.Address, t
 	if c == nil || err != nil {
 		return false, err
 	}
+	c.manual = true
 	launched, err := s.Launcher.launchClaimed(c)
 	if !launched {
 		s.Guards.Kick()
@@ -525,7 +526,7 @@ func (s *Scheduler) claimInRoot(
 		ticketAddr := tickets.Address{Project: addr.Project, Epic: addr.Epic, ID: t.Identifier}.String()
 		resolved := resolve(tickets.Address{Project: addr.Project, Epic: addr.Epic, ID: t.Identifier}, t)
 		// The hold comes first: a held ticket must not cost a file hash each pass.
-		if _, held := s.Explain.ClaimHoldIn(memo, addr.Project, t, resolved.ResolvedHarness); held {
+		if _, held := s.Explain.ClaimHoldIn(memo, addr.Project, t, resolved.ResolvedHarness); held && (!t.IsMockReview() || s.Launcher.Mocks.Waits(ticketAddr)) {
 			return nil, nil
 		}
 		// A missed watch event can leave the index behind the file; claiming
@@ -574,8 +575,8 @@ func (s *Scheduler) parentAwaitsAdoption(dir string, addr tickets.Address, e tic
 
 // NextUntracked is the first frontier ticket of e with no registry entry that
 // is not a judge: the ticket a claim of e's root starts next, and the one its
-// pending row names.
-// The last scan can still list a ticket whose launch already began.
+// pending row names. The last scan can still list a ticket whose launch already
+// began.
 func (s *Scheduler) NextUntracked(project string, e tickets.Epic) (tickets.Ticket, bool) {
 	for _, t := range s.frontierOf(s.generation(), e) {
 		addr := tickets.Address{Project: project, Epic: filepath.Base(e.Path), ID: t.Identifier}

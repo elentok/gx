@@ -34,17 +34,19 @@ var (
 func VerifiedAddCommand(path string) string {
 	return "gx tickets verified add " + shellQuote(path) +
 		" --unit '<unit key>' --verdict pass|fail|unchecked --note '<note>'" +
-		" (a \"Mock states\" unit is recorded part by part with `gx tickets mock add`)"
+		" (a \"Mock states\" unit is recorded by `gx tickets mock check`, a terminal mock by `gx tickets mock add --terminal`)"
 }
 
 // UnitRecordCommand is the command that records one unit of the verify ticket
-// named ticket: `mock add` for a Mock states unit, `verified add` otherwise.
+// named ticket: `mock check` for a Mock states unit (`mock add --terminal` for a
+// terminal mock), `verified add` otherwise.
 // Bodies pass the literal <addr>, as addresses are unknown when they are written.
 func UnitRecordCommand(ticket, unit string) string {
 	if state, ok := strings.CutPrefix(unit, MockStatesKey("")); ok {
-		return "gx tickets mock add " + shellQuote(ticket) + " --mock '<mock path>' --state " + shellQuote(state) +
-			" --width <width> --part <part> --verdict <pass|fail|unchecked> --note '<note>'" +
-			" (a pass also needs --png twice: the mock shot, then the built shot)"
+		return "gx tickets mock check " + shellQuote(ticket) +
+			" (for a terminal mock: gx tickets mock add " + shellQuote(ticket) + " --terminal --mock '<mock path>' --state " + shellQuote(state) +
+			" --width <width> --part <part> --verdict <pass|fail|unchecked> --note '<note>'," +
+			" and a pass also needs --png twice: the mock shot, then the built shot)"
 	}
 	return "gx tickets verified add " + shellQuote(ticket) + " --unit " + shellQuote(unit) +
 		" --verdict <pass|fail|unchecked> --note '<note>'"

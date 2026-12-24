@@ -215,6 +215,9 @@ For every seam file, state what the agent cannot guess:
 Every `implement` ticket has this map, or `none — <rationale>`. Give:
 
 - **Entry points**: `file:func` for each change, never "where rows are rendered".
+- **Prototype** (UI ticket, only with `testutil/gxfixture`): the prototype branch, commit, files and
+  components it copies layout and styling from, and the parts the ticket reuses. See
+  [mock-parts.md](mock-parts.md#the-prototype-and-the-stored-mock) for what it must not copy.
 - **Fixture only**: a line that only needs a fixture server started names
   `skills/gx-ui-check/FIXTURE.md`, not the whole `gx-ui-check` skill.
 - **Test helpers**: the existing helper or fake for each seam, with its file ("the helper from 12"

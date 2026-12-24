@@ -191,7 +191,7 @@ func (s Model) RenderTicketRow(env Env, epic tickets.Epic, r Row, rowIdx int) []
 		line += " " + badgeStyle.Render(icons.SuggestedAction)
 	}
 	line += " " + titleStyle.Render(title) + env.SessionMarker(t.Path)
-	if suffix := rowfmt.BlockedBySuffix(epic, t, status); suffix != "" {
+	if suffix := rowfmt.RowSuffix(epic, t, status); suffix != "" {
 		suffixStyle := rowfmt.BlockedBySuffixStyle
 		if searchDim {
 			suffixStyle = ui.StyleDim

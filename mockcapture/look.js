@@ -2,12 +2,40 @@ async page => {
   const job = __JOB__;
   const names = job.parts.map(part => part.name);
 
-  function extract({ names, section }) {
+  function extract({ names, section, measure }) {
     const root = section === null ? document : document.querySelectorAll('[data-mock-state]')[section];
     if (!root) throw new Error('mock state section was not found');
     const origin = section === null
       ? { left: -window.scrollX, top: -window.scrollY }
       : root.getBoundingClientRect();
+    // offsetParent is null for a fixed element only when the viewport holds it.
+    // SVG elements have no offsetParent, so their ancestors are asked instead.
+    const holdsFixed = style =>
+      ['transform', 'translate', 'rotate', 'scale', 'perspective', 'filter', 'backdropFilter']
+        .some(name => style[name] && style[name] !== 'none') ||
+      /paint|layout|strict|content/.test(style.contain) || /transform|perspective|filter/.test(style.willChange);
+    const heldByViewport = element => {
+      if (element instanceof HTMLElement) return element.offsetParent === null;
+      for (let node = element.parentElement; node; node = node.parentElement) {
+        if (holdsFixed(getComputedStyle(node))) return false;
+      }
+      return true;
+    };
+    const isFixed = element => {
+      for (let node = element; node; node = node.parentElement) {
+        if (getComputedStyle(node).position === 'fixed' && heldByViewport(node)) return true;
+      }
+      return false;
+    };
+    // Where an element is: in the viewport if fixed to it, else from the origin.
+    const positionOf = (element, box) => {
+      const from = isFixed(element) ? { left: 0, top: 0 } : origin;
+      return { left: box.left - from.left, top: box.top - from.top };
+    };
+    // Where an element is on the picture of this side, fixed or not.
+    const rectOf = box => measure
+      ? { rect: { x: box.left - origin.left, y: box.top - origin.top, width: box.width, height: box.height } }
+      : {};
     const matches = new Map(names.map(name => [name, []]));
     for (const element of root.querySelectorAll('[data-mock-part]')) {
       matches.get(element.getAttribute('data-mock-part'))?.push(element);
@@ -20,13 +48,55 @@ async page => {
     }).join(' | ');
     const skipped = new Set(['script', 'style', 'defs', 'title', 'desc', 'template', 'noscript', 'link', 'meta', 'br']);
     const interactive = new Set(['button', 'a', 'input', 'select', 'textarea', 'img', 'svg', 'hr', 'canvas', 'video']);
+    const controls = new Set(['input', 'select', 'textarea']);
     const ownText = node => Array.from(node.childNodes).filter(child => child.nodeType === 3)
       .map(child => child.textContent).join(' ').trim().replace(/\s+/g, ' ');
     const clear = 'rgba(0, 0, 0, 0)';
+    const surfaceOf = style => style.backgroundColor !== clear || style.backgroundImage !== 'none' ||
+      /solid|dashed|dotted|double/.test(['top', 'right', 'bottom', 'left']
+        .filter(side => parseFloat(style.getPropertyValue('border-' + side + '-width')) > 0)
+        .map(side => style.getPropertyValue('border-' + side + '-style')).join(' ')) ||
+      style.boxShadow !== 'none';
+    // Opacity is not inherited, so a computed value alone misses a faded ancestor.
+    const opacityOf = element => {
+      let opacity = 1;
+      for (let node = element; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
+      return String(Math.round(opacity * 1000) / 1000);
+    };
+    const inSample = element => element.closest('[data-mock-sample]') !== null;
+    const itemCount = element => Array.from(element.childNodes).filter(child => {
+      if (child.nodeType === 3) return child.textContent.trim() !== '';
+      if (child.nodeType !== 1) return false;
+      const style = getComputedStyle(child);
+      return style.display !== 'none' && style.position !== 'absolute' && style.position !== 'fixed';
+    }).length;
+    // Values that change the screen only on some elements. moot names those
+    // that cannot change it on this one.
+    const conditional = (element, style, text) => {
+      const tag = element.localName;
+      const written = text || controls.has(tag);
+      const values = {
+        color: style.color,
+        'font-family': style.fontFamily,
+        'font-size': style.fontSize,
+        'font-weight': style.fontWeight,
+        padding: style.padding,
+        gap: style.gap,
+        radius: style.borderRadius,
+      };
+      const moot = [];
+      if (!written && tag !== 'svg') moot.push('color');
+      if (!written) moot.push('font-family', 'font-size', 'font-weight', 'padding');
+      if (!/flex|grid/.test(style.display) || itemCount(element) < 2) moot.push('gap');
+      if (!surfaceOf(style) && style.overflow === 'visible' && !['img', 'canvas', 'video'].includes(tag)) {
+        moot.push('radius');
+      }
+      return { values, moot };
+    };
     // A tree of the visible descendants. Elements with no look of their own
     // (no text, background, border, shadow or icon) are looked through, so
     // wrapper markup that differs between mock and build does not count.
-    function descendants(parent, origin) {
+    function descendants(parent, partAt) {
       const out = [];
       for (const child of parent.children) {
         const tag = child.localName;
@@ -39,21 +109,19 @@ async page => {
         const text = ownText(child);
         const inSvg = child instanceof SVGElement;
         const shape = inSvg && tag !== 'svg' && tag !== 'g';
-        const surface = style.backgroundColor !== clear || style.backgroundImage !== 'none' ||
-          /solid|dashed|dotted|double/.test(['top', 'right', 'bottom', 'left']
-            .filter(side => parseFloat(style.getPropertyValue('border-' + side + '-width')) > 0)
-            .map(side => style.getPropertyValue('border-' + side + '-style')).join(' ')) ||
-          style.boxShadow !== 'none';
-        const visual = text || interactive.has(tag) || surface || shape;
+        const visual = text || interactive.has(tag) || surfaceOf(style) || shape;
         if (!visual || (!box.width && !box.height)) {
-          out.push(...descendants(child, origin));
+          out.push(...descendants(child, partAt));
           continue;
         }
+        const at = positionOf(child, box);
         const values = {
+          opacity: opacityOf(child),
           box: px(box.width) + ' ' + px(box.height),
-          'box-x': px(box.left - origin.left),
-          'box-y': px(box.top - origin.top),
+          'box-x': px(at.left - partAt.left),
+          'box-y': px(at.top - partAt.top),
         };
+        let moot = [];
         if (shape) {
           values.fill = style.fill;
           values.stroke = style.stroke;
@@ -61,19 +129,12 @@ async page => {
           values.background = style.background;
           values.border = borderOf(style);
           values['box-shadow'] = style.boxShadow;
-          values.padding = style.padding;
-          values.margin = style.margin;
-          values.gap = style.gap;
-          values.radius = style.borderRadius;
+          const some = conditional(child, style, text);
+          Object.assign(values, some.values);
+          moot = some.moot;
         }
-        if (text || tag === 'svg') values.color = style.color;
-        if (text) {
-          values['font-family'] = style.fontFamily;
-          values['font-size'] = style.fontSize;
-          values['font-weight'] = style.fontWeight;
-          values.text = text;
-        }
-        out.push({ tag, values, kids: descendants(child, origin) });
+        if (text) values.text = text;
+        out.push({ tag, values, moot, sample: inSample(child), kids: descendants(child, partAt), ...rectOf(box) });
       }
       return out;
     }
@@ -89,51 +150,135 @@ async page => {
       // Inactive borders and outlines still carry a computed currentColor.
       const border = borderOf(style);
       const outline = style.outlineStyle === 'none' ? 'none' : style.outline;
-      const renderedText = element.innerText ?? (element.matches('text') ? element.textContent :
+      let renderedText = element.innerText ?? (element.matches('text') ? element.textContent :
         Array.from(element.querySelectorAll('text'), node => node.textContent).join(' '));
+      // innerText keeps wording that an opacity of 0 hides.
+      if (opacityOf(element) !== '0') {
+        for (const child of element.querySelectorAll('*')) {
+          const gone = getComputedStyle(child).opacity === '0' ? (child.innerText ?? '').trim() : '';
+          if (gone) renderedText = renderedText.replace(gone, '');
+        }
+      }
+      const at = positionOf(element, box);
+      const tree = descendants(element, at);
+      const own = ownText(element);
+      const some = conditional(element, style, own);
+      // innerText applies text-transform and a text node does not.
+      const cased = {
+        uppercase: text => text.toUpperCase(),
+        lowercase: text => text.toLowerCase(),
+        capitalize: text => text.replace(/(^|\s)\S/g, first => first.toUpperCase()),
+      }[style.textTransform];
+      const values = {
+        opacity: opacityOf(element),
+        box: px(box.width) + ' ' + px(box.height),
+        'box-x': px(at.left),
+        'box-y': px(at.top),
+        background: style.background,
+        border,
+        outline,
+        'box-shadow': style.boxShadow,
+        transform: style.transform,
+        ...some.values,
+        fill: style.fill,
+        stroke: style.stroke,
+        'child-count': String(tree.filter(node => node.values.opacity !== '0').length),
+        text: renderedText.trim().replace(/\s+/g, ' '),
+      };
+      if (!(element instanceof SVGElement)) some.moot.push('fill', 'stroke');
       return {
         status: 'present',
-        values: {
-          box: px(box.width) + ' ' + px(box.height),
-          'box-x': px(box.left - origin.left),
-          'box-y': px(box.top - origin.top),
-          color: style.color,
-          background: style.background,
-          border,
-          outline,
-          'box-shadow': style.boxShadow,
-          fill: style.fill,
-          stroke: style.stroke,
-          transform: style.transform,
-          'font-family': style.fontFamily,
-          'font-size': style.fontSize,
-          'font-weight': style.fontWeight,
-          padding: style.padding,
-          margin: style.margin,
-          gap: style.gap,
-          radius: style.borderRadius,
-          'child-count': String(element.childElementCount),
-          text: renderedText.trim().replace(/\s+/g, ' '),
-        },
-        tree: descendants(element, box),
+        values,
+        moot: some.moot,
+        tree,
+        sample: inSample(element),
+        holds_sample: element.querySelector('[data-mock-sample]') !== null,
+        own_text: cased ? cased(own) : own,
+        ...rectOf(box),
       };
     });
   }
 
-  // Measure the settled page, as capture.js does: a popover that scales in is
-  // about 1.3% smaller while it opens, and every box would read wrong.
-  const settle = async () => {
-    await document.fonts.ready;
-    await Promise.all(document.getAnimations()
-      // A scroll-driven animation has its own timeline and never finishes on its own.
-      .filter(a => a.playState === 'running' && a.timeline === document.timeline &&
-        a.effect?.getComputedTiming().endTime !== Infinity)
-      .map(a => a.finished.catch(() => {})));
-    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  __SETTLE__
+
+  // Measure the settled page: a popover that scales in is about 1.3% smaller
+  // while it opens, and every box would read wrong.
+  const settle = (target, side) => settled(target, job.settleMs).catch(error => {
+    throw new Error('the ' + side + ' page did not settle: ' + error.message);
+  });
+
+  // Takes hover, focus and active highlights away. A blur or a mouse leaving can
+  // close a popover, so the page's own listeners must not hear them.
+  const unhighlight = async target => {
+    await target.evaluate(() => {
+      window.__gxQuiet = new AbortController();
+      const swallow = event => event.stopImmediatePropagation();
+      for (const type of ['blur', 'focusout', 'mouseout', 'mouseleave', 'pointerout', 'pointerleave']) {
+        window.addEventListener(type, swallow, { capture: true, signal: window.__gxQuiet.signal });
+      }
+      document.activeElement?.blur?.();
+      for (const element of document.querySelectorAll('*')) {
+        for (const name of ['hover', 'focus', 'focus-visible', 'focus-within', 'active']) {
+          element.removeAttribute('data-mock-ps-' + name);
+        }
+      }
+    });
+    await target.mouse.move(-1, -1);
   };
 
-  await page.evaluate(settle);
-  const built = await page.evaluate(extract, { names, section: null });
+  // Scrolls the boxes under the root to stored positions. A box is known by the
+  // nearest part around it and its order among that part's scroll boxes. With
+  // no positions given, the page's own stored ones are used and returned.
+  function scrollBoxes({ section, stored }) {
+    const root = section === null ? document : document.querySelectorAll('[data-mock-state]')[section];
+    const marked = '[data-mock-scroll-left], [data-mock-scroll-top]';
+    const scrollable = element => {
+      const { overflowX, overflowY } = getComputedStyle(element);
+      const overflow = [overflowX, overflowY];
+      if (overflow.some(value => value === 'auto' || value === 'scroll')) return true;
+      return (overflow.includes('hidden') || element.localName === 'input') &&
+        (element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight);
+    };
+    const counts = new Map();
+    const boxes = [];
+    for (const element of root?.querySelectorAll('*') ?? []) {
+      if (element === document.documentElement) continue;
+      if (!scrollable(element) && !(stored === null && element.matches(marked))) continue;
+      const part = element.closest('[data-mock-part]')?.getAttribute('data-mock-part') ?? '';
+      const index = (counts.get(part) ?? 0) + 1;
+      counts.set(part, index);
+      boxes.push({ element, part, index });
+    }
+    const targets = stored ?? boxes.filter(box => box.element.matches(marked)).map(({ element, part, index }) => ({
+      part,
+      index,
+      left: Number(element.getAttribute('data-mock-scroll-left')),
+      top: Number(element.getAttribute('data-mock-scroll-top')),
+    }));
+    const unmatched = [];
+    for (const target of targets) {
+      const box = boxes.find(box => box.part === target.part && box.index === target.index);
+      if (!box) {
+        unmatched.push(target);
+        continue;
+      }
+      window.__gxScrolled?.push([box.element, box.element.scrollLeft, box.element.scrollTop]);
+      box.element.scrollTo({ left: target.left, top: target.top, behavior: 'instant' });
+    }
+    return { targets, unmatched };
+  }
+
+  // The picture that the boxes of a measuring job point into.
+  const picture = async (target, section) => {
+    if (!job.measure) return undefined;
+    const shot = section === null
+      ? await target.screenshot({ fullPage: true })
+      : await target.locator('[data-mock-state]').nth(section).screenshot();
+    return shot.toString('base64');
+  };
+
+  if (!job.highlight) await unhighlight(page);
+  let expected, stored, pageAt, mockPicture;
   const mock = await page.context().newPage();
   try {
     await mock.route(job.url, route => route.fulfill({
@@ -143,13 +288,49 @@ async page => {
     }));
     await mock.setViewportSize({ width: job.width, height: job.height });
     await mock.goto(job.url);
-    await mock.evaluate(settle);
-    const expected = await mock.evaluate(extract, { names, section: job.section });
-    return {
-      parts: Object.fromEntries(names.map((name, index) =>
-        [name, { mock: expected[index], built: built[index] }])),
-    };
+    if (!job.highlight) await unhighlight(mock);
+    await settle(mock, 'mock');
+    stored = (await mock.evaluate(scrollBoxes, { section: job.section, stored: null })).targets;
+    // A saved mock's own script has scrolled its page. A section mock stores no page scroll.
+    pageAt = job.section === null ? await mock.evaluate(() => ({ left: window.scrollX, top: window.scrollY })) : null;
+    await settle(mock, 'mock');
+    expected = await mock.evaluate(extract, { names, section: job.section, measure: job.measure });
+    mockPicture = await picture(mock, job.section);
   } finally {
     await mock.close();
+  }
+
+  // The page belongs to the caller: put its scroll and animations back
+  // afterwards, and let it hear the swallowed events again.
+  try {
+    await settle(page, 'built');
+    await page.evaluate(pageAt => {
+      window.__gxScrolled = [[window, window.scrollX, window.scrollY]];
+      if (pageAt) window.scrollTo({ ...pageAt, behavior: 'instant' });
+    }, pageAt);
+    const { unmatched } = await page.evaluate(scrollBoxes, { section: null, stored });
+    await settle(page, 'built');
+    const built = await page.evaluate(extract, { names, section: null, measure: job.measure });
+    const builtPicture = await picture(page, null);
+    return {
+      mock_png: mockPicture,
+      built_png: builtPicture,
+      parts: Object.fromEntries(names.map((name, index) =>
+        [name, { mock: expected[index], built: built[index] }])),
+      unmatched,
+    };
+  } finally {
+    await page.evaluate(() => {
+      for (const [target, left, top] of window.__gxScrolled ?? []) {
+        target.scrollTo({ left, top, behavior: 'instant' });
+      }
+      delete window.__gxScrolled;
+      for (const [animation, { time, running }] of window.__gxHeld ?? []) {
+        animation.currentTime = time;
+        if (running) animation.play();
+      }
+      delete window.__gxHeld;
+      window.__gxQuiet?.abort();
+    });
   }
 }

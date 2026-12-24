@@ -194,6 +194,9 @@ Story entries refer to a Mock states line by its state name. They do not repeat 
 line's fixture scenario does not exist yet, also list it under the new flows or scenarios to write.
 With no stored mock, write no Mock states list.
 
+With a stored mock, compare the finished spec with the mock: every state the spec needs is in the
+list. Missing states go to the person as a small mock update before any ticket exists.
+
 ## Out of Scope
 
 A description of the things that are out of scope for this spec.

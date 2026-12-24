@@ -19,6 +19,8 @@ func TestMockGuideAnchors(t *testing.T) {
 		"`?variant=` param in every project", "The `#v=` hash is only for a standalone file",
 		"## In gx",
 		"gx/tokens.css", "gx/base.css", "gx/fonts.css", "gx/README.md",
+		"uses the app's existing components, or defines new standard ones",
+		"A saved look uses fixture data only",
 	)
 	checkAnchors(t, "gx-prototype/gx/README.md",
 		"webui/src/ui/<name>/", "webui/src/gallery/registry.tsx",
@@ -26,6 +28,57 @@ func TestMockGuideAnchors(t *testing.T) {
 		"react-icons/lu", "PiNotePencil", "react-icons/pi", "webui/src/design/Composer.tsx",
 		"webui/src/page/PageIcon.tsx", "webui/src/shell/SidebarFooter.tsx",
 		"Saira and Saira Condensed", "Chakra UI v3", "<style data-mock-inlined>",
+	)
+	checkAnchors(t, "gx-mock-review/SKILL.md",
+		"gx tickets mock clicks", "gx tickets mock repair", "gx tickets mock groups",
+		"Never edit product code", "make no commit", "every difference on the state has a proof",
+	)
+}
+
+func TestPrototypeStepsWireMockGuide(t *testing.T) {
+	checkAnchors(t, "gx-to-tickets/mock-parts.md",
+		"## The prototype and the stored mock", "Only in a project with `testutil/gxfixture`",
+		"copies the fixture scenario from the prototype branch, never its throwaway server code",
+		"is blocked by that ticket",
+		"bring the prototype branch up to date with main", "[gx-design](../gx-design/SKILL.md#keeping-the-mock-current)",
+		"A difference that a named main commit explains is kept",
+		"Only an unexplained difference, or a lost approved part, is a question",
+		"`gx mock save <states.json> --out <mock.html> --leave-out <part>,...`", "when parts move between tickets",
+		"Never edit a stored mock with CSS",
+		"share a mock state with `blocked_by`", "wrappers, borders and dividers included",
+		"A state that only a later part can reach", "with links to both mocks",
+	)
+	checkAnchors(t, "gx-to-tickets/writer.md",
+		"**Prototype** (UI ticket, only with `testutil/gxfixture`)", "branch, commit, files and components",
+		"the parts the ticket reuses", "(mock-parts.md#the-prototype-and-the-stored-mock)",
+	)
+	checkAnchors(t, "gx-to-tickets/SKILL.md", "Read [mock-parts.md](mock-parts.md) first")
+	checkAnchors(t, "gx-prototype/SKILL.md", "[MOCK.md](MOCK.md)")
+	checkAnchors(t, "gx-prototype/UI.md",
+		"[MOCK.md](MOCK.md)", "PrototypeSwitcher", "switcher-snippet.html",
+		"`?variant=` in every project", "`#v=` is only for a standalone file",
+		"[ -d testutil/gxfixture ]", "go run ./testutil/mocklint/cmd <file>...",
+		"comparison pairs", "source-only note", "`<style data-mock-inlined>`",
+		"the switcher stays and only the variants are dropped",
+		"the switcher is dropped too, unless the project keeps a permanent one",
+		"up to date with main before every save, and once more when the tickets are created",
+		"Write a missing scenario on the prototype branch",
+	)
+	checkAnchors(t, "gx-design/SKILL.md",
+		"from the current app and the decisions so far, before the person approves the look",
+		"A difference that a named main commit explains is kept", "with links to both mocks",
+		"UI mock follows [MOCK.md](../gx-prototype/MOCK.md)",
+	)
+	checkAnchors(t, "gx-to-spec/SKILL.md",
+		"Missing states go to the person as a small mock update before any ticket exists",
+	)
+	ui := normalizeSpace(readFile(t, "gx-prototype/UI.md"))
+	if strings.Contains(ui, "and the switcher from main") {
+		t.Error("gx-prototype/UI.md step 6 still drops the switcher in gx")
+	}
+	checkAnchors(t, "gx-design/review-rubric.md",
+		"each stored mock follow `MOCK.md`", "comparison pairs", "source-only note",
+		"clean helper result", "not the design session",
 	)
 }
 
@@ -62,27 +115,6 @@ func TestMockGuideGenericOutsideGx(t *testing.T) {
 			}
 		}
 	}
-}
-
-func TestPrototypeStepsWireMockGuide(t *testing.T) {
-	checkAnchors(t, "gx-prototype/SKILL.md", "[MOCK.md](MOCK.md)")
-	checkAnchors(t, "gx-prototype/UI.md",
-		"[MOCK.md](MOCK.md)", "PrototypeSwitcher", "switcher-snippet.html",
-		"`?variant=` in every project", "`#v=` is only for a standalone file",
-		"[ -d testutil/gxfixture ]", "go run ./testutil/mocklint/cmd <file>...",
-		"comparison pairs", "source-only note", "`<style data-mock-inlined>`",
-		"the switcher stays and only the variants are dropped",
-		"the switcher is dropped too, unless the project keeps a permanent one",
-	)
-	ui := normalizeSpace(readFile(t, "gx-prototype/UI.md"))
-	if strings.Contains(ui, "and the switcher from main") {
-		t.Error("gx-prototype/UI.md step 6 still drops the switcher in gx")
-	}
-	checkAnchors(t, "gx-design/SKILL.md", "UI mock follows [MOCK.md](../gx-prototype/MOCK.md)")
-	checkAnchors(t, "gx-design/review-rubric.md",
-		"each stored mock follow `MOCK.md`", "comparison pairs", "source-only note",
-		"clean helper result", "not the design session",
-	)
 }
 
 func TestNoGxMockSkill(t *testing.T) {

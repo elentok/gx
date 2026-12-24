@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/tickets/forkprogress"
 	"github.com/elentok/gx/tickets/mockresults"
+	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -16,11 +18,13 @@ import (
 const (
 	origAddr = "proj:epic/02"
 	citation = "ticket proj:map/05"
+	forkMock = `<div data-mock-state="down">d</div><div data-mock-state="up">u</div><div data-mock-state="err">e</div>`
 )
 
 // forkFixture is a project (no project.json, so not exempt) with an original
 // ticket 02 and a mock file. States: down has pill and strip fresh and card
-// missing, up is fully passed, err has a failed pill whose difference is approved.
+// missing, up is fully passed, err has a failed (so checked) pill with one
+// approved difference.
 type forkFixture struct {
 	project, mock, orig string
 	approval            Approval
@@ -39,11 +43,10 @@ func newForkFixture(t *testing.T) forkFixture {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(project) })
 	mock := filepath.Join(project, "mocks", "01.html")
-	writeFile(t, mock, "<html>")
-	hash := mockresults.MockHash(mock)
+	writeFile(t, mock, forkMock)
 	result := func(state, part, verdict, note string) string {
 		return mockresults.Result{File: mock, State: state, Width: "390", Part: part, Verdict: verdict,
-			Binding: "web:w1", MockHash: hash, Note: note}.Line()
+			Binding: "web:w1", MockHash: mockresults.Hashes{}.Of(mock, state, false, nil), Note: note}.Line()
 	}
 	body := "# T\n\n## Mock check\n\n" +
 		fmt.Sprintf("- `%s`, down, 390px, parts: pill, strip, card\n", mock) +
@@ -95,16 +98,11 @@ func (f forkFixture) fork(t *testing.T, child string) {
 }
 
 // unsettledOf lists the unsettled states of the ticket at path, as "state".
-func (f forkFixture) unsettledOf(t *testing.T, path string, ids mockresults.IDs, hash string) []string {
+func (f forkFixture) unsettledOf(t *testing.T, path string, ids mockresults.IDs) []string {
 	t.Helper()
 	body := body(t, path)
-	events, err := ticketlog.ReadLog(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	hashes := map[string]string{f.mock: hash}
 	var out []string
-	for _, s := range unsettledStates(f.project, "x", body, ids, hashes, Accepted(body, events, f.read)) {
+	for _, s := range unsettledStates(f.project, "x", body, ids, nil) {
 		out = append(out, s.State)
 	}
 	slices.Sort(out)
@@ -113,9 +111,8 @@ func (f forkFixture) unsettledOf(t *testing.T, path string, ids mockresults.IDs,
 
 func TestFork_CopiesOnlyUnsettledStatesAndOriginalFinishPasses(t *testing.T) {
 	f := newForkFixture(t)
-	hash := mockresults.MockHash(f.mock)
 	ids := mockresults.IDs{Web: "w1"}
-	if got := f.unsettledOf(t, f.orig, ids, hash); !slices.Equal(got, []string{"down"}) {
+	if got := f.unsettledOf(t, f.orig, ids); !slices.Equal(got, []string{"down"}) {
 		t.Fatalf("original unsettled before the fork = %v, want [down]", got)
 	}
 	child := f.child(t, "03")
@@ -129,11 +126,123 @@ func TestFork_CopiesOnlyUnsettledStatesAndOriginalFinishPasses(t *testing.T) {
 	if res := schema.Section(cb, mockresults.Heading); strings.Contains(res, "| up |") || strings.Contains(res, "| err |") {
 		t.Errorf("child holds results of settled states:\n%s", res)
 	}
-	if got := f.unsettledOf(t, f.orig, ids, hash); len(got) != 0 {
+	if got := f.unsettledOf(t, f.orig, ids); len(got) != 0 {
 		t.Errorf("original unsettled after the fork = %v, want none", got)
 	}
 	if !mockresults.HandedStates(body(t, f.orig))[f.mock+"|down"] {
 		t.Errorf("original does not mark down as handed:\n%s", body(t, f.orig))
+	}
+}
+
+func TestForkOpen_MovesOnlyStatesWithAnUnapprovedFail(t *testing.T) {
+	f := newForkFixture(t)
+	fail := func(state, part, note string) string {
+		return mockresults.Result{File: f.mock, State: state, Width: "390", Part: part, Verdict: "fail",
+			Binding: "web:old", MockHash: "old", Note: note}.Line()
+	}
+	// "down" gets a stale fail. "err" keeps only its approved fail.
+	if err := schema.UpdateTicketWithBody(f.orig, func(_ *schema.Ticket, b *string) {
+		addLines(b, mockresults.Heading, []string{fail("down", "card", "card color")})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	child := f.child(t, "03")
+	open := func() []string {
+		t.Helper()
+		keys, err := OpenDifferenceKeys(f.project, "wt", origAddr, f.orig, f.read)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return keys
+	}
+	if got, want := open(), []string{f.mock + "|down"}; !slices.Equal(got, want) {
+		t.Fatalf("open states = %v, want %v", got, want)
+	}
+	if err := ForkOpenDifferences(f.project, "wt", origAddr, f.orig, "proj:epic/03", child, f.read); err != nil {
+		t.Fatal(err)
+	}
+
+	check := schema.Section(body(t, child), mockCheckHeading)
+	if !strings.Contains(check, ", down,") || strings.Contains(check, ", up,") || strings.Contains(check, ", err,") {
+		t.Errorf("child mock check:\n%s", check)
+	}
+	handed := mockresults.HandedStates(body(t, f.orig))
+	if len(handed) != 1 || !handed[f.mock+"|down"] {
+		t.Errorf("handed states = %v, want only down", handed)
+	}
+	if got := open(); len(got) != 0 {
+		t.Errorf("open states after the fork = %v, want none", got)
+	}
+}
+
+func TestFork_LeavesAnUnreachableStateBehind(t *testing.T) {
+	f := newForkFixture(t)
+	// "open" has no result, and only the later ticket 09 builds its strip.
+	writeFile(t, f.mock, forkMock+`<div data-mock-state="open"><b data-mock-part="pill"></b><i data-mock-part="strip"></i></div>`+
+		`<div data-mock-state="open" data-mock-left-out="strip" data-mock-unreachable="true" hidden></div>`)
+	if err := schema.UpdateTicketWithBody(f.orig, func(_ *schema.Ticket, b *string) {
+		addLines(b, mockCheckHeading, []string{fmt.Sprintf("- `%s`, open, 390px, parts: pill", f.mock)})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(f.project, "epic", "issues", "09-later.md"),
+		"---\nid: \"09\"\nstatus: open\ntype: implement\nblocked_by: [\"02\"]\n---\n# L\n\n## Mock check\n\n"+
+			fmt.Sprintf("- `%s`, open, 390px, parts: strip\n", f.mock))
+
+	keys, err := UnsettledKeys(f.project, "wt", origAddr, f.orig, f.read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{f.mock + "|down"}; !slices.Equal(keys, want) {
+		t.Errorf("UnsettledKeys = %v, want %v", keys, want)
+	}
+	child := f.child(t, "03")
+	f.fork(t, child)
+	if check := schema.Section(body(t, child), mockCheckHeading); strings.Contains(check, ", open,") {
+		t.Errorf("child mock check holds the unreachable state:\n%s", check)
+	}
+}
+
+func TestForkOpen_ADifferenceKeptInTheReviewIsNotOpen(t *testing.T) {
+	for name, tc := range map[string]struct {
+		builtNow string
+		open     bool
+	}{
+		"same built value":    {builtNow: "red"},
+		"another built value": {builtNow: "blue", open: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newForkFixture(t)
+			screen := mockreview.Screen{File: f.mock, State: "down", Width: "390"}
+			if err := mockreview.Update(filepath.Join(f.project, "epic"), func(d *mockreview.Data) error {
+				d.SetMeasurement(mockreview.Measurement{GroupScreen: mockreview.GroupScreen{
+					Screen:      screen,
+					Differences: []mockreview.Difference{{Part: "card", Property: "color", MockValue: "grey", BuiltValue: tc.builtNow}},
+				}})
+				d.Approve(mockreview.Approval{Screen: screen, Part: "card", Property: "color", MockValue: "grey", BuiltValue: "red"})
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := schema.UpdateTicketWithBody(f.orig, func(_ *schema.Ticket, b *string) {
+				addLines(b, mockresults.Heading, []string{mockresults.Result{File: f.mock, State: "down", Width: "390",
+					Part: "card", Verdict: "fail", Binding: "web:old", MockHash: "old", Note: "card color"}.Line()})
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			keys, err := OpenDifferenceKeys(f.project, "wt", origAddr, f.orig, f.read)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want []string
+			if tc.open {
+				want = []string{f.mock + "|down"}
+			}
+			if !slices.Equal(keys, want) {
+				t.Errorf("OpenDifferenceKeys = %v, want %v", keys, want)
+			}
+		})
 	}
 }
 
@@ -145,26 +254,47 @@ func TestFork_PartlySettledStateKeepsFreshResultsThatGoStale(t *testing.T) {
 	if n := strings.Count(schema.Section(cb, mockresults.Heading), "| down |"); n != 2 {
 		t.Fatalf("child holds %d down results, want 2:\n%s", n, cb)
 	}
-	hash := mockresults.MockHash(f.mock)
-	fresh := mockresults.Statuses(f.project, "c", cb, mockresults.IDs{Web: "w1"}, map[string]string{f.mock: hash})
-	freshN := 0
-	for _, s := range fresh {
-		if s.Freshness == mockresults.Fresh {
-			freshN++
-		}
-	}
-	if freshN != 2 {
-		t.Fatalf("fresh results in the child = %d, want 2", freshN)
-	}
-	for name, c := range map[string]struct {
-		ids  mockresults.IDs
-		hash string
-	}{"tree id": {mockresults.IDs{Web: "w2"}, hash}, "mock hash": {mockresults.IDs{Web: "w1"}, "changed"}} {
-		for _, s := range mockresults.Statuses(f.project, "c", cb, c.ids, map[string]string{f.mock: c.hash}) {
+	freshN := func(web string) (n int) {
+		for _, s := range mockresults.Statuses(f.project, "c", cb, mockresults.IDs{Web: web}) {
 			if s.Freshness == mockresults.Fresh {
-				t.Errorf("after a %s change %s %s is still fresh", name, s.State, s.Part)
+				n++
 			}
 		}
+		return n
+	}
+	for _, c := range []struct {
+		change, mock, web string
+		want              int
+	}{
+		{"nothing", forkMock, "w1", 2},
+		{"another state", strings.Replace(forkMock, ">u<", ">changed<", 1), "w1", 2},
+		{"tree id", forkMock, "w2", 0},
+		{"its state", strings.Replace(forkMock, ">d<", ">changed<", 1), "w1", 0},
+	} {
+		writeFile(t, f.mock, c.mock)
+		if got := freshN(c.web); got != c.want {
+			t.Errorf("after a %s change: fresh results in the child = %d, want %d", c.change, got, c.want)
+		}
+	}
+}
+
+func TestFork_TakesAStateWithAnUnapprovedTerminalFail(t *testing.T) {
+	f := newForkFixture(t)
+	old := currentIDs
+	currentIDs = func(string) (mockresults.IDs, error) { return mockresults.IDs{Web: "w1", Whole: "t1"}, nil }
+	t.Cleanup(func() { currentIDs = old })
+	line := mockresults.Result{File: f.mock, State: "up", Width: "390", Part: "pill", Verdict: "fail",
+		Binding: "tree:t1", MockHash: mockresults.Hashes{}.Of(f.mock, "up", true, nil), Note: "pill colour"}.Line()
+	if err := schema.UpdateTicketWithBody(f.orig, func(_ *schema.Ticket, b *string) {
+		addLines(b, mockresults.Heading, []string{line})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	child := f.child(t, "03")
+	f.fork(t, child)
+
+	if check := schema.Section(body(t, child), mockCheckHeading); !strings.Contains(check, ", up,") {
+		t.Errorf("child mock check lacks up:\n%s", check)
 	}
 }
 
@@ -199,11 +329,35 @@ func TestFork_ApprovedFailMovesWithItsLineAndCopyEvent(t *testing.T) {
 	if got := Accepted(cb, evs, f.read); len(got) != 1 || got[0] != f.approval {
 		t.Errorf("child accepts %+v, want the copied approval", got)
 	}
-	hashes := map[string]string{f.mock: mockresults.MockHash(f.mock)}
-	for _, s := range mockresults.Statuses(f.project, "c", cb, mockresults.IDs{Web: "w1"}, hashes) {
-		if s.State == "err" && s.Part == "pill" && !mockresults.PartSettled(s, cb, approvedIn(Accepted(cb, evs, f.read))) {
-			t.Errorf("the approved fail of err pill still needs a question")
-		}
+	d := mockreview.Difference{Part: "pill", Property: "border-radius"}
+	if !AcceptedApprover(child, f.read)(cb, f.mock, "err", d) {
+		t.Error("the child's finish does not count the copied approval")
+	}
+}
+
+func TestFork_FreshUnapprovedFailCountsAsProgress(t *testing.T) {
+	for verdict, wantProgress := range map[string]bool{"fail": true, "unchecked": false} {
+		t.Run(verdict, func(t *testing.T) {
+			f := newForkFixture(t)
+			// "up" is the only inherited state; its one result has no approval.
+			err := schema.UpdateTicketWithBody(f.orig, func(_ *schema.Ticket, b *string) {
+				*b = strings.Replace(*b, "| up | 390 | pill | pass |", "| up | 390 | pill | "+verdict+" |", 1)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			unchecked, err := UnsettledKeys(f.project, "wt", origAddr, f.orig, f.read)
+			if err != nil {
+				t.Fatal(err)
+			}
+			marker, err := forkprogress.Check(forkprogress.Input{
+				Parent:    forkprogress.Marker{Inherited: []string{f.mock + "|up"}},
+				Unsettled: unchecked,
+			})
+			if progress := err == nil && marker.NoProgress == 0; progress != wantProgress {
+				t.Fatalf("progress = %v (%v), want %v", progress, err, wantProgress)
+			}
+		})
 	}
 }
 

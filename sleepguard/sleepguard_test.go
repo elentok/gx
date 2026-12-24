@@ -41,6 +41,7 @@ var allowed = map[string]int{
 	"procwatch/procwatch_test.go":                                      3, // a poll loop with a deadline; negative waits: a killed forker forks no more, a storm is not reported under the threshold
 	"server/serverflows/devmode_failure_test.go":                       1, // negative wait: a crashed Vite is not restarted on its own
 	"server/designs/designready_test.go":                               1, // negative wait: no Ready message follows a rescan
+	"server/mockreview/holds_test.go":                                  1, // negative wait: a repeated check or an Agent during the hold would show within a few claim passes
 	"server/prflow/giveup_test.go":                                     1, // negative wait: giving up on CI sends no second notice
 	"server/prflow/markmerged_test.go":                                 1, // negative wait: a hand Mark as merged sends no merged notice
 	"server/ticketwrite/blocked_pause_test.go":                         3, // negative waits: no pause before the dwell ends, after a re-check, or on a usage limit

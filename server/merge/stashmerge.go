@@ -80,7 +80,7 @@ func derefResult(r *wire.QueueResult) wire.QueueResult {
 // prStashMergeLocked is prStashMerge's work under the trunk lock; a refusal is
 // returned when there is nothing to stash.
 func (s *Landing) prStashMergeLocked(m mergeEpicRef, target string) (*wire.QueueResult, error) {
-	if r := epicMergeRefusal(m.root, m.epic, m.repo); r != nil {
+	if r := epicMergeRefusal(s.log, m.root, m.epic, m.repo); r != nil {
 		return r, nil
 	}
 	if err := git.Fetch(m.repo, "origin"); err != nil {
@@ -120,7 +120,7 @@ func (s *Landing) prStashMergeLocked(m mergeEpicRef, target string) (*wire.Queue
 // caller finishes an ordinary merge instead.
 func (s *Landing) stashMergeLocked(m mergeEpicRef, one ralphloop.OneIteration, target string) (wire.QueueResult, *mergeDecision, error) {
 	root, e, epic := m.root, m.epic, m.root.Epic
-	if r := epicMergeRefusal(root, e, m.repo); r != nil {
+	if r := epicMergeRefusal(s.log, root, e, m.repo); r != nil {
 		return *r, nil, nil
 	}
 	repo, dir, err := checkoutDirFor(m.repo, target)

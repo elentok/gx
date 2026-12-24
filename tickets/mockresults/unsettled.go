@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/elentok/gx/tickets/mockmisses"
+	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/schema"
 )
 
-// Unsettled returns the refusal text for a finish while a listed state has no
-// fresh pass, or "" when every state is settled or the ticket is exempt (no
+// Unsettled returns the refusal text for a finish while a listed state is not
+// checked, or "" when every state is checked or the ticket is exempt (no
 // listed states, or a project without testutil/gxfixture in its trunk tree).
 // worktree "" means the ticket never got a worktree, so nothing can be fresh.
 // A non-empty premiseRejected sends the Agent to the Person instead of to
@@ -30,7 +30,7 @@ func Unsettled(projectDir, addr, body, worktree, premiseRejected string, approve
 	if len(lines) == 0 {
 		return ""
 	}
-	msg := "the mock check is not settled; these states have no fresh pass:\n" + strings.Join(lines, "\n")
+	msg := "these mock states are not checked:\n" + strings.Join(lines, "\n")
 	if premiseRejected != "" {
 		return msg + "\nthe finish reports a rejected premise: ask the Person in one question with `gx tickets ask`, naming each unit above, that removes the units or names a target ticket"
 	}
@@ -38,7 +38,7 @@ func Unsettled(projectDir, addr, body, worktree, premiseRejected string, approve
 }
 
 // UnsettledCount is how many listed states (distinct mock file and state) have
-// an unsettled part, by the rule Unsettled uses. Any failure to judge counts 0.
+// an unchecked part, by the rule Unsettled uses. Any failure to judge counts 0.
 func UnsettledCount(projectDir, addr, body, worktree string, approved ApprovedFunc) int {
 	units, errMsg := unsettledUnits(projectDir, addr, body, worktree, approved)
 	if errMsg != "" {
@@ -56,7 +56,7 @@ type unsettledUnit struct {
 	reason string
 }
 
-// unsettledUnits is the one rule for "no fresh pass"; errMsg is set when the
+// unsettledUnits lists the parts that are not checked; errMsg is set when the
 // tree cannot be read.
 func unsettledUnits(projectDir, addr, body, worktree string, approved ApprovedFunc) (units []unsettledUnit, errMsg string) {
 	if exempt, err := NoFixture(projectDir); err == nil && exempt {
@@ -69,13 +69,9 @@ func unsettledUnits(projectDir, addr, body, worktree string, approved ApprovedFu
 			return nil, fmt.Sprintf("cannot read the tree of %s to judge the mock results: %v", worktree, err)
 		}
 	}
-	hashes := map[string]string{}
-	for _, u := range mockmisses.Units(projectDir, body) {
-		hashes[u.File] = MockHash(u.File)
-	}
 	handed := HandedStates(body)
-	for _, s := range Statuses(projectDir, addr, body, ids, hashes) {
-		if handed[s.File+"|"+s.State] {
+	for _, s := range Statuses(projectDir, addr, body, ids) {
+		if handed[s.File+"|"+s.State] || s.Unreachable {
 			continue
 		}
 		if reason := reasonUnsettled(s, worktree == "", body, approved); reason != "" {
@@ -103,29 +99,32 @@ func HandedStates(body string) map[string]bool {
 }
 
 // ApprovedFunc reports whether a backed approval covers one difference of a fail.
-type ApprovedFunc = func(body, file, state, part, property string) bool
+type ApprovedFunc = func(body, file, state string, d mockreview.Difference) bool
 
-// PartSettled is the one rule for a settled part: a fresh pass, or a fresh fail
-// whose every named difference is approved. A nil approved approves nothing.
-func PartSettled(s UnitStatus, body string, approved ApprovedFunc) bool {
+// PartChecked is the one rule for a checked part: a fresh pass or a fresh fail.
+// A web fail needs no approval, as the mock review shows it. The review leaves
+// terminal states out, so a terminal fail counts only when every difference it
+// names is approved. A nil approved approves nothing.
+func PartChecked(s UnitStatus, body string, approved ApprovedFunc) bool {
 	if s.Freshness != Fresh {
 		return false
 	}
-	switch s.Verdict {
-	case "pass":
-		return true
-	case "fail":
-		if approved == nil {
+	if s.Verdict == "fail" && s.Terminal {
+		return allApproved(s, body, approved)
+	}
+	return s.Verdict == "pass" || s.Verdict == "fail"
+}
+
+func allApproved(s UnitStatus, body string, approved ApprovedFunc) bool {
+	if approved == nil {
+		return false
+	}
+	for _, d := range Differences(s.Note) {
+		if d.Part == "" || !approved(body, s.File, s.State, mockreview.Difference{Part: d.Part, Property: d.Property}) {
 			return false
 		}
-		for _, d := range Differences(s.Note) {
-			if d.Part == "" || !approved(body, s.File, s.State, d.Part, d.Property) {
-				return false
-			}
-		}
-		return true
 	}
-	return false
+	return true
 }
 
 func reasonUnsettled(s UnitStatus, noWorktree bool, body string, approved ApprovedFunc) string {
@@ -136,7 +135,7 @@ func reasonUnsettled(s UnitStatus, noWorktree bool, body string, approved Approv
 		return "no result"
 	case s.Freshness == Stale:
 		return "stale result (the sources or the mock changed after it)"
-	case PartSettled(s, body, approved):
+	case PartChecked(s, body, approved):
 		return ""
 	case s.Verdict == "fail":
 		return "unapproved difference"

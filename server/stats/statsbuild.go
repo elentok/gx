@@ -176,7 +176,7 @@ func (b *statsBuilder) addFork(parents tickets.ForkParents, tk tickets.Ticket) {
 	}
 	parent, _ := parents.Of(tk)
 	switch schema.TicketType(parent.Type) {
-	case schema.TypeCodeReview:
+	case schema.TypeCodeReview, schema.TypeMockReview:
 		b.tp.ForksCodeReview[i]++
 	case schema.TypeVerify:
 		b.tp.ForksVerify[i]++

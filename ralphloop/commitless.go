@@ -165,6 +165,36 @@ func CancelCommitless(d deps.Deps, o OneIteration, w IterationWorktree, pane, re
 	return FinishOutcome{Cancelled: true, Reason: reason}, nil
 }
 
+// PauseFinishedCommitless settles a commitless ticket whose finished report
+// pauses it for the Person instead of closing it: pause writes and announces the
+// pause, then the worktree and agent go. Stranded commits pause on their own and
+// keep the worktree.
+func PauseFinishedCommitless(d deps.Deps, o OneIteration, w IterationWorktree, pane string, pause func() error) (FinishOutcome, error) {
+	p := iterationParams{
+		RepoDir: o.RepoDir, FeatureBranch: o.Epic, Agent: o.Agent, Runner: runnerName(d), Label: w.Label,
+		Ticket: o.Ticket, ScratchDir: o.ScratchDir, Sink: o.sink(),
+	}
+	stranded, err := pauseStrandedCommits(d, p, w, pane, supervise.RecordLiveSession(d, w.Label, o.Ticket.Path))
+	if err != nil {
+		return FinishOutcome{}, err
+	}
+	if !stranded {
+		if err := pause(); err != nil {
+			return FinishOutcome{}, err
+		}
+		if err := cleanupCommitless(d, o, w, commitlessSession(w, pane)); err != nil {
+			return FinishOutcome{}, err
+		}
+	}
+	t, err := schema.ParseTicket(o.Ticket.Path)
+	if err != nil {
+		return FinishOutcome{}, fmt.Errorf("reading paused ticket: %w", err)
+	}
+	out := pausedOutcome(o, t)
+	out.Announced = !stranded
+	return out, nil
+}
+
 func cleanupCommitless(d deps.Deps, o OneIteration, w IterationWorktree, s agentrunner.Session) error {
 	if !w.keep {
 		return finishCleanup(d, o.RepoDir, "", w.Path, "", s, false)

@@ -369,7 +369,7 @@ func runServer(ctx context.Context, d Deps) error {
 		ClaudeLogin: claudelogin.Options{ClockFile: os.Getenv("GX_CLAUDE_LOGIN_CLOCK_FILE"), GOOS: os.Getenv("GX_CLAUDE_LOGIN_GOOS")},
 		// Test hook: gxfixture turns judging off, so no fixture starts judges.
 		JudgeFollowUps: os.Getenv("GX_NO_JUDGING") == "", ResumeEndedDesigns: true,
-		StampDesignStats: true})
+		StampDesignStats: true, AddMockReviews: true})
 	if err != nil {
 		return err
 	}

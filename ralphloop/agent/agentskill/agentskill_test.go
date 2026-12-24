@@ -24,6 +24,9 @@ func TestLaunchSkill_PRTextTicketsRunGxPRText(t *testing.T) {
 	if got := LaunchSkill(tickets.Ticket{Type: "pr-text"}, agent.DefaultWorkerSkill); got != "gx-pr-text" {
 		t.Fatalf("LaunchSkill(pr-text) = %q, want gx-pr-text", got)
 	}
+	if got := LaunchSkill(tickets.Ticket{Type: "mock-review"}, agent.DefaultWorkerSkill); got != "gx-mock-review" {
+		t.Fatalf("LaunchSkill(mock-review) = %q, want gx-mock-review", got)
+	}
 	if got := LaunchSkill(tickets.Ticket{Type: "implement"}, agent.DefaultWorkerSkill); got != agent.DefaultWorkerSkill {
 		t.Fatalf("LaunchSkill(implement) = %q, want the worker skill", got)
 	}

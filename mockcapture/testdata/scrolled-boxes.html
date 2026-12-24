@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Capture: scrolled boxes</title>
+    <style>
+      .box {
+        width: 100px;
+        height: 100px;
+        overflow: auto;
+      }
+      .box > div {
+        flex: none;
+        width: 400px;
+        height: 400px;
+      }
+      #reverse {
+        display: flex;
+        flex-direction: column-reverse;
+      }
+      #smooth {
+        scroll-behavior: smooth;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="down" class="box"><div></div></div>
+    <div id="sideways" class="box"><div></div></div>
+    <div id="reverse" class="box"><div></div></div>
+    <div id="smooth" class="box"><div></div></div>
+    <script>
+      const scroll = (id, left, top) =>
+        document.getElementById(id).scrollTo({ left, top, behavior: "instant" })
+      scroll("down", 0, 120)
+      scroll("sideways", 80, 0)
+      scroll("reverse", 0, -90)
+      scroll("smooth", 0, 200)
+    </script>
+  </body>
+</html>

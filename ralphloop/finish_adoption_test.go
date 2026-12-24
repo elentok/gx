@@ -10,6 +10,8 @@ import (
 	"github.com/elentok/gx/ralphloop/ticketops"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/git"
+	"github.com/elentok/gx/tickets/forkprogress"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -82,6 +84,50 @@ func TestFinishIteration_AskingReport_PausesWithoutCherryPickEvenWithCommits(t *
 	}
 	if strings.Contains(string(raw), "commitless: true") {
 		t.Errorf("asking adoption must not set commitless:\n%s", raw)
+	}
+}
+
+func TestFinishIteration_OpenDifferencesFollowOnWithNoCommits(t *testing.T) {
+	t.Parallel()
+	inherited := forkprogress.Marker{Inherited: []string{"a.html|x"}}
+	followOn := inherited
+	followOn.OpenDifferences = true
+	for name, c := range map[string]struct {
+		marker   *forkprogress.Marker
+		dirty    []git.Change
+		wantDone bool
+	}{
+		"clean follow-on":    {&followOn, nil, true},
+		"dirty follow-on":    {&followOn, []git.Change{{}}, false},
+		"plain fork":         {&inherited, nil, false},
+		"no progress marker": {nil, nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			body := ""
+			if c.marker != nil {
+				body = "## " + forkprogress.Heading + "\n\n" + forkprogress.Section(*c.marker)
+			}
+			scratchDir, path := blockFixture(t, "implement", body)
+			d, _, _ := fakes.FakeDeps()
+			d.CommitsAhead = func(string, string, string) (int, error) { return 0, nil }
+			d.UncommittedChanges = func(string) ([]git.Change, error) { return c.dirty, nil }
+			reportIterationStatus(t, d, path, "epic-iter-01", "finished")
+
+			driveIteration(t, d, scratchDir, path, &fakes.RecordingSink{})
+
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatalf("ReadFile: %v", err)
+			}
+			if !c.wantDone {
+				fakes.AssertRawPaused(t, string(raw), schema.PauseClassAnswer, schema.PauseZeroCommit)
+				return
+			}
+			if !strings.Contains(string(raw), "status: done") || !strings.Contains(string(raw), "commitless: true") {
+				t.Errorf("want the follow-on done and commitless:\n%s", raw)
+			}
+		})
 	}
 }
 

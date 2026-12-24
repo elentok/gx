@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/ralphloop"
 	"github.com/elentok/gx/ralphloop/schedule"
+	"github.com/elentok/gx/server/mockreview"
 	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
@@ -32,7 +34,7 @@ func (s *Merger) EpicMerge(req wire.QueueRequest) (wire.QueueResult, error) {
 	}
 	// A blocked Trunk update of a merged pull request retries the update; there is no branch to merge.
 	if k := m.epic.MergeBlockKind; k == string(schema.PausePRTrunkUpdate) || k == string(schema.PausePRDirtyTrunk) {
-		if r := epicMergeRefusal(m.root, m.epic, m.repo); r != nil {
+		if r := epicMergeRefusal(s.log, m.root, m.epic, m.repo); r != nil {
 			return *r, nil
 		}
 		s.retryTrunkUpdate(m)
@@ -145,7 +147,7 @@ func (s *Merger) loadMergeEpic(req wire.QueueRequest) (mergeEpicRef, error) {
 // epicMergeLocked is epicMerge's work under the trunk lock; the caller acts on
 // the decision after unlock.
 func (s *Merger) epicMergeLocked(root queue.RootRef, one ralphloop.OneIteration, repo string, epics []tickets.Epic, e tickets.Epic, target string) (mergeDecision, error) {
-	if r := epicMergeRefusal(root, e, repo); r != nil {
+	if r := epicMergeRefusal(s.log, root, e, repo); r != nil {
 		return mergeDecision{result: *r}, nil
 	}
 	// No branch (a commitless epic): nothing to merge, so mergeEpic only stamps it.
@@ -311,7 +313,7 @@ func (c *mergeTargetCache) put(a tickets.Address, stamp, target string) {
 // epicMergeRefusal is the refusal for a manual merge of e, nil when it may go.
 // A pending merge ticket is checked before completeness: it is the one
 // non-terminal ticket a person retrying the trigger is likely to meet.
-func epicMergeRefusal(root queue.RootRef, e tickets.Epic, repo string) *wire.QueueResult {
+func epicMergeRefusal(log *slog.Logger, root queue.RootRef, e tickets.Epic, repo string) *wire.QueueResult {
 	var r wire.QueueResult
 	switch {
 	case !tickets.LoadEpicTicketMD(e.Path).MergedAt.IsZero():
@@ -320,7 +322,7 @@ func epicMergeRefusal(root queue.RootRef, e tickets.Epic, repo string) *wire.Que
 		r = queue.Refusal(wire.ReasonEpicNotOpen, root.String()+" is rebasing on main; merge after the rebase")
 	case slices.ContainsFunc(e.Tickets, func(t tickets.Ticket) bool { return pendingMerge(e, t) }):
 		r = queue.Refusal(wire.ReasonMergePending, root.String()+" already has a merge ticket pending")
-	case !schedule.AllDone(e):
+	case !schedule.AllDone(e) || mockreview.Missing(log, e):
 		r = queue.Refusal(wire.ReasonNotComplete, root.String()+" has tickets that are not done")
 	// A commitless epic never makes a branch: mergeEpic stamps it merged.
 	case !allCommitless(e) && !git.RefExists(repo, "refs/heads/"+root.Epic):

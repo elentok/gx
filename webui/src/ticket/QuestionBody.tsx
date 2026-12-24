@@ -37,6 +37,7 @@ export function QuestionBody({
     options: latest.options,
     recommended: latest.recommended,
     links: latest.links,
+    pictures: latest.pictures,
   }
   return (
     <AnswerPageFrame form banner={banner} footer={footer}>

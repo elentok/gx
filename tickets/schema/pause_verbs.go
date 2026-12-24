@@ -184,6 +184,7 @@ var pauseRows = map[PauseReason]PauseRow{
 	PauseManual:             verbs(VerbResume, VerbStartOver).from(ReceiverGx),
 	PauseDirtyTrunk:         verbs(VerbStashMerge, VerbMergeAgain).from(ReceiverGx),
 	PauseModelMismatch:      verbs(VerbResumeOnWorker).from(ReceiverGx),
+	PauseMockReview:         verbs(VerbRetry).from(ReceiverGx),
 
 	PauseMergeUnreported: verbs(VerbRetry, VerbMergeAgain, VerbStartOver),
 	PauseMergeConflict:   verbs(VerbMergeAgain, VerbStartOver),

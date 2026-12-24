@@ -20,6 +20,7 @@ type opts struct {
 	limitsReadInterval, evidenceDir                             string
 	configs                                                     []string
 	hold, shellEnv, hideCodex, help, webBuild, snapshot, webkit bool
+	stableRoot                                                  bool
 	// stop and open are the name or pid after that subcommand; empty without it.
 	stop, open string
 	// envOf is the name or pid of `env`, which prints a running fixture's export lines.
@@ -61,6 +62,7 @@ var flagDefs = []flagDef{
 	{name: "--limits-read-interval", arg: "<duration>", help: "how often the server reads the limits", value: func(o *opts) *string { return &o.limitsReadInterval }},
 	{name: "--gx", arg: "<binary>", help: "use this gx instead of building one", value: func(o *opts) *string { return &o.gx }},
 	{name: "--web-build", help: "build the web UI before building gx", on: func(o *opts) *bool { return &o.webBuild }},
+	{name: "--stable-root", help: "for screen checks and gx mock save: use the one fixed root dir of this machine, so paths are the same each run; waits while another run holds it", on: func(o *opts) *bool { return &o.stableRoot }},
 	{name: "--fakeclaude", arg: "<binary>", help: "use this fake claude instead of building one", value: func(o *opts) *string { return &o.fakeClaude }},
 	{name: "--fakecodex", arg: "<binary>", help: "install this executable as codex on PATH", value: func(o *opts) *string { return &o.fakeCodex }},
 	{name: "--fakegh", arg: "<binary>", help: "use this fake gh instead of building one", value: func(o *opts) *string { return &o.fakeGH }},

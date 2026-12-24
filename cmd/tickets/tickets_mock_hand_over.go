@@ -61,7 +61,7 @@ func runMockHandOver(d Deps, fromArg, toArg, mock, state string) (string, error)
 	if !slices.ContainsFunc(mockmisses.Units(from.projectDir, from.body), func(u mockmisses.Unit) bool { return u.File == file && u.State == state }) {
 		return "", fmt.Errorf("%s does not list state %q of mock %s", from.addr, state, file)
 	}
-	read := logReader(d, cwd)
+	read := ticketref.LogReader(d.dirs(), cwd)
 	unsettled, err := mockapprovals.UnsettledKeys(from.projectDir, cwd, from.addr.String(), from.path, read)
 	if err != nil {
 		return "", err

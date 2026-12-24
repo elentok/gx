@@ -5,6 +5,7 @@ import { useBionicReading } from "../../bionicReading"
 import { NoteBox } from "../../design/NoteBox"
 import { Markdown } from "../../markdown/Markdown"
 import { Button } from "../button/Button"
+import { Compare } from "../compare/Compare"
 import { PromptBox } from "../expandable-text/PromptBox"
 import { Choice } from "./Choice"
 import { PreviewLayout } from "./PreviewPane"
@@ -143,6 +144,11 @@ export function Question({
           ))}
         </Box>
       )}
+      {card.pictures && (
+        <Box data-mock-part="question-pictures">
+          <Compare left={card.pictures[0]} right={card.pictures[1]} />
+        </Box>
+      )}
       {text ? (
         <>
           {card.note && (
@@ -174,7 +180,7 @@ export function Question({
           {rows}
         </PreviewLayout>
       ) : (
-        <Box display="flex" flexDirection="column" gap="2">
+        <Box display="flex" flexDirection="column" gap="2" data-mock-part="answers">
           {rows}
           {textRow && (
             <PromptBox

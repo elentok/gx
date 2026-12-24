@@ -62,7 +62,6 @@ import (
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/server"
-	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/gxfixture/catalog"
 	"github.com/elentok/gx/testutil/gxfixture/epicwaiting"
 	"github.com/elentok/gx/testutil/gxfixture/evidence"
@@ -73,6 +72,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/spec/epicdiff"
 	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
 	"github.com/elentok/gx/testutil/gxfixture/spec/slicepages"
+	"github.com/elentok/gx/testutil/gxfixture/stableroot"
 	"github.com/elentok/gx/testutil/gxfixture/usageseed"
 )
 
@@ -187,21 +187,25 @@ func run(args []string) (err error) {
 		return err
 	}
 
-	root, err := testutil.ShortTempDir("gxf")
+	// Caught from here on, so a Ctrl-C or kill ends the wait for the root, and
+	// while building or seeding still unwinds through the removeAll below
+	// instead of leaking the root.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	stableBase := ""
+	if o.stableRoot {
+		stableBase = stableroot.Base
+	}
+	root, release, err := stableroot.Claim(ctx, stableBase, func() {
+		fmt.Fprintln(os.Stderr, "gxfixture: waiting for the other --stable-root run to end")
+	})
 	if err != nil {
 		return err
 	}
+	// Deferred first, so the root is gone before the next run can claim it.
+	defer release()
 	defer removeAll(root)
 	defer func() { evidence.Save(root, o.evidenceDir) }()
-	// Caught from here on, so a Ctrl-C or kill while building or seeding still
-	// unwinds through the removeAll above instead of leaking the root.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	// /tmp is a symlink on macOS: claude slugs transcripts by the real path, so
-	// record dirs must use it too.
-	if root, err = filepath.EvalSymlinks(root); err != nil {
-		return err
-	}
 	stopWatch, watchErr := fixturectl.WatchStop(ctx, root, stop)
 	if watchErr == nil {
 		defer stopWatch()

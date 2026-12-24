@@ -16,6 +16,7 @@ import (
 	rlmerge "github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/schedule"
 	"github.com/elentok/gx/ralphloop/worktree"
+	"github.com/elentok/gx/server/mockreview"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/queue"
 	srvrecovery "github.com/elentok/gx/server/recovery"
@@ -55,7 +56,7 @@ func (s *Merger) CompleteRootIfDone(root queue.RootRef, one ralphloop.OneIterati
 		return
 	}
 	for _, e := range epics {
-		if filepath.Base(e.Path) == one.Epic && schedule.AllDone(e) {
+		if filepath.Base(e.Path) == one.Epic && schedule.AllDone(e) && !mockreview.Missing(s.log, e) {
 			s.completeEpic(root, one, dir, repo, epics, e)
 		}
 	}

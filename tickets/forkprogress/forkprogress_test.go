@@ -123,9 +123,9 @@ func TestProgress_AnswersResetOrUnlock(t *testing.T) {
 }
 
 func TestProgress_MarkerRoundTrip(t *testing.T) {
-	m := Marker{Inherited: []string{cardFailed, "a.html|x"}, NoProgress: 2, Answer: 5, Linked: linked}
+	m := Marker{Inherited: []string{cardFailed, "a.html|x"}, NoProgress: 2, Answer: 5, Linked: linked, OpenDifferences: true}
 	got := Parse("# t\n\n## Fork progress\n\n" + Section(m))
-	if strings.Join(got.Inherited, ",") != strings.Join(m.Inherited, ",") || got.NoProgress != 2 || got.Answer != 5 || !got.Linked.Equal(linked) {
+	if strings.Join(got.Inherited, ",") != strings.Join(m.Inherited, ",") || got.NoProgress != 2 || got.Answer != 5 || !got.Linked.Equal(linked) || !got.OpenDifferences {
 		t.Fatalf("got %+v, want %+v", got, m)
 	}
 }

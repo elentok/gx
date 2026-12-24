@@ -22,12 +22,43 @@ steps below cannot work. That is not a tool failure and not a question for a per
 - An implement ticket reports each state `skipped: no gx fixture` plus what you saw. That does not
   block `finished`.
 - A verify ticket records nothing for a Mock state. `gx tickets mock add` exits 1 with "no gx
-  fixture", and gx skips the `Mock states:` units and the mock gate. Report each state as
+  fixture", and gx skips the `Mock states:` units. Report each state as
   `skipped: no gx fixture` plus what you saw in your summary, then finish. `--mock-label` is no
   longer used.
 - The project's own e2e suite is not a mock check. It stays in gx-verify.
 
+## Web mocks
+
+In a project with the gx fixture, gx runs the screen check of a web mock. Run
+`gx tickets mock check <addr>` with a shell time limit of 600000 ms. It builds the web app, opens each
+listed state on a fresh fixture and records a pass or a fail per part, with the pictures of a state
+that differs. Never write a web `pass` or `fail` by hand: gx refuses it. The subagent and the steps
+below are for terminal mocks. On a web mock use them only to look closer at a difference, and record
+nothing from them. `gx mock look` records nothing and, with the gx fixture, refuses a touch state.
+
+A state is checked when each listed part has a fresh pass or a fresh fail. A fail does not block
+`finished`. An unchecked or stale state blocks it, and so does a state that failed to open. After a
+web edit, run the check again.
+
+- **A state does not open.** Fix the build. When a click is out of date (for example a renamed
+  button), correct that state with `gx tickets mock clicks <addr> --mock <file> --state <s> --clicks '<json list>'`
+  and check again.
+- **The mock is broken or missing** (a part or state is not in it, or it has no content). Do not edit
+  the stored mock. Try the click fix first, then ask with `gx tickets ask`. Its `unit:` key lets the
+  Person remove the unit.
+- **Differences.** Fix the build errors first. When every difference on a state has a proof, and no
+  part of the state belongs to a later open ticket, repair the state:
+  `gx tickets mock repair <addr> --mock <file> --state <s> --proof '<state> | <part> | <property>=<proof>'`.
+  A proof is a commit on main or a written decision (`--help` lists the forms). Every part of the
+  state needs a pass or a fail on this ticket, or a Person's removal of it.
+- **Open differences.** Ask no question about a single difference: gx refuses it. For differences an
+  Agent can still fix, an implement ticket may open one follow-on with
+  `gx tickets add --parent <id> --open-differences` (at most one per chain). Otherwise finish and
+  leave them for the mock review.
+
 ## Run the check in a subagent
+
+For terminal mocks.
 
 - Run the steps in a fresh general-purpose subagent (start a subagent, see the
   [tool names table](../gx-local-tracker.md#tool-names)), never a fork of your own session. A fork
@@ -44,6 +75,8 @@ steps below cannot work. That is not a tool failure and not a question for a per
 - You stay responsible for fixing differences and for stopping any fixture the subagent left running.
 
 ## Steps
+
+For terminal mocks, and for a closer look at a web difference.
 
 1. Resolve the mock directory first: `mocks=$(gx tickets root)/<map-slug>/mocks`. `<map-slug>` is
    the map's bare epic slug, with no `project:` part: the output of `gx tickets epic design <ticket's epic address>`. Do it
@@ -108,7 +141,9 @@ steps below cannot work. That is not a tool failure and not a question for a per
    `gx mock look <mock> --out <dir> -s <browser_session> --state <s> --part <p>`, with one `--part`
    for each part the ticket lists. It compares each hooked part and every visible child inside it
    (a nested hooked part counts once, as its own part), paired by tag and order, with a 1px
-   tolerance and exact colours and text. It waits for animations to finish on both pages. It
+   tolerance and exact colours and text. On both pages it holds
+   endless animations at their first frame and waits until the paint has been still for 300ms.
+   Beside `data-mock-sample` content it compares only the part's own text. It
    writes every row to `<dir>/look.tsv` and prints each part's 8 worst rows (missing or extra
    first, then colour, font and text, then size and spacing, then position) and a count of the
    rest. Add `--rows` to print them all. A row `<path> <property>` names the child (for example
@@ -144,7 +179,10 @@ steps below cannot work. That is not a tool failure and not a question for a per
    - Terminal (TUI) mocks. Bring the running TUI to the mocked state at the same terminal width and
      height in character cells. Compare the rendered frame with the mock by eye, including alignment,
      wrapping, clipped text and the highlighted selection or cursor.
-8. Give every listed state a result line: `pass`, `fail` (with the differences) or `unchecked`
+8. A terminal fail blocks until every difference is approved. Fix each difference, or ask the Person
+   about the ones to keep with `gx tickets ask`: one question per difference, with the key
+   `difference:`. Apply the answer with `gx tickets mock-approve <addr> --question N`.
+   Give every listed state a result line: `pass`, `fail` (with the differences) or `unchecked`
    (with the reason). A part check has one line per part of the state. A whole-state check has one
    line per state.
 9. Write the result lines to a file in your scratchpad directory:
@@ -178,7 +216,8 @@ under `## Spec deviations` and finish without asking. It does not block `finishe
   same verdict for the same numbers.
 - A stale mock is the one exception. If a later commit deliberately changed the layout (name the
   commit and its message in the result line), the difference is `fail` with `stale mock: <commit>`,
-  so a person can approve it. Never match the mock by undoing a deliberate change.
+  so the commit can serve as the proof of a repair. Never match the mock by undoing a deliberate
+  change.
 
 ## Phone states
 

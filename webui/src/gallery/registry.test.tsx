@@ -59,7 +59,9 @@ it("shows every exported primitive in the gallery", () => {
 // DayChart, LineChart and StatCard take chart colors, not tones: their cases are the chart colors.
 // MenuSwitch has no tone: its cases are off and on.
 // SpendLineChart has no tone or color: its cases are a forecast line, no forecast, used above the limit and a single sample.
+// Compare has no tone: its cases are with and without the right picture.
 const untoned = [
+  "Compare",
   "DayChart",
   "LineChart",
   "SpendLineChart",

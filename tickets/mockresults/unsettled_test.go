@@ -3,10 +3,12 @@ package mockresults
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -29,16 +31,31 @@ func addAll(t *testing.T, f fixture, verdict string) {
 		if verdict == "unchecked" {
 			o.PNGs, o.Note = nil, "no browser"
 		}
-		if err := Add(o); err != nil {
-			t.Fatal(err)
-		}
+		// Written as a line: Add refuses a web pass or fail.
+		writeResult(t, f, o)
+	}
+}
+
+// writeResult puts o's line in the ticket as `gx tickets mock check` would.
+func writeResult(t *testing.T, f fixture, o AddOptions) {
+	t.Helper()
+	ids, err := CurrentIDs(f.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := Result{File: o.Mock, State: o.State, Width: o.Width, Part: o.Part, Verdict: o.Verdict, Binding: binding(o.Terminal, ids), MockHash: Hashes{}.Of(o.Mock, o.State, o.Terminal, nil), Note: o.Note}
+	err = schema.UpdateTicketWithBody(f.ticket, func(_ *schema.Ticket, body *string) {
+		*body = schema.SetSection(*body, Heading, replaceLine(schema.Section(*body, Heading), r))
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
 func TestUnsettled_NoResultNamesStateReasonAndCommand(t *testing.T) {
 	f := newFixture(t, perStateCheck)
 	got := f.unsettled(t, f.repo, "")
-	for _, want := range []string{"down", "strip", "no result", "gx tickets mock add " + unsettledAddr + " --mock " + f.mock + " --state down --width 390 --part pill"} {
+	for _, want := range []string{"down", "strip", "no result", "gx tickets mock check " + unsettledAddr} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("refusal lacks %q:\n%s", want, got)
 		}
@@ -55,12 +72,16 @@ func TestUnsettled_VerdictsAndFreshness(t *testing.T) {
 		{"fresh pass", "pass", func(fixture) {}, ""},
 		{"stale pass", "pass", func(f fixture) { testutil.WriteFile(t, f.repo, "webui/src/a.ts", "changed") }, "stale"},
 		{"unchecked", "unchecked", func(fixture) {}, "unchecked"},
-		{"fail", "fail", func(fixture) {}, "unapproved difference"},
+		{"fresh fail", "fail", func(fixture) {}, ""},
+		{"stale fail", "fail", func(f fixture) { testutil.WriteFile(t, f.repo, "webui/src/a.ts", "changed") }, "stale"},
+		{"none", "", func(fixture) {}, "no result"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t, perStateCheck)
-			addAll(t, f, tc.verdict)
+			if tc.verdict != "" {
+				addAll(t, f, tc.verdict)
+			}
 			tc.change(f)
 			got := f.unsettled(t, f.repo, "")
 			if tc.want == "" && got != "" || !strings.Contains(got, tc.want) {
@@ -70,17 +91,70 @@ func TestUnsettled_VerdictsAndFreshness(t *testing.T) {
 	}
 }
 
-func TestUnsettled_FreshFailSettlesOnlyWhenEveryDifferenceIsApproved(t *testing.T) {
+func TestUnsettled_TerminalFailNeedsEveryDifferenceApproved(t *testing.T) {
+	f := newFixture(t, perStateCheck)
+	addAll(t, f, "pass")
+	o := f.options("fail")
+	o.State, o.Part, o.Note, o.Terminal = "down", "strip", "strip colour; strip width", true
+	writeResult(t, f, o)
+	approving := func(properties ...string) ApprovedFunc {
+		return func(_, _, _ string, d mockreview.Difference) bool { return slices.Contains(properties, d.Property) }
+	}
+	for _, approved := range []ApprovedFunc{nil, approving("colour")} {
+		got := Unsettled(f.project, unsettledAddr, f.body(t), f.repo, "", approved)
+		if !strings.Contains(got, "down 390px part strip: unapproved difference") || strings.Contains(got, "part pill") {
+			t.Fatalf("got:\n%s", got)
+		}
+	}
+	if got := Unsettled(f.project, unsettledAddr, f.body(t), f.repo, "", approving("colour", "width")); got != "" {
+		t.Fatalf("every difference is approved, got:\n%s", got)
+	}
+}
+
+func TestUnsettled_OnlyTheChangedStateGoesStale(t *testing.T) {
+	state := func(name, commit, clicks, width, doc string) string {
+		return fmt.Sprintf("<section data-mock-state=%q data-mock-width=%q data-mock-build-clicks=%q data-mock-commit=%q>"+
+			"<iframe srcdoc='%s<b data-mock-part=\"pill\"></b><i data-mock-part=\"strip\"></i>'></iframe></section>\n",
+			name, width, clicks, commit, doc)
+	}
+	down := state("down", "c1", "a", "390", "one")
+	cases := []struct {
+		name  string
+		up    string
+		stale bool
+	}{
+		{"new commit only", state("up", "c2", "a", "390", "one"), false},
+		{"markup", state("up", "c1", "a", "390", "two"), true},
+		{"build clicks", state("up", "c1", "b", "390", "one"), true},
+		{"size", state("up", "c1", "a", "400", "one"), true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t, perStateCheck)
+			testutil.WriteFile(t, f.project, "demo/mocks/01.html", down+state("up", "c1", "a", "390", "one"))
+			addAll(t, f, "pass")
+			testutil.WriteFile(t, f.project, "demo/mocks/01.html", down+tc.up)
+			got := f.unsettled(t, f.repo, "")
+			if strings.Contains(got, " down ") {
+				t.Fatalf("the unchanged state is unsettled:\n%s", got)
+			}
+			if strings.Contains(got, " up ") != tc.stale {
+				t.Fatalf("up stale = %v, want %v:\n%s", !tc.stale, tc.stale, got)
+			}
+		})
+	}
+}
+
+func TestUnsettled_OneUncheckedPartBlocksItsState(t *testing.T) {
 	f := newFixture(t, perStateCheck)
 	addAll(t, f, "fail")
-	body := f.body(t)
-	yes := func(_, _, _, part, prop string) bool { return part == "colour" && prop == "differs" }
-	if got := Unsettled(f.project, unsettledAddr, body, f.repo, "", yes); got != "" {
-		t.Fatalf("approved fail is unsettled:\n%s", got)
-	}
-	no := func(_, _, _, _, _ string) bool { return false }
-	if got := Unsettled(f.project, unsettledAddr, body, f.repo, "", no); !strings.Contains(got, "unapproved difference") {
-		t.Fatalf("unapproved fail:\n%s", got)
+	o := f.options("unchecked")
+	o.State, o.Part, o.Note = "down", "strip", "no browser"
+	writeResult(t, f, o)
+	got := f.unsettled(t, f.repo, "")
+	if !strings.Contains(got, "not checked") || !strings.Contains(got, "down 390px part strip: unchecked") ||
+		strings.Contains(got, "part pill") {
+		t.Fatalf("got:\n%s", got)
 	}
 }
 
@@ -104,7 +178,7 @@ func TestUnsettled_NoWorktreeIsUnsettledEvenWithResults(t *testing.T) {
 	f := newFixture(t, perStateCheck)
 	addAll(t, f, "pass")
 	got := f.unsettled(t, "", "")
-	if !strings.Contains(got, "no worktree, so no result can be fresh") || !strings.Contains(got, "gx tickets mock add") {
+	if !strings.Contains(got, "no worktree, so no result can be fresh") || !strings.Contains(got, "gx tickets mock check") {
 		t.Fatalf("got:\n%s", got)
 	}
 }
@@ -151,7 +225,7 @@ func TestUnsettled_HandedStateIsSkipped(t *testing.T) {
 func TestUnsettled_NamesTheForkRouteBesidesMockAdd(t *testing.T) {
 	f := newFixture(t, perStateCheck)
 	got := f.unsettled(t, f.repo, "")
-	for _, want := range []string{"mock add", "fork a child ticket", "gx tickets mock hand-over"} {
+	for _, want := range []string{"mock check", "fork a child ticket", "gx tickets mock hand-over"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("lacks %q:\n%s", want, got)
 		}
@@ -161,7 +235,7 @@ func TestUnsettled_NamesTheForkRouteBesidesMockAdd(t *testing.T) {
 func TestUnsettled_PremiseRejectedAsksThePerson(t *testing.T) {
 	f := newFixture(t, perStateCheck)
 	got := f.unsettled(t, f.repo, "bug cannot happen")
-	if !strings.Contains(got, "gx tickets ask") || strings.Contains(got, "mock add") {
+	if !strings.Contains(got, "gx tickets ask") || strings.Contains(got, "gx tickets mock check") {
 		t.Fatalf("got:\n%s", got)
 	}
 }

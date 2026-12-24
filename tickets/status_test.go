@@ -62,6 +62,7 @@ func TestTicket_ShowsCommitlessSuffix(t *testing.T) {
 		{"ci-fix, commitless", "ci-fix", true, false},
 		{"pr-text, commitless", "pr-text", true, false},
 		{"judge, commitless", "judge", true, false},
+		{"mock-review, commitless", "mock-review", true, false},
 	}
 
 	for _, c := range cases {

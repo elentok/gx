@@ -18,12 +18,16 @@ import (
 // the command already resolved.
 const codeReviewSkill = "gx-code-review"
 
+const mockReviewSkill = "gx-mock-review"
+
 // LaunchSkill is the skill an iteration on t starts under: workerSkill,
 // unless t's type routes it to its own skill.
 func LaunchSkill(t tickets.Ticket, workerSkill string) string {
 	switch {
 	case t.IsCodeReview():
 		return codeReviewSkill
+	case t.Type == string(schema.TypeMockReview):
+		return mockReviewSkill
 	case t.IsVerify():
 		return agent.VerifySkill
 	case t.Type == string(schema.TypePRText):

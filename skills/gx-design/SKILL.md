@@ -74,6 +74,20 @@ it as a `❓ **Q1**` card with a `gx-question` block, after the link to the mock
 prose gets no card, so the person sees only the chat and gx never marks the session Actionable.
 The turn that hands over a grilling ticket's checklist also ends with a card, asking whether the work is done.
 
+### Keeping the mock current
+
+Check the mock's state list twice:
+
+- **Before approval.** List the states from the current app and the decisions so far, before the person approves the look. Ask about a mock only after its states cover that list.
+- **After the spec.** Compare the finished spec with the mock, as [gx-to-spec](../gx-to-spec/SKILL.md) says at its Mock states list.
+
+At ticket creation (step 7), before any ticket exists, bring the prototype branch up to date with main and save the mock again ([UI.md](../gx-prototype/UI.md#from-a-route)) to a new file beside the old one. The old file is kept. Compare the two:
+
+- A difference that a named main commit explains is kept. The run's summary reports it, with links to both mocks.
+- Every other difference, and every lost approved part, is a question to the person.
+
+Then point the spec's Mock states lines at the mock that now stands.
+
 The `gx-question` block is YAML with a `type` key (`yes-no` or `options`; the denied probe round below uses `text`), never JSON and never
 free fields such as `id`, `question` or `recommendation`. The format is in
 [gx-tracker-questions.md](../gx-tracker-questions.md) "The question block"; the block holds no question text key. A block with unknown fields

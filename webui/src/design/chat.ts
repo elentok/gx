@@ -7,6 +7,7 @@ import {
   type SessionRoundCard,
 } from "../generated/server"
 import { fetchJson, fetchJsonWithMessage, useDetail, type DetailResult } from "../ticket/detail"
+import type { Picture } from "../ui/compare/Compare"
 import type { QuestionChoice } from "../ui/question-sheet/round"
 
 export type FetchChat = (sessionId: string) => Promise<DetailResult<SessionChatResponse>>
@@ -66,7 +67,10 @@ const roundCardOf = (chat: SessionChatResponse | null | undefined) =>
   chat?.questions.find((c) => c.source === CardSourceRound)
 
 /** A round card whose options may also carry what an Option preview card shows. */
-export type SheetCard = Omit<SessionRoundCard, "options"> & { options?: QuestionChoice[] }
+export type SheetCard = Omit<SessionRoundCard, "options"> & {
+  options?: QuestionChoice[]
+  pictures?: Picture[]
+}
 
 /** A card's questions as the sheet's cards. A question with no label is named by its place, so answers never collide. */
 export const sheetCardsOf = (card: QuestionCard | undefined): SheetCard[] =>
@@ -89,6 +93,7 @@ export const sheetCardsOf = (card: QuestionCard | undefined): SheetCard[] =>
     highlighted: q.highlighted,
     links: q.links,
     note: q.note,
+    pictures: q.pictures,
   }))
 
 /** The printed round's questions, as the sheet's cards; empty when no round is open. */

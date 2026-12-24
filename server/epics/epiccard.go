@@ -70,6 +70,7 @@ var claimedPhaseWords = []struct {
 	{"Resolving conflicts", []schema.TicketType{schema.TypeConflictResolution, schema.TypeTrunkConflict}},
 	{"Code-reviewing", []schema.TicketType{schema.TypeCodeReview}},
 	{"Verifying", []schema.TicketType{schema.TypeVerify}},
+	{"Mock review", []schema.TicketType{schema.TypeMockReview}},
 }
 
 // claimedPhase is the bare word of a running epic, from its claimed tickets.

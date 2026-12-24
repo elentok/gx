@@ -138,6 +138,9 @@ const (
 	// TypeJudge is system-generated only: a commitless one-off that judges one
 	// follow-up.
 	TypeJudge TicketType = "judge"
+	// TypeMockReview is system-generated only: a commitless ticket that holds an
+	// epic for the Person's look at the built screens against its mocks.
+	TypeMockReview TicketType = "mock-review"
 )
 
 // MinExpectedContextWindow is the smallest non-zero expected_context_window.
@@ -160,6 +163,7 @@ var validTypes = map[TicketType]bool{
 	TypeCIFix:              true,
 	TypePRText:             true,
 	TypeJudge:              true,
+	TypeMockReview:         true,
 }
 
 // Valid reports whether t is one of the canonical type values.
@@ -298,6 +302,9 @@ type Ticket struct {
 	// directly — research/grilling/code-review tickets are commitless by
 	// type, without needing the flag set explicitly.
 	Commitless bool
+	// BehaviourChanged is a fix ticket's report: "yes", "no" or "" when it
+	// reported nothing, which is not the same as "no".
+	BehaviourChanged string
 	// Notify asks the server to send the ticket's ## Result to chat when it
 	// merges; pauses notify regardless. Set by a one-off submit's --notify.
 	Notify bool
@@ -472,7 +479,7 @@ type MuteRecord struct {
 // a real spike/scaffold commit as its actual output, so it stays on the
 // crash-recovery path like TypeImplement unless explicitly flagged.
 func (t Ticket) IsCommitless() bool {
-	return t.Commitless || t.Type == TypeResearch || t.Type == TypeGrilling || t.Type == TypeCodeReview || t.Type == TypeConflictResolution || t.Type == TypePrompt || t.Type == TypeInvestigate || t.Type == TypeEvolve || t.Type == TypeMerge || t.Type == TypeDiagnose || t.Type == TypeVerify || t.Type == TypeTrunkConflict || t.Type == TypeCIFix || t.Type == TypePRText || t.Type == TypeJudge
+	return t.Commitless || t.Type == TypeResearch || t.Type == TypeGrilling || t.Type == TypeCodeReview || t.Type == TypeConflictResolution || t.Type == TypePrompt || t.Type == TypeInvestigate || t.Type == TypeEvolve || t.Type == TypeMerge || t.Type == TypeDiagnose || t.Type == TypeVerify || t.Type == TypeTrunkConflict || t.Type == TypeCIFix || t.Type == TypePRText || t.Type == TypeJudge || t.Type == TypeMockReview
 }
 
 // IsCollectBody reports whether a verify ticket's body marks it as the collect
@@ -528,6 +535,9 @@ func Validate(t Ticket) error {
 		errs = append(errs, fmt.Errorf("type: %q was renamed to %q, run `gx tickets migrate`", t.Type, TypeImplement))
 	} else if !t.Type.Valid() {
 		errs = append(errs, fmt.Errorf("type: invalid type %q", t.Type))
+	}
+	if t.BehaviourChanged != "" && t.BehaviourChanged != "yes" && t.BehaviourChanged != "no" {
+		errs = append(errs, fmt.Errorf("behaviour_changed: must be yes or no, got %q", t.BehaviourChanged))
 	}
 	if t.ExpectedContextWindow < 0 {
 		errs = append(errs, fmt.Errorf("expected_context_window: must be non-negative, got %d", t.ExpectedContextWindow))

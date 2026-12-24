@@ -40,11 +40,11 @@ func newHandOverFixture(t *testing.T) handOverFixture {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
 	mock := filepath.Join(root, "01.html")
-	if err := os.WriteFile(mock, []byte("<html>"), 0o644); err != nil {
+	if err := os.WriteFile(mock, []byte(`<div data-mock-state="down"><b data-mock-part="pill"></b><i data-mock-part="strip"></i></div>`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	result := mockresults.Result{File: mock, State: "down", Width: "390", Part: "pill", Verdict: "fail",
-		Binding: "web:", MockHash: mockresults.MockHash(mock), Note: "pill border-radius"}.Line()
+		Binding: "web:", MockHash: mockresults.Hashes{}.Of(mock, "down", false, nil), Note: "pill border-radius"}.Line()
 	body := "# T\n\n## Mock check\n\n- `" + mock + "`, down, 390px, parts: pill, strip\n\n## Mock results\n\n" + result + "\n"
 	issues := filepath.Join(project, "epic", "issues")
 	f := handOverFixture{cwd: repo, mock: mock,
@@ -136,7 +136,7 @@ func TestMockHandOver_CommitlessFinishRefusedWithForkAdvice(t *testing.T) {
 	if err == nil {
 		t.Fatal("commitless finish with an unsettled state succeeded")
 	}
-	for _, want := range []string{"gx tickets mock hand-over", "fork a child ticket", "gx tickets mock add"} {
+	for _, want := range []string{"gx tickets mock hand-over", "fork a child ticket", "gx tickets mock check"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("refusal lacks %q:\n%v", want, err)
 		}

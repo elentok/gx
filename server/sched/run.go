@@ -50,6 +50,7 @@ type claimed struct {
 	leafBase  string
 	answered  string
 	entry     runs.TrackedRun
+	manual    bool // a person's claim, which no hold stops
 }
 
 // claim resolves the base and writes the claim. A nil claimed with a nil error
@@ -164,6 +165,9 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 			dropReservation(l, ticketAddr, entry.StartedAt)
 		}
 	}()
+	if t.IsMockReview() && !l.Mocks.Run(c.root, ticket, t, dir, repo, epics, agentKind, c.manual, l.handBackStopped) {
+		return false, nil
+	}
 	if err := budget.ClearLongTicketMark(t.Path); err != nil {
 		l.Log.Warn("clear long-ticket mark", "ticket", ticketAddr, "err", err)
 	}
@@ -778,8 +782,8 @@ func (l *Launcher) settleRun(rc runContext, err error) {
 		l.Log.Info("attempt cancelled", "ticket", ticketAddr, "reason", out.Reason)
 		return
 	}
-	if out.Released {
-		// Neither a pause nor a finish: the ticket waits in the queue on its blocker.
+	if out.Released || out.Announced {
+		// Waiting on its blocker, or in a pause already told: nothing left to say.
 		l.cleanupAgent(deps.Runner, run, ticketAddr)
 		l.Events.Publish(wire.EventTicketChanged, ticketAddr)
 		return

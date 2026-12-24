@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elentok/gx/mockapprovals"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets/schema"
@@ -33,11 +34,21 @@ func (o *Ops) Ask(req wire.QueueRequest) (wire.QueueResult, error) {
 			Block:   ticketlog.QuestionBlock(req.Text),
 			Handoff: q.Handoff,
 		}
+		// The pictures go on the event, so they are found before the append, but
+		// their error waits until the key is known to be good.
+		pictures, savePictures, pictureErr := mockapprovals.RemovalPictures(ref.ProjectDir, ref.Ticket.Path, q)
+		ev.Pictures = pictures
 		_, err := ticketlog.AppendLogIf(ref.Ticket.Path, ev, func(events []ticketlog.LogEvent) error {
 			if ticketlog.OpenQuestion(events) != nil {
 				return errQuestionOpen
 			}
-			return checkAskKey(ref, q, events)
+			if err := checkAskKey(ref, q, events); err != nil {
+				return err
+			}
+			if pictureErr != nil {
+				return pictureErr
+			}
+			return savePictures()
 		})
 		if res, ok := askKeyRefusal(err); ok {
 			return res, nil

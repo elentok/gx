@@ -72,7 +72,7 @@ test("200. Settings page, global journey (+201)", async ({ page, start }) => {
   const before = await fixture.globalConfig()
 
   // The sidebar lists the seven global categories (Project and Checks hold project-only keys).
-  const categories = page.locator('nav[data-mock-part="sidebar"] button[aria-expanded]')
+  const categories = page.locator('nav[data-mock-part="settings-nav"] button[aria-expanded]')
   await expect(categories).toHaveCount(7)
   for (const name of [
     "Agents",
@@ -286,8 +286,10 @@ test("200. Settings page, global journey (+201)", async ({ page, start }) => {
   await opener(strongest).click()
   await expect(picker).toBeVisible()
   // An effort step writes the effort key and the picker stays open.
+  const effortBefore = (await strongestKeys())?.effort
   await picker.getByRole("button", { name: "Lower effort" }).click()
-  await expect.poll(async () => (await strongestKeys())?.effort).toBeTruthy()
+  // The key can already hold a value, so wait for the write to change it.
+  await expect.poll(async () => (await strongestKeys())?.effort).not.toBe(effortBefore)
   await expect(picker).toBeVisible()
   const effort = (await strongestKeys())?.effort as string
   expect((await strongestKeys())?.model).toBeUndefined()

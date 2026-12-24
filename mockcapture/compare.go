@@ -1,0 +1,149 @@
+package mockcapture
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"image/png"
+
+	"github.com/elentok/gx/tickets/mockreview"
+)
+
+// CompareRequest is one stored state to compare with a running page.
+type CompareRequest struct {
+	// File is the mock file that State was parsed from.
+	File  string
+	State State
+	Parts []string
+	// URL is the running page. SignIn is as in StateOpen.
+	URL, SignIn string
+}
+
+// ComparedPart is one listed part.
+type ComparedPart struct {
+	Name string
+	// InvalidMock is "missing", "hidden" or "duplicated" when the mock cannot
+	// be compared, else empty.
+	InvalidMock string
+	// Differences leave the picture names empty.
+	Differences []mockreview.Difference
+}
+
+// Picture is a PNG and its pixel size.
+type Picture struct {
+	PNG  []byte
+	Size mockreview.Size
+}
+
+// Compared is the result of CompareState. The pictures are empty when no listed
+// part is valid in the mock. Beside a *StateFailure only Mock is set.
+type Compared struct {
+	Parts       []ComparedPart
+	Mock, Build Picture
+}
+
+// CompareState opens the built page at the state and compares it with the mock.
+// A state that did not open, or a page with none of the parts, is a
+// *StateFailure.
+func CompareState(ctx context.Context, b Browser, req CompareRequest) (Compared, error) {
+	var out Compared
+	wanted := unique(req.Parts)
+	report := lookReport{counts: make(map[string]int)}
+	read := func(parts []lookPart) (lookResult, error) {
+		result, err := openAndRead(ctx, b, req, parts)
+		if err != nil {
+			return result, err
+		}
+		if out.Mock, err = picture(result.MockPNG); err != nil {
+			return result, fmt.Errorf("mock picture: %w", err)
+		}
+		if out.Build, err = picture(result.BuiltPNG); err != nil {
+			return result, fmt.Errorf("build picture: %w", err)
+		}
+		return result, nil
+	}
+	problems, err := lookState(LookRequest{ShootRequest: ShootRequest{Parts: wanted}}, req.State, wanted, &report, read)
+	if err != nil {
+		var failure *StateFailure
+		if !errors.As(err, &failure) {
+			return Compared{}, err
+		}
+		mock, shotErr := mockPicture(ctx, b, req, wanted)
+		if shotErr != nil {
+			err = errors.Join(err, fmt.Errorf("mock picture: %w", shotErr))
+		}
+		return Compared{Mock: mock}, err
+	}
+	// The other problems are invalid mock parts, which each part reports.
+	var wrong *wrongPageError
+	if errors.As(errors.Join(problems...), &wrong) {
+		return Compared{Mock: out.Mock}, &StateFailure{Kind: "open", Message: wrong.Error()}
+	}
+	for _, name := range wanted {
+		part := ComparedPart{Name: name}
+		for _, row := range report.differences {
+			switch {
+			case row.part != name:
+			case row.verdict == "invalid-mock":
+				part.InvalidMock = row.actual
+			default:
+				part.Differences = append(part.Differences, mockreview.Difference{
+					Part: name, Property: row.property,
+					MockValue: row.expected, BuiltValue: row.actual,
+					MockBox: row.at.mock, BuiltBox: row.at.built,
+				})
+			}
+		}
+		out.Parts = append(out.Parts, part)
+	}
+	return out, nil
+}
+
+// openAndRead runs the compare script as the step of the opened state.
+func openAndRead(ctx context.Context, b Browser, req CompareRequest, parts []lookPart) (lookResult, error) {
+	var result lookResult
+	job, cleanup, err := newLookJob(req.File, req.State, parts)
+	if err != nil {
+		return result, err
+	}
+	defer cleanup()
+	job.Measure = true
+	step, err := job.script()
+	if err != nil {
+		return result, err
+	}
+	clicks := req.State.BuildClicks
+	if clicks == nil {
+		clicks = req.State.Clicks
+	}
+	err = OpenState(ctx, b, StateOpen{
+		URL: req.URL, Width: req.State.Width, Height: req.State.Height,
+		Clicks: clicks, SignIn: req.SignIn, Step: step,
+	}, &result)
+	return result, err
+}
+
+// mockPicture takes the mock's shot for a state the build did not open: the
+// compare script needs a page to run on, so it gets a blank one.
+func mockPicture(ctx context.Context, b Browser, req CompareRequest, wanted []string) (Picture, error) {
+	req.URL, req.SignIn = "about:blank", ""
+	req.State.Clicks, req.State.BuildClicks = nil, nil
+	parts := make([]lookPart, len(wanted))
+	for i, name := range wanted {
+		parts[i] = lookPart{Name: name}
+	}
+	result, err := openAndRead(ctx, b, req, parts)
+	if err != nil {
+		return Picture{}, err
+	}
+	return picture(result.MockPNG)
+}
+
+func picture(data []byte) (Picture, error) {
+	config, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return Picture{}, err
+	}
+	return Picture{PNG: data, Size: mockreview.Size{Width: config.Width, Height: config.Height}}, nil
+}

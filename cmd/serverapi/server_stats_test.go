@@ -416,7 +416,7 @@ func TestServerStats_JSONHoldsClaudeUsageLikeTheEndpoint(t *testing.T) {
 				seen = d
 			}
 		}
-		other := claudeusage.Group{}
+		other := claudeusage.UsageGroup{}
 		for _, g := range seen.Groups {
 			if g.Group == tokenledger.GroupOther {
 				other = g

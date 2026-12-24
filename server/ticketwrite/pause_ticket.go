@@ -30,6 +30,13 @@ func (w *Writer) PauseWithoutRecovery(scratchDir string, addr tickets.Address, t
 	return w.pause(scratchDir, addr, ticketPath, kind, reason, run, w.sendDetail, ticketops.PauseOpts{Headline: true})
 }
 
+// PauseSilently is PauseWithoutRecovery for a pause the Person was already told
+// of: nothing goes to any channel.
+func (w *Writer) PauseSilently(scratchDir string, addr tickets.Address, ticketPath string, kind events.Kind, reason string, run runs.Run) error {
+	quiet := func(tickets.Address, string, events.Kind, string) {}
+	return w.pause(scratchDir, addr, ticketPath, kind, reason, run, quiet, ticketops.PauseOpts{Headline: true})
+}
+
 func (w *Writer) pause(scratchDir string, addr tickets.Address, ticketPath string, kind events.Kind, reason string, run runs.Run, announce func(tickets.Address, string, events.Kind, string), opts ticketops.PauseOpts) error {
 	if err := ticketops.Pause(scratchDir, addr.Epic, addr.ID, ticketPath, kind, reason, run.PauseEvent(), opts); errors.Is(err, ticketops.ErrPauseDone) {
 		w.d.Log.Warn("pause refused: ticket is done", "ticket", addr.String(), "kind", kind, "reason", reason)

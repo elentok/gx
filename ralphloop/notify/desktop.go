@@ -17,6 +17,9 @@ type Target struct {
 	// Answer opens a Ticket's answer page instead of its detail page. The tag
 	// ignores it, so the push still replaces the ticket's earlier one.
 	Answer bool
+	// MockReview is the "project:epic" whose mock review page opens instead of a
+	// Ticket's detail page. The tag ignores it, as it does Answer.
+	MockReview string
 	// Page is a fixed app route, such as "/settings/claude".
 	Page string
 	// FollowUps opens the Follow-ups page; a ticket, epic, Design or session wins.
@@ -26,6 +29,8 @@ type Target struct {
 // Path is the web route of the target, the one Push and Desktop both send.
 func (t Target) Path() string {
 	switch {
+	case t.MockReview != "":
+		return "/e/" + t.MockReview + "/mock-review"
 	case t.Ticket != "" && t.Answer:
 		return "/answer/" + t.Ticket
 	case t.Ticket != "":
@@ -103,15 +108,23 @@ func ticketTarget(project, epic, identifier string) Target {
 }
 
 // pauseTarget is ticketTarget for a pause push: a self-reported pause whose
-// latest question round is open goes to the answer page. A failed read of the
-// ticket or its log keeps the detail page.
+// latest question round is open goes to the answer page, and a paused mock
+// review goes to its review page. A failed read of the ticket or its log keeps
+// the detail page.
 func pauseTarget(project, epic, ticketPath, identifier string) Target {
 	t := ticketTarget(project, epic, identifier)
 	if ticketPath == "" || identifier == "" {
 		return t
 	}
 	tk, err := schema.ParseTicket(ticketPath)
-	if err != nil || tk.PauseReason != schema.PauseSelfReported {
+	if err != nil {
+		return t
+	}
+	if tk.PauseReason == schema.PauseMockReview {
+		t.MockReview = project + ":" + epic
+		return t
+	}
+	if tk.PauseReason != schema.PauseSelfReported {
 		return t
 	}
 	evs, err := ticketlog.ReadLog(ticketPath)

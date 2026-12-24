@@ -4,6 +4,8 @@ import type { Tone } from "../tone"
 
 interface CardProps {
   title?: string
+  /** Makes the title a heading that code can focus, found by this `data-focus` name. */
+  titleFocus?: string
   /** Drawn right of the title. */
   titleControl?: ReactNode
   /** Less space under the title, for a card that leads with a big number. */
@@ -20,6 +22,7 @@ interface CardProps {
 
 export function Card({
   title,
+  titleFocus,
   titleControl,
   tightTitle,
   tone = "muted",
@@ -34,7 +37,13 @@ export function Card({
       : ({ display: "flex", flexDirection: "column", minH: "0" } as const)
   const capped = column && { ...column, maxH: maxHeight }
   const heading = title && (
-    <Text fontFamily="condensed" fontSize="lg" fontWeight="600" mb={tightTitle ? "1" : "2"}>
+    <Text
+      {...(titleFocus && { as: "h2", "data-focus": titleFocus, tabIndex: -1 })}
+      fontFamily="condensed"
+      fontSize="lg"
+      fontWeight="600"
+      mb={tightTitle ? "1" : "2"}
+    >
       {title}
     </Text>
   )

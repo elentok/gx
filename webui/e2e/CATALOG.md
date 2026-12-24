@@ -567,7 +567,7 @@ worker outcome maps to ticket status, why fixture CLI writes land late, how to s
 and "read `test-results/**/error-context.md` first on a locator failure".
 
 The suite is capped by `maxFlows` in `playwrightguard/budget_test.go`, which equals the number of
-`test(` calls in `*.e2e.ts` (129). Before you add a flow, add a step to a flow on the same scenario
+`test(` calls in `*.e2e.ts` (136). Before you add a flow, add a step to a flow on the same scenario
 (see `gx-only-e2es`) and keep this file and `maxFlows` in step with the code.
 
 A flow's title starts with its plan number. A flow that absorbed others lists their numbers in its
@@ -579,6 +579,15 @@ Each entry below is one `test(` and says what the flow covers. The file holds th
 assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-helpers.ts`.
 
 ## Epics and design (`epics`, `design`, `design-page`, `newdesign`, `united`, `dirty-trunk`)
+
+- **278. Mock review: answer and finish** (`mockreview.e2e.ts`; scenario `mock-review`)
+  - At 1280 and 390 px: the sidebar's "Needs you" row, then the epic page strip's "Review mocks", reach the review.
+  - A group answer, "Answer each screen" (one screen each way, so "Mixed") and "Undo update"; a reload keeps them.
+  - "Finish review" shows the summary with three fix tickets, and `gx tickets show` reads the first.
+- **279. Mock review: zoom, pan and scroll** (`mockreview.e2e.ts`; scenario `mock-review`)
+  - At 390 and 1280 px with touch: at Fit the wheel and a swipe scroll the page, and a drag leaves the picture.
+  - Zoomed: a drag and a swipe pan without scrolling; all four views stay zoomed and keep the pan.
+  - The slider's "Split" drags by mouse and touch without moving the picture; "Fit" gives scrolling back.
 
 ### `oneoffs.e2e.ts`
 
@@ -1688,8 +1697,9 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - (last, `mockcapture/capture.js` on the `mockcapture/testdata` pages in a second page, no gx app: the capture of
     `full.html` leaves the live page untouched; the saved document opens at the saved scroll with the root and `body`
     attributes, the portal menu, the form values (no password), the frozen hover and focus styles, `data:` images, an
-    empty comment between text nodes, no switcher and no script but the scroll line, and requests only itself; two
-    rendered parts of one name and a missing style sheet make the capture throw).
+    empty comment between text nodes, no switcher and no script but the scroll line, and requests only itself; the
+    saved copy of `scrolled-boxes.html` opens with each inner box at its scroll, a negative offset and a smooth
+    scrolling box included; two rendered parts of one name and a missing style sheet make the capture throw).
 - **`context-window.e2e.ts`:** **202. Context badge (stories 1 to 28)**
   - (scenario `context-window`, 1280 px: the badge on Agents and Design composers; "70K" after a usage line with
     no reload, the ring fill grows, a tone per level, the popover (click) reading "N of 130K smart zone"; a fresh

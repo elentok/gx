@@ -168,7 +168,9 @@ func askKeyRefusal(err error) (wire.QueueResult, bool) {
 	switch {
 	case errors.Is(err, mockapprovals.ErrDeclined):
 		return queue.Refusal(mockapprove.ReasonAskDeclined, err.Error()), true
-	case errors.Is(err, mockapprovals.ErrUnknownDifference), errors.Is(err, mockapprovals.ErrUnknownUnit), errors.Is(err, mockapprovals.ErrBothKeys):
+	case errors.Is(err, mockapprovals.ErrUnknownDifference), errors.Is(err, mockapprovals.ErrDifferenceWaits),
+		errors.Is(err, mockapprovals.ErrUnknownUnit), errors.Is(err, mockapprovals.ErrBothKeys),
+		errors.Is(err, mockapprovals.ErrNoPictures):
 		return queue.Refusal(mockapprove.ReasonAskKey, err.Error()), true
 	}
 	return wire.QueueResult{}, false

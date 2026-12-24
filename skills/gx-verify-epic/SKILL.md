@@ -118,21 +118,16 @@ A part skips this step: it runs the Verification entries in its ticket.
 **Mock states lines.** These steps apply only when the part (or lone ticket) has Mock states lines.
 With none, skip this block: the epic verifies as before.
 
-- Check each line like a story. Start its fixture scenario, screenshot the mock's state section
-  and the built page at the line's width, and compare them by eye, following
-  [gx-ui-check/MOCK-CHECK.md](../gx-ui-check/MOCK-CHECK.md).
+- Check each line like a story, following
+  [gx-ui-check/MOCK-CHECK.md](../gx-ui-check/MOCK-CHECK.md). For a web mock run
+  `gx tickets mock check <addr>`; a terminal mock is compared by hand
+  ([Verified section](#verified-section)). You may repair a state as its "Web mocks" section says.
 - `unchecked` with a reason, `needs human` and a blocked precondition are for stories, not Mock rows.
 - A missing mock file, or a state you cannot reach, is a finding with a fix ticket (its
-  `## Mock check` makes it reachable). The row stays unsettled; never record `unchecked`.
-- Record one `gx tickets mock add` call per mock, state, width and part
-  ([Verified section](#verified-section)). gx writes the row's `## Results` line and `## Verified`
-  entry.
-- A kept mock difference does not go under `## Spec deviations`. A `fail` whose every difference has
-  a `## Mock approvals` line is settled. Any other difference is a finding with a fix ticket.
-- The gate block message lists each unapproved `fail`. Run `gx tickets ask` for each, in any round.
-  Never approve a difference yourself.
-- Give the `gx-question` block `difference: "<state> | <part> | <property>"` or
-  `unit: "<state> | <part>"`; `gx tickets mock-approve <addr> --question N [--remove-unit]` applies it.
+  `## Mock check` makes it reachable).
+- Screen results do not block a round. Never ask to approve a difference. A difference with no
+  `## Mock approvals` line that is a build error is a finding with a fix ticket; the rest stay for
+  the mock review. A kept difference does not go under `## Spec deviations`.
 
 **Part.** Record each story in your own ticket only, right after you check it, with one call
 ([Verified section](#verified-section)) and the spec's story numbers. When one run covers several
@@ -193,8 +188,9 @@ gx tickets verified add <addr> --unit 'Story <n>' --verdict pass|fail|unchecked 
 - `<note>`: the covering check, failure or reason.
 - Copy `--unit` from the unit key in `## Stories`; never edit `## Stories`. A mismatch exits 1 and
   lists the valid keys.
-- `verified add` refuses a Mock states unit. Record each part of a row with
-  `gx tickets mock add <addr> --mock <file> --state <s> --width <w> --part <p> --verdict pass|fail`.
+- `verified add` refuses a Mock states unit. `gx tickets mock check <addr>` records a web row.
+  Record each part of a terminal row with
+  `gx tickets mock add <addr> --terminal --mock <file> --state <s> --width <w> --part <p> --verdict pass|fail`.
   A `pass` takes `--png` twice (mock shot, built shot). A `fail` takes `--note`, one
   `<part> <property>` line per difference. gx refuses `--mock-label`.
 - A second call for a unit or a label replaces its line and entry. Findings and `[history]` entries

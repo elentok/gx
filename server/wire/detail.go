@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/wire/diffwire"
+	"github.com/elentok/gx/server/wire/mockreview"
 )
 
 // Actions the detail route offers. The server decides them; the UI renders them.
@@ -50,31 +51,30 @@ type DetailOption struct {
 	Consequence string `json:"consequence,omitempty"`
 }
 
-// DetailRound is one pause round. The earlier rounds fill only Seq, By, Summary
-// and Outcome; the latest fills the rest.
+// DetailRound is a pause round; only the latest fills more than the first four.
 type DetailRound struct {
 	Seq     int    `json:"seq"`
 	By      string `json:"by"`
 	Summary string `json:"summary"`
 	Outcome string `json:"outcome"`
 
-	Kind        string         `json:"kind,omitempty"`
-	Text        string         `json:"text,omitempty"`
-	Block       string         `json:"block,omitempty"`
-	Handoff     string         `json:"handoff,omitempty"`
-	Options     []DetailOption `json:"options,omitempty"`
-	Recommended string         `json:"recommended,omitempty"`
-	Links       []QuestionLink `json:"links,omitempty"`
-	Yes         string         `json:"yes,omitempty"`
-	No          string         `json:"no,omitempty"`
+	Kind        string                      `json:"kind,omitempty"`
+	Text        string                      `json:"text,omitempty"`
+	Block       string                      `json:"block,omitempty"`
+	Handoff     string                      `json:"handoff,omitempty"`
+	Options     []DetailOption              `json:"options,omitempty"`
+	Recommended string                      `json:"recommended,omitempty"`
+	Links       []QuestionLink              `json:"links,omitempty"`
+	Yes         string                      `json:"yes,omitempty"`
+	No          string                      `json:"no,omitempty"`
+	Pictures    []mockreview.ComparePicture `json:"pictures,omitempty"`
 
 	// Answer is the pause.answer that ended the round.
 	Answer *DetailAnswer `json:"answer,omitempty"`
 	// ClosedReason is the pause.closed reason of a round no answer ended.
 	ClosedReason string `json:"closed_reason,omitempty"`
 
-	// PromptedAt is when a person last prompted the running agent of this open
-	// round, and Prompt is the line the web shows for it.
+	// PromptedAt: a person's last prompt to this open round's agent; Prompt shows it.
 	PromptedAt *time.Time `json:"prompted_at,omitempty"`
 	Prompt     string     `json:"prompt,omitempty"`
 }

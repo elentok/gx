@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"image"
-	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -282,38 +280,31 @@ func TestAgentContextNote_UnsettledMockStatesAddALine(t *testing.T) {
 		repo, _, _ := mockWorktree(t, check)
 		text := contextNoteText(t, contextNoteRunIn(t, t.TempDir(), contextPayloadAt("s-1", contextTranscript(t, 90_000), repo)))
 		base, line, _ := strings.Cut(text, "\n")
-		if base != contextNote || !strings.Contains(line, " "+want+" unsettled") || !strings.Contains(line, "not finishing steps") {
+		if base != contextNote || !strings.Contains(line, " "+want+" unchecked") || !strings.Contains(line, "mock states. They are not finishing steps") {
 			t.Errorf("%s states: note = %q", want, text)
 		}
 	}
 }
 
-func TestAgentContextNote_SettledMockStateIsNotCounted(t *testing.T) {
+func TestAgentContextNote_FailedMockStateIsNotCounted(t *testing.T) {
 	t.Parallel()
-	repo, project, ticket := mockWorktree(t, "- {mock}, down, 390px, parts: pill, strip")
-	shot := filepath.Join(t.TempDir(), "shot.png")
-	var buf bytes.Buffer
-	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
-	for i := range img.Pix {
-		img.Pix[i] = byte(i * 7 % 251)
-	}
-	if err := png.Encode(&buf, img); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(shot, buf.Bytes(), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	err := mockresults.Add(mockresults.AddOptions{
-		TicketPath: ticket, WorktreeDir: repo, ProjectDir: project,
-		Mock: filepath.Join(project, "demo", "mocks", "01.html"), State: "down", Width: "390", Part: "pill", Verdict: "pass", PNGs: []string{shot, shot},
-	})
+	repo, project, ticket := mockWorktree(t, "- {mock}, down, 390px, parts: pill\n- {mock}, up, 390px, parts: pill")
+	ids, err := mockresults.CurrentIDs(repo)
 	if err != nil {
 		t.Fatal(err)
 	}
+	mock := filepath.Join(project, "demo", "mocks", "01.html")
+	line := mockresults.Result{File: mock, State: "down", Width: "390", Part: "pill", Verdict: "fail",
+		Binding: "web:" + ids.Web, MockHash: mockresults.Hashes{}.Of(mock, "down", false, nil), Note: "pill colour"}.Line()
+	body, err := os.ReadFile(ticket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testutil.WriteFile(t, project, "demo/issues/02-t.md", string(body)+"\n## "+mockresults.Heading+"\n\n"+line+"\n")
 	state := t.TempDir()
 	payload := contextPayloadAt("s-1", contextTranscript(t, 90_000), repo)
-	if text := contextNoteText(t, contextNoteRunIn(t, state, payload)); !strings.Contains(text, " 1 unsettled") {
-		t.Errorf("note = %q, want 1 unsettled", text)
+	if text := contextNoteText(t, contextNoteRunIn(t, state, payload)); !strings.Contains(text, " 1 unchecked") {
+		t.Errorf("note = %q, want 1 unchecked", text)
 	}
 	if out := contextNoteRunIn(t, state, payload); out != "" {
 		t.Errorf("second call printed %q, want none", out)

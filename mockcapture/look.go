@@ -16,6 +16,8 @@ import (
 	"unicode"
 
 	"github.com/elentok/gx/server/web"
+	"github.com/elentok/gx/tickets/mockresults"
+	"github.com/elentok/gx/tickets/mockreview"
 )
 
 //go:embed look.js
@@ -26,6 +28,9 @@ var lookScript string
 type LookRequest struct {
 	ShootRequest
 	Rows bool
+	// allowTouch lets the package's own browser tests compare a touch state on
+	// a page that has no touch.
+	allowTouch bool
 }
 
 type lookJob struct {
@@ -36,6 +41,12 @@ type lookJob struct {
 	Height  int               `json:"height"`
 	Section *int              `json:"section"`
 	Parts   []lookPart        `json:"parts"`
+	// Highlight keeps hover, focus and active highlights on both sides.
+	Highlight bool `json:"highlight"`
+	// Measure also returns the box of every element and a picture of each side.
+	Measure bool `json:"measure"`
+	// SettleMs is how long either page may keep changing.
+	SettleMs int64 `json:"settleMs"`
 }
 
 type lookPart struct {
@@ -46,13 +57,50 @@ type lookReading struct {
 	Status string            `json:"status"`
 	Values map[string]string `json:"values"`
 	Tree   []lookNode        `json:"tree"`
+	// Moot names the values that cannot change the screen on this element.
+	Moot []string `json:"moot"`
+	// Sample is a part inside a data-mock-sample element. HoldsSample is one
+	// with sample content in it.
+	Sample      bool `json:"sample"`
+	HoldsSample bool `json:"holds_sample"`
+	// OwnText is the text of the part's own text nodes.
+	OwnText string `json:"own_text"`
+	// Rect is where the element is on its side's picture.
+	Rect mockreview.Box `json:"rect"`
 }
 
 // lookNode is a visible descendant of a hooked part that has a look of its own.
 type lookNode struct {
 	Tag    string            `json:"tag"`
 	Values map[string]string `json:"values"`
+	Sample bool              `json:"sample"`
+	Moot   []string          `json:"moot"`
 	Kids   []lookNode        `json:"kids"`
+	Rect   mockreview.Box    `json:"rect"`
+}
+
+// unseen reports an element that paints nothing: one side may lack it.
+func unseen(values map[string]string) bool { return values["opacity"] == "0" }
+
+// moot reports a property that changes nothing on either side.
+func moot(name string, a, b []string) bool {
+	return slices.Contains(a, name) && slices.Contains(b, name)
+}
+
+// comparison is how two readings of one property compare. Inside sample content
+// the wording and the width say nothing, so ok false drops the row.
+func comparison(name string, equal func(string, string) bool, sample bool) (func(string, string) bool, bool) {
+	switch {
+	case name == "text" && sample:
+		return nil, false
+	case name == "box" && sample:
+		return func(a, b string) bool {
+			_, a, _ = strings.Cut(a, " ")
+			_, b, _ = strings.Cut(b, " ")
+			return equal(a, b)
+		}, true
+	}
+	return equal, true
 }
 
 type lookPair struct {
@@ -60,9 +108,31 @@ type lookPair struct {
 	Built lookReading `json:"built"`
 }
 
+// lookBox is a scrolled box of the mock. Part is empty outside every part.
+type lookBox struct {
+	Part  string  `json:"part"`
+	Index int     `json:"index"`
+	Left  float64 `json:"left"`
+	Top   float64 `json:"top"`
+}
+
+type lookResult struct {
+	Parts map[string]lookPair `json:"parts"`
+	// Unmatched are the stored boxes the built page has no box for.
+	Unmatched []lookBox `json:"unmatched"`
+	// The pictures are set only for a job that measures.
+	MockPNG  []byte `json:"mock_png"`
+	BuiltPNG []byte `json:"built_png"`
+}
+
+// lookAt is where a row's element is on each side; zero where it is not.
+type lookAt struct{ mock, built mockreview.Box }
+
 // lookRow is one row outside tolerance.
 type lookRow struct {
 	state, part, property, verdict, line string
+	expected, actual                     string
+	at                                   lookAt
 }
 
 type lookReport struct {
@@ -71,6 +141,20 @@ type lookReport struct {
 	emptyStates []string
 	counts      map[string]int
 	matched     int
+}
+
+// refuseTouch refuses a touch state only where `gx tickets mock check` can take
+// over: a project without the fixture has no other way to compare it.
+func refuseTouch(dir string, states []State, allowTouch bool) error {
+	i := slices.IndexFunc(states, func(s State) bool { return Touch(s.Width) })
+	if i < 0 || allowTouch {
+		return nil
+	}
+	has, _, err := mockresults.TrunkHasFixture(dir)
+	if err != nil || !has {
+		return err
+	}
+	return fmt.Errorf("state %q is %dpx wide, a touch state, and the open page has no touch: run `gx tickets mock check`", states[i].Name, states[i].Width)
 }
 
 // Look compares a mock with the built page in an open browser session.
@@ -95,6 +179,9 @@ func Look(b Browser, req LookRequest, w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if err := refuseTouch(b.Dir, states, req.allowTouch); err != nil {
+		return err
+	}
 	report := lookReport{counts: make(map[string]int)}
 	report.rows.WriteString("# gx-mock-look 2\n")
 	coverage := "complete"
@@ -104,7 +191,8 @@ func Look(b Browser, req LookRequest, w io.Writer) error {
 	var problems []error
 	for _, state := range states {
 		fmt.Fprintf(&report.rows, "\tstate\t%s\t%s\n", lookEscape.Replace(state.Name), coverage)
-		bad, err := lookState(b, req, state, wantedParts(state, req.ShootRequest, states), &report)
+		read := func(parts []lookPart) (lookResult, error) { return readLookParts(b, req.File, state, parts) }
+		bad, err := lookState(req, state, wantedParts(state, req.ShootRequest, states), &report, read)
 		if err != nil {
 			return fmt.Errorf("state %q: %w", state.Name, err)
 		}
@@ -121,7 +209,10 @@ func Look(b Browser, req LookRequest, w io.Writer) error {
 	return errors.Join(append(problems, err)...)
 }
 
-func lookState(b Browser, req LookRequest, state State, wanted []string, report *lookReport) ([]error, error) {
+// lookState adds one state's rows to the report. read measures the parts in a
+// browser and is not called when the mock has none of them.
+func lookState(req LookRequest, state State, wanted []string, report *lookReport,
+	read func([]lookPart) (lookResult, error)) ([]error, error) {
 	if len(state.Parts) == 0 {
 		report.emptyStates = append(report.emptyStates, state.Name)
 	}
@@ -133,15 +224,31 @@ func lookState(b Browser, req LookRequest, state State, wanted []string, report 
 			selected = append(selected, lookPart{Name: name})
 		}
 	}
-	var pairs map[string]lookPair
+	var result lookResult
 	if len(selected) > 0 {
 		var err error
-		pairs, err = readLookParts(b, req.File, state, selected)
+		result, err = read(selected)
 		if err != nil {
 			return nil, err
 		}
 	}
+	pairs := result.Parts
+	for _, box := range result.Unmatched {
+		name := box.Part
+		switch {
+		case name == "" && len(req.Parts) == 0:
+			name = "page"
+		case !slices.Contains(wanted, name):
+			continue
+		}
+		report.add(state.Name, name, fmt.Sprintf("scroll[%d]", box.Index),
+			fmt.Sprintf("%gpx %gpx", box.Left, box.Top), "absent", "missing",
+			lookAt{pairs[name].Mock.Rect, pairs[name].Built.Rect})
+	}
 	var problems []error
+	if missing := wrongPage(selected, pairs); len(missing) > 0 {
+		problems = append(problems, &wrongPageError{state.Name, missing})
+	}
 	for _, name := range parts {
 		pair := pairs[name]
 		var status string
@@ -159,7 +266,7 @@ func lookState(b Browser, req LookRequest, state State, wanted []string, report 
 				return nil, err
 			}
 		case "missing", "hidden", "duplicated":
-			report.add(state.Name, name, "mock-part", "present", status, "invalid-mock")
+			report.add(state.Name, name, "mock-part", "present", status, "invalid-mock", lookAt{})
 			problems = append(problems, fmt.Errorf("state %q: part %q is %s", state.Name, name, status))
 		default:
 			return nil, fmt.Errorf("browser returned invalid mock status %q for part %q", status, name)
@@ -168,57 +275,116 @@ func lookState(b Browser, req LookRequest, state State, wanted []string, report 
 	return problems, nil
 }
 
-func readLookParts(b Browser, file string, state State, parts []lookPart) (map[string]lookPair, error) {
-	job := lookJob{
-		URL: "https://" + pageHost + "/", File: file,
-		Headers: map[string]string{"content-security-policy": web.FileCSP(pageHost, nil)},
-		Width:   state.Width, Height: state.Height, Parts: parts,
-	}
-	if state.Saved {
-		file, err := tempFile("gx-mock-*.html", state.Document)
-		if err != nil {
-			return nil, err
+// wrongPageError is a built page with none of the parts the mock shows.
+type wrongPageError struct {
+	state string
+	parts []string
+}
+
+func (e *wrongPageError) Error() string {
+	return fmt.Sprintf("state %q: wrong page: none of the listed parts is on the built page: %s",
+		e.state, strings.Join(e.parts, ", "))
+}
+
+// wrongPage returns the parts the mock shows when the built page has none of them.
+func wrongPage(selected []lookPart, pairs map[string]lookPair) []string {
+	var missing []string
+	for _, part := range selected {
+		pair := pairs[part.Name]
+		if pair.Mock.Status != "present" || unseen(pair.Mock.Values) {
+			continue
 		}
-		defer os.Remove(file)
-		job.File = file
-	} else {
-		job.Section = &state.Index
+		if status := pair.Built.Status; status != "missing" && status != "hidden" {
+			return nil
+		}
+		missing = append(missing, part.Name)
 	}
-	data, err := json.Marshal(job)
+	return missing
+}
+
+func readLookParts(b Browser, file string, state State, parts []lookPart) (lookResult, error) {
+	var result lookResult
+	job, cleanup, err := newLookJob(file, state, parts)
 	if err != nil {
-		return nil, err
+		return result, err
 	}
-	code := strings.Replace(lookScript, "__JOB__", string(data), 1)
-	var result struct {
-		Parts map[string]lookPair `json:"parts"`
+	defer cleanup()
+	code, err := job.script()
+	if err != nil {
+		return result, err
 	}
 	run := b.RunCode
 	if len(code) > 64*1024 {
 		run = b.RunCodeFile
 	}
 	err = run(code, &result)
-	return result.Parts, err
+	return result, err
+}
+
+// newLookJob builds the job for one state. cleanup removes the file it may
+// write, so it must run after the script.
+func newLookJob(file string, state State, parts []lookPart) (job lookJob, cleanup func(), err error) {
+	job = lookJob{
+		URL: "https://" + pageHost + "/", File: file,
+		Headers: map[string]string{"content-security-policy": web.FileCSP(pageHost, nil)},
+		Width:   state.Width, Height: state.Height, Parts: parts,
+		Highlight: state.Highlight,
+		SettleMs:  defaultSettleLimit.Milliseconds(),
+	}
+	if !state.Saved {
+		job.Section = &state.Index
+		return job, func() {}, nil
+	}
+	job.File, err = tempFile("gx-mock-*.html", state.Document)
+	if err != nil {
+		return job, nil, err
+	}
+	return job, func() { os.Remove(job.File) }, nil
+}
+
+// script is look.js with the job in it: a function of the built page.
+func (job lookJob) script() (string, error) {
+	data, err := json.Marshal(job)
+	if err != nil {
+		return "", err
+	}
+	return strings.NewReplacer("__JOB__", string(data), "__SETTLE__", stopChangingScript).Replace(lookScript), nil
 }
 
 func (r *lookReport) compare(state, part string, pair lookPair) error {
+	at := lookAt{pair.Mock.Rect, pair.Built.Rect}
 	switch pair.Built.Status {
 	case "missing", "hidden":
-		r.add(state, part, "part", "present", "absent", "missing")
+		if !unseen(pair.Mock.Values) {
+			r.add(state, part, "part", "present", "absent", "missing", at)
+		}
 	case "duplicated":
-		r.add(state, part, "part", "present", "duplicated", "diff")
+		r.add(state, part, "part", "present", "duplicated", "diff", at)
 	case "present":
 		r.matched++
+		sample := pair.Mock.Sample || pair.Built.Sample
+		// The whole text of such a part holds the sample's words. The build may
+		// lack the mark, so they cannot be subtracted from it.
+		if pair.Mock.HoldsSample || pair.Built.HoldsSample {
+			pair.Mock.Values["text"], pair.Built.Values["text"] = pair.Mock.OwnText, pair.Built.OwnText
+		}
 		for _, property := range lookProperties {
 			expected, mockOK := pair.Mock.Values[property.name]
 			actual, builtOK := pair.Built.Values[property.name]
-			if !mockOK || !builtOK {
+			// The script leaves out a value that cannot change the screen, but
+			// every element has these.
+			if (!mockOK || !builtOK) && slices.Contains([]string{"opacity", "box", "box-x", "box-y"}, property.name) {
 				return fmt.Errorf("browser omitted %q for part %q", property.name, part)
 			}
+			equal, counts := comparison(property.name, property.equal, sample)
+			if !mockOK || !builtOK || !counts || moot(property.name, pair.Mock.Moot, pair.Built.Moot) {
+				continue
+			}
 			verdict := "ok"
-			if !property.equal(expected, actual) {
+			if !equal(expected, actual) {
 				verdict = "diff"
 			}
-			r.add(state, part, property.name, expected, actual, verdict)
+			r.add(state, part, property.name, expected, actual, verdict, at)
 		}
 		r.compareNodes(state, part, "", pair.Mock.Tree, pair.Built.Tree)
 	default:
@@ -235,15 +401,22 @@ func (r *lookReport) compareNodes(state, part, prefix string, mock, built []look
 		path := prefix + pair.path
 		switch {
 		case pair.built == nil:
-			r.add(state, part, path+" element", "present", "absent", "missing")
+			if !unseen(pair.mock.Values) {
+				r.add(state, part, path+" element", "present", "absent", "missing", lookAt{mock: pair.mock.Rect})
+			}
 		case pair.mock == nil:
-			r.add(state, part, path+" element", "absent", "present", "diff")
+			if !unseen(pair.built.Values) {
+				r.add(state, part, path+" element", "absent", "present", "diff", lookAt{built: pair.built.Rect})
+			}
 		default:
+			sample := pair.mock.Sample || pair.built.Sample
+			at := lookAt{pair.mock.Rect, pair.built.Rect}
 			for _, property := range lookProperties {
 				expected, mockOK := pair.mock.Values[property.name]
 				actual, builtOK := pair.built.Values[property.name]
-				if mockOK && builtOK && !property.equal(expected, actual) {
-					r.add(state, part, path+" "+property.name, expected, actual, "diff")
+				equal, counts := comparison(property.name, property.equal, sample)
+				if mockOK && builtOK && counts && !moot(property.name, pair.mock.Moot, pair.built.Moot) && !equal(expected, actual) {
+					r.add(state, part, path+" "+property.name, expected, actual, "diff", at)
 				}
 			}
 			r.compareNodes(state, part, path+"/", pair.mock.Kids, pair.built.Kids)
@@ -256,18 +429,47 @@ type nodePair struct {
 	path        string
 }
 
-// pairNodes pairs two sibling lists. Nodes with the same tag and text are
-// anchors (longest common subsequence). Between anchors, nodes pair by tag in
-// order. Whatever is left over is missing from the build or extra in it.
+// sameLook reports two nodes with the same style, wherever and however big.
+func sameLook(a, b lookNode) bool {
+	if (a.Values["text"] == "") != (b.Values["text"] == "") {
+		return false
+	}
+	for _, property := range lookProperties {
+		switch property.name {
+		case "opacity", "box", "box-x", "box-y", "text":
+			continue
+		}
+		x, xOK := a.Values[property.name]
+		y, yOK := b.Values[property.name]
+		if moot(property.name, a.Moot, b.Moot) {
+			continue
+		}
+		if xOK != yOK || xOK && !property.equal(x, y) {
+			return false
+		}
+	}
+	return true
+}
+
+// pairNodes pairs two sibling lists. Nodes with the same text that share a tag,
+// a wording or a look are anchors (longest common subsequence). Between anchors,
+// nodes of one tag or one look pair in order. Whatever is left over is missing
+// from the build or extra in it. Sample wording counts as no text.
 func pairNodes(mock, built []lookNode) []nodePair {
-	key := func(n lookNode) string { return n.Tag + "|" + n.Values["text"] }
+	anchor := func(m, b lookNode) bool {
+		text, other := m.Values["text"], b.Values["text"]
+		if m.Sample || b.Sample {
+			text, other = "", ""
+		}
+		return text == other && (m.Tag == b.Tag || text != "" || sameLook(m, b))
+	}
 	lcs := make([][]int, len(mock)+1)
 	for i := range lcs {
 		lcs[i] = make([]int, len(built)+1)
 	}
 	for i := len(mock) - 1; i >= 0; i-- {
 		for j := len(built) - 1; j >= 0; j-- {
-			if key(mock[i]) == key(built[j]) {
+			if anchor(mock[i], built[j]) {
 				lcs[i][j] = lcs[i+1][j+1] + 1
 			} else {
 				lcs[i][j] = max(lcs[i+1][j], lcs[i][j+1])
@@ -280,7 +482,7 @@ func pairNodes(mock, built []lookNode) []nodePair {
 		j := 0
 		for _, i := range m {
 			k := j
-			for k < len(b) && built[b[k]].Tag != mock[i].Tag {
+			for k < len(b) && built[b[k]].Tag != mock[i].Tag && !sameLook(mock[i], built[b[k]]) {
 				k++
 			}
 			if k == len(b) {
@@ -300,7 +502,7 @@ func pairNodes(mock, built []lookNode) []nodePair {
 	var gm, gb []int
 	i, j := 0, 0
 	for i < len(mock) || j < len(built) {
-		if i < len(mock) && j < len(built) && key(mock[i]) == key(built[j]) && lcs[i][j] == lcs[i+1][j+1]+1 {
+		if i < len(mock) && j < len(built) && anchor(mock[i], built[j]) && lcs[i][j] == lcs[i+1][j+1]+1 {
 			gap(gm, gb)
 			gm, gb = nil, nil
 			out = append(out, nodePair{mock: &mock[i], built: &built[j], path: mockIndex[i]})
@@ -331,14 +533,14 @@ func tagIndexes(nodes []lookNode) []string {
 
 var lookEscape = strings.NewReplacer("\\", "\\\\", "\t", "\\t", "\r\n", "\\n", "\r", "\\n", "\n", "\\n")
 
-func (r *lookReport) add(state, part, property, expected, actual, verdict string) {
+func (r *lookReport) add(state, part, property, expected, actual, verdict string, at lookAt) {
 	line := strings.Join([]string{
 		lookEscape.Replace(state), lookEscape.Replace(part), property,
 		lookEscape.Replace(expected), lookEscape.Replace(actual), verdict,
 	}, "\t") + "\n"
 	r.rows.WriteString(line)
 	if verdict != "ok" {
-		r.differences = append(r.differences, lookRow{state, part, property, verdict, line})
+		r.differences = append(r.differences, lookRow{state, part, property, verdict, line, expected, actual, at})
 	}
 	r.counts[verdict]++
 }
@@ -353,11 +555,11 @@ func lookRank(row lookRow) int {
 	switch {
 	case row.verdict == "missing" || name == "element" || name == "part":
 		return 0
-	case name == "box-x" || name == "box-y":
+	case isPosition(name):
 		return 3
 	}
 	switch name {
-	case "text", "color", "background", "fill", "stroke", "font-family", "font-size", "font-weight":
+	case "opacity", "text", "color", "background", "fill", "stroke", "font-family", "font-size", "font-weight":
 		return 1
 	}
 	return 2
@@ -433,6 +635,7 @@ var lookProperties = []struct {
 	name  string
 	equal func(string, string) bool
 }{
+	{"opacity", func(a, b string) bool { return lookNumbersEqual(a, b, lookMatrixValue, 0.01) }},
 	{"box", lookLengths(1)},
 	{"box-x", lookLengths(1)},
 	{"box-y", lookLengths(1)},
@@ -448,7 +651,6 @@ var lookProperties = []struct {
 	{"font-size", lookLengths(1)},
 	{"font-weight", lookNormalized(lookSpace)},
 	{"padding", lookLengths(1)},
-	{"margin", lookLengths(1)},
 	{"gap", lookLengths(1)},
 	{"radius", lookLengths(1)},
 	{"child-count", lookNormalized(lookSpace)},
@@ -504,6 +706,27 @@ func lookLengths(tolerance float64) func(string, string) bool {
 	return func(a, b string) bool {
 		return lookNumbersEqual(lookColors(a), lookColors(b), lookPixels, tolerance)
 	}
+}
+
+// SamePosition says whether two position values are within the check's 1px.
+func SamePosition(a, b string) bool { return lookLengths(1)(a, b) }
+
+func isPosition(property string) bool {
+	return property == "box-x" || property == "box-y" || strings.HasPrefix(property, "scroll[")
+}
+
+// SameDifference says whether a and b are one difference: the same part and
+// property with the same values, where a position may be 1px off. Approvals and
+// the review's kept answers share it.
+func SameDifference(a, b mockreview.Difference) bool {
+	if a.Part != b.Part || a.Property != b.Property {
+		return false
+	}
+	equal := func(x, y string) bool { return x == y }
+	if isPosition(a.Property) {
+		equal = SamePosition
+	}
+	return equal(a.MockValue, b.MockValue) && equal(a.BuiltValue, b.BuiltValue)
 }
 
 func lookMatrix(tolerance float64) func(string, string) bool {

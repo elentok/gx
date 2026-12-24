@@ -1,0 +1,503 @@
+// Package repairtest_test drives `gx tickets mock repair` through its Execute path.
+package repairtest_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/elentok/gx/cmd/cmdtest"
+	ticketscmd "github.com/elentok/gx/cmd/tickets"
+	"github.com/elentok/gx/mockapprovals"
+	"github.com/elentok/gx/mockcapture"
+	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets/mockresults"
+	"github.com/elentok/gx/tickets/mockreview"
+	"github.com/elentok/gx/tickets/ticketlog"
+)
+
+const repairProofKey = "down | pill | border-radius"
+
+func TestMain(m *testing.M) { cmdtest.Main(m) }
+
+// repairFixture is a ticket with a recorded fail of state "down" and a pass of
+// state "up", a worktree that is the checked build, and one commit for each
+// proof rule.
+type repairFixture struct {
+	project, wt, mock, ticket string
+	// proof passes every rule; the others each break one.
+	proof, offMain, noWeb, unbuilt, stored, ofEpic string
+	captureFails                                   bool
+	// captured is the page the browser fake returns for the state.
+	captured string
+}
+
+func newRepairFixture(t *testing.T) *repairFixture {
+	t.Helper()
+	repo, project := cmdtest.SetupShowProject(t)
+	// A trunk tree with testutil/gxfixture, or the finish gate exempts the project.
+	testutil.WriteFile(t, repo, "testutil/gxfixture/f.go", "package gxfixture\n")
+	testutil.CommitAll(t, repo, "add gxfixture")
+	// A short root outside the project, as a mock path goes into log summaries.
+	root := cmdtest.ShortTempDir(t)
+	f := &repairFixture{
+		captured: `<b data-mock-part="pill">new</b><i data-mock-part="strip"></i>`,
+
+		project: project,
+		mock:    filepath.Join(root, "01.html"),
+		ticket:  filepath.Join(project, "epic", "issues", "02-orig.md"),
+	}
+	commit := func(dir, path, content, message string) string {
+		testutil.WriteFile(t, dir, path, content)
+		testutil.CommitAll(t, dir, message)
+		return strings.TrimSpace(testutil.GitOutput(t, dir, "rev-parse", "HEAD"))
+	}
+	f.stored = commit(repo, "webui/src/a.ts", "a", "add web")
+	f.proof = commit(repo, "webui/src/a.ts", "b", "round the pill")
+	f.noWeb = commit(repo, "README.md", "x", "docs")
+	f.ofEpic = commit(repo, "webui/src/c.ts", "c", "widen\n\nRalph-Loop-Ticket: mine:epic/09")
+	f.wt = filepath.Join(t.TempDir(), "wt")
+	testutil.GitOutput(t, repo, "worktree", "add", "-b", "ralph-loop/epic-item-02", f.wt)
+	f.offMain = commit(f.wt, "webui/src/d.ts", "d", "branch only")
+	f.unbuilt = commit(repo, "webui/src/e.ts", "e", "after the branch")
+	testutil.WriteFile(t, f.wt, "webui/dist/index.html", "built")
+
+	section := func(name string) string {
+		return `<section data-mock-state="` + name + `" data-mock-width="390" data-mock-height="844" data-mock-scenario="s" data-mock-commit="` + f.stored + `">` +
+			"\n  <iframe srcdoc='<b data-mock-part=\"pill\">old</b><i data-mock-part=\"strip\"></i>'></iframe>\n</section>\n"
+	}
+	testutil.WriteFile(t, root, "01.html", "<body>\n"+section("down")+section("up")+"</body>\n")
+
+	ids, err := mockresults.CurrentIDs(f.wt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, r := range []mockresults.Result{
+		{State: "down", Part: "pill", Verdict: "fail", Note: "pill border-radius"},
+		{State: "down", Part: "strip", Verdict: "pass"},
+		{State: "up", Part: "pill", Verdict: "pass"},
+	} {
+		r.File, r.Width, r.Binding = f.mock, "390", "web:"+ids.Web
+		r.MockHash = mockresults.Hashes{}.Of(f.mock, r.State, false, nil)
+		lines = append(lines, r.Line())
+	}
+	cmdtest.WriteTicketFile(t, f.ticket, "---\nid: \"02\"\nstatus: claimed\ntype: implement\n---\n# T\n\n## Mock check\n\n- `"+f.mock+
+		"`, down, 390px, parts: pill, strip\n- `"+f.mock+"`, up, 390px, parts: pill\n\n## Mock results\n\n"+strings.Join(lines, "\n")+"\n")
+	return f
+}
+
+// browser answers the capture of a state and its render check.
+func (f *repairFixture) browser(_ string, args ...string) ([]byte, []byte, error) {
+	code := args[len(args)-1]
+	if file, ok := strings.CutPrefix(code, "--filename="); ok {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return nil, nil, err
+		}
+		code = string(data)
+	}
+	var result any = true
+	switch {
+	case strings.Contains(code, "newContext"):
+		if f.captureFails {
+			return nil, nil, errors.New("the browser died")
+		}
+		result = map[string]any{"value": map[string]any{"doc": f.captured}}
+	case strings.Contains(code, ".screenshot("):
+		if err := fakeShot(code); err != nil {
+			return nil, nil, err
+		}
+		result = map[string]any{"hidden": []string{}}
+	}
+	inner, err := json.Marshal(result)
+	if err != nil {
+		return nil, nil, err
+	}
+	out, err := json.Marshal(map[string]any{"result": string(inner)})
+	return out, nil, err
+}
+
+// fakeShot writes the state image of a shoot job: "new" if its page is the
+// built one, else "old".
+func fakeShot(code string) error {
+	_, rest, _ := strings.Cut(code, "const job = ")
+	var job struct{ File, Image string }
+	if err := json.NewDecoder(strings.NewReader(rest)).Decode(&job); err != nil {
+		return err
+	}
+	page, err := os.ReadFile(job.File)
+	if err != nil {
+		return err
+	}
+	picture := "old"
+	if strings.Contains(string(page), ">new</b>") {
+		picture = "new"
+	}
+	return os.WriteFile(job.Image, []byte(picture), 0o644)
+}
+
+func (f *repairFixture) repair(t *testing.T, proofs ...string) error {
+	t.Helper()
+	args := []string{"mock", "repair", "mine:epic/02", "--mock", f.mock, "--state", "down"}
+	for _, p := range proofs {
+		args = append(args, "--proof", p)
+	}
+	var stdout, stderr bytes.Buffer
+	deps := ticketscmd.Deps{
+		MockBrowser: f.browser,
+		StartFixture: func(context.Context, string, []string, string) (mockcapture.Fixture, error) {
+			return mockcapture.Fixture{Stop: func() error { return nil }}, nil
+		},
+		PrepareWeb: func(context.Context, string) error { return nil },
+	}
+	deps.Env.Stdout, deps.Env.Stderr, deps.Env.Env = &stdout, &stderr, cmdtest.EnvFor(t)
+	deps.Env.Getwd = func() (string, error) { return f.wt, nil }
+	cmd := ticketscmd.New(deps)
+	cmd.SetArgs(args)
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	return cmd.Execute()
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// stale lists the state and part of each recorded result that is no longer fresh.
+func (f *repairFixture) stale(t *testing.T) []string {
+	t.Helper()
+	ids, err := mockresults.CurrentIDs(f.wt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stale []string
+	for line := range strings.Lines(readFile(t, f.ticket)) {
+		if r, ok := mockresults.ParseLine(line); ok && !r.Fresh(ids, mockresults.Hashes{}, nil) {
+			stale = append(stale, r.State+" "+r.Part)
+		}
+	}
+	return stale
+}
+
+// answeredCard logs a question on the ticket and the Person's answer to it, and
+// returns the question's seq.
+func (f *repairFixture) answeredCard(t *testing.T) string {
+	t.Helper()
+	q, err := ticketlog.AppendLog(f.ticket, ticketlog.LogEvent{Type: ticketlog.EventPauseQuestion, Summary: "Round the pill?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ticketlog.AppendLog(f.ticket, ticketlog.LogEvent{Type: ticketlog.EventPauseAnswer, Question: q.Seq, Source: ticketlog.SourceWeb}); err != nil {
+		t.Fatal(err)
+	}
+	return strconv.Itoa(q.Seq)
+}
+
+func TestMockRepair_ReplacesOnlyTheProvenState(t *testing.T) {
+	f := newRepairFixture(t)
+	before := readFile(t, f.mock)
+
+	if err := f.repair(t, repairProofKey+"=commit "+f.proof); err != nil {
+		t.Fatal(err)
+	}
+
+	after := readFile(t, f.mock)
+	up := strings.Index(before, `<section data-mock-state="up"`)
+	if !strings.HasSuffix(after, before[up:]) || !strings.HasPrefix(after, "<body>\n<section data-mock-state=\"down\"") {
+		t.Errorf("bytes outside state down changed:\n%s", after)
+	}
+	head := strings.TrimSpace(testutil.GitOutput(t, f.wt, "rev-parse", "HEAD"))
+	for _, want := range []string{">new</b>", `data-mock-commit="` + head, `data-mock-branch="ralph-loop/epic-item-02"`, "data-mock-time="} {
+		if !strings.Contains(after, want) {
+			t.Errorf("mock lacks %q:\n%s", want, after)
+		}
+	}
+	if got := f.stale(t); !slices.Equal(got, []string{"down pill", "down strip"}) {
+		t.Errorf("stale results = %v, want only those of state down", got)
+	}
+}
+
+func TestMockRepair_AcceptsAWrittenDecisionThatExists(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		proof func(t *testing.T, f *repairFixture) string
+	}{
+		{"answered card", func(t *testing.T, f *repairFixture) string { return "question " + f.answeredCard(t) }},
+		{"closed map ticket", func(t *testing.T, f *repairFixture) string {
+			testutil.WriteFile(t, f.project, "themap/ticket.md", "---\nkind: map\nstatus: open\n---\n# map")
+			testutil.WriteFile(t, f.project, "themap/issues/05-pill.md", "---\nid: \"05\"\nstatus: done\ntype: grilling\n---\n# Pill\n")
+			return "ticket mine:themap/05"
+		}},
+		{"spec heading in the worktree", func(t *testing.T, f *repairFixture) string {
+			testutil.WriteFile(t, f.wt, "docs/spec.md", "# Spec\n\n## Pill shape\n")
+			return "spec docs/spec.md#Pill shape"
+		}},
+		// An approval cites a spec by its path under the ticket store project.
+		{"spec heading an approval cites", func(t *testing.T, f *repairFixture) string {
+			testutil.WriteFile(t, f.project, "epic/spec.md", "# Spec\n\n## Pill shape\n")
+			return "spec epic/spec.md#Pill shape"
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newRepairFixture(t)
+			proof := c.proof(t, f)
+
+			if err := f.repair(t, repairProofKey+"="+proof); err != nil {
+				t.Fatalf("repair with %q: %v", proof, err)
+			}
+
+			if !strings.Contains(readFile(t, f.mock), ">new</b>") {
+				t.Error("the state was not taken again")
+			}
+		})
+	}
+}
+
+func TestMockRepair_RefusalLeavesTheMockUntouched(t *testing.T) {
+	f := newRepairFixture(t)
+	before := readFile(t, f.mock)
+	testutil.WriteFile(t, f.project, "themap/ticket.md", "---\nkind: map\nstatus: open\n---\n# map")
+	testutil.WriteFile(t, f.project, "themap/issues/06-open.md", "---\nid: \"06\"\nstatus: open\ntype: grilling\n---\n# Open\n")
+	testutil.WriteFile(t, f.project, "epic/issues/07-built.md", "---\nid: \"07\"\nstatus: done\ntype: implement\n---\n# Built\n")
+	testutil.WriteFile(t, f.wt, "docs/spec.md", "# Spec\n")
+	proof := func(sha string) []string { return []string{repairProofKey + "=commit " + sha} }
+	written := func(v string) []string { return []string{repairProofKey + "=" + v} }
+	for _, c := range []struct {
+		name   string
+		proofs []string
+		want   []string
+	}{
+		{"difference with no proof", nil, []string{"no proof for", repairProofKey}},
+		{"proof of no difference", append(proof(f.proof), "down | pill | color=commit "+f.proof), []string{"no difference", "color"}},
+		{"unknown form", written("because I say so"), []string{"is not", "question <seq>"}},
+		{"not on main", proof(f.offMain), []string{f.offMain, "not on main"}},
+		{"no web source", proof(f.noWeb), []string{f.noWeb, "webui/src"}},
+		{"not in the build", proof(f.unbuilt), []string{f.unbuilt, "not in the checked build"}},
+		{"in the stored commit", proof(f.stored), []string{f.stored, "stored commit"}},
+		{"of the epic", proof(f.ofEpic), []string{f.ofEpic, "epic being built"}},
+		{"no such card", written("question 99"), []string{"question 99", "no card"}},
+		{"no such ticket", written("ticket mine:themap/99"), []string{"ticket mine:themap/99", "no ticket 99"}},
+		{"open ticket", written("ticket mine:themap/06"), []string{"ticket mine:themap/06", "not closed"}},
+		{"ticket of no map", written("ticket mine:epic/07"), []string{"ticket mine:epic/07", "not a map ticket"}},
+		{"no such spec file", written("spec docs/gone.md#Spec"), []string{"docs/gone.md", "no such file"}},
+		{"no such heading", written("spec docs/spec.md#Nope"), []string{"docs/spec.md", `no heading "Nope"`}},
+		{"spec with no heading", written("spec docs/spec.md"), []string{"spec <path>#<heading>"}},
+		{"spec outside the worktree", written("spec ../spec.md#Spec"), []string{"../spec.md", "not a path inside"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			err := f.repair(t, c.proofs...)
+			for _, want := range c.want {
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Errorf("repair = %v, want it to name %q", err, want)
+				}
+			}
+			if readFile(t, f.mock) != before {
+				t.Error("the mock changed")
+			}
+		})
+	}
+}
+
+// approve writes an approval line per property of the pill to a ticket.
+func (f *repairFixture) approve(t *testing.T, ticket string, properties ...string) {
+	t.Helper()
+	content := readFile(t, ticket) + "\n## " + mockapprovals.Heading + "\n\n"
+	for _, p := range properties {
+		content += mockapprovals.Approval{Mock: f.mock, State: "down", Part: "pill", Property: p, Citation: "spec s.md#H"}.Line() + "\n"
+	}
+	cmdtest.WriteTicketFile(t, ticket, content)
+}
+
+func TestMockRepair_RemovesTheFixedApprovalsAndWritesARecord(t *testing.T) {
+	f := newRepairFixture(t)
+	epicDir := filepath.Join(f.project, "epic")
+	other := filepath.Join(epicDir, "issues", "07-other.md")
+	testutil.WriteFile(t, f.project, "epic/issues/07-other.md", "---\nid: \"07\"\nstatus: done\ntype: implement\n---\n# Other\n")
+	f.approve(t, f.ticket, "border-radius", "color")
+	f.approve(t, other, "border-radius")
+	before := readFile(t, f.mock)
+
+	if err := f.repair(t, repairProofKey+"=commit "+f.proof); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range []string{f.ticket, other} {
+		if got := readFile(t, path); strings.Contains(got, "pill | border-radius | spec") {
+			t.Errorf("%s keeps the fixed approval:\n%s", path, got)
+		}
+	}
+	if got := readFile(t, f.ticket); !strings.Contains(got, "pill | color | spec") {
+		t.Errorf("the other approval is gone:\n%s", got)
+	}
+	data, err := mockreview.Load(epicDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data.Repairs) != 1 {
+		t.Fatalf("repairs = %+v, want one", data.Repairs)
+	}
+	r := data.Repairs[0]
+	if !strings.Contains(before, r.OldSection) || !strings.HasPrefix(r.OldSection, `<section data-mock-state="down"`) || !strings.Contains(r.OldSection, ">old</b>") {
+		t.Errorf("old section = %q", r.OldSection)
+	}
+	wantProofs := []mockreview.Proof{{Part: "pill", Property: "border-radius", Proof: "commit " + f.proof}}
+	if !slices.Equal(r.Proofs, wantProofs) {
+		t.Errorf("proofs = %+v, want %+v", r.Proofs, wantProofs)
+	}
+	head := strings.TrimSpace(testutil.GitOutput(t, f.wt, "rev-parse", "HEAD"))
+	if r.Screen != (mockreview.Screen{File: f.mock, State: "down", Width: "390"}) || r.Ticket != "mine:epic/02" || r.Commit != head || r.Time.IsZero() {
+		t.Errorf("record = %+v", r)
+	}
+	for name, want := range map[string]string{r.BeforePicture: "old", r.AfterPicture: "new"} {
+		if got := readFile(t, filepath.Join(mockreview.PicturesDir(epicDir), name)); got != want {
+			t.Errorf("picture %q = %q, want %q", name, got, want)
+		}
+	}
+
+	f.recordFailAgain(t)
+	// The stored state now holds the first commit, so a card proves the second.
+	if err := f.repair(t, repairProofKey+"=question "+f.answeredCard(t)); err != nil {
+		t.Fatal(err)
+	}
+	data, err = mockreview.Load(epicDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data.Repairs) != 2 || data.Repairs[0].ID != r.ID || data.Repairs[1].ID == r.ID || data.Repairs[1].BeforePicture == r.BeforePicture {
+		t.Errorf("repairs = %+v, want the first kept and a second", data.Repairs)
+	}
+	if got := readFile(t, filepath.Join(mockreview.PicturesDir(epicDir), r.BeforePicture)); got != "old" {
+		t.Errorf("first before picture = %q, want it kept", got)
+	}
+}
+
+// recordFailAgain binds the results of state down to the repaired mock.
+func (f *repairFixture) recordFailAgain(t *testing.T) {
+	t.Helper()
+	old := mockresults.Hashes{}
+	var lines []string
+	for line := range strings.Lines(readFile(t, f.ticket)) {
+		if r, ok := mockresults.ParseLine(line); ok && r.State == "down" {
+			r.MockHash = old.Of(r.File, r.State, false, nil)
+			line = r.Line() + "\n"
+		}
+		lines = append(lines, line)
+	}
+	cmdtest.WriteTicketFile(t, f.ticket, strings.Join(lines, ""))
+}
+
+// laterTicket lists a part of state down on a ticket that waits for this one.
+func (f *repairFixture) laterTicket(t *testing.T, status string) {
+	t.Helper()
+	testutil.WriteFile(t, f.project, "epic/issues/03-later.md", "---\nid: \"03\"\nstatus: "+status+"\ntype: implement\nblocked_by: [\"02\"]\n---\n# Later\n\n## Mock check\n\n- `"+f.mock+"`, down, 390px, parts: badge\n")
+}
+
+// laterEpic lists a part of state down on an epic after this one in its design.
+func (f *repairFixture) laterEpic(t *testing.T, status string) {
+	t.Helper()
+	testutil.WriteFile(t, f.project, "design/ticket.md", "---\nkind: map\nstatus: open\nslices:\n  - {epic: epic}\n  - {epic: later-impl}\n---\n# map")
+	testutil.WriteFile(t, f.project, "later-impl/issues/01-badge.md", "---\nid: \"01\"\nstatus: "+status+"\ntype: implement\n---\n# Badge\n\n## Mock check\n\n- `"+f.mock+"`, down, 390px, parts: badge\n")
+}
+
+func (f *repairFixture) editMock(t *testing.T, old, new string) {
+	t.Helper()
+	testutil.WriteFile(t, filepath.Dir(f.mock), filepath.Base(f.mock), strings.Replace(readFile(t, f.mock), old, new, 1))
+}
+
+// askedToRemove logs, on another ticket of the epic, a question that removes
+// unit and the Person's yes to it.
+func (f *repairFixture) askedToRemove(t *testing.T, unit, choice string) {
+	t.Helper()
+	other := filepath.Join(f.project, "epic", "issues", "07-ask.md")
+	testutil.WriteFile(t, f.project, "epic/issues/07-ask.md", "---\nid: \"07\"\nstatus: done\ntype: implement\n---\n# Ask\n")
+	q, err := ticketlog.AppendLog(other, ticketlog.LogEvent{Type: ticketlog.EventPauseQuestion, Summary: "Remove it?", Block: "type: yes-no\nunit: " + unit + "\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ticketlog.AppendLog(other, ticketlog.LogEvent{Type: ticketlog.EventPauseAnswer, Question: q.Seq, Source: ticketlog.SourceWeb, Choice: choice}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMockRepair_RefusesAnUnsafeRepair(t *testing.T) {
+	const noStrip = `<b data-mock-part="pill">new</b>`
+	for _, c := range []struct {
+		name  string
+		setup func(t *testing.T, f *repairFixture)
+		// want is the refusal, or "" for a repair that is allowed.
+		want string
+	}{
+		{"later open ticket's part", func(t *testing.T, f *repairFixture) { f.laterTicket(t, "open") }, "a later open ticket"},
+		{"later ticket is done", func(t *testing.T, f *repairFixture) { f.laterTicket(t, "done") }, ""},
+		{"later epic's part", func(t *testing.T, f *repairFixture) { f.laterEpic(t, "open") }, "a later unfinished epic"},
+		{"later epic is finished", func(t *testing.T, f *repairFixture) { f.laterEpic(t, "done") }, ""},
+		{"state changed since the compare", func(t *testing.T, f *repairFixture) { f.editMock(t, ">old<", ">older<") }, "changed in the stored mock since the compare"},
+		{"part dropped", func(_ *testing.T, f *repairFixture) { f.captured = noStrip }, `drops part "strip"`},
+		{"part removal declined", func(t *testing.T, f *repairFixture) {
+			f.captured = noStrip
+			f.askedToRemove(t, "down | strip", "no")
+		}, `drops part "strip"`},
+		{"part removal answered", func(t *testing.T, f *repairFixture) {
+			f.captured = noStrip
+			f.askedToRemove(t, "down | strip", "yes")
+		}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newRepairFixture(t)
+			c.setup(t, f)
+			before := readFile(t, f.mock)
+
+			err := f.repair(t, repairProofKey+"=commit "+f.proof)
+
+			if c.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(readFile(t, f.mock), ">new</b>") {
+					t.Error("the state was not taken again")
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("repair = %v, want %q", err, c.want)
+			}
+			if readFile(t, f.mock) != before {
+				t.Error("the mock changed")
+			}
+		})
+	}
+}
+
+func TestMockRepair_NoFreshResultOrFailedCaptureLeavesTheMockUntouched(t *testing.T) {
+	f := newRepairFixture(t)
+	before := readFile(t, f.mock)
+	check := func(want string) {
+		t.Helper()
+		if err := f.repair(t, repairProofKey+"=commit "+f.proof); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("repair = %v, want %q", err, want)
+		}
+		if readFile(t, f.mock) != before {
+			t.Error("the mock changed")
+		}
+	}
+
+	f.captureFails = true
+	check("the browser died")
+
+	testutil.WriteFile(t, f.wt, "webui/src/a.ts", "edited since the check")
+	check("no fresh result")
+}

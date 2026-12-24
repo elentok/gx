@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketgit"
+	"github.com/elentok/gx/tickets/ticketlog"
 )
 
 // FindTicket is Locate for a caller that wants the ticket alone, under its
@@ -342,4 +343,15 @@ func ResolveEpicArg(dirs config.Dirs, arg, cwd string) string {
 		return candidate
 	}
 	return arg
+}
+
+// LogReader reads the log of the ticket at an address, as seen from cwd.
+func LogReader(dirs config.Dirs, cwd string) func(addr string) ([]ticketlog.LogEvent, error) {
+	return func(addr string) ([]ticketlog.LogEvent, error) {
+		_, t, err := FindTicket(dirs, cwd, addr)
+		if err != nil {
+			return nil, err
+		}
+		return ticketlog.ReadLog(t.Path)
+	}
 }

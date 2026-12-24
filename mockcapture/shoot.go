@@ -28,6 +28,8 @@ type ShootRequest struct {
 	// States and Parts narrow the shots; empty means all.
 	States []string
 	Parts  []string
+	// LeftOut shoots the variants for these parts in place of the full states.
+	LeftOut []string
 }
 
 type shootJob struct {
@@ -55,8 +57,14 @@ func Shoot(b Browser, req ShootRequest, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	states, err := Parse(src)
+	// Not ParseVariant: a run may have saved variants of only some states.
+	states, err := parseAll(src)
 	if err != nil {
+		return fmt.Errorf("%s: %w", req.File, err)
+	}
+	if len(req.LeftOut) > 0 {
+		states = slices.DeleteFunc(withSet(states, req.LeftOut), func(s State) bool { return s.Unreachable })
+	} else if states, err = Parse(src); err != nil {
 		return fmt.Errorf("%s: %w", req.File, err)
 	}
 	if states, err = choose(states, req.States, req.Parts); err != nil {

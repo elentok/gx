@@ -129,6 +129,7 @@ const READY_WIRING: Record<
   "/chat-drafts/:id": "useReadyWhen",
   "/t/*": "useDetailReady",
   "/answer/*": "useDetailReady",
+  "/e/:address/mock-review": "useFetched",
   "/e/*": "useDetailReady",
   "/diff": "useReadyWhen",
 }

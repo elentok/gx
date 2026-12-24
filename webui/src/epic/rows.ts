@@ -192,13 +192,14 @@ function elapsedAndCost(
 
 export type CardLook =
   | { kind: "link" }
-  | { kind: "note"; text?: string; answerPath?: string; fix?: boolean }
+  | { kind: "note"; text?: string; answerPath?: string; reviewLink?: string; fix?: boolean }
 
-// An asking or needs-repair card stays expanded: a second row under the line holds its question and an Answer
-// button, or a needs-repair fix button. Every other card is one link to its ticket.
+// An asking, mock review or needs-repair card stays expanded: a second row under the line holds its question
+// and an Answer button, or a review or fix button. Every other card is one link to its ticket.
 export function cardLook(row: EpicDetailRow): CardLook {
   if (row.needs_answer)
     return { kind: "note", text: row.question, answerPath: ticketPath(row.address) }
+  if (row.review_link) return { kind: "note", text: row.reason, reviewLink: row.review_link }
   if (row.rendered_status === "needs-repair") return { kind: "note", fix: true }
   return { kind: "link" }
 }

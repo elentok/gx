@@ -1,5 +1,5 @@
 // Package forkprogress decides whether a fork add moves a chain of fork
-// children forward: a link counts as progress only when the parent settled at
+// children forward: a link counts as progress only when the parent checked at
 // least one mock state it inherited.
 package forkprogress
 
@@ -33,12 +33,15 @@ const (
 type Marker struct {
 	// Inherited holds the "<file>|<state>" keys the child got from its parent.
 	Inherited []string
-	// NoProgress is how many links in a row settled nothing.
+	// NoProgress is how many links in a row checked nothing.
 	NoProgress int
 	// Answer is the seq of the last fork-chain question whose answer an add used.
 	Answer int
 	// Linked is when the child was made.
 	Linked time.Time
+	// OpenDifferences marks the one follow-on of a chain that was added for the
+	// parent's open differences; it may finish with no commits.
+	OpenDifferences bool
 }
 
 // Input is everything one fork add judges.
@@ -46,7 +49,7 @@ type Input struct {
 	// Parent is the marker of the ticket being forked: no Inherited means the
 	// add is the first link of a chain.
 	Parent Marker
-	// Unsettled holds the parent's states that are still unsettled now.
+	// Unsettled holds the parent's states that are still unchecked now.
 	Unsettled []string
 	// Body is the fork body.
 	Body string
@@ -78,14 +81,14 @@ func Check(in Input) (Marker, error) {
 	}
 	if in.Parent.NoProgress == 0 {
 		if strings.TrimSpace(schema.Section(in.Body, RecoveryHeading)) == "" {
-			return Marker{}, errors.New("the parent settled none of the mock states it inherited: add a non-empty `## " +
-				RecoveryHeading + "` section to the fork body (why the parent settled nothing, what the child does first)")
+			return Marker{}, errors.New("the parent checked none of the mock states it inherited: add a non-empty `## " +
+				RecoveryHeading + "` section to the fork body (why the parent checked nothing, what the child does first)")
 		}
 		next.NoProgress = 1
 		return next, nil
 	}
 	if len(reach) == 0 {
-		return Marker{}, errors.New("a second link in a row settled no inherited mock state: " + askHint)
+		return Marker{}, errors.New("a second link in a row checked no inherited mock state: " + askHint)
 	}
 	next.NoProgress++
 	next.Answer = reach[0]
@@ -125,6 +128,9 @@ func Section(m Marker) string {
 		fmt.Fprintf(&b, "- inherited: %s\n", s)
 	}
 	fmt.Fprintf(&b, "- no-progress: %d\n- answer: %d\n- linked: %s\n", m.NoProgress, m.Answer, m.Linked.UTC().Format(time.RFC3339))
+	if m.OpenDifferences {
+		b.WriteString("- open-differences: true\n")
+	}
 	return b.String()
 }
 
@@ -145,6 +151,8 @@ func Parse(body string) Marker {
 			m.Answer, _ = strconv.Atoi(val)
 		case "linked":
 			m.Linked, _ = time.Parse(time.RFC3339, val)
+		case "open-differences":
+			m.OpenDifferences = val == "true"
 		}
 	}
 	return m

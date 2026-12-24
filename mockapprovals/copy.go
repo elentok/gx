@@ -3,11 +3,13 @@ package mockapprovals
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/mockresults"
+	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -29,12 +31,12 @@ func Accepted(body string, events []ticketlog.LogEvent, read ReadSource) []Appro
 	used := map[string]bool{}
 	for line := range strings.Lines(schema.Section(body, Heading)) {
 		a, ok := parseLine(line)
-		if !ok || slices.ContainsFunc(out, func(o Approval) bool { return o.Key() == a.Key() }) {
+		if !ok || slices.ContainsFunc(out, a.same) {
 			continue
 		}
 		for _, ev := range events {
 			id := fmt.Sprintf("%s#%d", ev.SourceTicket, ev.SourceSeq)
-			if ev.Type != ticketlog.EventMockCopy || ev.Summary != a.Key() || ev.Note != a.Citation || used[id] {
+			if ev.Type != ticketlog.EventMockCopy || !a.backedBy(ev) || used[id] {
 				continue
 			}
 			if src, err := read(ev.SourceTicket); err == nil && sourceSeq(src, a) == ev.SourceSeq {
@@ -50,7 +52,7 @@ func Accepted(body string, events []ticketlog.LogEvent, read ReadSource) []Appro
 // sourceSeq is the seq of the event in events that backs a, or 0.
 func sourceSeq(events []ticketlog.LogEvent, a Approval) int {
 	for _, ev := range events {
-		if (ev.Type == ticketlog.EventMockApproval || ev.Type == ticketlog.EventMockCopy) && ev.Summary == a.Key() && ev.Note == a.Citation {
+		if (ev.Type == ticketlog.EventMockApproval || ev.Type == ticketlog.EventMockCopy) && a.backedBy(ev) {
 			return ev.Seq
 		}
 	}
@@ -61,39 +63,30 @@ func sourceSeq(events []ticketlog.LogEvent, a Approval) int {
 // that names the event seq of ticket src. It is the one writer of a copied line.
 func Copy(ticketPath string, a Approval, src string, seq int) error {
 	ev := ticketlog.LogEvent{Type: ticketlog.EventMockCopy, By: ticketlog.SourceGx, Source: ticketlog.SourceGx,
-		Summary: a.Key(), Note: a.Citation, SourceTicket: src, SourceSeq: seq}
+		Summary: a.Key(), Note: a.Citation, MockValue: a.MockValue, BuiltValue: a.BuiltValue, SourceTicket: src, SourceSeq: seq}
 	return put(ticketPath, a, ev)
 }
 
-// unsettledStates lists the states of body that are not settled: a state is
-// settled when each listed part has a fresh pass, or a fresh fail whose every
-// named difference is approved, or when the state is handed to another ticket.
-func unsettledStates(projectDir, addr, body string, ids mockresults.IDs, hashes map[string]string, approved []Approval) []mockState {
+// unsettledStates lists the states of body that still need a check: those with
+// a reachable part that is not checked and that are not handed to another ticket.
+func unsettledStates(projectDir, addr, body string, ids mockresults.IDs, approved []Approval) []mockState {
 	handed := mockresults.HandedStates(body)
 	var out []mockState
-	for _, s := range mockresults.Statuses(projectDir, addr, body, ids, hashes) {
+	for _, s := range mockresults.Statuses(projectDir, addr, body, ids) {
 		st := mockState{s.File, s.State}
-		if handed[s.File+"|"+s.State] || slices.Contains(out, st) {
+		if handed[s.File+"|"+s.State] || s.Unreachable || slices.Contains(out, st) {
 			continue
 		}
-		if !mockresults.PartSettled(s, body, approvedIn(approved)) {
+		if !mockresults.PartChecked(s, body, approverOf(approved)) {
 			out = append(out, st)
 		}
 	}
 	return out
 }
 
-// approvedIn is the hook form of a list of approvals.
-func approvedIn(approved []Approval) mockresults.ApprovedFunc {
-	return func(_, file, state, part, property string) bool {
-		key := Approval{Mock: file, State: state, Part: part, Property: property}.Key()
-		return slices.ContainsFunc(approved, func(a Approval) bool { return a.Key() == key })
-	}
-}
-
 // Fork copies the unsettled states of the ticket at origPath into the ticket at
 // childPath: their "## Mock check" lines, their recorded results as they are
-// (tree id and mock hash unchanged, so staleness is judged by the binding), and
+// (tree id and state hash unchanged, so staleness is judged by the binding), and
 // their approval lines, each with a copy event. The original then marks each
 // copied state "handed to <childAddr>", which its finish check counts as settled.
 // worktree is the original's working tree, whose tree id decides what is fresh.
@@ -103,6 +96,75 @@ func Fork(projectDir, worktree, origAddr, origPath, childAddr, childPath string,
 		return err
 	}
 	return moveStates(body, units, events, approved, states, origAddr, origPath, childAddr, childPath)
+}
+
+// ForkOpenDifferences is Fork for the states with an open difference.
+func ForkOpenDifferences(projectDir, worktree, origAddr, origPath, childAddr, childPath string, read ReadSource) error {
+	body, units, events, approved, _, err := unsettledOf(projectDir, worktree, origAddr, origPath, read)
+	if err != nil {
+		return err
+	}
+	states, err := openStates(origPath, body, units, approved)
+	if err != nil || len(states) == 0 {
+		return err
+	}
+	return moveStates(body, units, events, approved, states, origAddr, origPath, childAddr, childPath)
+}
+
+// OpenDifferenceKeys lists the "<file>|<state>" keys of the states that
+// ForkOpenDifferences would move.
+func OpenDifferenceKeys(projectDir, worktree, addr, path string, read ReadSource) ([]string, error) {
+	body, units, _, approved, _, err := unsettledOf(projectDir, worktree, addr, path, read)
+	if err != nil {
+		return nil, err
+	}
+	states, err := openStates(path, body, units, approved)
+	return stateKeys(states), err
+}
+
+// openStates lists the listed states of body, not handed to another ticket, with
+// a fail result holding a difference that neither an approval of the ticket nor
+// the epic's review data covers. A stale fail counts too: nothing says the
+// difference is gone. path is the ticket's file.
+func openStates(path, body string, units []mockmisses.Unit, approved []Approval) ([]mockState, error) {
+	// path is <epic>/issues/<file>.
+	review, err := mockreview.Load(filepath.Dir(filepath.Dir(path)))
+	if err != nil {
+		return nil, err
+	}
+	handed := mockresults.HandedStates(body)
+	var out []mockState
+	for line := range strings.Lines(schema.Section(body, mockresults.Heading)) {
+		r, ok := mockresults.ParseLine(line)
+		if !ok || r.Verdict != "fail" {
+			continue
+		}
+		st := mockState{r.File, r.State}
+		listed := slices.ContainsFunc(units, func(u mockmisses.Unit) bool { return u.File == r.File && u.State == r.State })
+		if !listed || handed[r.File+"|"+r.State] || slices.Contains(out, st) {
+			continue
+		}
+		diffs, err := mockresults.RecordedDifferences(path, r)
+		if err != nil {
+			return nil, err
+		}
+		screen := mockreview.Screen{File: r.File, State: r.State, Width: r.Width}
+		uncovered := func(d mockreview.Difference) bool {
+			return !Kept(review, screen, d) && !slices.ContainsFunc(approved, func(a Approval) bool { return a.Covers(r.File, r.State, d) })
+		}
+		if slices.ContainsFunc(diffs, uncovered) {
+			out = append(out, st)
+		}
+	}
+	return out, nil
+}
+
+func stateKeys(states []mockState) []string {
+	keys := make([]string, len(states))
+	for i, s := range states {
+		keys[i] = s.File + "|" + s.State
+	}
+	return keys
 }
 
 // HandOver is Fork for the one state (file, state) of the ticket at origPath,
@@ -156,11 +218,7 @@ func moveStates(body string, units []mockmisses.Unit, events []ticketlog.LogEven
 // path that a fork would copy, with the same rule as Fork.
 func UnsettledKeys(projectDir, worktree, addr, path string, read ReadSource) ([]string, error) {
 	_, _, _, _, states, err := unsettledOf(projectDir, worktree, addr, path, read)
-	keys := make([]string, len(states))
-	for i, s := range states {
-		keys[i] = s.File + "|" + s.State
-	}
-	return keys, err
+	return stateKeys(states), err
 }
 
 // unsettledOf reads the ticket at path and returns its body, listed units, log,
@@ -189,12 +247,8 @@ func unsettledOf(projectDir, worktree, addr, path string, read ReadSource) (body
 			return
 		}
 	}
-	hashes := map[string]string{}
-	for _, u := range units {
-		hashes[u.File] = mockresults.MockHash(u.File)
-	}
 	approved = Accepted(body, events, read)
-	states = unsettledStates(projectDir, addr, body, ids, hashes, approved)
+	states = unsettledStates(projectDir, addr, body, ids, approved)
 	return
 }
 

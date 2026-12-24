@@ -31,7 +31,7 @@ func printBlockers(dirs config.Dirs, cwd string, a tickets.Address, t tickets.Ti
 		return err
 	}
 	kind := schema.TicketType(t.Type)
-	short := kind == schema.TypeVerify || kind == schema.TypeCodeReview || len(t.BlockedBy) > maxFullBlockers
+	short := kind == schema.TypeVerify || kind == schema.TypeCodeReview || kind == schema.TypeMockReview || len(t.BlockedBy) > maxFullBlockers
 	var resolved []tickets.Address
 	for _, ref := range t.BlockedBy {
 		blockerAddr, blocker, err := findBlocker(dirs, cwd, a, ref)

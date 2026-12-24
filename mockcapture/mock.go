@@ -2,12 +2,15 @@ package mockcapture
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/elentok/gx/tickets/mockmisses"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -27,10 +30,86 @@ type State struct {
 	Index int
 	// Parts holds one entry per data-mock-part element, so a name may repeat.
 	Parts []string
+	// The rest says how to open a state again. A save from a project with no
+	// fixture, and a hand-written state, leave it empty.
+	Scenario    string
+	Page        string
+	Clicks      []string
+	BuildClicks []string
+	SizeReason  string
+	Highlight   bool
+	Branch      string
+	Commit      string
+	Time        string
+	// LeftOut is the sorted part names a variant was saved without; nil for a
+	// full state.
+	LeftOut []string
+	// Unreachable marks a variant that only a left-out part can reach. It holds
+	// no document.
+	Unreachable bool
 }
 
-// Parse reads the states of a stored mock, in document order.
+// Parse reads the full states of a stored mock, in document order.
 func Parse(src []byte) ([]State, error) {
+	states, err := parseAll(src)
+	if err != nil {
+		return nil, err
+	}
+	states = slices.DeleteFunc(states, func(s State) bool { return s.LeftOut != nil })
+	if len(states) == 0 {
+		return nil, errors.New("no data-mock-state element")
+	}
+	return states, nil
+}
+
+// ParseVariant reads the states of a stored mock as saved without the named
+// parts. It fails when a state has no such variant.
+func ParseVariant(src []byte, leftOut []string) ([]State, error) {
+	if len(leftOut) == 0 {
+		return Parse(src)
+	}
+	all, err := parseAll(src)
+	if err != nil {
+		return nil, err
+	}
+	variants := withSet(all, leftOut)
+	for _, s := range all {
+		if !slices.ContainsFunc(variants, func(v State) bool { return v.Name == s.Name }) {
+			return nil, fmt.Errorf("state %q has no variant without %s", s.Name, strings.Join(leftOutSet(leftOut), ", "))
+		}
+	}
+	return variants, nil
+}
+
+// StateVariant is the named state as saved without the named parts; ok is false
+// when the mock has no such variant.
+func StateVariant(src []byte, name string, leftOut []string) (State, bool, error) {
+	all, err := parseAll(src)
+	if err != nil {
+		return State{}, false, err
+	}
+	variants := withSet(all, leftOut)
+	i := slices.IndexFunc(variants, func(s State) bool { return s.Name == name })
+	if i < 0 {
+		return State{}, false, nil
+	}
+	return variants[i], true, nil
+}
+
+// withSet keeps the variants for this set of left-out parts.
+func withSet(states []State, leftOut []string) []State {
+	want := leftOutSet(leftOut)
+	var out []State
+	for _, s := range states {
+		if s.LeftOut != nil && slices.Equal(s.LeftOut, want) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// parseAll reads every state element, variants too.
+func parseAll(src []byte) ([]State, error) {
 	root, err := html.Parse(bytes.NewReader(src))
 	if err != nil {
 		return nil, err
@@ -56,6 +135,10 @@ func Parse(src []byte) ([]State, error) {
 
 func parseState(n *html.Node, name string) (State, error) {
 	s := State{Name: name}
+	if names, ok := attr(n, leftOutAttr); ok {
+		s.LeftOut = leftOutSet(append([]string{}, strings.Fields(names)...))
+	}
+	_, s.Unreachable = attr(n, mockmisses.UnreachableAttr)
 	if !safeName(name) {
 		return s, fmt.Errorf("bad state name %q", name)
 	}
@@ -73,6 +156,9 @@ func parseState(n *html.Node, name string) (State, error) {
 	if s.Height, err = size(n, name, "data-mock-height", height); err != nil {
 		return s, err
 	}
+	if err := s.parseOpenFields(n); err != nil {
+		return s, err
+	}
 	for d := range partsRoot.Descendants() {
 		if part, ok := attr(d, "data-mock-part"); ok {
 			if strings.ContainsAny(part, `/\`) {
@@ -82,6 +168,28 @@ func parseState(n *html.Node, name string) (State, error) {
 		}
 	}
 	return s, nil
+}
+
+// parseOpenFields reads what writeOpenFields wrote.
+func (s *State) parseOpenFields(n *html.Node) error {
+	for key, into := range map[string]*string{
+		"data-mock-scenario": &s.Scenario, "data-mock-page": &s.Page, "data-mock-size-reason": &s.SizeReason,
+		"data-mock-branch": &s.Branch, "data-mock-commit": &s.Commit, "data-mock-time": &s.Time,
+	} {
+		*into, _ = attr(n, key)
+	}
+	highlight, _ := attr(n, "data-mock-highlight")
+	s.Highlight = highlight == "true"
+	for key, into := range map[string]*[]string{
+		"data-mock-clicks": &s.Clicks, "data-mock-build-clicks": &s.BuildClicks,
+	} {
+		if value, ok := attr(n, key); ok {
+			if err := json.Unmarshal([]byte(value), into); err != nil {
+				return fmt.Errorf("state %q: %s is not a list of selectors: %w", s.Name, key, err)
+			}
+		}
+	}
+	return nil
 }
 
 // safeName reports whether a state name can be part of a file name.

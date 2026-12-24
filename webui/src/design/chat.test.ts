@@ -1,5 +1,15 @@
 import { afterEach, expect, test, vi } from "vitest"
-import { fetchSubagentChat } from "./chat"
+import { fetchSubagentChat, sheetCardsOf } from "./chat"
+
+test("sheetCardsOf keeps a question's pictures", () => {
+  const pictures = [{ label: "Mock", src: "mock.png", w: 4, h: 2, marks: [] }]
+  const [card] = sheetCardsOf({
+    source: "ticket-ask",
+    id: "p:e/1#s",
+    questions: [{ kind: "yes-no", title: "Remove it?", body: "", pictures }],
+  })
+  expect(card.pictures).toEqual(pictures)
+})
 
 afterEach(() => {
   vi.restoreAllMocks()

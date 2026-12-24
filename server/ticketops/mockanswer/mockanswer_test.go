@@ -81,27 +81,26 @@ func TestAskKey_RefusesAKeyThatIsNotANamedDifference(t *testing.T) {
 func TestAskKey_RefusesASecondAskForADifferenceAnsweredNo(t *testing.T) {
 	t.Parallel()
 	h, path := fixture(t)
-	state := servertest.PauseWithQuestion(t, path, "type: yes-no\ndifference: \""+keyDifference+"\"\n")
+	state := servertest.PauseWithQuestion(t, path, "type: yes-no\nunit: \"empty\"\n")
 	res, err := h.Server.TicketOps().Answer(wire.QueueRequest{Address: addr, State: state, Choice: "no", Source: ticketlog.SourceWeb})
 	if err != nil || res.Refused {
 		t.Fatalf("answer = %+v, %v", res, err)
 	}
-	res, err = h.Client.Tickets.Ask(context.Background(), addr, keyedAsk("difference: \""+keyDifference+"\"\n"))
+	res, err = h.Client.Tickets.Ask(context.Background(), addr, keyedAsk("unit: \"empty\"\n"))
 	if err != nil || !res.Refused || res.Reason != mockapprove.ReasonAskDeclined {
 		t.Fatalf("ask = %+v, %v; want refused %s", res, err, mockapprove.ReasonAskDeclined)
 	}
 }
 
-func TestAskKey_AValidKeyWritesTheQuestionWithItsBlock(t *testing.T) {
+func TestAskKey_RefusesAWebDifferenceAndWritesNothing(t *testing.T) {
 	t.Parallel()
 	h, path := fixture(t)
 	res, err := h.Client.Tickets.Ask(context.Background(), addr, keyedAsk("difference: \""+keyDifference+"\"\n"))
-	if err != nil || res.Refused {
-		t.Fatalf("ask = %+v, %v", res, err)
+	if err != nil || !res.Refused || res.Reason != mockapprove.ReasonAskKey {
+		t.Fatalf("ask = %+v, %v; want refused %s", res, err, mockapprove.ReasonAskKey)
 	}
-	evs := logOf(t, path)
-	if len(evs) != 1 || ticketlog.QuestionOfEvent(evs[0]).Difference != keyDifference {
-		t.Errorf("log = %+v; want one question keyed %q", evs, keyDifference)
+	if n := len(logOf(t, path)); n != 0 {
+		t.Errorf("log has %d events, want 0", n)
 	}
 }
 

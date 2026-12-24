@@ -27,6 +27,40 @@ const show = (card: QuestionCard, props: Partial<Parameters<typeof Question>[0]>
   return onChange
 }
 
+describe("pictures of what a removal takes away", () => {
+  const pictures = [
+    { label: "Mock", src: "mock.png", w: 400, h: 200, marks: [] },
+    { label: "Build", src: "build.png", w: 400, h: 200, marks: [] },
+  ]
+
+  const stubWidth = (wide: boolean) =>
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(min-width: 640px)" && wide,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+
+  const shown = () => screen.queryAllByRole("img").map((i) => i.getAttribute("alt"))
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  test.each([
+    { width: "desktop", wide: true, images: ["Mock", "Build"], view: "Side by side" },
+    { width: "phone", wide: false, images: ["Mock"], view: "Blink" },
+  ])("on a $width they start in $view, with the answers", ({ wide, images, view }) => {
+    stubWidth(wide)
+    show(options({ pictures }))
+    expect(shown()).toEqual(images)
+    expect(screen.getByRole("button", { name: view }).getAttribute("aria-pressed")).toBe("true")
+    expect(screen.getByRole("button", { name: /Alpha/ })).toBeTruthy()
+  })
+
+  test("a card without pictures has no picture area", () => {
+    show(options())
+    expect(screen.queryByRole("button", { name: "Mark changes" })).toBeNull()
+  })
+})
+
 test("a card's links show as new-tab links", () => {
   show({
     label: "1",

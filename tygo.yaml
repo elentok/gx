@@ -34,6 +34,7 @@ packages:
       import type { ClaudeLogin, LoginHold } from './claudelogin';
       import type { Usage } from './claudeusage';
       import type { UnfinishedPromote } from './initiative';
+      import type { ComparePicture } from './mockreview';
     include_files:
       - archivedlist.go
       - backlog.go
@@ -75,6 +76,7 @@ packages:
       claudeusage.Usage: "Usage"
       costwire.Breakdown: "Breakdown"
       initiative.UnfinishedPromote: "UnfinishedPromote"
+      mockreview.ComparePicture: "ComparePicture"
       diffwire.ViewDiff: "ViewDiff"
       epicslice.EpicSlice: "EpicSlice"
       epicslice.Retro: "Retro"
@@ -163,6 +165,13 @@ packages:
     output_path: "webui/src/generated/checkstatus.ts"
     include_files:
       - checkstatus.go
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/mockreview"
+    output_path: "webui/src/generated/mockreview.ts"
+    # A tstype tag is cut at its first comma, so the mark tuple needs a name.
+    frontmatter: "export type Mark = [number, number, number, number];"
+    include_files:
+      - mockreview.go
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/followuplist"
     output_path: "webui/src/generated/followuplist.ts"

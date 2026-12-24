@@ -31,7 +31,17 @@ A gx-question block may carry one key about a mock check: difference:
 "<state> | <part> | <property>" names a difference of the recorded mock fail
 the Person may approve; unit: "<state>" or "<state> | <part>" names a unit of
 the ticket's ## Mock check the Person may remove. Use one key, not both. A key
-that names nothing, or one the Person already answered no, is refused.`, ticketlog.MaxQuestionSummary),
+that names nothing, or one the Person already answered no, is refused.
+
+A unit: "<state> | <part>" key stores the state's mock and build pictures with
+the question, shown on the web. A part that can have no pictures asks without
+them: its recorded result is "unchecked" or "pass", its mock is a terminal one,
+or the project has no gx fixture. Any other part without stored pictures is
+refused: run "gx tickets mock check" first.
+
+A difference: key of a web mock is refused: differences wait for the mock
+review, so leave the fail recorded and finish. Terminal mocks and projects
+without the gx fixture may still ask.`, ticketlog.MaxQuestionSummary),
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			text, err := cmdbase.ReadBodyArg(d.Stdin, body)

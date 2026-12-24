@@ -181,6 +181,11 @@ test.each([
     { kind: "note", text: "Which?", answerPath: "/t/gx:e/03" },
   ],
   ["a needs-repair row", { rendered_status: "needs-repair" }, { kind: "note", fix: true }],
+  [
+    "a paused mock review row",
+    { rendered_status: "needs-answer", reason: "Mock review", review_link: "#/e/gx:e/mock-review" },
+    { kind: "note", text: "Mock review", reviewLink: "#/e/gx:e/mock-review" },
+  ],
   ["a running row", { rendered_status: "claimed" }, { kind: "link" }],
 ] as [string, Partial<EpicDetailRow>, CardLook][])("card look of %s", (_n, over, look) => {
   expect(cardLook(row(over))).toEqual(look)

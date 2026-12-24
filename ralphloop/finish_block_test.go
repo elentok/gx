@@ -84,16 +84,19 @@ func TestFinishIteration_VerifyFinishWithUncheckedStories_BlocksAndResends(t *te
 	}
 }
 
-// With the gx fixture the finish blocks past the cap; without it Mock states units are skipped ("" = finishes).
+// Only story units block a finish: Mock states units and screen results never
+// do, with or without the gx fixture ("" = finishes).
 func TestFinishIteration_VerifyFinishPastCap_ErrorsNamingUnits(t *testing.T) {
 	t.Parallel()
 	const both, mock = "## Stories\n\n- Story 1\n- Mock states: ready\n", "## Stories\n\n- Mock states: ready\n"
+	const failLine = "## Mock results\n\n- /m/a.html | ready | 390 | badge | fail | web:abc | hash | badge color\n"
 	for name, c := range map[string]struct{ file, body, wantUnits string }{
-		"with fixture":          {"testutil/gxfixture/f.go", both, "Story 1, Mock states: ready"},
-		"bare unchecked":        {"testutil/gxfixture/f.go", mock + "\n## Verified\n\n- Mock states: ready — unchecked @ " + blockHead + "\n", "Mock states: ready"},
+		"with fixture":          {"testutil/gxfixture/f.go", both, "Story 1"},
+		"bare unchecked":        {"testutil/gxfixture/f.go", mock + "\n## Verified\n\n- Mock states: ready — unchecked @ " + blockHead + "\n", ""},
 		"no fixture, story":     {"notes.txt", both, "Story 1"},
 		"no fixture, mock only": {"notes.txt", mock, ""},
-		"unsettled Mock row":    {"testutil/gxfixture/f.go", "## Verified\n", "unsettled Mock rows"},
+		"mock only, fixture":    {"testutil/gxfixture/f.go", mock, ""},
+		"failed Mock result":    {"testutil/gxfixture/f.go", failLine, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -112,6 +115,9 @@ func TestFinishIteration_VerifyFinishPastCap_ErrorsNamingUnits(t *testing.T) {
 			}
 			if want := map[bool]int{true: 1, false: 1 + maxFinishBlocks}[c.wantUnits == ""]; len(*prompts) != want {
 				t.Errorf("prompts = %d, want %d", len(*prompts), want)
+			}
+			if n := countEvents(t, scratchDir, "finish-blocked"); c.wantUnits == "" && n != 0 {
+				t.Errorf("finish-blocked events = %d, want 0", n)
 			}
 		})
 	}

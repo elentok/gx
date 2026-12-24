@@ -34,7 +34,10 @@ hidden or duplicated part in the mock exits non-zero after writing the other row
 			if req.Out, err = d.AbsPath(req.Out); err != nil {
 				return err
 			}
-			browser := mockcapture.Browser{Run: d.Run, Env: d.Env.Env, Dir: dir, Session: session}
+			browser, err := d.browser(dir, session)
+			if err != nil {
+				return err
+			}
 			return mockcapture.Look(browser, req, c.OutOrStdout())
 		},
 	}

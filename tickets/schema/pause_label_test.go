@@ -19,6 +19,7 @@ func TestPauseReasonLabelGroups(t *testing.T) {
 			PauseCIFailing, PausePRTextFailed, PausePRForeignConflict, PausePRDirtyTrunk, PausePRTrunkUpdate,
 		},
 		"ticket graph":     {PauseBlockedCycle, PauseParentDefect},
+		"mock review":      {PauseMockReview},
 		"limits and other": {PauseBudgetKilled, PauseIterationError, PauseManual, PauseModelMismatch, PauseProcessStorm},
 	}
 	seen := 0

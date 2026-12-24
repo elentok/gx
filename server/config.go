@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/server/claudelogin"
 	"github.com/elentok/gx/server/devvite"
 	"github.com/elentok/gx/server/diffdir"
+	"github.com/elentok/gx/server/mockreview/mockreviewrun"
 	"github.com/elentok/gx/server/sessions/alerting"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/sound"
@@ -85,6 +86,9 @@ type Config struct {
 
 	// JudgeFollowUps starts a judge for each follow-up that needs one.
 	JudgeFollowUps bool
+
+	// AddMockReviews adds a mock review to each epic that lists mock states.
+	AddMockReviews bool
 
 	// ResumeEndedDesigns starts a new session for a Design whose agent ends
 	// during Create tickets.
@@ -196,9 +200,9 @@ type Config struct {
 	LookPath func(file string) (string, error)
 	// ClaudeLogin tunes the Claude login checks; the zero value is production.
 	ClaudeLogin claudelogin.Options
-	// ClaudeVersion reads the claude release a Judge would run; nil runs
-	// `claude --version`.
+	// ClaudeVersion reads a Judge's claude release; nil runs `claude --version`.
 	ClaudeVersion func(env []string) string
+	CheckMocks    mockreviewrun.CheckFunc // nil is mockreview.Check
 	// FreeSpace reads the disk holding a path; nil reads the real one.
 	FreeSpace func(path string) (wire.DiskReading, error)
 	// GoCacheDir finds the Go build cache; nil runs `go env GOCACHE`.

@@ -57,6 +57,7 @@ A command package exports `New...` and a `Deps` of test hooks (some have `Defaul
   `New` registers `move` and `close` from `cmd/ticketsmove`;
   root passes `ticketsmigrate`, `ticketsvalidate`, `ticketsreview`, `ticketsslices`,
   `ticketsdraft`, `ticketspublish`, `ask`, `answer`, `block` and the `ticketsflow` verbs as extras
+  - `cmd/tickets/repairtest`: tests only, of `gx tickets mock repair`
 - `cmd/ticketsmove`: `gx tickets move` and `close`
   (`CloseFollowUp`, `ReasonPromoted` also serve `ticketspublish`, `RefuseIfActive` serves
   `ticketsflow`; never imports `cmd/tickets`)
@@ -236,6 +237,7 @@ New knob or scenario: `.ai/fixture-knobs.md`.
   and scenarios needing nothing from the program (`spec/epicdiff`, `spec/slicepages`)
 - `limitstimed` wires the `limits-timed` scenario (reading fakes, seed, interval env)
 - `storeseed` seeds records before server start; `holderdiag` describes a session that did not start
+- `stableroot` claims the fixture's root dir (`--stable-root`: one locked fixed dir, leftovers reaped)
 - `testutil/gxfixture/catalog`: scenario registry (`catalog.Scenarios`, `catalog.Names()`; data only)
 - `hostfileseed`: `host-files` repo files and second origin (layout and chat lines in `main`'s `hostfiles.go`)
 - `designflows`, `limitsflows`, `loginflows` (Claude login), `webflows`: test-only scenario tests

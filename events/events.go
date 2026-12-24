@@ -260,6 +260,9 @@ const (
 	PRDirtyTrunk Kind = "pr-dirty-trunk"
 	// PRTrunkUpdate is a failed update of trunk from the merged pull request.
 	PRTrunkUpdate Kind = "pr-trunk-update"
+	// MockReview is an epic held for the Person's look at the built screens.
+	// gx raises it itself and logs no question for it.
+	MockReview Kind = "mock-review"
 )
 
 // kinds is the closed set; Valid checks membership.
@@ -273,6 +276,7 @@ var kinds = map[Kind]bool{
 	NeedsRebase: true, ConflictMarkers: true, ModelMismatch: true,
 	ClassifierOutage: true, ProcessStorm: true,
 	CIFailing: true, PRTextFailed: true, PRForeignConflict: true, PRDirtyTrunk: true, PRTrunkUpdate: true,
+	MockReview: true,
 }
 
 // Kinds returns every kind in the enum, sorted so the CLI verb that publishes

@@ -52,9 +52,10 @@ func TestPartOfGivesTheCollectorTheCardsStepKeys(t *testing.T) {
 		{Number: 3, Identifier: "03", Type: "verify"},
 		{Number: 3, Identifier: "03a", Type: "implement", Parent: str("03")},
 		{Number: 4, Identifier: "04", Type: "judge"},
+		{Number: 5, Identifier: "05", Type: "mock-review"},
 	}}
 	parents := e.ForkParents()
-	want := []string{"implementation", "code_review", "code_review_fixes", "verify", "verify_fixes", ""}
+	want := []string{"implementation", "code_review", "code_review_fixes", "verify", "verify_fixes", "", "code_review"}
 	for i, tk := range e.Tickets {
 		key := ""
 		if part, ok := PartOf(parents, tk); ok {

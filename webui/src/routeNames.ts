@@ -40,6 +40,7 @@ export const ROUTE_NAMES: Record<string, string> = {
   "/chat-drafts/:id": "chat-draft",
   "/t/*": "ticket",
   "/answer/*": "answer",
+  "/e/:address/mock-review": "mock-review",
   "/e/*": "epic",
   "/diff": "diff",
 }

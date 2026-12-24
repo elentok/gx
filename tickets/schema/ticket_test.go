@@ -102,6 +102,40 @@ func TestValidate_JudgeType(t *testing.T) {
 	}
 }
 
+func TestMockReviewType(t *testing.T) {
+	ticket := Ticket{ID: "01", Status: StatusOpen, Type: TypeMockReview}
+	if err := Validate(ticket); err != nil {
+		t.Errorf("Validate(mock-review) = %v, want nil", err)
+	}
+	if !ticket.IsCommitless() {
+		t.Error("a mock-review ticket is not commitless")
+	}
+}
+
+func TestBehaviourChanged(t *testing.T) {
+	for _, value := range []string{"", "yes", "no"} {
+		want := Ticket{ID: "01", Status: StatusOpen, Type: TypeImplement, BehaviourChanged: value}
+		raw, err := MarshalTicket(want, "body\n")
+		if err != nil {
+			t.Fatalf("MarshalTicket(%q): %v", value, err)
+		}
+		if has := strings.Contains(string(raw), "behaviour_changed:"); has != (value != "") {
+			t.Errorf("%q: key written = %v:\n%s", value, has, raw)
+		}
+		got, err := ParseTicketFromRaw(string(raw), "01-t.md")
+		if err != nil {
+			t.Fatalf("parse %q: %v", value, err)
+		}
+		if got.BehaviourChanged != value {
+			t.Errorf("BehaviourChanged = %q, want %q", got.BehaviourChanged, value)
+		}
+	}
+	err := Validate(Ticket{ID: "01", Status: StatusOpen, Type: TypeImplement, BehaviourChanged: "maybe"})
+	if err == nil || !strings.Contains(err.Error(), "behaviour_changed") {
+		t.Errorf("Validate(maybe) = %v, want a behaviour_changed error", err)
+	}
+}
+
 var judgeKeys = []string{
 	"judge_state", "judge_result", "judge_commit", "plain_estimate", "converted_size",
 	"files", "source_epics", "current_judge", "judge_harness",

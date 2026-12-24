@@ -30,7 +30,10 @@ A missing, hidden or duplicated part exits non-zero after the other images.`,
 			if req.Out, err = d.AbsPath(req.Out); err != nil {
 				return err
 			}
-			browser := mockcapture.Browser{Run: d.Run, Env: d.Env.Env, Dir: dir, Session: session}
+			browser, err := d.browser(dir, session)
+			if err != nil {
+				return err
+			}
 			return mockcapture.Shoot(browser, req, c.OutOrStdout())
 		},
 	}

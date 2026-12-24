@@ -10,13 +10,40 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/elentok/gx/brief/pathenv"
 )
 
 // Runner runs one playwright-cli command in dir.
 type Runner func(dir string, args ...string) (stdout, stderr []byte, err error)
 
+// lookTool finds name on env's PATH, not on this process's: exec.Command would
+// resolve it on ours whatever cmd.Env says.
+func lookTool(env []string, name string) (string, error) {
+	path, err := pathenv.LookPath(env, name)
+	if err != nil {
+		return "", fmt.Errorf("%s not found on PATH: add a PATH row to agents.env, "+
+			"or run `gx server install` from a shell that has %s: %w", name, name, err)
+	}
+	return path, nil
+}
+
+// envOrOwn is env, or this process's when env is nil.
+func envOrOwn(env []string) []string {
+	if env == nil {
+		return os.Environ()
+	}
+	return env
+}
+
+// playwrightCLI runs playwright-cli in env; a nil env is this process's.
 func playwrightCLI(env []string, dir string, args ...string) ([]byte, []byte, error) {
-	cmd := exec.Command("playwright-cli", args...)
+	env = envOrOwn(env)
+	path, err := lookTool(env, "playwright-cli")
+	if err != nil {
+		return nil, nil, err
+	}
+	cmd := exec.Command(path, args...)
 	cmd.Dir, cmd.Env = dir, env
 	// The browser daemon may keep the output pipe open.
 	cmd.WaitDelay = 5 * time.Second
@@ -51,19 +78,31 @@ func (b Browser) RunCodeFile(code string, result any) error {
 	return b.RunCode("--filename="+file, result)
 }
 
+// command runs one playwright-cli command, such as open or close, in the session.
+func (b Browser) command(args ...string) error {
+	stdout, stderr, err := b.run(args...)
+	if err != nil {
+		return fmt.Errorf("playwright-cli %s: %w: %s%s", args[0], err, stdout, stderr)
+	}
+	return nil
+}
+
+func (b Browser) run(args ...string) ([]byte, []byte, error) {
+	if b.Session != "" {
+		args = append([]string{"-s=" + b.Session}, args...)
+	}
+	if b.Run != nil {
+		return b.Run(b.Dir, args...)
+	}
+	return playwrightCLI(b.Env, b.Dir, args...)
+}
+
 // RunCode runs code in the session and decodes what it returned into result.
 func (b Browser) RunCode(code string, result any) error {
-	run := b.Run
-	if run == nil {
-		run = func(dir string, args ...string) ([]byte, []byte, error) {
-			return playwrightCLI(b.Env, dir, args...)
-		}
+	stdout, stderr, runErr := b.run("--json", "run-code", code)
+	if errors.Is(runErr, exec.ErrNotFound) {
+		return runErr
 	}
-	args := []string{"--json"}
-	if b.Session != "" {
-		args = append(args, "-s="+b.Session)
-	}
-	stdout, stderr, runErr := run(b.Dir, append(args, "run-code", code)...)
 
 	var reply struct {
 		IsError bool   `json:"isError"`

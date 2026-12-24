@@ -6,7 +6,7 @@ import {
   WorkKindImplementation,
   type EpicListRow,
 } from "../generated/server"
-import { ringArc } from "./ring"
+import { needsYouTone, ringArc } from "./ring"
 
 const row = (over: Partial<EpicListRow>): EpicListRow =>
   ({ address: "p:x", card_kind: CardKindImplementation, ...over }) as EpicListRow
@@ -26,4 +26,8 @@ describe("ringArc", () => {
     expect(ringArc(row({ working: true, work_kind: WorkKindImplementation }))).toBeUndefined()
     expect(ringArc(row({ card_kind: CardKindDesign, work_kind: WorkKindDesign }))).toBeUndefined()
   })
+})
+
+it("tones a Mock review card as a pause", () => {
+  expect(needsYouTone(row({ state_pill: "Mock review" }))).toBe("paused")
 })

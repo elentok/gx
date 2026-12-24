@@ -252,6 +252,7 @@ export function PhoneMenu({ trigger, items, onClosed, onOpenChange, closeSignal 
             <Box
               ref={panel}
               role="menu"
+              data-mock-part={path.length ? "submenu" : "menu"}
               aria-labelledby={triggerId}
               tabIndex={-1}
               onKeyDown={onKeyDown}

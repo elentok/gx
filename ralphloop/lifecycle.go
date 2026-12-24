@@ -53,6 +53,8 @@ type FinishOutcome struct {
 	Kind      events.Kind
 	// Reason is the pause's own reason, as its run-log event recorded it.
 	Reason string
+	// Announced is a pause its writer already told the Person of.
+	Announced bool
 }
 
 // OneIteration is the fixed input of a single-ticket iteration driven from

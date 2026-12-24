@@ -9,12 +9,21 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/elentok/gx/tickets/mockmisses"
+	"github.com/elentok/gx/tickets/mockresults"
 )
 
 //go:embed capture.js
 var captureScript string
+
+// ScrollRestore is the code a saved document runs after its window scroll to put the scrolled boxes
+// back. capture.js holds a copy of it, and mock lint accepts no other text. It runs again once images
+// and fonts have loaded, because until then a box may be too short to hold its position.
+const ScrollRestore = `;(() => { const restore = () => { for (const el of document.querySelectorAll("[data-mock-scroll-left], [data-mock-scroll-top]")) el.scrollTo({ left: el.getAttribute("data-mock-scroll-left"), top: el.getAttribute("data-mock-scroll-top"), behavior: "instant" }) }; restore(); addEventListener("load", restore); document.fonts.ready.then(restore) })()`
 
 const (
 	openScript = `async page => {
@@ -66,6 +75,11 @@ type saveState struct {
 type capturedState struct {
 	Doc    string `json:"doc"`
 	Sample bool   `json:"sample"`
+	// Matched is the left-out names that elements of this state have.
+	Matched []string `json:"matched"`
+	// unreachable says a click matched only inside a left-out element, so there
+	// is no document.
+	unreachable bool
 }
 
 // SaveRequest says what to save. List, Out and Shots are absolute paths.
@@ -74,12 +88,38 @@ type SaveRequest struct {
 	Out  string
 	// Shots is where the render check images go; empty means a new temp folder.
 	Shots string
+	// StartFixture starts the fixture of a project that has one; nil means the
+	// real one.
+	StartFixture FixtureStarter
+	// LeaveOut names the parts to save a variant without.
+	LeaveOut []string
+	// replace, when set, writes Out itself once the render check passed, in place
+	// of the checked page.
+	replace func() error
 }
 
 // Save captures every state of the list from the running app and writes them as
 // one stored mock, screenshots it with Shoot as the render check, then writes its
 // path to w. Out is untouched on any error.
+//
+// In a project with the gx fixture the list says how to open each state on a
+// fresh fixture, and the mock stores that. Any other project's list names URLs
+// of an app that is already running.
 func Save(b Browser, req SaveRequest, w io.Writer) error {
+	if err := checkLeftOut(req.LeaveOut); err != nil {
+		return err
+	}
+	req.LeaveOut = leftOutSet(req.LeaveOut)
+	has, _, err := mockresults.TrunkHasFixture(b.Dir)
+	if err != nil {
+		return err
+	}
+	if has {
+		if err := checkBehindTrunk(b.Dir); err != nil {
+			return err
+		}
+		return saveFromFixture(b, req, w)
+	}
 	states, err := readStateList(req.List)
 	if err != nil {
 		return fmt.Errorf("%s: %w", req.List, err)
@@ -88,23 +128,119 @@ func Save(b Browser, req SaveRequest, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var sections strings.Builder
-	sample := false
+	if len(req.LeaveOut) > 0 {
+		names := make([]string, len(states))
+		for i, s := range states {
+			names[i] = s.Name
+		}
+		if err := checkFullStates(req.Out, names); err != nil {
+			return err
+		}
+	}
+	var saved savedStates
 	for _, s := range states {
-		got, err := captureState(b, s)
+		got, err := captureState(b, s, req.LeaveOut)
 		if err != nil {
 			return fmt.Errorf("state %q: %w", s.Name, err)
 		}
-		sample = sample || got.Sample
-		writeSection(&sections, s, got.Doc)
+		saved.add(s.Name, s.Width, s.Height, "", req.LeaveOut, got)
 	}
-	note := ""
-	if sample {
-		note = "<p>Sample text, not final</p>\n"
+	return writeMock(b, req, stamp, saved, w)
+}
+
+// section is the stored form of one state.
+type section struct{ name, text string }
+
+// savedStates is what a run captured.
+type savedStates struct {
+	sections []section
+	sample   bool
+	// matched holds the left-out names that an element of some state has.
+	matched map[string]bool
+	// unreachable names the states saved as unreachable.
+	unreachable []string
+}
+
+func (saved *savedStates) add(name string, width, height int, attrs string, leftOut []string, got capturedState) {
+	if len(leftOut) > 0 {
+		attrs += fmt.Sprintf(" %s=\"%s\" hidden", leftOutAttr, html.EscapeString(strings.Join(leftOut, " ")))
 	}
-	page := "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Mock</title>\n" + stamp + "</head>\n<body>\n" +
-		note + sections.String() + "</body>\n</html>\n"
-	if err := writeChecked(b, req, page, w); err != nil {
+	var b strings.Builder
+	if got.unreachable {
+		saved.unreachable = append(saved.unreachable, name)
+		fmt.Fprintf(&b, "<section data-mock-state=\"%s\" data-mock-width=\"%d\" data-mock-height=\"%d\"%s %s=\"true\"></section>\n",
+			html.EscapeString(name), width, height, attrs, mockmisses.UnreachableAttr)
+	} else {
+		writeSection(&b, name, width, height, attrs, got.Doc)
+	}
+	saved.sections = append(saved.sections, section{name, b.String()})
+	saved.sample = saved.sample || got.Sample
+	saved.match(got.Matched)
+}
+
+func (saved *savedStates) match(parts []string) {
+	for _, part := range parts {
+		if saved.matched == nil {
+			saved.matched = map[string]bool{}
+		}
+		saved.matched[part] = true
+	}
+}
+
+// writeMock puts the sections into one mock file and prints its path. A
+// --leave-out run adds them to the file that is there.
+func writeMock(b Browser, req SaveRequest, stamp string, saved savedStates, w io.Writer) error {
+	var page string
+	if len(req.LeaveOut) > 0 {
+		src, err := os.ReadFile(req.Out)
+		if err != nil {
+			return err
+		}
+		// An unreachable state never shows what its click would open, so its full
+		// state says which parts it has.
+		full, err := Parse(src)
+		if err != nil {
+			return fmt.Errorf("%s: %w", req.Out, err)
+		}
+		for _, s := range full {
+			if slices.Contains(saved.unreachable, s.Name) {
+				saved.match(s.Parts)
+			}
+		}
+		if err := checkMatched(req.LeaveOut, saved.matched); err != nil {
+			return err
+		}
+		if page, err = mergeVariants(src, saved.sections, req.LeaveOut); err != nil {
+			return fmt.Errorf("%s: %w", req.Out, err)
+		}
+	} else {
+		note := ""
+		if saved.sample {
+			note = "<p>Sample text, not final</p>\n"
+		}
+		var sections strings.Builder
+		for _, s := range saved.sections {
+			sections.WriteString(s.text)
+		}
+		page = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Mock</title>\n" + stamp + "</head>\n<body>\n" +
+			note + sections.String() + "</body>\n</html>\n"
+	}
+	shoot := ShootRequest{LeftOut: req.LeaveOut}
+	if len(req.LeaveOut) > 0 {
+		for _, s := range saved.sections {
+			if !slices.Contains(saved.unreachable, s.name) {
+				shoot.States = append(shoot.States, s.name)
+			}
+		}
+		for _, name := range saved.unreachable {
+			fmt.Fprintf(w, "state %q: unreachable without %s\n", name, strings.Join(req.LeaveOut, ", "))
+		}
+	}
+	// With no state left to show there is no render check.
+	if len(saved.unreachable) == len(saved.sections) {
+		shoot.States = nil
+	}
+	if err := writeChecked(b, req, page, shoot, w); err != nil {
 		return err
 	}
 	fmt.Fprintln(w, req.Out)
@@ -112,7 +248,7 @@ func Save(b Browser, req SaveRequest, w io.Writer) error {
 }
 
 // writeChecked puts page at Out only once its render check passed.
-func writeChecked(b Browser, req SaveRequest, page string, w io.Writer) error {
+func writeChecked(b Browser, req SaveRequest, page string, shoot ShootRequest, w io.Writer) error {
 	if err := os.MkdirAll(filepath.Dir(req.Out), 0o755); err != nil {
 		return err
 	}
@@ -132,57 +268,95 @@ func writeChecked(b Browser, req SaveRequest, page string, w io.Writer) error {
 			return err
 		}
 	}
-	if err := Shoot(b, ShootRequest{File: draft.Name(), Out: shots}, w); err != nil {
-		return err
+	shoot.File, shoot.Out = draft.Name(), shots
+	// A leave-out run with no state named has only unreachable ones.
+	if len(shoot.LeftOut) == 0 || len(shoot.States) > 0 {
+		if err := Shoot(b, shoot, w); err != nil {
+			return err
+		}
+	}
+	if req.replace != nil {
+		return req.replace()
 	}
 	return os.Rename(draft.Name(), req.Out)
 }
 
-func readStateList(file string) ([]saveState, error) {
+// decodeList reads a state list file. fields names what a state takes.
+func decodeList[S any](file, fields string) ([]S, error) {
 	f, err := os.Open(file)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	dec := json.NewDecoder(f)
-	dec.DisallowUnknownFields()
-	var states []saveState
-	if err := dec.Decode(&states); err != nil {
-		return nil, fmt.Errorf("%w (a state takes name, width, height, url and clicks)", err)
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return nil, errors.New("text after the list")
+	var states []S
+	if err := decodeStrict(f, &states); errors.Is(err, errTextAfterList) {
+		return nil, err
+	} else if err != nil {
+		return nil, fmt.Errorf("%w (a state takes %s)", err, fields)
 	}
 	if len(states) == 0 {
 		return nil, errors.New("no states")
 	}
+	return states, nil
+}
+
+var errTextAfterList = errors.New("text after the list")
+
+// decodeStrict reads one JSON list into into, refusing what a state list refuses.
+func decodeStrict(r io.Reader, into any) error {
+	dec := json.NewDecoder(r)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(into); err != nil {
+		return err
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return errTextAfterList
+	}
+	return nil
+}
+
+// checkState checks what both list forms share, and fills in the height. seen
+// holds the names of the states before this one.
+func checkState(i int, name string, width int, height *int, seen map[string]bool) error {
+	switch {
+	case name == "":
+		return fmt.Errorf("state %d: no name", i+1)
+	case !safeName(name):
+		return fmt.Errorf("bad state name %q", name)
+	case seen[name]:
+		return fmt.Errorf("two states are named %q", name)
+	case width <= 0:
+		return fmt.Errorf("state %q: no width", name)
+	case *height < 0:
+		return fmt.Errorf("state %q: height is not a pixel count: %d", name, *height)
+	}
+	seen[name] = true
+	if *height == 0 {
+		*height = defaultHeight
+	}
+	return nil
+}
+
+func readStateList(file string) ([]saveState, error) {
+	states, err := decodeList[saveState](file, "name, width, height, url and clicks")
+	if err != nil {
+		return nil, err
+	}
 	seen := map[string]bool{}
 	for i := range states {
 		s := &states[i]
-		switch {
-		case s.Name == "":
-			return nil, fmt.Errorf("state %d: no name", i+1)
-		case !safeName(s.Name):
-			return nil, fmt.Errorf("bad state name %q", s.Name)
-		case seen[s.Name]:
-			return nil, fmt.Errorf("two states are named %q", s.Name)
-		case s.Width <= 0:
-			return nil, fmt.Errorf("state %q: no width", s.Name)
-		case s.Height < 0:
-			return nil, fmt.Errorf("state %q: height is not a pixel count: %d", s.Name, s.Height)
-		case s.URL == "":
-			return nil, fmt.Errorf("state %q: no url", s.Name)
+		if err := checkState(i, s.Name, s.Width, &s.Height, seen); err != nil {
+			return nil, err
 		}
-		seen[s.Name] = true
-		if s.Height == 0 {
-			s.Height = defaultHeight
+		if s.URL == "" {
+			return nil, fmt.Errorf("state %q: no url", s.Name)
 		}
 	}
 	return states, nil
 }
 
 // captureState brings the page to the state and returns its document.
-func captureState(b Browser, s saveState) (capturedState, error) {
+func captureState(b Browser, s saveState, leftOut []string) (capturedState, error) {
 	var got capturedState
 	step := func(script string, job any) error {
 		data, err := json.Marshal(job)
@@ -198,9 +372,30 @@ func captureState(b Browser, s saveState) (capturedState, error) {
 	if err := step(settleScript, nil); err != nil {
 		return got, err
 	}
+	// Again before each click and the capture: a click may load a new document,
+	// which drops the rule.
+	hide := func() error {
+		if len(leftOut) == 0 {
+			return nil
+		}
+		return step("async page => { await page.evaluate("+hideFunction(leftOut)+"); return true; }", nil)
+	}
 	for _, selector := range s.Clicks {
+		if err := hide(); err != nil {
+			return got, err
+		}
 		if err := step(clickScript, selector); err != nil {
-			return got, fmt.Errorf("click %q: %w", selector, err)
+			if len(leftOut) > 0 {
+				job, jsonErr := json.Marshal([]any{selector, leftOut})
+				if jsonErr != nil {
+					return got, jsonErr
+				}
+				var only bool
+				if b.RunCode("async page => ("+reachScript+")(page, ..."+string(job)+")", &only) == nil && only {
+					return capturedState{unreachable: true}, nil
+				}
+			}
+			return got, withLeftOut(fmt.Errorf("click %q: %w", selector, err), leftOut)
 		}
 	}
 	if len(s.Clicks) > 0 {
@@ -208,23 +403,52 @@ func captureState(b Browser, s saveState) (capturedState, error) {
 			return got, err
 		}
 	}
-	// The script is one function expression, called here inside the page.
-	call, err := json.Marshal("(" + captureScript + "\n)()")
+	if err := hide(); err != nil {
+		return got, err
+	}
+	capture, err := captureStep(false, leftOut...)
 	if err != nil {
 		return got, err
 	}
-	err = b.RunCodeFile("async page => page.evaluate("+string(call)+")", &got)
-	if err == nil && got.Doc == "" {
-		err = errors.New("the capture returned no document")
+	if err := b.RunCodeFile(capture, &got); err != nil {
+		return got, err
 	}
-	return got, err
+	return got, got.check()
 }
 
-// writeSection writes the stored form that Parse reads. The srcdoc escapes only
-// & and ', so part names, styles and scripts stay readable in the file's text.
-func writeSection(w *strings.Builder, s saveState, doc string) {
-	name := html.EscapeString(s.Name)
-	fmt.Fprintf(w, "<section data-mock-state=\"%s\" data-mock-width=\"%d\" data-mock-height=\"%d\">\n", name, s.Width, s.Height)
+// captureStep is a function of the page that returns its capturedState.
+// settleMedia writes the browser's answers in place of the hover and pointer
+// media features.
+func captureStep(settleMedia bool, leftOut ...string) (string, error) {
+	args := fmt.Sprint(settleMedia)
+	if len(leftOut) > 0 {
+		names, err := json.Marshal(leftOut)
+		if err != nil {
+			return "", err
+		}
+		args += ", " + string(names)
+	}
+	// The script is one function expression, called here inside the page.
+	call, err := json.Marshal(fmt.Sprintf("(%s\n)(%s)", captureScript, args))
+	if err != nil {
+		return "", err
+	}
+	return "async page => page.evaluate(" + string(call) + ")", nil
+}
+
+func (c capturedState) check() error {
+	if c.Doc == "" {
+		return errors.New("the capture returned no document")
+	}
+	return nil
+}
+
+// writeSection writes the stored form that Parse reads. attrs is more attributes
+// of the section, already escaped. The srcdoc escapes only & and ', so part
+// names, styles and scripts stay readable in the file's text.
+func writeSection(w *strings.Builder, state string, width, height int, attrs, doc string) {
+	name := html.EscapeString(state)
+	fmt.Fprintf(w, "<section data-mock-state=\"%s\" data-mock-width=\"%d\" data-mock-height=\"%d\"%s>\n", name, width, height, attrs)
 	fmt.Fprintf(w, "  <iframe title=\"%s\" width=\"%d\" height=\"%d\" srcdoc='%s'></iframe>\n</section>\n",
-		name, s.Width, s.Height, strings.NewReplacer("&", "&amp;", "'", "&#39;").Replace(doc))
+		name, width, height, strings.NewReplacer("&", "&amp;", "'", "&#39;").Replace(doc))
 }

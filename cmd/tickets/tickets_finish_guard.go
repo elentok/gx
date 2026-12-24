@@ -76,7 +76,12 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 	if raw, err := os.ReadFile(path); err == nil && ticket.Status != schema.StatusDone {
 		addr, _ := tickets.AddressOfPath(path, string(ticket.ID))
 		reason, _ := c.Flags().GetString("premise-rejected")
-		if msg := mockresults.Unsettled(filepath.Dir(epicDir), addr.String(), schema.ParseBody(string(raw)), wt, reason, mockapprovals.Approver(path)); msg != "" {
+		cwd, err := getwd()
+		if err != nil {
+			return err
+		}
+		logs := ticketref.LogReader(dirs, cwd)
+		if msg := mockresults.Unsettled(filepath.Dir(epicDir), addr.String(), schema.ParseBody(string(raw)), wt, reason, mockapprovals.AcceptedApprover(path, logs)); msg != "" {
 			return fmt.Errorf("%s: %s", ticketref.TicketLabel(path), msg)
 		}
 	}

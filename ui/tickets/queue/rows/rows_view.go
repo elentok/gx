@@ -158,7 +158,7 @@ func (rs Rows) RenderTicketRow(env RowsEnv, r Row, rowIdx int) string {
 		line += " " + badgeStyle.Render(icons.SuggestedAction)
 	}
 	line += " " + titleStyle.Render(title)
-	if suffix := rowfmt.BlockedBySuffix(epic, t, status); suffix != "" {
+	if suffix := rowfmt.RowSuffix(epic, t, status); suffix != "" {
 		suffixStyle := rowfmt.BlockedBySuffixStyle
 		if dimmed {
 			suffixStyle = dimStyle

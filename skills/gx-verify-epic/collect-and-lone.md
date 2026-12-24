@@ -144,7 +144,7 @@ gets a row too, labelled `Mock <state> <width>`. Columns:
   until its extra part runs.
 - Do not recheck a part's `pass`. Re-shoot only the Mock rows that are stale or missing: a verify
   part's fresh `pass` (same tree id and mock file hash) is not shot again, and an implement ticket's
-  result never settles a verify row.
+  result never settles a verify row. A Mock row does not block the round.
 - Never drop a row. gx refuses a `## Table` write that lacks a row the section already has.
 
 ## 6. Decide and open the work
@@ -179,9 +179,8 @@ it like a finding, one of two ways, and name the choice in its table row:
 - Accept it as `unchecked`, with the reason in the table and in the `### Summary`. This is for
   stories only, never for a Mock row.
 
-A state a verify ticket cannot reach gets a fix ticket whose `## Mock check` makes it reachable. It is
-never accepted as `unchecked`. A missing mock file is a finding with a fix ticket, and the row stays
-unsettled.
+A state a verify ticket cannot reach gets a fix ticket whose `## Mock check` makes it reachable. A
+missing mock file is a finding with a fix ticket.
 
 In both cases no new part repeats the same wording.
 
@@ -205,9 +204,9 @@ In both cases no new part repeats the same wording.
   does not count.
 - **Visual inline fix.** A Mock row `fail`, or any finding only a look at the page can judge, is fixed
   inline only if this ticket then re-shoots that Mock state at its width, compares it to the mock, and
-  the row becomes `pass` (or an approved `fail`) with that fresh shot. Without that re-shot (state
+  the row gets a fresh result with the finding gone. Without that re-shot (state
   unreachable, no browser, cap reached), revert the inline edit and open a fix ticket with a
-  `## Mock check` section; the row stays unsettled.
+  `## Mock check` section.
 - A row fixed inline but not re-compared is `unchecked` (never `pass`, never "fail, fixed inline" as a
   final state), with "needs re-check in round N+1" in its row. It opens Round N+1 with a part that
   re-shoots it, within the round cap.
@@ -234,8 +233,8 @@ In both cases no new part repeats the same wording.
   follow-up and no next round. In the story's Table row (finding column) put the commit sha, the
   facts the message lacks and the words `history note`. Repeat it in one line of the `### Summary`.
   If any file edit could settle the finding, the normal path above applies.
-- The collect ticket never approves a mock difference. For each unapproved `fail` the gate block
-  message names, run `gx tickets ask` (any round) so the Person decides on a question card.
+- The collect ticket never asks to approve a mock difference. One that is no build error stays for
+  the mock review.
 
 **Next round.** Open `Round: N+1` when there are fix tickets, or when the inline fix's rerun failed
 or touched code of other passed stories, within the round cap below. Only a fix round raises N.
@@ -303,7 +302,7 @@ text from the lone ticket's inputs. Give the resolved spec path, or name the tic
 from when there is no spec. Put each carried-forward check under its story or in its shared
 Verification block. Include the mock states still due for those stories with their original mock
 paths, widths, parts and fixture scenario. Keep each story's record command and each mock state's
-`gx tickets mock add` command.
+`gx tickets mock check` command.
 
 Estimate each part from `gx tickets verify-plan --table`. Use the sum of the part base and the
 included items for `expected_context_window`. Split at the 45K part limit with the solo-story
@@ -321,10 +320,9 @@ exception in the body format. Use the round and blockers from the cap-stop or fi
 - **Round cap ask** (step 6): ask as the round cap says. Skip the `finished` reports below.
 - **Cap-stop solo failure** (step 6): open all other work first, then run `gx tickets ask` last, with
   the same steps as the round cap ask.
-- **Clean round**: every Mock row is `pass` or an approved `fail` (gx refuses a clean `finished`
-  otherwise), every story passes and every finding was fixed inline with a passing rerun that
-  touched no other passed story's code, sent to gx-follow-up, or has a stated reason. Blocked and `needs human` stories do
-  not stop a clean round. Report
+- **Clean round**: every story passes and every finding was fixed inline with a passing rerun that
+  touched no other passed story's code, sent to gx-follow-up, or has a stated reason. Blocked and
+  `needs human` stories and Mock rows left for the mock review do not stop a clean round. Report
   `gx tickets set <addr> --iteration-status finished --commitless true`, unless this ticket made the
   inline fix.
 - **Inline fix or tickets opened**: if you fixed inline, run `gx check` and then commit, in the step

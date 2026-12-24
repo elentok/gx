@@ -121,12 +121,21 @@ Copy the approved rows and states from the mock file into a new standalone file,
 
 Store the approved variant of the in-repo `?variant=` route with `gx mock save`, in every project. Do not write your own save script or frame handling.
 
+Bring the prototype branch up to date with main before every save, and once more when the tickets are created. A look saved on an old branch shows what main already replaced.
+
 1. Mark the parts in the route's own code (see below).
-2. Open a playwright-cli session on the running app, and sign in if the app needs it. Run this and every later command from the same directory.
-3. Write the state list to a JSON file, one entry per approved state: `name`, `width`, `url`, and optionally `height` (default 800) and `clicks` (Playwright selectors, clicked in order).
+2. Open a playwright-cli session, and run this and every later command from the same directory. In a project without the gx fixture, open it on the running app and sign in if the app needs it.
+3. Write the state list to a JSON file, one entry per approved state (the fields are below).
 4. Run `gx mock save <states.json> --out <mock.html> [--shots <dir>] [-s <session>]`.
 
+The state list fields depend on the project. Each entry takes `name`, `width`, optionally `height` (default 800) and `clicks` (Playwright selectors, clicked in order), and:
+
+- **With the gx fixture** (`testutil/gxfixture` on main): `scenario` (the fixture scenario) and `page` (a fixture page name or a route). `url` is refused. Optional: `build_clicks` (opens the state in the built app; default `clicks`), `highlight`, and `size_reason`, which is required for a size other than 390x844, 744x1133 or 1280x800.
+- **Without it**: `url`, on the running app.
+
 The state list takes clicks only. For a state that needs typed text, a hover or a scroll position, make the prototype route render it from its URL, or write the state by hand.
+
+**Scenarios.** The saved look uses fixture data only ([MOCK.md](MOCK.md#data)). Write a missing scenario on the prototype branch, and name the first build ticket that copies it. Tickets that check those screens are blocked by that ticket. When today's app cannot serve the scenario's data, throwaway server code on the prototype branch may serve it in the planned shape. The build copies the scenario only, never that code.
 
 A variant route made for a design map never folds into main, so step 6's fold does not apply to it. It stays on the throwaway branch; the stored mock and that branch are the outputs.
 
@@ -139,7 +148,7 @@ A mock state is one `<section>`: one name at one width. State names are unique w
 - Mark each part with `data-mock-part="<kebab-name>"` in the mock's source: the route's code, or the hand-written file. A part name is unique within its state, and the same part keeps the same name in every state.
 - The Resolution links the stored file.
 - The stored file is the approved mock until a map ticket approves a change.
-- A ticket that replaces an earlier approved look says so in its Resolution and deletes the old file.
+- A ticket that replaces an earlier approved look says so in its Resolution and deletes the old file. The save at ticket creation is different: it keeps the old file ([gx-design](../gx-design/SKILL.md#keeping-the-mock-current)).
 
 #### Render check
 

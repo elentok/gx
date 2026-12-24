@@ -258,7 +258,7 @@ function NoteCard({
 }) {
   const navigate = useNavigate()
   const [fixing, setFixing] = useState(false)
-  const { answerPath } = note
+  const { answerPath, reviewLink } = note
   const projectGate = useProjectClaudeGate(projectOf(row.address))
   const gate = note.fix ? projectGate : undefined
   return (
@@ -302,6 +302,17 @@ function NoteCard({
             {...phoneButton(wide)}
           >
             Answer
+          </Button>
+        )}
+        {reviewLink && (
+          <Button
+            tone="paused"
+            size="sm"
+            // The server sends a hash link; the router takes the path.
+            onClick={() => navigate(reviewLink.slice(1))}
+            {...phoneButton(wide)}
+          >
+            Review mocks
           </Button>
         )}
         {gate && <ClaudeGateNote gate={gate} />}

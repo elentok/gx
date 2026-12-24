@@ -168,7 +168,7 @@ func published(built []tickets.Epic) int {
 	for _, slice := range built {
 		for _, tk := range slice.Tickets {
 			switch schema.TicketType(tk.Type) {
-			case schema.TypeVerify, schema.TypeCodeReview, schema.TypeMerge, schema.TypeInvestigate, schema.TypeConflictResolution:
+			case schema.TypeVerify, schema.TypeCodeReview, schema.TypeMerge, schema.TypeInvestigate, schema.TypeConflictResolution, schema.TypeMockReview:
 				continue
 			}
 			if tk.Parent == nil {

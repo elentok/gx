@@ -1,6 +1,7 @@
 package merge
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -62,7 +63,7 @@ func TestSquashEpicAndMergeRefusal_HonourRebaseState(t *testing.T) {
 	if got := commitCount(t, repo); got != "2" {
 		t.Errorf("commits on e under rebase_state = %s, want 2 (untouched)", got)
 	}
-	r := epicMergeRefusal(queue.RootRef{Project: "proj", Epic: "e"}, epics[0], repo)
+	r := epicMergeRefusal(slog.New(slog.DiscardHandler), queue.RootRef{Project: "proj", Epic: "e"}, epics[0], repo)
 	if r == nil || !r.Refused || r.Reason != wire.ReasonEpicNotOpen {
 		t.Errorf("merge refusal = %+v, want a refusal while rebase_state is set", r)
 	}

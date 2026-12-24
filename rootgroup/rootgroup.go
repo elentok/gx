@@ -81,6 +81,7 @@ var openings = map[string]string{
 	"gx-initiative":                tokenledger.GroupInitiative,
 	"gx-investigate":               tokenledger.GroupInvestigate,
 	"gx-merge":                     tokenledger.GroupMerge,
+	"gx-mock-review":               tokenledger.GroupCodeReview,
 	"gx-resolving-merge-conflicts": tokenledger.GroupMerge,
 	"gx-one-off":                   tokenledger.GroupOneOff,
 	"gx-ci-fix":                    tokenledger.GroupQueueCIFix,
@@ -138,7 +139,7 @@ func LaunchGroup(t schema.TicketType) string {
 		return tokenledger.GroupJudge
 	case schema.TypeConflictResolution, schema.TypeMerge:
 		return tokenledger.GroupMerge
-	case schema.TypeCodeReview:
+	case schema.TypeCodeReview, schema.TypeMockReview:
 		return tokenledger.GroupCodeReview
 	case schema.TypeVerify:
 		return tokenledger.GroupQueueVerify

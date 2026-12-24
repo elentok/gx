@@ -8,8 +8,12 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/elentok/gx/mockcapture"
+	"github.com/elentok/gx/tickets/mockresults"
+	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -24,6 +28,9 @@ var ErrDuplicate = errors.New("that difference is already approved")
 // and why it may stay.
 type Approval struct {
 	Mock, State, Part, Property string
+	// MockValue and BuiltValue are what the Person saw. Both are empty on an
+	// approval made before the build, which then covers any values.
+	MockValue, BuiltValue string
 	// Citation is what backs the approval, e.g. "ticket proj:epic/03" or
 	// "spec docs/specs/x.md#Heading".
 	Citation string
@@ -37,16 +44,48 @@ func (a Approval) Key() string {
 	return strings.Join([]string{a.Mock, a.State, a.Part, a.Property}, " | ")
 }
 
+func (a Approval) hasValues() bool { return a.MockValue != "" || a.BuiltValue != "" }
+
+// same reports whether a and b are an exact repeat.
+func (a Approval) same(b Approval) bool {
+	return a.Key() == b.Key() && a.MockValue == b.MockValue && a.BuiltValue == b.BuiltValue
+}
+
+// backedBy reports whether ev records this difference, these values and this
+// citation. The event type is the caller's to check.
+func (a Approval) backedBy(ev ticketlog.LogEvent) bool {
+	return ev.Summary == a.Key() && ev.Note == a.Citation && ev.MockValue == a.MockValue && ev.BuiltValue == a.BuiltValue
+}
+
 // Line is a as a section line.
-func (a Approval) Line() string { return "- " + a.Key() + " | " + a.Citation }
+func (a Approval) Line() string {
+	line := "- " + a.Key()
+	if a.hasValues() {
+		line += " | " + quoteValue(a.MockValue) + " | " + quoteValue(a.BuiltValue)
+	}
+	return line + " | " + a.Citation
+}
+
+// quoteValue quotes v so that it holds no pipe and no newline; strconv.Unquote
+// reads it back.
+func quoteValue(v string) string { return strings.ReplaceAll(strconv.Quote(v), "|", `\x7c`) }
 
 // parseLine reads a line written by Line; ok is false for any other line.
 func parseLine(line string) (Approval, bool) {
-	f := strings.SplitN(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "-")), " | ", 5)
-	if len(f) != 5 {
+	f := strings.Split(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "-")), " | ")
+	if len(f) != 5 && len(f) != 7 {
 		return Approval{}, false
 	}
-	return Approval{Mock: f[0], State: f[1], Part: f[2], Property: f[3], Citation: strings.TrimSpace(f[4])}, true
+	a := Approval{Mock: f[0], State: f[1], Part: f[2], Property: f[3], Citation: strings.TrimSpace(f[len(f)-1])}
+	if len(f) == 7 {
+		var mockErr, builtErr error
+		a.MockValue, mockErr = strconv.Unquote(f[4])
+		a.BuiltValue, builtErr = strconv.Unquote(f[5])
+		if mockErr != nil || builtErr != nil {
+			return Approval{}, false
+		}
+	}
+	return a, true
 }
 
 func (a Approval) validate() error {
@@ -71,7 +110,7 @@ var appendEvent = func(ticketPath string, ev ticketlog.LogEvent) error {
 // event goes first, so a failed event write leaves no line. source is the
 // event's Source (a ticketlog.Source* constant).
 func Write(ticketPath string, a Approval, source string) error {
-	ev := ticketlog.LogEvent{Type: ticketlog.EventMockApproval, By: source, Source: source, Summary: a.Key(), Note: a.Citation, Question: a.Question}
+	ev := ticketlog.LogEvent{Type: ticketlog.EventMockApproval, By: source, Source: source, Summary: a.Key(), Note: a.Citation, Question: a.Question, MockValue: a.MockValue, BuiltValue: a.BuiltValue}
 	return put(ticketPath, a, ev)
 }
 
@@ -107,10 +146,10 @@ func put(ticketPath string, a Approval, ev ticketlog.LogEvent) error {
 	return err
 }
 
-// find reports the line of a's difference in section.
+// find reports the line that section holds with a's difference and values.
 func find(section string, a Approval) (Approval, bool) {
 	for line := range strings.Lines(section) {
-		if got, ok := parseLine(line); ok && got.Key() == a.Key() {
+		if got, ok := parseLine(line); ok && got.same(a) {
 			return got, true
 		}
 	}
@@ -129,19 +168,57 @@ func Used(events []ticketlog.LogEvent, seq int) bool {
 
 // Approver is the check `gx tickets mock add` uses on a verify ticket: it
 // reports whether a backed line of the ticket at ticketPath approves a difference.
-func Approver(ticketPath string) func(body, file, state, part, property string) bool {
-	return func(body, file, state, part, property string) bool {
+func Approver(ticketPath string) mockresults.ApprovedFunc {
+	return func(body, file, state string, d mockreview.Difference) bool {
 		events, err := ticketlog.ReadLog(ticketPath)
 		if err != nil {
 			return false
 		}
-		want := Approval{Mock: file, State: state, Part: part, Property: property}.Key()
-		return slices.ContainsFunc(Backed(body, events), func(a Approval) bool { return a.Key() == want })
+		return approverOf(Backed(body, events))(body, file, state, d)
 	}
 }
 
+// AcceptedApprover is Approver that also counts the approvals copied from
+// another ticket, as a fork or a hand-over leaves them.
+func AcceptedApprover(ticketPath string, read ReadSource) mockresults.ApprovedFunc {
+	return func(body, file, state string, d mockreview.Difference) bool {
+		events, err := ticketlog.ReadLog(ticketPath)
+		if err != nil {
+			return false
+		}
+		return approverOf(Accepted(body, events, read))(body, file, state, d)
+	}
+}
+
+// approverOf answers from a list of approvals.
+func approverOf(approved []Approval) mockresults.ApprovedFunc {
+	return func(_, file, state string, d mockreview.Difference) bool {
+		return slices.ContainsFunc(approved, func(a Approval) bool { return a.Covers(file, state, d) })
+	}
+}
+
+// Kept reports whether the Person kept difference d of screen in a mock review:
+// the approvals an epic's review data holds, as against those of its tickets.
+func Kept(review mockreview.Data, screen mockreview.Screen, d mockreview.Difference) bool {
+	return slices.ContainsFunc(review.Approvals, func(a mockreview.Approval) bool {
+		kept := mockreview.Difference{Part: a.Part, Property: a.Property, MockValue: a.MockValue, BuiltValue: a.BuiltValue}
+		return a.Screen == screen && mockcapture.SameDifference(kept, d)
+	})
+}
+
+// Covers reports whether a approves difference d of one mock state.
+func (a Approval) Covers(file, state string, d mockreview.Difference) bool {
+	if a.Mock != file || a.State != state {
+		return false
+	}
+	if !a.hasValues() {
+		return a.Part == d.Part && a.Property == d.Property
+	}
+	return mockcapture.SameDifference(mockreview.Difference{Part: a.Part, Property: a.Property, MockValue: a.MockValue, BuiltValue: a.BuiltValue}, d)
+}
+
 // Backed returns the lines of body that a mock.approval event of events backs:
-// same difference and same citation. A line added by hand has no event and is
+// same difference, same values and same citation. A line added by hand has no event and is
 // left out.
 func Backed(body string, events []ticketlog.LogEvent) []Approval {
 	var out []Approval
@@ -151,7 +228,7 @@ func Backed(body string, events []ticketlog.LogEvent) []Approval {
 			continue
 		}
 		for _, ev := range events {
-			if ev.Type == ticketlog.EventMockApproval && ev.Summary == a.Key() && ev.Note == a.Citation {
+			if ev.Type == ticketlog.EventMockApproval && a.backedBy(ev) {
 				out = append(out, a)
 				break
 			}

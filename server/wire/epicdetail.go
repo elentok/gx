@@ -51,14 +51,14 @@ type EpicDetailRow struct {
 	LaunchStep LaunchStep `json:"launch_step,omitzero"`
 	// HolderUnreachable is set while gx retries a holder that is alive but did not answer.
 	HolderUnreachable bool `json:"holder_unreachable,omitempty"`
-	// Blockers are own-epic ticket numbers ("04"): the unresolved ones, or the
-	// parent of a fork that waits only for it.
+	// Blockers are own-epic ticket numbers ("04"): the unresolved ones, or a waiting fork's parent.
 	Blockers []string `json:"blockers,omitempty"`
 	// Asking is set on a paused ticket with an open question; Question is its summary line.
 	Asking   bool   `json:"needs_answer,omitempty"`
 	Question string `json:"question,omitempty"`
-	// Reason is the plain-words pause reason of a paused loop-epic ticket.
-	Reason string `json:"reason,omitempty"`
+	// Reason is a paused loop-epic ticket's plain-words pause reason; ReviewLink a mock review's page.
+	Reason     string `json:"reason,omitempty"`
+	ReviewLink string `json:"review_link,omitempty"`
 	// State is the token the fix-agent route needs; set on a row paused for repair.
 	State string `json:"state,omitempty"`
 	// FixPrompt is the prompt the fix agent starts from; set on a row paused for repair.

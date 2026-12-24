@@ -3,7 +3,9 @@ package ticketdetail_test
 import (
 	"context"
 	"encoding/json"
+	neturl "net/url"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/agentrunner"
@@ -339,6 +341,31 @@ func TestDetail_BadBlockReadsAsText(t *testing.T) {
 	d, err := h.Client.Reads.Detail(context.Background(), answerAddr)
 	if err != nil || d.Latest == nil || d.Latest.Kind != ticketlog.QuestionText || len(d.Latest.Options) != 0 {
 		t.Errorf("latest = %+v, %v; want a text question", d.Latest, err)
+	}
+}
+
+func TestDetail_OpenQuestionCarriesItsPictures(t *testing.T) {
+	t.Parallel()
+	h, ticketPath, _ := startWaitingRestartFake(t, 0)
+	waitFor(t, func() bool { return len(h.Server.Runs()) == 1 })
+	pauseWithQuestion(t, ticketPath, optionsBlock)
+	if _, err := ticketlog.AppendLog(ticketPath, ticketlog.LogEvent{Type: ticketlog.EventPauseQuestion, By: "agent", Summary: "Remove it?", Handoff: "h", Pictures: &ticketlog.QuestionPictures{
+		Mock:  ticketlog.QuestionPicture{File: "ask-1.png", Width: 10, Height: 20},
+		Build: ticketlog.QuestionPicture{File: "ask-2.png", Width: 30, Height: 40},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := h.Client.Reads.Detail(context.Background(), answerAddr)
+	if err != nil || d.Latest == nil {
+		t.Fatalf("detail = %+v, %v", d, err)
+	}
+	var srcs []string
+	for _, p := range d.Latest.Pictures {
+		srcs = append(srcs, p.Src)
+	}
+	url := "/v1/mock-review/picture?address=" + neturl.QueryEscape(strings.Split(answerAddr, "/")[0]) + "&question="
+	if want := []string{url + "ask-1.png", url + "ask-2.png"}; !slices.Equal(srcs, want) {
+		t.Errorf("picture URLs = %v, want %v", srcs, want)
 	}
 }
 

@@ -25,6 +25,7 @@ import (
 	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/merge"
+	"github.com/elentok/gx/server/mockreview"
 	"github.com/elentok/gx/server/oneofflist"
 	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/projects"
@@ -63,6 +64,7 @@ import (
 var assembleRoutes = func(s *Server) []wire.Route {
 	return slices.Concat(
 		rootRoutes{s}.routes(),
+		mockreview.Routes(func() string { return s.cfg.TicketStore }, func(event, id string) { s.events.Publish(event, id) }),
 		claudelogin.Routes(func() *claudelogin.Login { return s.claudeLogin }),
 		hostedfiles.Routes(func() hostedfiles.Deps {
 			return hostedfiles.Deps{

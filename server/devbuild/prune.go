@@ -3,6 +3,7 @@ package devbuild
 import (
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,17 @@ import (
 
 // LogDir is where the build logs of the server using stateDir live.
 func LogDir(stateDir string) string { return filepath.Join(stateDir, "logs", "build") }
+
+// PruneLogged prunes the build logs under stateDir and logs the outcome.
+func PruneLogged(log *slog.Logger, stateDir string, maxAge time.Duration, now time.Time) {
+	pruned, err := Prune(LogDir(stateDir), maxAge, now)
+	if err != nil {
+		log.Warn("prune build logs", "err", err)
+	}
+	if len(pruned) > 0 {
+		log.Info("pruned build logs", "files", pruned)
+	}
+}
 
 // Prune removes the build logs in dir that were last written more than maxAge
 // before now. The latest one always stays. It returns the removed files' names.

@@ -106,6 +106,8 @@ type LogEvent struct {
 	Text      string `json:"text,omitempty"`
 	Block     string `json:"block,omitempty"`
 	Handoff   string `json:"handoff,omitempty"`
+	// Pictures are kept for a question that removes a part of a mock.
+	Pictures *QuestionPictures `json:"pictures,omitempty"`
 
 	// LegacyKind is the old spelling of PauseKind. readLog moves it into
 	// PauseKind, so it is empty on every event a caller sees.
@@ -127,6 +129,10 @@ type LogEvent struct {
 
 	// iteration.blocked: the blocking ticket's address
 	Blocker string `json:"blocker,omitempty"`
+
+	// mock.approval, mock.copy: the values of the approved difference
+	MockValue  string `json:"mock_value,omitempty"`
+	BuiltValue string `json:"built_value,omitempty"`
 
 	// mock.copy: the event copied from
 	SourceTicket string `json:"source_ticket,omitempty"`

@@ -59,6 +59,24 @@ type Question struct {
 	// Detail is the question text after the summary line, without the block.
 	Detail  string
 	Handoff string
+	// Pictures is nil unless the ask stored pictures with the question.
+	Pictures *QuestionPictures
+}
+
+// QuestionPictures are the mock and build pictures of the screen a question
+// asks about.
+type QuestionPictures struct {
+	Mock  QuestionPicture `json:"mock"`
+	Build QuestionPicture `json:"build"`
+}
+
+// QuestionPicture is one side: a file name in the epic's picture folder, its
+// pixel size, and the boxes (x, y, width, height) to mark on it.
+type QuestionPicture struct {
+	File   string       `json:"file"`
+	Width  int          `json:"width"`
+	Height int          `json:"height"`
+	Marks  [][4]float64 `json:"marks,omitempty"`
 }
 
 // SummaryTooLong reports whether the summary exceeds MaxQuestionSummary. Strict
@@ -116,7 +134,7 @@ func ParseQuestionLenient(body string) Question {
 
 // QuestionOfEvent is the question a pause.question line recorded, read leniently.
 func QuestionOfEvent(ev LogEvent) Question {
-	q := Question{Kind: QuestionText, Summary: ev.Summary, Detail: ev.Text, Handoff: ev.Handoff}
+	q := Question{Kind: QuestionText, Summary: ev.Summary, Detail: ev.Text, Handoff: ev.Handoff, Pictures: ev.Pictures}
 	if ev.Block == "" {
 		return q
 	}

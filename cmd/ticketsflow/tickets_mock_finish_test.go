@@ -8,16 +8,70 @@ import (
 	"github.com/elentok/gx/testutil"
 )
 
-// A fresh fail whose every difference is approved settles the finish; the same
-// fail with no approval does not.
-func TestFinish_ApprovedFreshFailSettlesTheMockCheck(t *testing.T) {
-	f := newHandOverFixture(t)
-	// Only the failed part is listed, so no part is left without a result.
-	writeTicketFile(t, f.orig, strings.Replace(readFile(t, f.orig), "parts: pill, strip", "parts: pill", 1))
-	wt := filepath.Join(t.TempDir(), "wt")
-	testutil.GitOutput(t, f.cwd, "worktree", "add", "-b", "ralph-loop/epic-item-02", wt)
+func TestFinish_OnlyAnUnreachableStateNeedsNoResult(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mark    string
+		refused bool
+	}{
+		"unreachable": {mark: ` data-mock-unreachable="true"`},
+		"reachable":   {refused: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newHandOverFixture(t)
+			writeTicketFile(t, f.mock, readFile(t, f.mock)+
+				`<div data-mock-state="open"><b data-mock-part="pill"></b><i data-mock-part="strip"></i></div>`+
+				`<div data-mock-state="open" data-mock-left-out="strip"`+tc.mark+` hidden></div>`)
+			writeTicketFile(t, f.orig, strings.Replace(readFile(t, f.orig), "parts: pill, strip",
+				"parts: pill\n- `"+f.mock+"`, open, 390px, parts: pill", 1))
+			writeTicketFile(t, f.target, readFile(t, f.target)+
+				"\n## Mock check\n\n- `"+f.mock+"`, open, 390px, parts: strip\n")
+			wt := filepath.Join(t.TempDir(), "wt")
+			testutil.GitOutput(t, f.cwd, "worktree", "add", "-b", "ralph-loop/epic-item-02", wt)
 
-	if err := f.finish(t); err != nil && strings.Contains(err.Error(), "mock check is not settled") {
-		t.Fatalf("finish with an approved fresh fail = %v, want the mock check settled", err)
+			err := f.finish(t)
+			refused := err != nil && strings.Contains(err.Error(), "not checked")
+			if refused != tc.refused {
+				t.Fatalf("finish = %v, want refused %v", err, tc.refused)
+			}
+		})
+	}
+}
+
+func TestFinish_EveryStateFailedAndUnapprovedFinishes(t *testing.T) {
+	// The fixture's one approval names border-radius, so the gap fail has none.
+	for name, tc := range map[string]struct {
+		change func(body string) string
+		want   string // "" finishes
+	}{
+		"failed and unapproved": {change: func(b string) string { return b }},
+		"unchecked": {
+			change: func(b string) string { return strings.Replace(b, "| fail |", "| unchecked |", 1) },
+			want:   "down 390px part pill: unchecked",
+		},
+		"stale": {
+			change: func(b string) string { return strings.Replace(b, "web:", "web:old", 1) },
+			want:   "down 390px part pill: stale result",
+		},
+		"no result": {
+			change: func(b string) string { return strings.Replace(b, "parts: pill", "parts: pill, strip", 1) },
+			want:   "down 390px part strip: no result",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newHandOverFixture(t)
+			body := strings.Replace(readFile(t, f.orig), "parts: pill, strip", "parts: pill", 1)
+			body = strings.Replace(body, "pill border-radius", "pill gap", 1)
+			writeTicketFile(t, f.orig, tc.change(body))
+			wt := filepath.Join(t.TempDir(), "wt")
+			testutil.GitOutput(t, f.cwd, "worktree", "add", "-b", "ralph-loop/epic-item-02", wt)
+
+			err := f.finish(t)
+			if tc.want == "" && err != nil {
+				t.Fatalf("finish = %v, want success", err)
+			}
+			if tc.want != "" && (err == nil || !strings.Contains(err.Error(), "not checked") || !strings.Contains(err.Error(), tc.want)) {
+				t.Fatalf("finish = %v, want a refusal naming %q", err, tc.want)
+			}
+		})
 	}
 }

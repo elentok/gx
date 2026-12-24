@@ -5,21 +5,62 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/elentok/gx/testutil"
 )
 
-func TestAdd_PassWritesTreeIDAndMockHash(t *testing.T) {
+func TestAdd_WebVerdictsAreRefused(t *testing.T) {
+	for _, verdict := range []string{"pass", "fail"} {
+		t.Run(verdict, func(t *testing.T) {
+			f := newFixture(t, perStateCheck)
+			before := f.body(t)
+			o := f.options(verdict, writeTestPNG(t, 32), writeTestPNG(t, 32))
+			o.Note = "pill height"
+			err := Add(o)
+			if err == nil || !strings.Contains(err.Error(), "gx tickets mock check") {
+				t.Fatalf("err = %v, want it to name gx tickets mock check", err)
+			}
+			if got := f.body(t); got != before {
+				t.Fatalf("a refused call changed the ticket:\n%s", got)
+			}
+		})
+	}
+}
+
+func TestAdd_TerminalOnAWebMockIsRefused(t *testing.T) {
+	for name, mock := range map[string]string{
+		"scenario": `<section data-mock-state="down" data-mock-width="390" data-mock-scenario="basic"><b data-mock-part="pill"></b></section>`,
+		"saved":    `<section data-mock-state="down" data-mock-width="390"><iframe srcdoc='<b data-mock-part="pill"></b>'></iframe></section>`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t, perStateCheck)
+			testutil.WriteFile(t, f.project, "demo/mocks/01.html", mock)
+			before := f.body(t)
+			o := f.options("unchecked")
+			o.Note, o.Terminal = "no browser", true
+			err := Add(o)
+			if err == nil || !strings.Contains(err.Error(), "gx tickets mock check") {
+				t.Fatalf("err = %v, want it to name gx tickets mock check", err)
+			}
+			if got := f.body(t); got != before {
+				t.Fatalf("a refused call changed the ticket:\n%s", got)
+			}
+		})
+	}
+}
+
+func TestAdd_TerminalVerdictWritesTreeIDAndMockHash(t *testing.T) {
 	f := newFixture(t, perStateCheck)
-	if err := Add(f.options("pass", writeTestPNG(t, 32), writeTestPNG(t, 32))); err != nil {
+	o := f.options("pass", writeTestPNG(t, 32), writeTestPNG(t, 32))
+	o.Terminal = true
+	if err := Add(o); err != nil {
 		t.Fatal(err)
 	}
 	ids, err := CurrentIDs(f.repo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "- " + f.mock + " | down | 390 | pill | pass | web:" + ids.Web + " | " + MockHash(f.mock) + " | "
+	want := "- " + f.mock + " | down | 390 | pill | pass | tree:" + ids.Whole + " | " + Hashes{}.Of(f.mock, "down", true, nil) + " | "
 	body := f.body(t)
 	if !strings.Contains(body, want) {
 		t.Fatalf("result line missing\nwant %q\nin:\n%s", want, body)
@@ -29,18 +70,45 @@ func TestAdd_PassWritesTreeIDAndMockHash(t *testing.T) {
 	}
 }
 
+func TestAdd_ResultIsBoundToTheLaterParts(t *testing.T) {
+	f := newFixture(t, "- {mock}, down, 390px, parts: pill")
+	testutil.WriteFile(t, f.project, "demo/issues/03-t.md",
+		"---\nid: \"03\"\nstatus: open\ntype: implement\nblocked_by: [\"02\"]\n---\n\n# T\n\n## Mock check\n\n- "+f.mock+", down, 390px, parts: strip\n")
+	o := f.options("unchecked")
+	o.Note = "no fixture"
+	if err := Add(o); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := CurrentIDs(f.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	freshness := func() string { return Statuses(f.project, "gx:demo/02", f.body(t), ids)[0].Freshness }
+	if got := freshness(); got != Fresh {
+		t.Errorf("freshness = %s, want fresh", got)
+	}
+	if err := os.Remove(filepath.Join(f.project, "demo", "issues", "03-t.md")); err != nil {
+		t.Fatal(err)
+	}
+	if got := freshness(); got != Stale {
+		t.Errorf("freshness after the set changed = %s, want stale", got)
+	}
+}
+
 func TestAdd_SecondCallReplacesOnlyItsUnit(t *testing.T) {
 	f := newFixture(t, perStateCheck)
 	pngs := []string{writeTestPNG(t, 32), writeTestPNG(t, 32)}
 	other := f.options("unchecked")
 	other.Part, other.Note = "strip", "no browser"
-	for _, o := range []AddOptions{f.options("pass", pngs...), other} {
+	first := f.options("pass", pngs...)
+	first.Terminal = true
+	for _, o := range []AddOptions{first, other} {
 		if err := Add(o); err != nil {
 			t.Fatal(err)
 		}
 	}
 	again := f.options("fail")
-	again.Note = "pill height"
+	again.Note, again.Terminal = "pill height", true
 	if err := Add(again); err != nil {
 		t.Fatal(err)
 	}
@@ -69,12 +137,6 @@ func TestAdd_Refusals(t *testing.T) {
 		{"one png", perStateCheck, func(t *testing.T, _ fixture, o *AddOptions) { o.PNGs = good(t)[:1] }, "--png twice"},
 		{"three pngs", perStateCheck, func(t *testing.T, _ fixture, o *AddOptions) { o.PNGs = append(good(t), good(t)[0]) }, "--png twice"},
 		{"tiny png", perStateCheck, func(t *testing.T, _ fixture, o *AddOptions) { o.PNGs[1] = writeTestPNG(t, 1) }, "blank"},
-		{"stale build", perStateCheck, func(t *testing.T, f fixture, _ *AddOptions) {
-			past := time.Now().Add(-time.Hour)
-			if err := os.Chtimes(filepath.Join(f.repo, "webui/dist/index.html"), past, past); err != nil {
-				t.Fatal(err)
-			}
-		}, "web build is older"},
 		{"fail without a note", perStateCheck, func(_ *testing.T, _ fixture, o *AddOptions) { o.Verdict = "fail" }, "one `<part> <property>`"},
 		{"fail with a one-word line", perStateCheck, func(_ *testing.T, _ fixture, o *AddOptions) { o.Verdict, o.Note = "fail", "pill height\nwidth" }, "is one word"},
 		{"unchecked without a reason", perStateCheck, func(_ *testing.T, _ fixture, o *AddOptions) { o.Verdict, o.Note = "unchecked", "  " }, "needs --note"},
@@ -83,6 +145,7 @@ func TestAdd_Refusals(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t, tc.check)
 			o := f.options("pass", good(t)...)
+			o.Terminal = true
 			tc.edit(t, f, &o)
 			err := Add(o)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {

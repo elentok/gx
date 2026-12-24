@@ -1,3 +1,5 @@
+import type { Picture } from "../compare/Compare"
+
 /**
  * What a card offers besides its options: "round" (a printed round: Huh? and a note), "notes" (a note only:
  * hook and Codex cards) or "plain" (neither: a screen-read dialog, a permission or plan card).
@@ -38,6 +40,8 @@ export interface QuestionCard {
   recommended?: string
   /** Set on a preview question read off the screen only: the option the terminal shows. */
   highlighted?: string
+  /** The mock and the build of a part the question asks to remove. */
+  pictures?: Picture[]
   /** Resources the question depends on, such as a mock's URL. */
   links?: { label: string; url: string }[]
   note?: string

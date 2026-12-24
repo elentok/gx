@@ -25,6 +25,8 @@ type Question struct {
 	// "pause.question by agent needs a handoff".
 	Summary, Text, Block, Handoff string
 	Earlier                       []Round
+	// Pictures are only referenced here: the scenario writes the files.
+	Pictures *ticketlog.QuestionPictures
 }
 
 // Round is one answered round. Choice answers a choice question; Reply answers a
@@ -47,7 +49,9 @@ func Seed(ticketPath string, q Question) error {
 			return err
 		}
 	}
-	_, err := ticketlog.AppendLog(ticketPath, question(q.Summary, q.Text, q.Block, q.Handoff))
+	open := question(q.Summary, q.Text, q.Block, q.Handoff)
+	open.Pictures = q.Pictures
+	_, err := ticketlog.AppendLog(ticketPath, open)
 	return err
 }
 

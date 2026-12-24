@@ -32,6 +32,9 @@ func RenderRounds(events []LogEvent) string {
 	if r.Question.Block != "" {
 		writeIndented(&b, r.Question.Block)
 	}
+	if r.Question.Pictures != nil {
+		b.WriteString("   The mock and build pictures are on the web.\n")
+	}
 	if r.Question.Handoff != "" {
 		b.WriteString("   Handoff:\n")
 		writeIndented(&b, r.Question.Handoff)

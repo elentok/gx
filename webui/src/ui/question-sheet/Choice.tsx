@@ -12,6 +12,7 @@ export function Choice({
   recommended,
   radius = "control",
   bionic = false,
+  disabled = false,
   onClick,
 }: {
   label: string
@@ -26,6 +27,7 @@ export function Choice({
   radius?: "control" | "box"
   /** Bolds the start of each word of the label and the consequence. The caller decides; Choice reads no preference. */
   bionic?: boolean
+  disabled?: boolean
   onClick: () => void
 }) {
   const dim = on ? "surface" : "text.dim"
@@ -55,6 +57,8 @@ export function Choice({
       color={on ? "surface" : "text"}
       fontWeight="500"
       cursor="pointer"
+      disabled={disabled}
+      _disabled={{ opacity: 0.5, cursor: "not-allowed" }}
       onClick={(e) => {
         // A file link in the label navigates; it must not toggle the answer.
         if ((e.target as HTMLElement).closest("a")) return

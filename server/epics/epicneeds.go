@@ -153,6 +153,9 @@ func (s *Epics) ticketWaitOf(root queue.RootRef, e tickets.Epic, t tickets.Ticke
 		if open := ticketlog.OpenQuestion(evs); status == tickets.StatusPausedAnswer && open != nil {
 			n.Pill, n.Reason = PillQuestion, label+": "+open.Summary
 			n.Action = wire.CardAction{Kind: wire.CardActionAnswer, Label: "Answer", Target: addr.String()}
+		} else if t.PauseReason == schema.PauseMockReview {
+			n.Pill = t.PauseReason.Label()
+			n.Action = wire.CardAction{Kind: wire.CardActionOpen, Label: "Review mocks", Target: root.String(), Link: mockReviewLink(root)}
 		}
 		return n, true
 	case status == tickets.StatusClaimed:
@@ -168,6 +171,9 @@ func (s *Epics) ticketWaitOf(root queue.RootRef, e tickets.Epic, t tickets.Ticke
 	}
 	return needsYou{}, false
 }
+
+// mockReviewLink is the web app's hash link to an epic's mock review page.
+func mockReviewLink(root queue.RootRef) string { return "#/e/" + root.String() + "/mock-review" }
 
 // permissionSince is the time of the newest permission request in a ticket's log.
 func permissionSince(evs []ticketlog.LogEvent) time.Time {

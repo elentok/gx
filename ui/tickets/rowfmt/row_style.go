@@ -7,6 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/ui"
 )
 
@@ -74,6 +75,15 @@ func StatusIconAndStyle(icons ui.IconSet, status tickets.RenderedStatus) (string
 	default: // tickets.StatusError
 		return icons.TicketError, ui.StyleError
 	}
+}
+
+// RowSuffix is the muted note after a row's title. A mock review has no
+// question and no terminal screen, so its row says where to answer it.
+func RowSuffix(epic tickets.Epic, t tickets.Ticket, status tickets.RenderedStatus) string {
+	if status == tickets.StatusPausedAnswer && t.PauseReason == schema.PauseMockReview {
+		return "(waiting: answer on the web)"
+	}
+	return BlockedBySuffix(epic, t, status)
 }
 
 // BlockedBySuffix renders the "(blocked by NN[, NN...])" suffix for a

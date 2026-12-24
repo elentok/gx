@@ -3,12 +3,11 @@ package mockresults
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil/mockcheck"
+	"github.com/elentok/gx/tickets/mocklater"
 	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -28,21 +27,17 @@ type AddOptions struct {
 	Terminal    bool
 	// Approved reports whether a backed approval covers one difference of a
 	// fail. A verify ticket reads it to settle a row; nil approves nothing.
-	Approved func(body, file, state, part, property string) bool
+	Approved ApprovedFunc
 }
 
 // Add checks o and writes its result line into the ticket's "## Mock results"
 // section, replacing the line of the same unit.
 func Add(o AddOptions) error {
-	exempt, err := NoFixture(o.ProjectDir)
-	if err != nil {
+	if err := refuseNoFixture(o.ProjectDir); err != nil {
 		return err
 	}
-	if exempt {
-		return errors.New("no gx fixture: this project's trunk tree has no testutil/gxfixture, so the mock check does not apply")
-	}
 	var werr error
-	err = schema.UpdateTicketWithBody(o.TicketPath, func(t *schema.Ticket, body *string) {
+	err := schema.UpdateTicketWithBody(o.TicketPath, func(t *schema.Ticket, body *string) {
 		verify := t.Type == schema.TypeVerify
 		var r Result
 		if r, werr = o.check(*body, verify); werr != nil {
@@ -59,6 +54,17 @@ func Add(o AddOptions) error {
 	return werr
 }
 
+func refuseNoFixture(projectDir string) error {
+	exempt, err := NoFixture(projectDir)
+	if err != nil {
+		return err
+	}
+	if exempt {
+		return errors.New("no gx fixture: this project's trunk tree has no testutil/gxfixture, so the mock check does not apply")
+	}
+	return nil
+}
+
 // check validates o against the ticket body and builds its result.
 func (o AddOptions) check(body string, verify bool) (Result, error) {
 	r := Result{File: resolve(o.ProjectDir, o.Mock), State: o.State, Width: mockmisses.NormalizeWidth(o.Width), Part: o.Part, Verdict: o.Verdict}
@@ -72,6 +78,12 @@ func (o AddOptions) check(body string, verify bool) (Result, error) {
 		}
 	} else if err := o.checkListed(body, r); err != nil {
 		return r, err
+	}
+	if !o.Terminal && (o.Verdict == "pass" || o.Verdict == "fail") {
+		return r, fmt.Errorf("only gx records a %s for a web mock: run `gx tickets mock check` (a terminal mock needs --terminal)", o.Verdict)
+	}
+	if o.Terminal && mockmisses.HoldsWebStates(r.File) {
+		return r, fmt.Errorf("--terminal is refused: mock %s holds web states, so run `gx tickets mock check`", r.File)
 	}
 	switch o.Verdict {
 	case "pass":
@@ -96,8 +108,27 @@ func (o AddOptions) check(body string, verify bool) (Result, error) {
 	if !o.Terminal && ids.Web == "" {
 		return r, errors.New("the worktree has no webui/src to bind the result to (a terminal mock needs --terminal)")
 	}
-	r.Binding, r.MockHash, r.Note = binding(o.Terminal, ids), MockHash(r.File), o.Note
+	later, err := mocklater.ForPath(o.TicketPath)
+	if err != nil {
+		return r, err
+	}
+	leftOut := later[mocklater.StateKey{File: r.File, State: r.State}]
+	r.Binding, r.MockHash, r.Note = binding(o.Terminal, ids), Hashes{}.Of(r.File, r.State, o.Terminal, leftOut), o.Note
 	return r, nil
+}
+
+// ListedState keeps the units of one state of a mock file, and refuses a mock or
+// a state that none of units lists. It may overwrite units.
+func ListedState(units []mockmisses.Unit, file, state string) ([]mockmisses.Unit, error) {
+	units = slices.DeleteFunc(units, func(u mockmisses.Unit) bool { return u.File != file })
+	if len(units) == 0 {
+		return nil, fmt.Errorf("## Mock check does not list mock %s", file)
+	}
+	units = slices.DeleteFunc(units, func(u mockmisses.Unit) bool { return u.State != state })
+	if len(units) == 0 {
+		return nil, fmt.Errorf("## Mock check does not list state %q of mock %s", state, file)
+	}
+	return units, nil
 }
 
 // checkListed refuses a unit the ticket's "## Mock check" does not list, or a
@@ -107,13 +138,9 @@ func (o AddOptions) checkListed(body string, r Result) error {
 	if len(units) == 0 {
 		return errors.New("the ticket has no ## Mock check units to record against")
 	}
-	units = slices.DeleteFunc(units, func(u mockmisses.Unit) bool { return u.File != r.File })
-	if len(units) == 0 {
-		return fmt.Errorf("## Mock check does not list mock %s", r.File)
-	}
-	units = slices.DeleteFunc(units, func(u mockmisses.Unit) bool { return u.State != r.State })
-	if len(units) == 0 {
-		return fmt.Errorf("## Mock check does not list state %q of mock %s", r.State, r.File)
+	units, err := ListedState(units, r.File, r.State)
+	if err != nil {
+		return err
 	}
 	units = slices.DeleteFunc(units, func(u mockmisses.Unit) bool { return u.Width != r.Width })
 	if len(units) == 0 {
@@ -140,16 +167,6 @@ func (o AddOptions) checkPass() error {
 		if _, err := mockcheck.CheckPNG(p); err != nil {
 			return fmt.Errorf("pass names an unviewable PNG: %w", err)
 		}
-	}
-	if o.Terminal {
-		return nil
-	}
-	root, err := git.Toplevel(o.WorktreeDir)
-	if err != nil {
-		return err
-	}
-	if problem := mockcheck.StaleBuild(filepath.Join(root, "webui")); problem != "" {
-		return errors.New(problem)
 	}
 	return nil
 }

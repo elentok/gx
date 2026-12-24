@@ -6,6 +6,7 @@ import (
 
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/mockreview"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -115,6 +116,29 @@ func TestTicketAskCard_QueueAgentListsOnlyTheAsk(t *testing.T) {
 	fix := chat.BuildCards(chat.ClassFixAgent, chat.CardSources{chat.SlotTicketAsk: ask, chat.SlotRound: {card("round", "r")}})
 	if len(fix) != 2 || fix[0].Source != wire.CardSourceTicketAsk {
 		t.Errorf("fix agent cards = %+v, want ask then round", fix)
+	}
+}
+
+func TestTicketAskCard_CarriesTheQuestionPictures(t *testing.T) {
+	t.Parallel()
+	q := ticketlog.Question{Summary: "Remove it?", Kind: ticketlog.QuestionOptions, Pictures: &ticketlog.QuestionPictures{
+		Mock:  ticketlog.QuestionPicture{File: "ask-1.png", Width: 10, Height: 20, Marks: [][4]float64{{1, 2, 3, 4}}},
+		Build: ticketlog.QuestionPicture{File: "ask-2.png", Width: 30, Height: 40},
+	}}
+
+	got := chat.TicketAskCard("gx:e/01", q, "s")[0].Questions[0].Pictures
+
+	url := "/v1/mock-review/picture?address=gx%3Ae&question="
+	want := []mockreview.ComparePicture{
+		{Label: "Mock", Src: url + "ask-1.png", W: 10, H: 20, Marks: [][4]float64{{1, 2, 3, 4}}},
+		{Label: "Build", Src: url + "ask-2.png", W: 30, H: 40, Marks: [][4]float64{}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("pictures = %+v, want %+v", got, want)
+	}
+	q.Pictures = nil
+	if got := chat.TicketAskCard("gx:e/01", q, "s")[0].Questions[0].Pictures; got != nil {
+		t.Errorf("ordinary question pictures = %+v, want none", got)
 	}
 }
 

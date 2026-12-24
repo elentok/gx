@@ -218,14 +218,14 @@ func TestStatsPageFixture_ClaudeUsageCollectedAfterRebuildSurvivesRestart(t *tes
 		}
 	}
 	today := dayOf(now, 0)
-	todayGroup := func() claudeusage.Group {
+	todayGroup := func() claudeusage.UsageGroup {
 		day, _ := claudeDay(r.Stats(t, 30, "").ClaudeUsage, today)
 		for _, g := range day.Groups {
 			if g.Group == root.Group {
 				return g
 			}
 		}
-		return claudeusage.Group{}
+		return claudeusage.UsageGroup{}
 	}
 	wantFor := func(ts ...limitseed.ClaudeTranscript) claudeusage.Amount {
 		var sum claudeusage.Amount

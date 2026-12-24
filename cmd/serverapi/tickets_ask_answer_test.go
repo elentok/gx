@@ -84,6 +84,12 @@ func TestAskCmd_HelpStatesTheSummaryLimit(t *testing.T) {
 	}
 }
 
+func TestAskCmd_HelpStatesThatWebDifferencesWaitForTheMockReview(t *testing.T) {
+	if long := strings.Join(strings.Fields(NewAskCmd(Deps{}).Long), " "); !strings.Contains(long, "wait for the mock review") {
+		t.Errorf("Long = %q; want the mock review rule", long)
+	}
+}
+
 func TestBlockCmd(t *testing.T) {
 	tests := []struct {
 		name string

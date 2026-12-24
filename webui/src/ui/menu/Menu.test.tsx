@@ -106,7 +106,10 @@ describe("GxMenu on the phone", () => {
     const r = phone(sub)
     const menu = await open(r)
     await waitFor(() => expect(menu.style.top).toBe("140px"))
+    expect(menu.getAttribute("data-mock-part")).toBe("menu")
     fireEvent.click(r.getByRole("menuitem", { name: /Sub/ }))
+    expect(menu.getAttribute("data-mock-part")).toBe("submenu")
+    expect(document.querySelector('[data-mock-part="menu"]')).toBeNull()
     expect(r.getAllByRole("menu").length).toBe(1)
     expect(r.queryByRole("menuitem", { name: "A" })).toBeNull()
     const rows = r.getAllByRole("menuitem").map((e) => e.textContent)
@@ -115,6 +118,7 @@ describe("GxMenu on the phone", () => {
     expect(menu.style.top).toBe("140px")
     fireEvent.click(r.getByRole("menuitem", { name: /Back/ }))
     expect(r.getByRole("menuitem", { name: "A" })).toBeTruthy()
+    expect(menu.getAttribute("data-mock-part")).toBe("menu")
   })
 
   it("closes after choosing a submenu option", async () => {
@@ -244,6 +248,8 @@ describe("GxMenu", () => {
     fireEvent.click(r.getByRole("menuitem", { name: /Sub/ }))
     const inner = await r.findByRole("menuitem", { name: "Inner" })
     expect(r.getAllByRole("menu").length).toBe(2)
+    expect(document.querySelectorAll('[data-mock-part="menu"]')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-mock-part="submenu"]')).toHaveLength(1)
     fireEvent.click(inner)
     await waitFor(() => expect(pick).toHaveBeenCalled())
   })

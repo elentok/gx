@@ -421,12 +421,13 @@ func TestVerifyBodies_EachStoryAndMockLineEndsWithItsRecordCommand(t *testing.T)
 	for _, c := range []struct{ name, section, want string }{
 		{"numbered", story2, rec + "'Story 2' --verdict <pass|fail|unchecked> --note '<note>'\n```"},
 		{"shared", story3, rec + "'Story 3' --verdict <pass|fail|unchecked> --note '<note>'\n```"},
-		{"mock", mock, "gx tickets mock add <addr> --mock '<mock path>' --state m1 --width <width> --part <part> --verdict <pass|fail|unchecked> --note '<note>' (a pass also needs --png twice: the mock shot, then the built shot)\n```"},
+		{"mock", mock, "gx tickets mock check <addr> (for a terminal mock: gx tickets mock add <addr> --terminal --mock '<mock path>' --state m1 --width <width> --part <part> --verdict <pass|fail|unchecked> --note '<note>', and a pass also needs --png twice: the mock shot, then the built shot)\n```"},
 	} {
 		if !strings.Contains(c.section, c.want) {
 			t.Errorf("%s: missing %q in:\n%s", c.name, c.want, c.section)
 		}
-		if n := strings.Count(c.section, "<addr>"); n != 1 {
+		// The terminal form beside a mock check is not a second record command.
+		if n := strings.Count(strings.ReplaceAll(c.section, "gx tickets mock add <addr> --terminal", ""), "<addr>"); n != 1 {
 			t.Errorf("%s: %d record commands, want 1", c.name, n)
 		}
 	}

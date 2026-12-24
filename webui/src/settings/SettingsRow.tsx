@@ -125,7 +125,7 @@ export function SettingsRow({
       _notFirst={{ borderTopWidth: "1px", borderTopColor: "hairline" }}
     >
       {/* No wrap: the label and chips wrap in their own group, so the reset link stays top-right. */}
-      <Box data-mock-part="title-row" display="flex" gap="2" alignItems="center">
+      <Box data-mock-part={`title-row-${entry.key}`} display="flex" gap="2" alignItems="center">
         <Box display="flex" flexWrap="wrap" gap="2" alignItems="center" flex="1" minW="0">
           <Text fontWeight="600" minW="0">
             <Highlight text={entryLabel(entry)} query={highlight} />
@@ -133,7 +133,7 @@ export function SettingsRow({
           {entry.set && entry.type !== "secret" && <ChangedDot />}
           {entry.risky && <Chip tone="waiting">Careful</Chip>}
           {entry.restart && (
-            <Box data-mock-part="restart-badge">
+            <Box data-mock-part={`restart-badge-${entry.key}`}>
               <Chip tone="waiting">
                 {restartNeeded || pendingRestart ? "Restart needed to apply" : "Needs restart"}
               </Chip>
@@ -148,7 +148,7 @@ export function SettingsRow({
         {entry.set && entry.type !== "secret" && (
           <chakra.button
             type="button"
-            data-mock-part="reset-link"
+            data-mock-part={`reset-link-${entry.key}`}
             disabled={write.pending}
             onClick={() => send(removeChange(entry.key))}
             fontSize="12.5px"

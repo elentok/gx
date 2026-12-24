@@ -32,6 +32,7 @@ import (
 	"github.com/elentok/gx/server/judgepace"
 	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/merge"
+	"github.com/elentok/gx/server/mockreview/mockreviewrun"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/queue"
 	srvrecovery "github.com/elentok/gx/server/recovery"
@@ -91,6 +92,7 @@ type LauncherDeps struct {
 	// ClaudeVersion reads the claude release a Judge would run under env; nil
 	// is harness.ClaudeVersion.
 	ClaudeVersion func(env []string) string
+	Mocks         *mockreviewrun.Runner
 }
 
 // Launcher claims a ticket, starts its agent and settles the run when the

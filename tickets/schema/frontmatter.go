@@ -28,6 +28,7 @@ type ticketYAML struct {
 	ModelCosts            ModelCosts        `yaml:"model_costs,omitempty"`
 	Compactions           int               `yaml:"compactions,omitempty"`
 	Commitless            bool              `yaml:"commitless,omitempty"`
+	BehaviourChanged      string            `yaml:"behaviour_changed,omitempty"`
 	Notify                bool              `yaml:"notify,omitempty"`
 	Manual                bool              `yaml:"manual,omitempty"`
 	Recover               *bool             `yaml:"recover,omitempty"`
@@ -109,6 +110,7 @@ func (w ticketYAML) toTicket() Ticket {
 		ModelCosts:            w.ModelCosts,
 		Compactions:           w.Compactions,
 		Commitless:            w.Commitless,
+		BehaviourChanged:      w.BehaviourChanged,
 		Notify:                w.Notify,
 		Manual:                w.Manual,
 		NoRecover:             w.Recover != nil && !*w.Recover,
@@ -174,6 +176,7 @@ func ticketToYAML(t Ticket) ticketYAML {
 		ModelCosts:            t.ModelCosts,
 		Compactions:           t.Compactions,
 		Commitless:            t.Commitless,
+		BehaviourChanged:      t.BehaviourChanged,
 		Notify:                t.Notify,
 		Manual:                t.Manual,
 		Unique:                t.Unique,

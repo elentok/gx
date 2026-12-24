@@ -26,7 +26,7 @@ const (
 
 var (
 	webPerfMetrics = []string{"lcp", "inp", "cls", "fcp", "app_ready", "route_ready"}
-	webPerfRoutes  = []string{"epics", "epic", "archive", "archive-epic", "map", "archive-map", "agents", "stats", "cleanup", "schedules", "schedule", "tips", "settings", "design", "ticket", "answer"}
+	webPerfRoutes  = []string{"epics", "epic", "archive", "archive-epic", "map", "archive-map", "agents", "stats", "cleanup", "schedules", "schedule", "tips", "settings", "design", "ticket", "answer", "mock-review"}
 	webPerfEnums   = map[string][]string{
 		"outcome":          {"ready", "error", "empty"},
 		"trigger":          {"click", "keyboard", "history", "programmatic"},

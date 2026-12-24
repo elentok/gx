@@ -33,9 +33,9 @@ type OtherReason struct {
 	Amount `tstype:",extends"`
 }
 
-// Group is one Agent group's day. Reasons is set on Other only and adds up to
-// the group's amount.
-type Group struct {
+// UsageGroup is one Agent group's day. Reasons is set on Other only and adds up
+// to the group's amount.
+type UsageGroup struct {
 	Group   string `json:"group"`
 	Amount  `tstype:",extends"`
 	Reasons []OtherReason `json:"reasons,omitempty"`
@@ -44,9 +44,9 @@ type Group struct {
 // Day is one local Stats day. Groups is empty on an observed zero day and on
 // an unavailable one; Coverage tells them apart.
 type Day struct {
-	Day      string  `json:"day"`
-	Coverage string  `json:"coverage"`
-	Groups   []Group `json:"groups"`
+	Day      string       `json:"day"`
+	Coverage string       `json:"coverage"`
+	Groups   []UsageGroup `json:"groups"`
 }
 
 // Usage has one Day per entry of Stats.Days. Coming days carry no point.

@@ -15,7 +15,7 @@ func newTicketsMockCmd(d Deps) *cobra.Command {
 		Use:   "mock",
 		Short: "record a ticket's mock check results",
 	}
-	cmd.AddCommand(newTicketsMockAddCmd(d), newTicketsMockHandOverCmd(d))
+	cmd.AddCommand(newTicketsMockAddCmd(d), newTicketsMockHandOverCmd(d), newTicketsMockCheckCmd(d), newTicketsMockClicksCmd(d), newTicketsMockRepairCmd(d), newTicketsMockGroupsCmd(d), newTicketsMockReviewCmd(d), newTicketsMockPictureCmd(d), newTicketsMockAnswerCmd(d), newTicketsMockMarkCmd(d), newTicketsMockFinishCmd(d))
 	return cmd
 }
 
@@ -25,11 +25,11 @@ func newTicketsMockAddCmd(d Deps) *cobra.Command {
 		Use:   "add <addr|path>",
 		Short: "record one mock state, width and part result in ## Mock results",
 		Long: "Records one result for one unit (mock file, state, width, part) of the ticket's\n" +
-			"## Mock check. A second call for the unit replaces the first. A pass needs --png\n" +
-			"twice (the mock shot, then the built shot) and a web build newer than webui/src;\n" +
-			"a fail needs --note with one `<part> <property>` line per difference; an unchecked\n" +
-			"needs --note with the reason. --terminal marks a terminal mock: no web build check,\n" +
-			"and the result binds to the whole tree.",
+			"## Mock check. A second call for the unit replaces the first. A web mock takes only\n" +
+			"unchecked here: `gx tickets mock check` records its pass or fail. --terminal marks a\n" +
+			"terminal mock, and the result binds to the whole tree. A terminal pass needs --png\n" +
+			"twice (the mock shot, then the built shot); a fail needs --note with one\n" +
+			"`<part> <property>` line per difference; an unchecked needs --note with the reason.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			path, err := ticketref.ResolveWriteRef(d.dirs(), d.Getwd, args[0])

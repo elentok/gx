@@ -1,0 +1,48 @@
+package tickets
+
+import (
+	"path/filepath"
+
+	"github.com/elentok/gx/cmd/ticketref"
+	"github.com/elentok/gx/tickets/mockrun"
+
+	"github.com/spf13/cobra"
+)
+
+func newTicketsMockClicksCmd(d Deps) *cobra.Command {
+	var o mockrun.ClicksOptions
+	cmd := &cobra.Command{
+		Use:   "clicks <addr|path>",
+		Short: "replace the build click list of one mock state",
+		Long: "Replaces the clicks that `gx tickets mock check` runs to open one state of the\n" +
+			"ticket's ## Mock check, for example after a button was renamed, without saving\n" +
+			"the mock again. Only that state's results become stale.\n\n" +
+			"--clicks takes the list form of a state list's build_clicks: a JSON list of\n" +
+			"selectors, such as '[\"button.menu\", \"[title=More]\"]', or '[]' for no clicks.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			path, err := ticketref.ResolveWriteRef(d.dirs(), d.Getwd, args[0])
+			if err != nil {
+				return err
+			}
+			o.TicketPath, o.ProjectDir = path, filepath.Dir(filepath.Dir(filepath.Dir(path)))
+			if err := mockrun.SetClicks(o); err != nil {
+				return err
+			}
+			return PingAndPrintTicketRef(d.Env, path, false, c.OutOrStdout())
+		},
+	}
+	for _, f := range []struct {
+		name  string
+		value *string
+		usage string
+	}{
+		{"mock", &o.Mock, "the mock file, as the ticket's ## Mock check lists it"},
+		{"state", &o.State, "the mock state"},
+		{"clicks", &o.Clicks, "the new build click list, a JSON list of selectors"},
+	} {
+		cmd.Flags().StringVar(f.value, f.name, "", f.usage)
+		_ = cmd.MarkFlagRequired(f.name)
+	}
+	return cmd
+}

@@ -1,6 +1,7 @@
 package tickets
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +19,10 @@ import (
 // NoMockCheckFlag is add's flag that keeps a child from taking the original's
 // unsettled mock states; the next child added takes them.
 const NoMockCheckFlag = "no-mock-check"
+
+// OpenDifferencesFlag is add's flag that makes the chain's one follow-on for
+// the parent's open mock differences.
+const OpenDifferencesFlag = "open-differences"
 
 // forkParent is the ticket a fork add hands its mock states from.
 type forkParent struct {
@@ -50,19 +55,7 @@ func findForkParent(d Deps, epicPath, parent string) (*forkParent, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &forkParent{filepath.Dir(abs), cwd, addr, matches[0], logReader(d, cwd)}, nil
-}
-
-// logReader reads the log of the ticket at an address, as seen from cwd.
-func logReader(d Deps, cwd string) mockapprovals.ReadSource {
-	dirs := config.DirsFrom(d.Env.Env)
-	return func(addr string) ([]ticketlog.LogEvent, error) {
-		_, t, err := ticketref.FindTicket(dirs, cwd, addr)
-		if err != nil {
-			return nil, err
-		}
-		return ticketlog.ReadLog(t.Path)
-	}
+	return &forkParent{filepath.Dir(abs), cwd, addr, matches[0], ticketref.LogReader(config.DirsFrom(d.Env.Env), cwd)}, nil
 }
 
 // forkLink is what a fork add found out before it made the child.
@@ -72,13 +65,70 @@ type forkLink struct {
 	inherited []string
 }
 
-// checkForkProgress refuses a fork add whose parent settled none of the states
-// it inherited (see forkprogress.Check). It runs before the child exists, so a
-// refusal creates nothing.
-func checkForkProgress(d Deps, epicPath, parent, body string) (*forkLink, error) {
+// refuseSecondFollowOn fails when the chain of parent (the ticket, its
+// ancestors and its descendants) already holds a live open-differences
+// follow-on.
+func refuseSecondFollowOn(epicPath, parent string) error {
+	files, err := filepath.Glob(filepath.Join(epicPath, "issues", "*.md"))
+	if err != nil {
+		return err
+	}
+	parents := map[string]string{}
+	var followOns []string
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			return err
+		}
+		t, err := schema.ParseTicketFromRaw(string(raw), f)
+		if err != nil {
+			continue
+		}
+		if t.Parent != nil {
+			parents[string(t.ID)] = string(*t.Parent)
+		}
+		if t.Status != schema.StatusCancelled && forkprogress.Parse(string(raw)).OpenDifferences {
+			followOns = append(followOns, string(t.ID))
+		}
+	}
+	// below reports whether id is top or one of its descendants.
+	below := func(id, top string) bool {
+		for range len(parents) + 1 {
+			if id == top {
+				return true
+			}
+			id = parents[id]
+		}
+		return false
+	}
+	for _, id := range followOns {
+		if below(id, parent) || below(parent, id) {
+			return fmt.Errorf("this chain already has an open-differences follow-on (%s): finish and leave the differences for the mock review", id)
+		}
+	}
+	return nil
+}
+
+// checkForkProgress refuses a fork add whose parent checked none of the states
+// it inherited (see forkprogress.Check). With openDifferences the child takes
+// the states with open differences, and a chain gets one such child. It runs
+// before the child exists, so a refusal creates nothing.
+func checkForkProgress(d Deps, epicPath, parent, body string, openDifferences bool) (*forkLink, error) {
+	if openDifferences {
+		if err := refuseSecondFollowOn(epicPath, parent); err != nil {
+			return nil, err
+		}
+	}
+	noOpen := fmt.Errorf("--%s: ticket %s has no mock state with an open difference", OpenDifferencesFlag, parent)
 	fp, err := findForkParent(d, epicPath, parent)
-	if err != nil || fp == nil {
+	if err != nil {
 		return nil, err
+	}
+	if fp == nil {
+		if openDifferences {
+			return nil, noOpen
+		}
+		return nil, nil
 	}
 	raw, err := os.ReadFile(fp.path)
 	if err != nil {
@@ -98,7 +148,17 @@ func checkForkProgress(d Deps, epicPath, parent, body string) (*forkLink, error)
 	if err != nil {
 		return nil, err
 	}
-	return &forkLink{parent: fp, marker: marker, inherited: unsettled}, nil
+	link := &forkLink{parent: fp, marker: marker, inherited: unsettled}
+	if openDifferences {
+		link.marker.OpenDifferences = true
+		if link.inherited, err = mockapprovals.OpenDifferenceKeys(fp.projectDir, fp.cwd, fp.addr.String(), fp.path, fp.read); err != nil {
+			return nil, err
+		}
+		if len(link.inherited) == 0 {
+			return nil, noOpen
+		}
+	}
+	return link, nil
 }
 
 // copyMockStates hands the unsettled mock states of the parent to the child just
@@ -114,7 +174,11 @@ func copyMockStates(link *forkLink, childPath string) error {
 	if !ok {
 		return nil
 	}
-	if err := mockapprovals.Fork(fp.projectDir, fp.cwd, fp.addr.String(), fp.path, childAddr.String(), childPath, fp.read); err != nil {
+	move := mockapprovals.Fork
+	if link.marker.OpenDifferences {
+		move = mockapprovals.ForkOpenDifferences
+	}
+	if err := move(fp.projectDir, fp.cwd, fp.addr.String(), fp.path, childAddr.String(), childPath, fp.read); err != nil {
 		return err
 	}
 	if len(link.inherited) == 0 {

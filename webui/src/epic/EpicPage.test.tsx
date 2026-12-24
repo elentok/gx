@@ -19,6 +19,7 @@ import type {
   Workspace,
 } from "../generated/server"
 import { stubResolveFetch } from "../files/stubResolver.testutil"
+import { archiveHref, routePath } from "../hrefs"
 import { appRoutes } from "../routes"
 import type { FetchEpicDetail } from "./detail"
 import type { FixAgent } from "./fixAgent"
@@ -750,6 +751,20 @@ test("a needs-you card shows its question and an Answer button to the ticket pag
   expect(within(card).getByText("Which db?")).toBeTruthy()
   fireEvent.click(within(card).getByRole("button", { name: "Answer" }))
   expect(await screen.findByLabelText("Loading ticket")).toBeTruthy()
+})
+
+test("a paused mock review card says so and its button opens the review page", async () => {
+  const router = live([
+    tk("01", {
+      rendered_status: "needs-answer",
+      reason: "Mock review",
+      review_link: "#/e/gx:blog-impl/mock-review",
+    }),
+  ])
+  const card = await cardOf("01")
+  expect(card.querySelector("[data-note-row] [data-hint]")?.textContent).toBe("Mock review")
+  fireEvent.click(within(card).getByRole("button", { name: "Review mocks" }))
+  expect(router.state.location.pathname).toBe("/e/gx:blog-impl/mock-review")
 })
 
 test("a needs-answer card's second row holds the question, then the Answer button", async () => {
@@ -2746,5 +2761,64 @@ describe("Ready epic follow-up lines on a phone", () => {
   test("a queued epic has no menu", async () => {
     const line = await phoneLine(false)
     expect(within(line).queryByRole("button")).toBeNull()
+  })
+})
+
+describe("the mock review strip", () => {
+  const waitingRow = tk("01", {
+    rendered_status: "needs-answer",
+    reason: "Mock review",
+    review_link: "#/e/gx:blog-impl/mock-review",
+  })
+
+  // Serves the review and reports whether the page asked for it.
+  function stubReview(over: object = {}) {
+    const asked = vi.fn()
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (!String(url).startsWith("/v1/mock-review?")) return new Response("{}", { status: 404 })
+      asked(String(url))
+      return Response.json({ state: "waiting", answered: 0, total: 0, updates: 0, ...over })
+    })
+    return asked
+  }
+
+  test.each([
+    [{ answered: 1, total: 4, updates: 1 }, "3 groups to answer, 1 mock update to check."],
+    [{ total: 1 }, "1 group to answer."],
+    [{ answered: 2, total: 2, updates: 2 }, "2 mock updates to check."],
+  ])("a waiting review %o shows its counts and the review link", async (review, line) => {
+    const asked = stubReview(review)
+    live([waitingRow])
+    expect(await screen.findByText(line)).toBeTruthy()
+    expect(screen.getByText("Mock review needed")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Review mocks" }).getAttribute("href")).toBe(
+      "#/e/gx:blog-impl/mock-review",
+    )
+    expect(asked).toHaveBeenCalledWith("/v1/mock-review?address=gx%3Ablog-impl")
+  })
+
+  test("a finished review shows no strip", async () => {
+    const asked = stubReview({ state: "finished", total: 2 })
+    live([waitingRow])
+    await waitFor(() => expect(asked).toHaveBeenCalled())
+    expect(screen.queryByRole("link", { name: "Review mocks" })).toBeNull()
+  })
+
+  test("an epic with no waiting review shows no strip", async () => {
+    const asked = stubReview()
+    live([tk("01")])
+    await cardOf("01")
+    expect(screen.queryByRole("link", { name: "Review mocks" })).toBeNull()
+    expect(asked).not.toHaveBeenCalled()
+  })
+
+  test("an archived epic shows no strip", async () => {
+    const asked = stubReview()
+    render(routePath(archiveHref("gx:blog-impl")), [], "loop", {
+      detail: { total: 1, rows: [waitingRow] as unknown as EpicDetail["rows"] },
+    })
+    await screen.findByText("01")
+    expect(screen.queryByRole("link", { name: "Review mocks" })).toBeNull()
+    expect(asked).not.toHaveBeenCalled()
   })
 })

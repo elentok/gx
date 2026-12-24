@@ -236,6 +236,48 @@ func init() {
 	Default.Register(Step{Name: "epic-rebase-fields", Run: func(e Env) ([]tickets.MigrationChange, error) {
 		return nil, nil
 	}})
+	// Changes no data: the mock review's ticket type, pause reason and
+	// behaviour_changed field are absent from every older store, and a missing
+	// review data file (tickets/mockreview) reads as empty.
+	Default.Register(Step{Name: "mock-review", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
+	// Changes no data: review data with no measurements reads as none.
+	Default.Register(Step{Name: "mock-measurements", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
+	// Changes no data: nothing wrote a repair record before it got these fields.
+	Default.Register(Step{Name: "mock-repair-record", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
+	// Changes no data: a round with no told groups is told of again.
+	Default.Register(Step{Name: "mock-review-told", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
+	// Changes no data: a round with no finished field is not finished.
+	Default.Register(Step{Name: "mock-review-finished", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
+	// Changes no data: a round with no each field has every switch off.
+	Default.Register(Step{Name: "mock-review-each", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
+	// Changes no data: review data with no fix_verifies has added no verify.
+	Default.Register(Step{Name: "mock-review-fix-verifies", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
+	// Changes no data: a round with no told_repairs has told of no repair.
+	Default.Register(Step{Name: "mock-review-told-repairs", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
+	// Changes no data: a finished review from before has no fix tickets to name.
+	Default.Register(Step{Name: "mock-review-fix-tickets", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
+	// Changes no data: the next check groups an unfinished round again.
+	Default.Register(Step{Name: "mock-review-screen-reason", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
 }
 
 // backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project

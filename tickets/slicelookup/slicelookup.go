@@ -44,6 +44,20 @@ func DesignOf(projectDir, epic string) (design string, ok bool, err error) {
 	return design, ok, nil
 }
 
+// DesignEpics is the epic names, in order, of the Design that epic is a Slice
+// of; nil when epic is no Slice.
+func DesignEpics(projectDir, epic string) ([]string, error) {
+	ix, err := index(projectDir)
+	if err != nil {
+		return nil, err
+	}
+	design, ok := ix.DesignFor(epic)
+	if !ok {
+		return nil, nil
+	}
+	return ix.EpicNames(design), nil
+}
+
 // EntryOf answers what a Slice covers: its Design and its list entry. A
 // not-yet-listed Slice gets an entry with only the epic, so it covers the whole
 // spec. ok is false for an epic that is not a Slice.

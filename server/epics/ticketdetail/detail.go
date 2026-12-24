@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/server/epics"
 	"github.com/elentok/gx/server/queue"
+	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
@@ -114,6 +115,7 @@ func (s *Details) TicketDetail(ref queue.TicketRef) (wire.TicketDetail, error) {
 		d.Rounds = append(d.Rounds, detailRound(r, false))
 	}
 	latest := detailRound(*last, true)
+	latest.Pictures = chat.ComparePictures(d.Address, last.Question.Pictures)
 	if at := ticketlog.LastPrompt(evs, last.Question.Seq); !at.IsZero() && last.End == nil {
 		latest.PromptedAt = &at
 		latest.Prompt = "Prompt sent to the running agent at " + at.Local().Format("15:04")

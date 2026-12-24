@@ -1,0 +1,323 @@
+// Package mockrun runs the screen check of a ticket's listed web states and
+// records what it finds.
+package mockrun
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/elentok/gx/mockcapture"
+	"github.com/elentok/gx/tickets/mocklater"
+	"github.com/elentok/gx/tickets/mockmisses"
+	"github.com/elentok/gx/tickets/mockresults"
+	"github.com/elentok/gx/tickets/mockreview"
+	"github.com/elentok/gx/tickets/schema"
+)
+
+// Options are one run of the check.
+type Options struct {
+	TicketPath, ProjectDir string
+	// Browser.Dir is the root of the ticket's worktree; its Env is also the env
+	// of the fixture and the build.
+	Browser mockcapture.Browser
+	// Approved is as mockresults.AddOptions.Approved.
+	Approved mockresults.ApprovedFunc
+	Out      io.Writer
+	// Units, when set, are checked instead of the ticket's own states.
+	Units []mockmisses.Unit
+	// Report, when set, is filled with what Run found.
+	Report *Report
+}
+
+// Report tells a caller apart a check that found problems from one that could
+// not run, which Run's error alone does not.
+type Report struct {
+	// Complete says every state was looked at and its outcome recorded.
+	Complete bool
+	// Unchecked are the states with a part that was not compared.
+	Unchecked []mockmisses.Unit
+	// Skipped are the states that are not run, whose old records stay.
+	Skipped []mockmisses.Unit
+	// FixtureErr is a fixture that did not start.
+	FixtureErr error
+	// CompareErr is set when the compare of every state that ran failed with an
+	// error that says nothing about the state, such as a browser that crashed.
+	CompareErr error
+}
+
+// compareError is a compare that failed other than with a
+// *mockcapture.StateFailure.
+type compareError struct{ error }
+
+// Error drops color codes: the text is shown as the cause of a paused review.
+func (e compareError) Error() string { return ansi.Strip(e.error.Error()) }
+
+func (e compareError) Unwrap() error { return e.error }
+
+// Deps are the slow parts of a run.
+type Deps struct {
+	// Prepare installs and builds the web app of the worktree at root.
+	Prepare func(ctx context.Context, root string) error
+	Start   mockcapture.FixtureStarter
+	Compare func(context.Context, mockcapture.Browser, mockcapture.CompareRequest) (mockcapture.Compared, error)
+	// Repair is nil for mockcapture.Repair.
+	Repair func(context.Context, mockcapture.Browser, mockcapture.RepairRequest, io.Writer) error
+}
+
+// Run checks every listed state and writes each one's results as soon as it is
+// done. It fails when a state was not measured, or the check could not start.
+func Run(ctx context.Context, o Options, d Deps) error {
+	if err := mockresults.CheckFixture(o.ProjectDir); err != nil {
+		return err
+	}
+	if o.Report == nil {
+		o.Report = &Report{}
+	}
+	units := o.Units
+	if units == nil {
+		var err error
+		if units, err = mockresults.CheckUnits(o.TicketPath, o.ProjectDir); err != nil {
+			return err
+		}
+	}
+	if len(units) == 0 {
+		return errors.New("no ## Mock check states to run")
+	}
+	if err := d.Prepare(ctx, o.Browser.Dir); err != nil {
+		return fmt.Errorf("the check could not start: %w", err)
+	}
+	later, err := mocklater.ForPath(o.TicketPath)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	failed, ran := 0, 0
+	var broken []error
+	for _, u := range units {
+		if ctx.Err() != nil {
+			break
+		}
+		name := fmt.Sprintf("%s %s %s", filepath.Base(u.File), u.State, u.Width)
+		terminal, err := o.recordedAsTerminal(u)
+		if err != nil {
+			return err
+		}
+		if terminal {
+			fmt.Fprintf(o.Out, "%s: skipped: a terminal mock, use `gx tickets mock add --terminal`\n", name)
+			o.Report.Skipped = append(o.Report.Skipped, u)
+			continue
+		}
+		leftOut := later[mocklater.StateKey{File: u.File, State: u.State}]
+		if mockmisses.Unreachable(u.File, u.State, leftOut) {
+			fmt.Fprintf(o.Out, "%s: skipped: only the later part(s) %s can reach this state\n", name, strings.Join(leftOut, ", "))
+			o.Report.Skipped = append(o.Report.Skipped, u)
+			continue
+		}
+		got, stopErr, checkErr := o.check(ctx, d, u, leftOut)
+		errs = append(errs, stopErr)
+		// A cancelled state says nothing about the build.
+		if ctx.Err() != nil {
+			break
+		}
+		ran++
+		if errors.As(checkErr, new(compareError)) {
+			broken = append(broken, checkErr)
+		}
+		line, measured, err := o.record(u, got, checkErr)
+		if err != nil {
+			return errors.Join(append(errs, fmt.Errorf("%s: %w", name, err))...)
+		}
+		if !measured {
+			failed++
+		}
+		if !measured || slices.ContainsFunc(got.Parts, func(p mockcapture.ComparedPart) bool { return p.InvalidMock != "" }) {
+			o.Report.Unchecked = append(o.Report.Unchecked, u)
+		}
+		fmt.Fprintf(o.Out, "%s: %s\n", name, line)
+	}
+	o.Report.Complete = ctx.Err() == nil
+	if ran > 0 && len(broken) == ran {
+		o.Report.CompareErr = broken[0]
+	}
+	if failed > 0 {
+		errs = append(errs, fmt.Errorf("%d state(s) not measured", failed))
+	}
+	return errors.Join(append(errs, ctx.Err())...)
+}
+
+// recordedAsTerminal says whether every part of u has a terminal result, which a
+// web check must not replace.
+func (o Options) recordedAsTerminal(u mockmisses.Unit) (bool, error) {
+	raw, err := os.ReadFile(o.TicketPath)
+	if err != nil {
+		return false, err
+	}
+	var parts []string
+	for line := range strings.Lines(schema.Section(schema.ParseBody(string(raw)), mockresults.Heading)) {
+		r, ok := mockresults.ParseLine(line)
+		if ok && r.Terminal() && r.File == u.File && r.State == u.State && r.Width == u.Width {
+			parts = append(parts, r.Part)
+		}
+	}
+	return len(u.Parts) > 0 && !slices.ContainsFunc(u.Parts, func(p string) bool { return !slices.Contains(parts, p) }), nil
+}
+
+// check measures one state on its own fixture. stopErr is a fixture that did not
+// stop cleanly, which does not spoil what was measured.
+func (o Options) check(ctx context.Context, d Deps, u mockmisses.Unit, leftOut []string) (got mockcapture.Compared, stopErr, err error) {
+	state, err := storedState(u, leftOut)
+	if err != nil {
+		return got, nil, err
+	}
+	fixture, err := d.Start(ctx, o.Browser.Dir, o.Browser.Env, state.Scenario)
+	if err != nil {
+		o.Report.FixtureErr = err
+		return got, nil, err
+	}
+	defer func() { stopErr = fixture.Stop() }()
+	address, err := fixture.PageURL(state.Page)
+	if err != nil {
+		return got, nil, err
+	}
+	signIn, err := fixture.SignIn()
+	if err != nil {
+		return got, nil, err
+	}
+	got, err = d.Compare(ctx, o.Browser, mockcapture.CompareRequest{
+		File: u.File, State: state, Parts: u.Parts, URL: address, SignIn: signIn,
+	})
+	if failure := (*mockcapture.StateFailure)(nil); err != nil && !errors.As(err, &failure) {
+		err = compareError{err}
+	}
+	return got, nil, err
+}
+
+// storedState is u's state as its mock file stores it: the variant without
+// leftOut when there are later parts, never the full state in its place.
+func storedState(u mockmisses.Unit, leftOut []string) (mockcapture.State, error) {
+	var none mockcapture.State
+	src, err := os.ReadFile(u.File)
+	if err != nil {
+		return none, err
+	}
+	states, err := mockcapture.Parse(src)
+	if err != nil {
+		return none, err
+	}
+	i := slices.IndexFunc(states, func(s mockcapture.State) bool { return s.Name == u.State })
+	if i < 0 {
+		return none, fmt.Errorf("the mock has no state %q", u.State)
+	}
+	state := states[i]
+	if len(leftOut) > 0 {
+		variant, ok, err := mockcapture.StateVariant(src, u.State, leftOut)
+		if err != nil {
+			return none, err
+		}
+		if !ok {
+			return none, fmt.Errorf("state %q has no variant without %s, which later tickets build: save it with `gx mock save <states.json> --out %s --leave-out %s`",
+				u.State, strings.Join(leftOut, ", "), u.File, strings.Join(leftOut, ","))
+		}
+		state = variant
+	}
+	switch {
+	case state.Scenario == "":
+		return none, errors.New("the mock state stores no fixture scenario (a terminal mock is recorded with `gx tickets mock add --terminal`)")
+	case strconv.Itoa(state.Width) != u.Width:
+		return none, fmt.Errorf("state %q is stored at width %d, and the ticket lists %s", u.State, state.Width, u.Width)
+	}
+	return state, nil
+}
+
+// InvalidMockReason starts the reason of a part the mock cannot show.
+const InvalidMockReason = "the mock part is "
+
+// record stores one state's outcome. line is what to print; measured is false
+// when no part of the state was compared.
+func (o Options) record(u mockmisses.Unit, got mockcapture.Compared, checkErr error) (line string, measured bool, err error) {
+	var results []mockresults.Measured
+	var differences []mockreview.Difference
+	unchecked := 0
+	if checkErr != nil {
+		reason := strings.Join(strings.Fields(ansi.Strip(checkErr.Error())), " ")
+		for _, part := range u.Parts {
+			results = append(results, mockresults.Measured{Part: part, Verdict: "unchecked", Reason: reason})
+		}
+		line = "unchecked: " + reason
+	}
+	for _, part := range got.Parts {
+		m := mockresults.Measured{Part: part.Name, Verdict: "pass"}
+		switch {
+		case part.InvalidMock != "":
+			m.Verdict, m.Reason = "unchecked", InvalidMockReason+part.InvalidMock
+			unchecked++
+		case len(part.Differences) > 0:
+			m.Verdict = "fail"
+			for _, d := range part.Differences {
+				m.Differences = append(m.Differences, mockresults.Difference{Part: d.Part, Property: d.Property})
+			}
+			differences = append(differences, part.Differences...)
+			measured = true
+		default:
+			measured = true
+		}
+		results = append(results, m)
+	}
+	if checkErr == nil {
+		line = "pass"
+		if len(differences) > 0 {
+			line = fmt.Sprintf("%d difference(s)", len(differences))
+		}
+		if unchecked > 0 {
+			line += fmt.Sprintf(", %d part(s) unchecked in the mock", unchecked)
+		}
+	}
+	if err := o.storeReview(u, got, differences); err != nil {
+		return line, measured, err
+	}
+	return line, measured, mockresults.AddMeasured(mockresults.MeasuredOptions{
+		TicketPath: o.TicketPath, WorktreeDir: o.Browser.Dir, ProjectDir: o.ProjectDir,
+		Mock: u.File, State: u.State, Width: u.Width, Results: results, Approved: o.Approved,
+	})
+}
+
+// storeReview replaces the screen's pictures and difference record, and removes
+// them when nothing differs. A screen that did not open keeps its mock picture.
+func (o Options) storeReview(u mockmisses.Unit, got mockcapture.Compared, differences []mockreview.Difference) error {
+	unit := mockresults.PictureUnit{TicketPath: o.TicketPath, File: u.File, State: u.State, Width: u.Width}
+	var err error
+	switch {
+	// Only a state that did not open has a mock picture and no parts.
+	case got.Parts == nil && got.Mock.PNG != nil:
+		err = mockresults.SaveMockPicture(unit, got.Mock.PNG)
+	case len(differences) == 0:
+		err = mockresults.RemovePictures(unit)
+	default:
+		err = mockresults.SavePictures(unit, mockresults.Pictures{Mock: got.Mock.PNG, Build: got.Build.PNG})
+		mock, build := unit.Names()
+		for i := range differences {
+			differences[i].MockPicture, differences[i].BuiltPicture = mock, build
+		}
+	}
+	if err != nil {
+		return err
+	}
+	return mockreview.Update(filepath.Dir(filepath.Dir(o.TicketPath)), func(data *mockreview.Data) error {
+		data.SetMeasurement(mockreview.Measurement{
+			GroupScreen: mockreview.GroupScreen{
+				Screen:      mockreview.Screen{File: u.File, State: u.State, Width: u.Width},
+				Differences: differences,
+			},
+			MockSize: got.Mock.Size, BuiltSize: got.Build.Size,
+		})
+		return nil
+	})
+}

@@ -320,9 +320,8 @@ not occur. A red run you could not produce is not proof by itself.
 4. Add the iteration summary (`Red-first`: `n/a: premise rejected`).
 5. Run `gx tickets set <addr> --iteration-status finished --commitless true --premise-rejected "<reason>"`.
    With unsettled mock states, gx then asks the Person in one question.
-   In that question's `gx-question` block, each option carries one key: `difference: "<state> | <part> | <property>"`
-   approves that difference, and `unit: "<state> | <part>"` removes that unit. gx applies the answer with
-   `gx tickets mock-approve <addr> --question N [--remove-unit]`.
+   In that question's `gx-question` block, `unit: "<state> | <part>"` removes that unit. gx applies the
+   answer with `gx tickets mock-approve <addr> --question N [--remove-unit]`.
 
 If the ticket bundles other work whose premise holds, build that, keep the bullet, and finish with a
 normal commit instead.
@@ -344,33 +343,35 @@ later ticket runs the look check.
 
 - The map's mock directory is `$(gx tickets root)/<map-slug>/mocks/`. `<map-slug>` is the map's bare
   epic slug, with no `project:` part: the output of `gx tickets epic design <ticket's epic address>`.
-- Run the steps in [gx-ui-check/MOCK-CHECK.md](../gx-ui-check/MOCK-CHECK.md) for each listed state and
-  width, part by part, by the part selector. Do not copy the steps here.
-- Check only the parts the ticket built.
-- Record each result with `gx tickets mock add <addr> --mock <file> --state <s> --width <w> --part <p> --verdict pass|fail|unchecked`:
-  one call per mock, state, width and part. A `pass` takes `--png` twice (the mock shot, then the
-  built shot). A `fail` takes `--note` with one `<part> <property>` line per difference. An
-  `unchecked` takes `--note` with the reason. Add `--terminal` for a terminal mock. A result binds
-  to the web source tree id: after a web edit, record it again.
-- gx refuses `finished` while a state is unsettled; an `unchecked` state is unsettled, never
-  accepted. Settle it by one of: fix it and record a `pass`; get an approval of the `fail` note
-  lines through `gx tickets ask`; fork (see below); `gx tickets mock hand-over <from> <to> --mock <file> --state <s>`
-  to a later open implement ticket blocked by this one; or have the Person remove the unit.
+- Follow [gx-ui-check/MOCK-CHECK.md](../gx-ui-check/MOCK-CHECK.md). Do not copy its steps here.
+- **Web mock:** run `gx tickets mock check <addr>`. It records the results itself. Its "Web mocks"
+  section covers a state that does not open (`gx tickets mock clicks`), a broken or missing mock and
+  `gx tickets mock repair`.
+- **Terminal mock:** run the steps for each listed state and width, part by part. Record each result
+  with `gx tickets mock add <addr> --terminal --mock <file> --state <s> --width <w> --part <p> --verdict pass|fail|unchecked`.
+  A `pass` takes `--png` twice (the mock shot, then the built shot). A `fail` takes `--note` with one
+  `<part> <property>` line per difference. An `unchecked` takes `--note` with the reason.
+- gx refuses `finished` while a state is unsettled, which means unchecked or stale. A fail does not block
+  on a web mock. A terminal fail blocks until every difference is approved: fix the difference, or
+  ask about the ones to keep with `gx tickets ask` (a `difference:` key each). Settle a state by one
+  of: check it; fork (see below);
+  `gx tickets mock hand-over <from> <to> --mock <file> --state <s>` to a later open implement ticket
+  blocked by this one; or have the Person remove the unit.
 - A `pass` needs a PNG read that returned an image. After the first empty read, record `unchecked`
   for that state and stop checking it; computed styles are never a substitute.
 - Skipping the check is never a question to ask a person: "OK to finish without it?" has one
   answer, run it. Only a tool failure you cannot get past (after the MOCK-CHECK.md setup steps)
   justifies "When only a person can answer", and then you ask about that failure.
-- Fix each look difference. A difference kept on purpose needs an approval through
-  `gx tickets ask`; gx matches approvals to the `fail` note lines.
-- **A state you cannot settle in this ticket is a fork, not a question.** This covers a fixture too
+- Fix the build errors first. On a web mock, never ask about a single difference. Differences you can still fix but
+  not here go to one follow-on per chain (`gx tickets add --parent <id> --open-differences`); any
+  other open difference stays for the mock review.
+- **A state you cannot check in this ticket is a fork, not a question.** This covers a fixture too
   thin to reach the state (for example one model and no effort levels, so the parts that need more
-  never render) and look fixes that outgrow your budget. Commit what is green, then
+  never render). Commit what is green, then
   [fork](#forking-when-the-ticket-outgrows-budget) and finish without asking. gx copies the
   unsettled states into the child. The child's body lists the fixture change first (it makes the
-  unreachable states reachable), then each look fix from your `fail` notes, then the re-run of the
-  check. Never ask "accept the fails, or add a richer fixture?": approving a `fail` is only for a
-  difference kept on purpose, and a partial check on a thin fixture is not a pass.
+  unreachable states reachable), then the re-run of the check. A partial check on a thin fixture is
+  not a pass.
 - Not the gx repo (no `testutil/gxfixture`)? The fixture-based check cannot run, and that is not a
   question for a person. Follow "Projects without the gx fixture" in MOCK-CHECK.md (drive the
   project's dev server), report each state `skipped: no gx fixture` plus what you saw, and finish.

@@ -13,6 +13,7 @@ struct schema.Ticket
   Compactions int 
   SessionIDs []string 
   Commitless bool 
+  BehaviourChanged string 
   Notify bool 
   Manual bool 
   NoRecover bool 
@@ -130,13 +131,93 @@ struct slices.Entry
   Branch string yaml:"branch"
   Coverage slices.Coverage yaml:",inline"
   Needs []string yaml:"needs,omitempty"
+struct mockreview.Data
+  Rounds []mockreview.Round json:"rounds,omitempty"
+  Marks []mockreview.Mark json:"marks,omitempty"
+  Repairs []mockreview.Repair json:"repairs,omitempty"
+  FixTickets []string json:"fix_tickets,omitempty"
+  Approvals []mockreview.Approval json:"approvals,omitempty"
+  FixVerifies map[string]string json:"fix_verifies,omitempty"
+  Measurements []mockreview.Measurement json:"measurements,omitempty"
+struct mockreview.Round
+  Number int json:"number"
+  Groups []mockreview.Group json:"groups,omitempty"
+  Answers []mockreview.Answer json:"answers,omitempty"
+  Each []string json:"each,omitempty"
+  ShownRepairs []string json:"shown_repairs,omitempty"
+  Told []mockreview.Group json:"told,omitempty"
+  ToldRepairs []string json:"told_repairs,omitempty"
+  Finished bool json:"finished,omitempty"
+  FixTickets []string json:"fix_tickets,omitempty"
+struct mockreview.Group
+  ID string json:"id"
+  Title string json:"title"
+  Reason string json:"reason"
+  Recommendation string json:"recommendation"
+  Screens []mockreview.GroupScreen json:"screens,omitempty"
+  FixTickets []string json:"fix_tickets,omitempty"
+struct mockreview.GroupScreen
+  Screen mockreview.Screen json:"screen"
+  Differences []mockreview.Difference json:"differences,omitempty"
+  NotOpened bool json:"not_opened,omitempty"
+  Unshown []mockreview.UnshownPart json:"unshown,omitempty"
+struct mockreview.Screen
+  File string json:"file"
+  State string json:"state"
+  Width string json:"width"
+struct mockreview.Difference
+  Part string json:"part"
+  Property string json:"property"
+  MockValue string json:"mock_value"
+  BuiltValue string json:"built_value"
+  MockBox mockreview.Box json:"mock_box"
+  BuiltBox mockreview.Box json:"built_box"
+  MockPicture string json:"mock_picture"
+  BuiltPicture string json:"built_picture"
+struct mockreview.Box
+  X float64 json:"x"
+  Y float64 json:"y"
+  Width float64 json:"width"
+  Height float64 json:"height"
+struct mockreview.Answer
+  Group string json:"group"
+  Screen *mockreview.Screen json:"screen,omitempty"
+  Choice mockreview.Choice json:"choice"
+  Note string json:"note,omitempty"
+struct mockreview.Mark
+  Repair string json:"repair"
+  Choice mockreview.MarkChoice json:"choice"
+struct mockreview.Repair
+  ID string json:"id"
+  Title string json:"title"
+  Screen mockreview.Screen json:"screen"
+  OldSection string json:"old_section"
+  Proofs []mockreview.Proof json:"proofs"
+  Ticket string json:"ticket"
+  Time time.Time json:"time"
+  Commit string json:"commit"
+  BeforePicture string json:"before_picture"
+  AfterPicture string json:"after_picture"
+struct mockreview.Approval
+  Screen mockreview.Screen json:"screen"
+  Part string json:"part"
+  Property string json:"property"
+  MockValue string json:"mock_value"
+  BuiltValue string json:"built_value"
+struct mockreview.Measurement
+  GroupScreen mockreview.GroupScreen 
+  MockSize mockreview.Size json:"mock_size"
+  BuiltSize mockreview.Size json:"built_size"
+struct mockreview.Size
+  Width int json:"width"
+  Height int json:"height"
 enum category: bug idea
 enum iteration_status:  asking blocked finished working
 enum judge_result: backlog closed-duplicate closed-fixed closed-obsolete question ready
 enum judge_state: asking judging result
-enum pause_kind: agent_name_taken agent_prompt_stalled all-paused ambiguous-base ambiguous-merge background-task-gate blocked-cycle blocked-pane budget-killed ci-failing classifier-outage conflict-markers dirty-trunk duplicate-live handle-mismatch iteration-error manual merge-conflict merge-error merge-unreported model-mismatch needs-rebase parent-defect pr-dirty-trunk pr-foreign-conflict pr-text-failed pr-trunk-update process-storm retry-exhausted self-reported spinning stranded-commits trunk-missing zero-commit
-enum pause_reason: agent_name_taken agent_prompt_stalled ambiguous-base ambiguous-merge background-task-gate blocked-cycle blocked-pane budget-killed ci-failing classifier-outage conflict-markers dirty-trunk duplicate-live handle-mismatch iteration-error manual merge-conflict merge-error merge-unreported model-mismatch needs-rebase parent-defect pr-dirty-trunk pr-foreign-conflict pr-text-failed pr-trunk-update process-storm retry-exhausted self-reported spinning stranded-commits trunk-missing zero-commit
+enum pause_kind: agent_name_taken agent_prompt_stalled all-paused ambiguous-base ambiguous-merge background-task-gate blocked-cycle blocked-pane budget-killed ci-failing classifier-outage conflict-markers dirty-trunk duplicate-live handle-mismatch iteration-error manual merge-conflict merge-error merge-unreported mock-review model-mismatch needs-rebase parent-defect pr-dirty-trunk pr-foreign-conflict pr-text-failed pr-trunk-update process-storm retry-exhausted self-reported spinning stranded-commits trunk-missing zero-commit
+enum pause_reason: agent_name_taken agent_prompt_stalled ambiguous-base ambiguous-merge background-task-gate blocked-cycle blocked-pane budget-killed ci-failing classifier-outage conflict-markers dirty-trunk duplicate-live handle-mismatch iteration-error manual merge-conflict merge-error merge-unreported mock-review model-mismatch needs-rebase parent-defect pr-dirty-trunk pr-foreign-conflict pr-text-failed pr-trunk-update process-storm retry-exhausted self-reported spinning stranded-commits trunk-missing zero-commit
 enum status: cancelled claimed done draft needs-answer needs-repair open paused
-enum type: ci-fix code-review conflict-resolution diagnose evolve grilling implement investigate judge merge pr-text prompt prototype research trunk-conflict verify
+enum type: ci-fix code-review conflict-resolution diagnose evolve grilling implement investigate judge merge mock-review pr-text prompt prototype research trunk-conflict verify
 epic server-stamped: created_at completed_at merged_at queued_at design_started_at design_gx_version design_step_stats design_writer_stats design_faults design_build_cost impl_step_stats land_block_kind land_block_reason land_block_files rebase_state rebase_reason rebase_push trunk_fast_forwarded_at trunk_conflict_backup trunk_conflict_files evolved_at evolve_skipped evolve_ticket lines_added lines_removed total_tokens actual_cost had_codex friction pr_number pr_url archived_at archived_workspace branch_name range_base range_tip ready_follow_ups removable_blockers
 sections: ## Paused | ## Needs Answer | ## Needs Repair

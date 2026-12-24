@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/elentok/gx/mockcapture"
 )
 
 const okBody = `<section data-mock-state="a" data-mock-width="390"><p>hi</p></section>`
@@ -31,6 +33,7 @@ func rules(fs []Finding) []string {
 func TestLint(t *testing.T) {
 	inlined := `<style data-mock-inlined>:root{--c:#fff;--f:system-ui;color:white;background:rgb(0,0,0)}</style>`
 	const scroll = `<script data-mock-scroll>scrollTo(0, 2000)</script>`
+	const boxScroll = `<script data-mock-scroll>scrollTo(0, 0)` + mockcapture.ScrollRestore + `</script>`
 	cases := []struct {
 		name string
 		text string
@@ -40,6 +43,10 @@ func TestLint(t *testing.T) {
 		{"color outside the srcdoc", page("", saved(`<p></p>`)+`<p style="color:#abc"></p>`), RuleColor},
 		{"saved scroll line", page("", saved(scroll)), ""},
 		{"saved scroll line decimal and negative", page("", saved(`<script data-mock-scroll>scrollTo(-1.5, 20.25)</script>`)), ""},
+		{"saved box scroll restore", page("", saved(boxScroll)), ""},
+		{"saved box scroll restore with more code", page("", saved(strings.Replace(boxScroll, "</script>", ";alert(1)</script>", 1))), RuleScript},
+		{"saved box scroll restore changed", page("", saved(strings.Replace(boxScroll, `"instant"`, `"smooth"`, 1))), RuleScript},
+		{"saved box scroll restore and a second script", page("", saved(boxScroll+`<script>1</script>`)), RuleScript},
 		{"saved second script", page("", saved(scroll+`<script>1</script>`)), RuleScript},
 		{"saved scroll line twice", page("", saved(scroll+scroll)), RuleScript},
 		{"saved scroll line with other code", page("", saved(`<script data-mock-scroll>scrollTo(0, 0);alert(1)</script>`)), RuleScript},
@@ -52,6 +59,9 @@ func TestLint(t *testing.T) {
 		{"div state srcdoc script", page("", `<div data-mock-state="s" data-mock-width="1"><iframe srcdoc='&lt;script>1&lt;/script>'></iframe></div>`), RuleScript},
 		{"double-quoted srcdoc scroll line", page("", `<section data-mock-state="s" data-mock-width="1"><iframe srcdoc="<script data-mock-scroll>scrollTo(0, 5)</script>"></iframe></section>`), ""},
 		{"both forms", page("", okBody+saved(`<p></p>`)), ""},
+		{"stored open fields", page("", `<section data-mock-state="a" data-mock-width="390" data-mock-page="#add"`+
+			` data-mock-clicks="[&#34;text=Red&#34;,&#34;.mk-sw&#34;,&#34;nav &gt; button&#34;]"`+
+			` data-mock-size-reason="system-ui"></section>`), ""},
 		{"srcdoc outside a state section", page("", okBody+`<iframe srcdoc='<p style="color:#abc"></p>'></iframe>`), RuleColor},
 		{"clean with exempt block", page(inlined, okBody), ""},
 		{"tokens in var()", page(`<style>p{color:var(--c)}</style>`, okBody), ""},

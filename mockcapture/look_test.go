@@ -8,7 +8,52 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/elentok/gx/testutil"
 )
+
+func TestLook_RefusesTouchStates(t *testing.T) {
+	for _, tc := range []struct {
+		width   int
+		states  []string
+		fixture bool
+		refused bool
+	}{{390, []string{"a"}, true, true}, {744, nil, true, true}, {745, nil, true, false}, {390, nil, false, false}} {
+		t.Run(fmt.Sprintf("%d fixture=%v", tc.width, tc.fixture), func(t *testing.T) {
+			dir := testutil.TempRepo(t)
+			source := "main.go"
+			if tc.fixture {
+				source = "testutil/gxfixture/f.go"
+			}
+			testutil.WriteFile(t, dir, source, "package p")
+			testutil.GitOutput(t, dir, "add", ".")
+			testutil.GitOutput(t, dir, "commit", "-m", "code")
+			file := filepath.Join(dir, "mock.html")
+			src := fmt.Sprintf("<section data-mock-state='a' data-mock-width='%d'><div data-mock-part='card'></div></section>", tc.width)
+			if err := os.WriteFile(file, []byte(src), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			calls := 0
+			b := Browser{Dir: dir, Run: func(_ string, _ ...string) ([]byte, []byte, error) {
+				calls++
+				return []byte(`{"isError":false,"result":"{\"parts\":{\"card\":{\"mock\":{\"status\":\"present\"},\"built\":{\"status\":\"present\"}}}}"}`), nil, nil
+			}}
+			err := Look(b, LookRequest{ShootRequest: ShootRequest{File: file, Out: dir, States: tc.states}}, io.Discard)
+			if !tc.refused {
+				if calls == 0 {
+					t.Fatalf("the state was not compared: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), `state "a"`) || !strings.Contains(err.Error(), "gx tickets mock check") {
+				t.Fatalf("err = %v, want it to name the state and gx tickets mock check", err)
+			}
+			if _, statErr := os.Stat(filepath.Join(dir, "look.tsv")); calls != 0 || statErr == nil {
+				t.Fatalf("browser calls = %d, look.tsv stat = %v, want neither", calls, statErr)
+			}
+		})
+	}
+}
 
 func TestLook_TolerancesAndRows(t *testing.T) {
 	for _, tc := range []struct {
@@ -36,7 +81,7 @@ func TestLook_TolerancesAndRows(t *testing.T) {
 			dir := t.TempDir()
 			file := filepath.Join(dir, "mock.html")
 			if err := os.WriteFile(file, []byte(
-				"<section data-mock-state='a' data-mock-width='400'><div data-mock-part='card'></div></section>",
+				"<section data-mock-state='a' data-mock-width='1280'><div data-mock-part='card'></div></section>",
 			), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -101,12 +146,12 @@ func TestLook_TolerancesAndRows(t *testing.T) {
 
 func lookTestValues() map[string]string {
 	return map[string]string{
-		"box": "40px 20px", "box-x": "8px", "box-y": "8px",
+		"opacity": "1", "box": "40px 20px", "box-x": "8px", "box-y": "8px",
 		"color": "rgb(0, 0, 0)", "background": "none",
 		"border": "0px none rgb(0, 0, 0)", "outline": "rgb(0, 0, 0) none 0px",
 		"box-shadow": "none", "fill": "rgb(0, 0, 0)", "stroke": "none",
 		"transform": "none", "font-family": "serif", "font-size": "12px", "font-weight": "400",
-		"padding": "0px", "margin": "0px", "gap": "8px", "radius": "0px",
+		"padding": "0px", "gap": "8px", "radius": "0px",
 		"child-count": "3", "text": "Open menu",
 	}
 }
@@ -138,7 +183,9 @@ func TestPairNodes(t *testing.T) {
 		{"changed text pairs by tag", []lookNode{node("p", "01")}, []lookNode{node("p", "1")}, "pair p[1]"},
 		{"extra heading", []lookNode{node("p", "a")}, []lookNode{node("h2", "x"), node("p", "a")}, "extra h2[1], pair p[1]"},
 		{"missing paragraph", []lookNode{node("p", "a"), node("p", "b")}, []lookNode{node("p", "a")}, "pair p[1], missing p[2]"},
-		{"different tag", []lookNode{node("span", "a")}, []lookNode{node("div", "a")}, "missing span[1], extra div[1]"},
+		{"different tag", []lookNode{node("span", "a")}, []lookNode{node("div", "a")}, "pair span[1]"},
+		{"different tag, same look", []lookNode{node("span", "")}, []lookNode{node("div", "")}, "pair span[1]"},
+		{"different tag and look", []lookNode{node("span", "a")}, []lookNode{node("div", "")}, "missing span[1], extra div[1]"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -153,11 +200,11 @@ func TestLookOutputCapsRowsPerPart(t *testing.T) {
 	var report lookReport
 	report.counts = map[string]int{}
 	for i := 0; i < 12; i++ {
-		report.add("s", "page", fmt.Sprintf("a[%d] box-y", i), "1px", "2px", "diff")
+		report.add("s", "page", fmt.Sprintf("a[%d] box-y", i), "1px", "2px", "diff", lookAt{})
 	}
-	report.add("s", "page", "p[1] color", "red", "blue", "diff")
-	report.add("s", "page", "p[2] element", "present", "absent", "missing")
-	report.add("s", "other", "color", "red", "blue", "diff")
+	report.add("s", "page", "p[1] color", "red", "blue", "diff", lookAt{})
+	report.add("s", "page", "p[2] element", "present", "absent", "missing", lookAt{})
+	report.add("s", "other", "color", "red", "blue", "diff", lookAt{})
 
 	capped := report.output("/x/look.tsv", false)
 	lines := strings.Split(strings.TrimSpace(capped), "\n")

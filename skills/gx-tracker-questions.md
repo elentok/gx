@@ -12,6 +12,12 @@ In a question, call the one who answers "the Person" and the one who asks "the A
 - Write "The Agent renames the helper.", not "I rename the helper."
 - Write "The Person merges the branch.", not "You merge the branch."
 
+## Mock questions
+
+For a web mock, gx refuses a question about a single difference: differences wait for the mock
+review. Still ask about removing an approved part (`unit:` key), a broken or missing mock, a rejected
+premise and a no-progress fork.
+
 ## The question block
 
 An optional fenced block in the `## Question` text, marked ` ```gx-question `, holds YAML. This is

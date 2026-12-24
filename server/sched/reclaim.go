@@ -98,6 +98,9 @@ var errHandleMismatch = errors.New("handle mismatch")
 // enter the registry.
 func (r *Reclaimer) ReclaimRuns() {
 	for _, t := range r.saved {
+		if p, err := schema.ParseTicket(t.TicketPath); err == nil && p.Type == schema.TypeMockReview && t.Session == (agentrunner.Session{}) {
+			continue
+		}
 		err := r.reclaim(t)
 		if err == nil {
 			continue

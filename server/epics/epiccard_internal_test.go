@@ -29,6 +29,8 @@ func TestClaimedPhase_LatestPhaseWins(t *testing.T) {
 			typed("01", "done", schema.TypeImplement), typed("02", "claimed", schema.TypeCodeReview)}, "Code-reviewing"},
 		{"verify", []tickets.Ticket{
 			typed("01", "done", schema.TypeImplement), typed("02", "claimed", schema.TypeVerify)}, "Verifying"},
+		{"mock review", []tickets.Ticket{
+			typed("01", "done", schema.TypeVerify), typed("02", "claimed", schema.TypeMockReview)}, "Mock review"},
 		{"ci fix reads implementing", []tickets.Ticket{typed("01", "claimed", schema.TypeCIFix)}, "Implementing"},
 	}
 	for _, tc := range cases {

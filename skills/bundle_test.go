@@ -192,6 +192,8 @@ var requiredFiles = []string{
 	"gx-ci-fix/agents/openai.yaml",
 	"gx-pr-text/SKILL.md",
 	"gx-pr-text/agents/openai.yaml",
+	"gx-mock-review/SKILL.md",
+	"gx-mock-review/agents/openai.yaml",
 	"gx-playwright-tests/SKILL.md",
 	"gx-ui-check/SKILL.md",
 	"gx-ui-check/MOCK-CHECK.md",
@@ -344,6 +346,7 @@ var wantInvocationPolicy = map[string]bool{
 	"gx-verify-epic":                        true,
 	"gx-ci-fix":                             true,
 	"gx-pr-text":                            true,
+	"gx-mock-review":                        true,
 	"gx-ui-check":                           false,
 	"gx-playwright-tests":                   false,
 }

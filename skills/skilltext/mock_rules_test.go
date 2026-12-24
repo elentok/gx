@@ -47,7 +47,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"`gx tickets epic design <ticket's epic address>`",
 			"Never start `python3 -m http.server` yourself",
 			"Resolve the mock directory first",
-			"gx skips the `Mock states:` units and the mock gate",
+			"gx skips the `Mock states:` units",
 			"never set `allowUnrestrictedFileAccess`",
 			"from inside the repo worktree",
 			"`--filename` an absolute path",
@@ -178,8 +178,8 @@ func TestMockRulesAnchors(t *testing.T) {
 			"estimate from `gx tickets verify-plan --table`",
 			"A missing mock file is a finding with a fix ticket",
 			"makes it reachable",
-			"`gx tickets mock add`",
-			"Record one `gx tickets mock add` call per mock, state, width and part",
+			"`gx tickets mock add <addr> --terminal",
+			"`gx tickets mock check <addr>`",
 			"never settles a verify row",
 			"`## Mock approvals`",
 			"**Human-only stories.**",
@@ -208,9 +208,22 @@ func TestMockRulesAnchors(t *testing.T) {
 // The gate is enforced by gx: the skill text explains how to settle a state.
 func TestMockGateSkillText(t *testing.T) {
 	checkAnchors(t, "gx-implement/SKILL.md", `--premise-rejected "<reason>"`, "gx tickets mock add", "gx tickets mock hand-over")
-	for _, path := range []string{"gx-implement/SKILL.md", "gx-verify-epic/SKILL.md"} {
-		checkAnchors(t, path, `difference: "<state> | <part> | <property>"`, `unit: "<state> | <part>"`, "mock-approve <addr> --question")
+	checkAnchors(t, "gx-implement/SKILL.md", `unit: "<state> | <part>"`, "mock-approve <addr> --question",
+		"gx tickets mock check", "gx tickets mock repair", "--open-differences", "A fail does not block",
+		"A terminal fail blocks until every difference is approved")
+	checkAnchors(t, "gx-ui-check/MOCK-CHECK.md", "A terminal fail blocks until every difference is approved")
+	checkAnchors(t, "gx-ui-check/MOCK-CHECK.md", "## Web mocks", "gx tickets mock check <addr>",
+		"gx tickets mock clicks", "gx tickets mock repair", "gx tickets add --parent <id> --open-differences",
+		"refuses a touch state")
+	for _, path := range []string{"gx-implement/SKILL.md", "gx-ui-check/MOCK-CHECK.md", "gx-verify-epic/SKILL.md", "gx-verify-epic/collect-and-lone.md"} {
+		text := normalizeSpace(readFile(t, path))
+		for _, g := range []string{`difference: "<state>`, "every Mock row is `pass` or an approved `fail`", "each unapproved `fail`"} {
+			if strings.Contains(text, normalizeSpace(g)) {
+				t.Errorf("%s still has %q", path, g)
+			}
+		}
 	}
+	checkAnchors(t, "gx-tracker-forking.md", "checked at least one inherited mock state")
 	checkAnchors(t, "gx-tracker-forking.md",
 		"copies the original's unsettled mock states", "--no-mock-check", "unless the fork body has a `## Recovery plan`", "`gx tickets ask`")
 	for _, path := range []string{"gx-to-tickets/writer.md", "gx-to-tickets/fix-tickets.md"} {
@@ -234,7 +247,7 @@ func TestMockGateSkillText(t *testing.T) {
 
 func TestMockGateVerifyAndPlannerText(t *testing.T) {
 	checkAnchors(t, "gx-verify-epic/collect-and-lone.md",
-		"## Mock check", "gx tickets ask", "every Mock row is `pass` or an approved `fail`", "makes it reachable")
+		"## Mock check", "gx tickets ask", "makes it reachable")
 	checkAnchors(t, "gx-to-tickets/writer.md", "`<mock file>, <state>, <width>, parts: <parts>`")
 	checkAnchors(t, "gx-to-tickets/fix-tickets.md", "`<mock file>, <state>, <width>, parts: <parts>`")
 	for _, path := range []string{

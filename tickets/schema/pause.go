@@ -49,6 +49,7 @@ const (
 	PausePRForeignConflict  PauseReason = "pr-foreign-conflict"
 	PausePRDirtyTrunk       PauseReason = "pr-dirty-trunk"
 	PausePRTrunkUpdate      PauseReason = "pr-trunk-update"
+	PauseMockReview         PauseReason = "mock-review"
 )
 
 // RetryPromptBackgroundTask replaces the zero-commit retry prompt when the live
@@ -101,6 +102,7 @@ var pauseClasses = map[PauseReason]PauseClass{
 	PauseDirtyTrunk:         PauseClassAnswer,
 	PauseModelMismatch:      PauseClassAnswer,
 	PausePRDirtyTrunk:       PauseClassAnswer,
+	PauseMockReview:         PauseClassAnswer,
 
 	PauseCIFailing:          PauseClassRepair,
 	PausePRTextFailed:       PauseClassRepair,
@@ -133,6 +135,7 @@ var pauseLabels = map[PauseReason]string{
 	// Waiting for a person.
 	PauseSelfReported:  "Waiting for your answer",
 	PauseAmbiguousBase: "Ambiguous base",
+	PauseMockReview:    "Mock review",
 	// Agent stopped or stuck.
 	PauseZeroCommit:         "Agent stopped without a result",
 	PauseMergeUnreported:    "Merge agent stopped without a result",
@@ -265,8 +268,11 @@ func (t Ticket) PausedAsking() bool {
 }
 
 // PausedForRepair is true when t is paused with no question in its log: a
-// fault, or a pause gx receives the reply to.
-func (t Ticket) PausedForRepair() bool { return t.PausedClass() != "" && !t.PausedAsking() }
+// fault, or a pause gx receives the reply to. A mock review is neither: it
+// waits for a person on the web, so nothing may merge or reopen it as a fault.
+func (t Ticket) PausedForRepair() bool {
+	return t.PausedClass() != "" && !t.PausedAsking() && t.PauseReason != PauseMockReview
+}
 
 // Legacy body headings, accepted by the read shim only.
 var legacyPauseHeadings = []string{"## Needs Answer", "## Needs Repair"}

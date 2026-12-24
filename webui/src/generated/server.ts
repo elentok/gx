@@ -30,6 +30,7 @@ import type { SpendLimit, StatsSpend } from './spendlimit';
 import type { ClaudeLogin, LoginHold } from './claudelogin';
 import type { Usage } from './claudeusage';
 import type { UnfinishedPromote } from './initiative';
+import type { ComparePicture } from './mockreview';
 
 //////////
 // source: archivedlist.go
@@ -282,8 +283,7 @@ export interface DetailOption {
   consequence?: string;
 }
 /**
- * DetailRound is one pause round. The earlier rounds fill only Seq, By, Summary
- * and Outcome; the latest fills the rest.
+ * DetailRound is a pause round; only the latest fills more than the first four.
  */
 export interface DetailRound {
   seq: number /* int */;
@@ -299,6 +299,7 @@ export interface DetailRound {
   links?: QuestionLink[];
   yes?: string;
   no?: string;
+  pictures?: ComparePicture[];
   /**
    * Answer is the pause.answer that ended the round.
    */
@@ -308,8 +309,7 @@ export interface DetailRound {
    */
   closed_reason?: string;
   /**
-   * PromptedAt is when a person last prompted the running agent of this open
-   * round, and Prompt is the line the web shows for it.
+   * PromptedAt: a person's last prompt to this open round's agent; Prompt shows it.
    */
   prompted_at?: string;
   prompt?: string;
@@ -920,8 +920,7 @@ export interface EpicDetailRow extends HarnessLabel {
    */
   holder_unreachable?: boolean;
   /**
-   * Blockers are own-epic ticket numbers ("04"): the unresolved ones, or the
-   * parent of a fork that waits only for it.
+   * Blockers are own-epic ticket numbers ("04"): the unresolved ones, or a waiting fork's parent.
    */
   blockers?: string[];
   /**
@@ -930,9 +929,10 @@ export interface EpicDetailRow extends HarnessLabel {
   needs_answer?: boolean;
   question?: string;
   /**
-   * Reason is the plain-words pause reason of a paused loop-epic ticket.
+   * Reason is a paused loop-epic ticket's plain-words pause reason; ReviewLink a mock review's page.
    */
   reason?: string;
+  review_link?: string;
   /**
    * State is the token the fix-agent route needs; set on a row paused for repair.
    */
@@ -3241,18 +3241,17 @@ export interface QuestionCardQuestion {
   no?: string;
   options?: QuestionCardOption[];
   /**
-   * Highlighted is the id of the option whose preview a preview card read off
-   * the screen shows, as only that preview is drawn.
+   * Highlighted is the option whose preview a preview card read off the screen.
    */
   highlighted?: string;
   recommended?: string;
   links?: QuestionLink[];
   note?: string;
   /**
-   * Question is a Codex question's raw text, without the header the Title
-   * carries. Not shown; the answer check compares it with the screen.
+   * Question is a Codex question's raw text without the Title's header, unshown.
    */
   question?: string;
+  pictures?: ComparePicture[];
 }
 /**
  * QuestionCard is one source item the person answers: a hook dialog, a Codex

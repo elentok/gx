@@ -3,6 +3,7 @@
 package tickets
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"regexp"
@@ -13,6 +14,7 @@ import (
 	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/cmd/ticketsmove"
 	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/mockcapture"
 	"github.com/elentok/gx/selfbuild"
 	"github.com/elentok/gx/tickets/ticketspec"
 	"github.com/elentok/gx/ui/nav"
@@ -35,6 +37,11 @@ type Deps struct {
 	CommandTree func() *cobra.Command
 	// Delegation lets that check ask a gx checkout's own build; nil never does.
 	Delegation *selfbuild.Delegation
+	// MockBrowser, StartFixture and PrepareWeb are the slow parts of `mock
+	// repair`; nil means the real ones.
+	MockBrowser  mockcapture.Runner
+	StartFixture mockcapture.FixtureStarter
+	PrepareWeb   func(ctx context.Context, root string) error
 }
 
 func (d Deps) dirs() config.Dirs { return d.Env.Dirs() }
@@ -104,11 +111,17 @@ func newTicketsAddCmd(d Deps) *cobra.Command {
 			if opts.NoMockCheck, err = addCmd.Flags().GetBool(NoMockCheckFlag); err != nil {
 				return err
 			}
+			if opts.OpenDifferences, err = addCmd.Flags().GetBool(OpenDifferencesFlag); err != nil {
+				return err
+			}
 			epicPath, parent, err := ticketref.ResolveAddTarget(d.Env, arg, addParent)
 			if err != nil {
 				return err
 			}
 			if addBody == "" {
+				if opts.OpenDifferences {
+					return fmt.Errorf("--%s needs --body", OpenDifferencesFlag)
+				}
 				if len(flags.set) > 0 {
 					return fmt.Errorf("field flags need --body; fill a stub's fields in with `tickets set`")
 				}
@@ -143,6 +156,7 @@ when the title is shown. A body with no "# " line takes its title from the
 	addCmd.Flags().Bool(ticketspec.AllowFileOverlapFlag, false, "with --body, add even when the ticket and one it isn't chained to name the same file in ## Where to look or ## Test seams")
 	addCmd.Flags().Bool(AllowClaimMissesFlag, false, "with --body, add an implement or research ticket even when the claim lint finds a miss")
 	addCmd.Flags().Bool(NoMockCheckFlag, false, "with --parent, do not take the parent's unsettled mock states; the next child added takes them")
+	addCmd.Flags().Bool(OpenDifferencesFlag, false, "with --parent and --body, move only the parent's mock states with open differences to the child; one such child per chain")
 	return addCmd
 }
 

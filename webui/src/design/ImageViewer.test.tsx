@@ -146,7 +146,8 @@ test("Ctrl+wheel zooms between Fit and 400%", () => {
 test("a plain wheel pans only when zoomed", () => {
   const stage = zoomable()
   const fit = offset()
-  fireEvent.wheel(stage, { deltaY: 50 })
+  // false means the viewer prevented the wheel, so the page behind it never scrolls.
+  expect(fireEvent.wheel(stage, { deltaY: 50 })).toBe(false)
   expect(offset()).toBe(fit)
   fireEvent.doubleClick(stage, { clientX: 200, clientY: 400 })
   const before = offset()

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
 )
 
@@ -18,6 +19,58 @@ func TestReadStamp(t *testing.T) {
 	if got := readStamp([]byte("<head></head>")); got != "" {
 		t.Errorf("readStamp of an unstamped mock = %q, want empty", got)
 	}
+}
+
+func TestCheckBehindTrunk(t *testing.T) {
+	// repo is on proto, which lacks the web commit on main. It returns the hashes
+	// of both, and sets refs by writing their files, to spawn no git.
+	repo := func(t *testing.T) (root, old, web string) {
+		t.Helper()
+		root = testutil.TempRepo(t)
+		head := func() string {
+			t.Helper()
+			hash, err := git.RevParse(root, "refs/heads/main")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return strings.TrimSpace(hash) + "\n"
+		}
+		old = head()
+		testutil.WriteFile(t, root, "webui/src/a.ts", "x")
+		testutil.CommitAll(t, root, "web")
+		testutil.WriteFile(t, root, ".git/refs/heads/proto", old)
+		testutil.WriteFile(t, root, ".git/HEAD", "ref: refs/heads/proto\n")
+		return root, old, head()
+	}
+	refused := func(t *testing.T, root string) {
+		t.Helper()
+		if err := checkBehindTrunk(root); err == nil || !strings.Contains(err.Error(), "stale branch") {
+			t.Errorf("error = %v, want a refusal", err)
+		}
+	}
+
+	t.Run("a local main commit that origin lacks is refused", func(t *testing.T) {
+		root, old, _ := repo(t)
+		testutil.WriteFile(t, root, ".git/refs/remotes/origin/main", old)
+		refused(t, root)
+	})
+
+	t.Run("an origin main commit that local main lacks is refused", func(t *testing.T) {
+		root, old, web := repo(t)
+		testutil.WriteFile(t, root, ".git/refs/remotes/origin/main", web)
+		testutil.WriteFile(t, root, ".git/refs/heads/main", old)
+		refused(t, root)
+	})
+
+	t.Run("no trunk to compare with is an error", func(t *testing.T) {
+		root, _, _ := repo(t)
+		if err := os.Remove(filepath.Join(root, ".git/refs/heads/main")); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkBehindTrunk(root); err == nil || !strings.Contains(err.Error(), `no "main" branch`) {
+			t.Errorf("error = %v, want no main branch", err)
+		}
+	})
 }
 
 func TestSaveStamp(t *testing.T) {

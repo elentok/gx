@@ -12,6 +12,12 @@ Use this when a prototype must look like the project's real UI. A mock that only
 - Find the project's own theme file, fonts, components and icons before you draw anything.
 - Never invent colors, use `system-ui` or guess a font size. Read the value from the theme.
 - Never redraw an icon. Copy the app's own SVG or use the app's icon library.
+- A mock uses the app's existing components, or defines new standard ones. Unchanged parts then need no build work and give fewer differences.
+
+## Data
+
+- A saved look uses fixture data only: data that the project's tests can set up again.
+- Early looks may use typed-in data. Move it into a fixture scenario before the approved look is saved.
 
 ## Check a standalone mock
 

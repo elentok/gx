@@ -6,6 +6,7 @@ import { PageIcon } from "../page/PageIcon"
 import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router"
 import canned from "../canned-snapshot.json"
 import { authEntries } from "./authEntries"
+import { compareEntries } from "./compareEntries"
 import { confirmEntries } from "./confirmEntries"
 import { designFooterEntries } from "./designFooterEntries"
 import { multiFilterEntries } from "./multiFilterEntries"
@@ -2091,4 +2092,5 @@ export const galleryEntries: GalleryEntry[] = [
   ...designFooterEntries,
   ...textBoxEntries,
   ...multiFilterEntries,
+  ...compareEntries,
 ]

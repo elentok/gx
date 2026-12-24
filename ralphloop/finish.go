@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -15,12 +14,11 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/metrics"
-	"github.com/elentok/gx/ralphloop/mockgate"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/supervise"
 	"github.com/elentok/gx/ralphloop/ticketops"
 	"github.com/elentok/gx/ralphloop/worktree"
-	"github.com/elentok/gx/tickets/mockresults"
+	"github.com/elentok/gx/tickets/forkprogress"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -83,20 +81,13 @@ func settleFinish(d deps.Deps, p iterationParams, path, pane, base, branch, sess
 		if err != nil {
 			return settlement{}, err
 		}
-		list, msg := strings.Join(units, ", "), ""
 		if len(units) > 0 {
-			msg = storiesBlockMessage(p, list)
-		} else if msg, err = unsettledMockMessage(p, path); err != nil {
-			return settlement{}, err
-		} else if msg != "" {
-			list = "unsettled Mock rows"
-		}
-		if msg != "" {
+			list := strings.Join(units, ", ")
 			if blocks >= maxFinishBlocks {
 				return settlement{}, fmt.Errorf("verify ticket %s reported finished %d times with unchecked units: %s", p.Ticket.Identifier, blocks+1, list)
 			}
 			blocks++
-			if sessionID, err = blockFinish(d, p, path, pane, sessionID, list, msg); err != nil {
+			if sessionID, err = blockFinish(d, p, path, pane, sessionID, list, storiesBlockMessage(p, list)); err != nil {
 				return settlement{}, err
 			}
 			continue
@@ -334,8 +325,18 @@ func adoptCommitlessFinish(d deps.Deps, p iterationParams, path, pane, sessionID
 	if err != nil {
 		return false, fmt.Errorf("reading ticket %s for commitless check: %w", p.Ticket.Path, err)
 	}
-	if !current.IsCommitless() || current.IterationStatus != schema.IterationStatusFinished {
+	if current.IterationStatus != schema.IterationStatusFinished {
 		return false, nil
+	}
+	if !current.IsCommitless() {
+		unchanged, err := unchangedFollowOn(d, p.Ticket.Path, path)
+		if err != nil || !unchanged {
+			return false, err
+		}
+		// Later readers of IsCommitless must agree that no merged commit is due.
+		if err := ticketops.UpdateTicket(p.Ticket.Path, func(tk *schema.Ticket) { tk.Commitless = true }); err != nil {
+			return false, fmt.Errorf("marking follow-on %s commitless: %w", p.Ticket.Identifier, err)
+		}
 	}
 	stampCommitlessMetrics(d.SessionHomes, p, path, sessionID)
 	if err := ticketops.MarkDone(p.Ticket.Path); err != nil {
@@ -343,6 +344,21 @@ func adoptCommitlessFinish(d deps.Deps, p iterationParams, path, pane, sessionID
 	}
 	p.logTicketEvent(string(events.Commitless), pane, sessionID, path)
 	return true, nil
+}
+
+// unchangedFollowOn reports whether the ticket is an open-differences follow-on
+// with a clean worktree: it had nothing to change, which needs no
+// `--commitless true`. A status that cannot be read counts as dirty.
+func unchangedFollowOn(d deps.Deps, ticketPath, worktreePath string) (bool, error) {
+	raw, err := os.ReadFile(ticketPath)
+	if err != nil {
+		return false, fmt.Errorf("reading ticket %s for follow-on check: %w", ticketPath, err)
+	}
+	if !forkprogress.Parse(string(raw)).OpenDifferences || d.UncommittedChanges == nil {
+		return false, nil
+	}
+	dirty, err := d.UncommittedChanges(worktreePath)
+	return err == nil && len(dirty) == 0, nil
 }
 
 // maxFinishBlocks caps how often one launch's verify `finished` that leaves
@@ -354,6 +370,7 @@ const maxFinishBlocks = 2
 
 // uncheckedFinishUnits is the Stories units with no live Verified entry equal
 // to HEAD, when the ticket is a verify ticket whose current report is finished.
+// Mock states units never count: a screen result does not block a verify round.
 func uncheckedFinishUnits(d deps.Deps, p iterationParams, path string) ([]string, error) {
 	raw, err := os.ReadFile(p.Ticket.Path)
 	if err != nil {
@@ -381,14 +398,8 @@ func uncheckedFinishUnits(d deps.Deps, p iterationParams, path string) ([]string
 			checked[e.Story] = true
 		}
 	}
-	// A project without the gx fixture cannot record a Mock states unit, so the
-	// gate skips those units there.
-	noFixture, err := mockresults.NoFixture(filepath.Dir(filepath.Dir(filepath.Dir(p.Ticket.Path))))
-	if err != nil {
-		return nil, fmt.Errorf("reading fixture state for finish check: %w", err)
-	}
 	return slices.DeleteFunc(stories, func(s string) bool {
-		return checked[s] || (noFixture && strings.HasPrefix(s, schema.MockStatesKey("")))
+		return checked[s] || strings.HasPrefix(s, schema.MockStatesKey(""))
 	}), nil
 }
 
@@ -396,15 +407,6 @@ func storiesBlockMessage(p iterationParams, list string) string {
 	return "You reported finished, but these units have no ## Verified entry at HEAD: " + list +
 		". Check each one and record its verdict with `" + schema.VerifiedAddCommand(p.Ticket.Path) +
 		"`, unit key exactly as in ## Stories, then report finished again."
-}
-
-// unsettledMockMessage is the block text for a verify ticket whose current
-// report is finished while a Mock row is open, "" when none is.
-func unsettledMockMessage(p iterationParams, path string) (string, error) {
-	if current, err := schema.ParseTicket(p.Ticket.Path); err != nil || current.IterationStatus != schema.IterationStatusFinished {
-		return "", err
-	}
-	return mockgate.Check(filepath.Dir(filepath.Dir(filepath.Dir(p.Ticket.Path))), p.Ticket.Path, path, p.Ticket.Identifier)
 }
 
 // blockFinish clears the finished report, resends msg as plain typed text and

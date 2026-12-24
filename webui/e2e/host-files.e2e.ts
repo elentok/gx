@@ -309,6 +309,23 @@ async function checkMockCapture(page: Page) {
   await expect(page.locator(".hero")).toHaveCSS("background-image", /^url\("data:image\/svg/)
   expect(requests.filter((url) => !url.startsWith("data:"))).toEqual(["http://saved.test/doc.html"])
 
+  await page.goto("http://capture.test/scrolled-boxes.html")
+  doc = (await page.evaluate<{ doc: string }>(capture)).doc
+  expect(doc.match(/<script/g)).toHaveLength(1)
+  expect(doc).toContain("<script data-mock-scroll>scrollTo(0, 0);")
+  await page.goto("http://saved.test/boxes.html")
+  const offsets = () =>
+    page
+      .locator(".box")
+      .evaluateAll((boxes) => boxes.map((box) => [box.id, box.scrollLeft, box.scrollTop]))
+  await expect(page.locator(".box")).toHaveCount(4)
+  await expect.poll(offsets).toEqual([
+    ["down", 0, 120],
+    ["sideways", 80, 0],
+    ["reverse", 0, -90],
+    ["smooth", 0, 200],
+  ])
+
   await page.goto("http://capture.test/duplicate-part.html")
   await expect(page.evaluate(capture)).rejects.toThrow('"card"')
   await page.goto("http://capture.test/missing-sheet.html")

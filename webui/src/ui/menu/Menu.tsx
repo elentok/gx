@@ -209,7 +209,7 @@ function Entry({ entry }: { entry: MenuEntry }) {
               </>
             )}
           </ChakraMenu.TriggerItem>
-          <Panel entries={entry.items} />
+          <Panel entries={entry.items} mockPart="submenu" />
         </ChakraMenu.Root>
       )
     default:
@@ -233,7 +233,15 @@ function Entry({ entry }: { entry: MenuEntry }) {
 }
 
 /** Portalled so a scrolling container (the sidebar) cannot clip the menu or its submenus. */
-function Panel({ entries, arrow }: { entries: MenuEntry[]; arrow?: boolean }) {
+function Panel({
+  entries,
+  arrow,
+  mockPart,
+}: {
+  entries: MenuEntry[]
+  arrow?: boolean
+  mockPart: "menu" | "submenu"
+}) {
   const { open, getPositionerProps } = useMenuContext()
   // The side the panel opens on, after any flip; the triangle sits on the opposite edge, facing the button.
   const side = (getPositionerProps() as Record<string, unknown>)["data-side"]
@@ -254,7 +262,7 @@ function Panel({ entries, arrow }: { entries: MenuEntry[]; arrow?: boolean }) {
             const focusVisible = lastInput() !== "pointer"
             from.focus({ focusVisible, preventScroll: true } as FocusOptions)
           }}
-          data-mock-part="menu"
+          data-mock-part={mockPart}
           bg="surface.raised"
           borderWidth="1px"
           borderColor="border"
@@ -363,7 +371,7 @@ function WideMenu({
       }}
     >
       <ChakraMenu.Trigger asChild>{trigger}</ChakraMenu.Trigger>
-      <Panel entries={items} arrow={arrow} />
+      <Panel entries={items} arrow={arrow} mockPart="menu" />
     </ChakraMenu.Root>
   )
 }

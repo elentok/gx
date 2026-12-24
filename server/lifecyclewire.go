@@ -51,7 +51,10 @@ func (h startupHost) EndStartup()                     { h.s.migrator.EndStartup(
 func (h startupHost) FinishPromotes()                 { h.s.designs.Promoter.FinishPromotes() }
 func (h startupHost) Rescan()                         { h.s.idx.Rescan() }
 func (h startupHost) RecoverMerges()                  { h.s.merger.RecoverMerges() }
-func (h startupHost) ReclaimRuns()                    { h.s.reclaimer.ReclaimRuns() }
+func (h startupHost) ReclaimRuns() {
+	h.s.reclaimer.ReclaimRuns()
+	h.s.launcher.Mocks.Reopen(h.s.queue.Owe, h.s.registry)
+}
 func (h startupHost) ReplayRemoved() {
 	for _, root := range queue.QueuedRoots(h.s.queue.List()) {
 		recoveryHost{h.s}.Requeued(root)
@@ -63,13 +66,7 @@ func (h startupHost) PruneLogs(now time.Time) { pruneLogs(h.s, now) }
 // pruneLogs removes the expired agent logs and Dev build logs.
 func pruneLogs(s *Server, now time.Time) {
 	s.sessions.Logs.Prune(now)
-	pruned, err := devbuild.Prune(devbuild.LogDir(s.cfg.StateDir), s.sessions.Logs.Retention(), now)
-	if err != nil {
-		s.log.Warn("prune build logs", "err", err)
-	}
-	if len(pruned) > 0 {
-		s.log.Info("pruned build logs", "files", pruned)
-	}
+	devbuild.PruneLogged(s.log, s.cfg.StateDir, s.sessions.Logs.Retention(), now)
 }
 
 // reloadHost is lifecycle.ReloadHost.

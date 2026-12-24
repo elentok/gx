@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/mocklater"
 	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -22,13 +24,15 @@ type UnitStatus struct {
 	Verdict                  string // of the recorded line; "" when none
 	Note                     string // of the recorded line
 	Command                  string // what to run again when the result is not fresh
+	Unreachable              bool   // only a later part reaches the state: no result is due
+	Terminal                 bool   // the recorded line is a terminal mock's
 }
 
 // Statuses answers, for each unit body's "## Mock check" lists, whether its
-// result is none, stale or fresh against the current ids and mock hashes (by mock
-// file path). A stale result counts as not recorded. addr is the ticket address
-// the command names.
-func Statuses(projectDir, addr, body string, ids IDs, hashes map[string]string) []UnitStatus {
+// result is none, stale or fresh against the current ids and mock states. A stale
+// result counts as not recorded. addr is the ticket address the command names.
+func Statuses(projectDir, addr, body string, ids IDs) []UnitStatus {
+	hashes := Hashes{}
 	var recorded []Result
 	for line := range strings.Lines(schema.Section(body, Heading)) {
 		if r, ok := ParseLine(line); ok {
@@ -36,26 +40,34 @@ func Statuses(projectDir, addr, body string, ids IDs, hashes map[string]string) 
 		}
 	}
 	var out []UnitStatus
-	for _, u := range mockmisses.Units(projectDir, body) {
+	units := mockmisses.Units(projectDir, body)
+	var later map[mocklater.StateKey][]string
+	if a, err := tickets.ParseAddress(addr, tickets.AddressContext{}); err == nil && len(units) > 0 {
+		// Without the sets a result measured on a variant reads as stale, which
+		// is the safe side.
+		later, _ = mocklater.ForTicket(projectDir, a.Epic, a.ID)
+	}
+	for _, u := range units {
+		leftOut := later[mocklater.StateKey{File: u.File, State: u.State}]
+		unreachable := mockmisses.Unreachable(u.File, u.State, leftOut)
 		for _, part := range u.Parts {
-			s := UnitStatus{File: u.File, State: u.State, Width: u.Width, Part: part, Freshness: None}
+			s := UnitStatus{File: u.File, State: u.State, Width: u.Width, Part: part, Freshness: None, Unreachable: unreachable}
 			want := Result{File: u.File, State: u.State, Width: u.Width, Part: part}
-			terminal := false
 			for _, r := range recorded {
 				if !r.sameUnit(want) {
 					continue
 				}
-				terminal = strings.HasPrefix(r.Binding, treeKind+":")
+				s.Terminal = r.Terminal()
 				s.Verdict, s.Note, s.Freshness = r.Verdict, r.Note, Fresh
-				if !r.Fresh(ids, hashes[r.File]) {
+				if !r.Fresh(ids, hashes, leftOut) {
 					s.Freshness = Stale
 				}
 			}
 			if s.Freshness != Fresh {
-				s.Command = fmt.Sprintf("gx tickets mock add %s --mock %s --state %s --width %s --part %s --verdict pass --png <mock.png> --png <built.png>",
-					addr, u.File, u.State, u.Width, part)
-				if terminal {
-					s.Command += " --terminal"
+				s.Command = "gx tickets mock check " + addr
+				if s.Terminal {
+					s.Command = fmt.Sprintf("gx tickets mock add %s --mock %s --state %s --width %s --part %s --verdict pass --png <mock.png> --png <built.png> --terminal",
+						addr, u.File, u.State, u.Width, part)
 				}
 			}
 			out = append(out, s)

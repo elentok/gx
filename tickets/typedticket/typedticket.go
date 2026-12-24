@@ -25,6 +25,7 @@ type Spec struct {
 	Name       string
 	BodyFormat string
 	BodyArgs   []any
+	BlockedBy  []schema.TicketID
 
 	// ContextWindow sizes the new ticket from the epic it joins.
 	ContextWindow func(tickets.Epic) int
@@ -52,10 +53,16 @@ func EnsureLocked(epic tickets.Epic, epicPath string, w io.Writer, spec Spec) er
 			return nil
 		}
 	}
+	_, err := AddLocked(epic, epicPath, w, spec)
+	return err
+}
 
+// AddLocked is EnsureLocked without the one-per-type check. It returns the new
+// ticket's id.
+func AddLocked(epic tickets.Epic, epicPath string, w io.Writer, spec Spec) (string, error) {
 	id, err := ticketmove.NextTicketID(epic, "")
 	if err != nil {
-		return err
+		return "", err
 	}
 	stubPath := filepath.Join(epicPath, "issues", fmt.Sprintf("%s-%s.md", id, spec.Name))
 
@@ -64,31 +71,32 @@ func EnsureLocked(epic tickets.Epic, epicPath string, w io.Writer, spec Spec) er
 		Status:                schema.StatusOpen,
 		Type:                  spec.Type,
 		ExpectedContextWindow: spec.ContextWindow(epic),
+		BlockedBy:             spec.BlockedBy,
 	}
 	address, ok := tickets.AddressOfPath(stubPath, id)
 	if !ok {
-		return fmt.Errorf("no address for new ticket %s", stubPath)
+		return "", fmt.Errorf("no address for new ticket %s", stubPath)
 	}
 	stub.StampCreated(time.Now().UTC(), address.String())
 
 	out, err := schema.MarshalTicket(stub, fmt.Sprintf(spec.BodyFormat, append([]any{id, epic.Name}, spec.BodyArgs...)...))
 	if err != nil {
-		return fmt.Errorf("marshaling stub ticket: %w", err)
+		return "", fmt.Errorf("marshaling stub ticket: %w", err)
 	}
 
 	if err := os.MkdirAll(filepath.Dir(stubPath), 0755); err != nil {
-		return err
+		return "", err
 	}
 	if err := os.WriteFile(stubPath, out, 0644); err != nil {
-		return fmt.Errorf("writing stub ticket %s: %w", stubPath, err)
+		return "", fmt.Errorf("writing stub ticket %s: %w", stubPath, err)
 	}
 
 	if _, err := schema.ParseTicket(stubPath); err != nil {
-		return fmt.Errorf("stub ticket %s failed validation: %w", stubPath, err)
+		return "", fmt.Errorf("stub ticket %s failed validation: %w", stubPath, err)
 	}
 
 	fmt.Fprintf(w, "%s: created %s stub\n", stubPath, spec.Name)
-	return nil
+	return id, nil
 }
 
 // A review's context grows with the number of tickets it checks. Code-review
@@ -127,6 +135,18 @@ func CodeReview(epicPath string) Spec {
 		ContextWindow: CodeReviewContextWindow,
 		BodyArgs:      []any{SpecLine(epicPath)},
 		BodyFormat:    "\n# %s — Code review: %s\n\n## What to review\n\n%sThe epic's commits: those whose subject starts with `%[2]s/`.\n\n## Test seams\n\nnone — review ticket, opens fix tickets as children (`gx tickets add <epic> --parent <this-id> --slug <slug> ...` writes `parent:` pointing back here) if it finds anything.\n\n## Acceptance criteria\n\n- [ ] Full epic reviewed for correctness and cross-ticket consistency\n- [ ] Any findings opened as child fix tickets\n",
+	}
+}
+
+const mockReviewContextWindow = 60000
+
+// MockReview is the spec of an epic's mock review ticket.
+func MockReview() Spec {
+	return Spec{
+		Type:          schema.TypeMockReview,
+		Name:          "mock-review",
+		ContextWindow: func(tickets.Epic) int { return mockReviewContextWindow },
+		BodyFormat:    "\n# %s — Mock review: %s\n\n## What to review\n\ngx runs the check of every state of every mock the epic's tickets list. gx adds this ticket itself: no planner writes it.\n\n## Test seams\n\nnone — review ticket.\n\n## Acceptance criteria\n\n- [ ] Every listed mock state is checked\n",
 	}
 }
 

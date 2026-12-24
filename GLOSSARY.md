@@ -1609,6 +1609,22 @@ a 3-way merge of the upstream change into gx's copy, then a review of the result
 merge; each upstream change is read and carried over by hand only if it matters to gx's copy. Port
 suits a copy gx has largely rewritten.
 
+## Mocks
+
+**Mock state** — one screen of a stored mock, named and drawn at one width.
+
+**Part** — a named piece of a **Mock state** that a ticket builds and the check compares.
+
+**Screen check** — gx's compare of a built **Mock state** with the stored one. It records a pass or
+a fail for each **Part**. _Avoid_: mock gate.
+
+**Mock repair** — replacing a stored **Mock state** with the built page, with a proof for each
+difference.
+
+**Mock review** — the Person's review of an epic's open differences and repairs.
+
+**Mock review ticket** — the ticket that prepares an epic's **Mock review** and holds it.
+
 ## Checks
 
 **Check** — one kind of verification (format, lint, typecheck or test) gx runs on a project, either

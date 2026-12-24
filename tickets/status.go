@@ -86,6 +86,11 @@ func (t Ticket) IsCodeReview() bool {
 	return t.Type == typeCodeReview
 }
 
+// IsMockReview reports whether t's Type is mock-review.
+func (t Ticket) IsMockReview() bool {
+	return t.Type == string(schema.TypeMockReview)
+}
+
 // IsVerify reports whether t's Type is verify.
 func (t Ticket) IsVerify() bool {
 	return t.Type == string(schema.TypeVerify)
@@ -111,6 +116,7 @@ var commitlessByDesignTypes = map[string]bool{
 	string(schema.TypeCIFix):              true,
 	string(schema.TypePRText):             true,
 	string(schema.TypeJudge):              true,
+	string(schema.TypeMockReview):         true,
 }
 
 // ShowsCommitlessSuffix reports whether t's UI row should append
@@ -138,12 +144,6 @@ func (t Ticket) PausedClass() schema.PauseClass {
 		return t.PauseReason.Class()
 	}
 	return ""
-}
-
-// PausedForRepair is true when t is paused with no question in its log: a
-// fault, or a pause gx receives the reply to.
-func (t Ticket) PausedForRepair() bool {
-	return t.PausedClass() != "" && !t.PauseReason.AsksQuestion()
 }
 
 // RawStatus is t's status as its file says it, with no Blocked by: or
@@ -276,9 +276,9 @@ func (e Epic) ParentDone(t Ticket) bool {
 }
 
 // effectiveBlockedBy returns t's Blocked by: tokens for scheduling: for
-// every ticket type but code-review, t's literal, on-file BlockedBy. A
-// type: code-review ticket's tokens are synthesized here instead — one
-// lettered token per other non-code-review ticket in e, so the review waits
+// every ticket type but verify, code-review and mock-review, t's literal,
+// on-file BlockedBy. A review ticket's tokens are synthesized here instead — one
+// lettered token per other ticket in e it waits for, so the review waits
 // on the rest of the epic without ever writing a wall of ids into its own
 // file. This is a resolver-side view recomputed on every call: it is never
 // written back, so the preview panel keeps showing the literal frontmatter
@@ -295,21 +295,18 @@ func (e Epic) effectiveBlockedBy(t Ticket) []string {
 	if t.IsVerify() {
 		return e.verifyBlockers(t)
 	}
-	if t.Type != typeCodeReview {
+	if t.Type != typeCodeReview && !t.IsMockReview() {
 		// Cross-epic refs name another epic; the epic-level hold covers them.
 		return slices.DeleteFunc(slices.Clone(t.BlockedBy), crossEpicRef)
 	}
 	var tokens []string
 	for _, other := range e.Tickets {
-		if other.Type == typeCodeReview {
+		if other.Type == t.Type {
 			continue
 		}
-		// Verify runs after the review, so waiting on it (or on a ticket it
-		// opened) would deadlock both.
-		if e.inVerifySubtree(other) {
-			continue
-		}
-		if other.Number == t.Number && other.Identifier == t.Identifier {
+		// Verify and the mock review run after the code review, so its waiting
+		// on them (or on a ticket they opened) would deadlock both.
+		if !t.IsMockReview() && (e.inVerifySubtree(other) || e.inMockReviewSubtree(other)) {
 			continue
 		}
 		// A fix ticket the review forked can't start until the review is
@@ -326,11 +323,16 @@ func (e Epic) effectiveBlockedBy(t Ticket) []string {
 // verifyBlockers is a verify ticket's Blocked by: tokens: the epic's
 // code-review tickets plus its own literal same-epic Blocked by:. A verify
 // ticket with no literal Blocked by: never waits on other verify tickets or on
-// tickets it opened.
+// tickets it opened, and never on the mock review or its forks.
 func (e Epic) verifyBlockers(t Ticket) []string {
-	tokens := slices.DeleteFunc(slices.Clone(t.BlockedBy), crossEpicRef)
+	index := e.byNumberAndSuffix()
+	tokens := slices.DeleteFunc(slices.Clone(t.BlockedBy), func(token string) bool {
+		num, letters := splitBlockedByToken(token)
+		other, ok := index[siblingKey(num, letters)]
+		return crossEpicRef(token) || ok && e.inMockReviewSubtree(other)
+	})
 	for _, other := range e.Tickets {
-		if other.Type != typeCodeReview || e.descendsFrom(other, t) {
+		if other.Type != typeCodeReview || e.descendsFrom(other, t) || e.inMockReviewSubtree(other) {
 			continue
 		}
 		_, suffix := splitBlockedByToken(other.Identifier)
@@ -350,6 +352,13 @@ func (e Epic) inVerifySubtree(t Ticket) bool {
 		}
 	}
 	return false
+}
+
+// inMockReviewSubtree reports whether t is a mock review or was forked from one.
+func (e Epic) inMockReviewSubtree(t Ticket) bool {
+	return t.IsMockReview() || slices.ContainsFunc(e.Tickets, func(m Ticket) bool {
+		return m.IsMockReview() && e.descendsFrom(t, m)
+	})
 }
 
 // descendsFrom reports whether t is in ancestor's fork subtree, following
