@@ -70,6 +70,20 @@ func DeriveRootBase(project string, epics []Epic, epic string, t Ticket, onMerge
 	return "", &AmbiguousBaseError{Blockers: branches}
 }
 
+// HasExplicitBase reports whether t's base comes from a base: field (the
+// ticket's or its epic's) rather than from its blockers.
+func HasExplicitBase(epics []Epic, epic string, t Ticket) bool {
+	if t.Base != "" {
+		return true
+	}
+	for _, e := range epics {
+		if e.Name == epic {
+			return e.Base != ""
+		}
+	}
+	return false
+}
+
 // AmbiguousBaseError means two or more unmerged commitful blockers could each
 // be the base and the ticket names none with base:. Blockers are what the
 // person has to choose between.

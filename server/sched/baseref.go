@@ -62,7 +62,7 @@ func (s *Scheduler) RootRefs(project string, epics []tickets.Epic, epic string, 
 	if err != nil {
 		return "", "", err
 	}
-	targetsTrunk := derived == "" || explicitBase(epics, epic, t)
+	targetsTrunk := derived == "" || tickets.HasExplicitBase(epics, epic, t)
 	switch {
 	case targetsTrunk && trunkErr != nil:
 		return "", "", trunkErr
@@ -100,20 +100,6 @@ func (s *Scheduler) MergeTargetTip(addr tickets.Address, repo string) (string, e
 		return "", err
 	}
 	return git.RevParse(repo, target)
-}
-
-// explicitBase reports whether t's base comes from a base: field (the
-// ticket's or its epic's) rather than from its blockers.
-func explicitBase(epics []tickets.Epic, epic string, t tickets.Ticket) bool {
-	if t.Base != "" {
-		return true
-	}
-	for _, e := range epics {
-		if e.Name == epic {
-			return e.Base != ""
-		}
-	}
-	return false
 }
 
 // retargetIfMerged is derived, never stored: once the blocker's branch is
