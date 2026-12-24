@@ -5,6 +5,7 @@ import {
   HostedFound,
   HostedKindBinary,
   HostedKindCode,
+  HostedKindHTML,
   HostedKindImage,
   HostedKindMarkdown,
   HostedKindPDF,
@@ -184,15 +185,32 @@ test("an SVG is shown through <img> only", async () => {
   expect(img.parentElement?.querySelector("svg")).toBeNull()
 })
 
-test("a 3 MB code file and a 3 MB image are too large", async () => {
-  for (const kind of [HostedKindCode, HostedKindImage] as const) {
-    renderAt("/files/tmp/big.log", async (p) => withKind(p, kind, 3 * 1024 * 1024))
-    expect(await screen.findByText("Too large to show")).toBeTruthy()
-    expect(screen.getByText("Files over 2 MB show no preview. Use Raw or Download.")).toBeTruthy()
-    expect(document.querySelector(rawImg)).toBeNull()
-    expectNoSource()
-    cleanup()
-  }
+test("a 3 MB code file is too large", async () => {
+  renderAt("/files/tmp/big.log", async (p) => withKind(p, HostedKindCode, 3 * 1024 * 1024))
+  expect(await screen.findByText("Too large to show")).toBeTruthy()
+  expect(screen.getByText("Files over 2 MB show no preview. Use Raw or Download.")).toBeTruthy()
+  expectNoSource()
+})
+
+test("a 3 MB image still shows, since the browser loads it", async () => {
+  renderAt("/files/tmp/big.png", async (p) => withKind(p, HostedKindImage, 3 * 1024 * 1024))
+  expect((await findViewerImg()).tagName).toBe("IMG")
+  expect(screen.queryByText("Too large to show")).toBeNull()
+})
+
+test("a 3 MB HTML file shows live; its Source shows the too-large note and fetches nothing", async () => {
+  const fetchText = vi.fn(async () => "<html></html>")
+  renderAt(
+    "/files/tmp/mock.html",
+    async (p) => withKind(p, HostedKindHTML, 3 * 1024 * 1024),
+    fetchText,
+  )
+  await waitFor(() => expect(document.querySelector("iframe")).toBeTruthy())
+  expect(screen.queryByText("Too large to show")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Source" }))
+  expect(await screen.findByText("Too large to show")).toBeTruthy()
+  expect(document.querySelector("iframe")).toBeNull()
+  expect(fetchText).not.toHaveBeenCalled()
 })
 
 test("binary and PDF show their notes", async () => {

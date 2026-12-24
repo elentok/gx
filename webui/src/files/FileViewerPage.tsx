@@ -25,7 +25,7 @@ import { useFetchedReady } from "../useReady"
 import { rawUrl } from "./rawUrl"
 import { type FetchFileText, fetchRawText } from "./rawText"
 import { createResolver } from "./resolve"
-import { previewNote, ViewerBody } from "./viewerBody"
+import { overPreviewLimit, previewNote, ViewerBody } from "./viewerBody"
 import { viewerLink } from "./viewerUrl"
 
 /** The verdict for one absolute path. Rejects when the call failed. */
@@ -199,9 +199,13 @@ function FoundView({
   const [pixels, setPixels] = useState("")
   const [imageFailed, setImageFailed] = useState(false)
   const [showSource, setShowSource] = useState(false)
-  const isHtml = file.kind === HostedKindHTML && !previewNote(file)
+  const isHtml = file.kind === HostedKindHTML
   // An HTML file's text is only needed for Source; the frame loads the page itself.
-  const body = useFileText(path, isTextKind(file) || (isHtml && showSource), fetchText)
+  const body = useFileText(
+    path,
+    isTextKind(file) || (isHtml && showSource && !overPreviewLimit(file)),
+    fetchText,
+  )
   if (imageFailed || body.missing) {
     return (
       <>

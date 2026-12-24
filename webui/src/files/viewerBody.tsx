@@ -20,8 +20,16 @@ import { MermaidView } from "./MermaidView"
 import { rawUrl } from "./rawUrl"
 import type { FileResolver } from "./resolve"
 
-/** Files over this size show no preview. */
+/**
+ * Files over this size show no preview, when the preview needs the file text in the page.
+ * Images, SVG and the live HTML frame load through the browser, so they have no limit.
+ */
 export const MAX_PREVIEW_BYTES = 2 * 1024 * 1024
+
+/** True when the file is over the limit. HTML Source needs this: its text goes through JS. */
+export function overPreviewLimit(file: Pick<HostedResolved, "size">): boolean {
+  return (file.size ?? 0) > MAX_PREVIEW_BYTES
+}
 
 export type Note = { title?: string; text: string }
 
@@ -52,15 +60,17 @@ export function previewVerdict(
       note: { text: "PDFs open in the browser's PDF viewer. Use Raw or Download." },
     }
   }
-  if ((file.size ?? 0) > MAX_PREVIEW_BYTES) return { body: "note", note: TOO_LARGE }
   switch (file.kind) {
     case HostedKindImage:
     case HostedKindSVG:
       return { body: "image" }
-    case HostedKindMarkdown:
-      return { body: "markdown" }
     case HostedKindHTML:
       return { body: "html" }
+  }
+  if (overPreviewLimit(file)) return { body: "note", note: TOO_LARGE }
+  switch (file.kind) {
+    case HostedKindMarkdown:
+      return { body: "markdown" }
     case HostedKindMermaid:
       return { body: "mermaid" }
     case HostedKindCode:
@@ -141,6 +151,7 @@ export function ViewerBody({
         </Box>
       )
     case "html":
+      if (source && overPreviewLimit(file)) return <NoteBody note={TOO_LARGE} />
       return <HtmlView path={path} text={text} source={source} />
     case "markdown":
       if (text === undefined) return <Spinner label="Loading file" />
