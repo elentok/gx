@@ -12,9 +12,14 @@ import (
 // FollowUpDefaultLimit is the number of results a query that names no limit returns.
 const FollowUpDefaultLimit = 50
 
-// FollowUpQuery selects the projects of the list. Values combine with OR.
+// FollowUpQuery selects the follow-ups of the list. Projects combine with OR,
+// and Text narrows what they select.
 type FollowUpQuery struct {
 	Projects []string `json:"projects,omitempty"`
+	// Text keeps the rows and results whose title or follow-up number (the last
+	// segment of the address) contains it, ignoring case and surrounding spaces.
+	// It narrows neither the counts, the project list nor the Ready epics.
+	Text string `json:"text,omitempty"`
 	// Limit is the result count, 0 is FollowUpDefaultLimit. The open groups are never cut.
 	Limit int `json:"limit,omitempty"`
 }
@@ -22,6 +27,9 @@ type FollowUpQuery struct {
 // Values is the query's URL form, the one ParseQuery reads.
 func (q FollowUpQuery) Values() url.Values {
 	v := url.Values{"project": q.Projects}
+	if q.Text != "" {
+		v.Set("text", q.Text)
+	}
 	if q.Limit != 0 {
 		v.Set("limit", strconv.Itoa(q.Limit))
 	}
@@ -30,7 +38,7 @@ func (q FollowUpQuery) Values() url.Values {
 
 // ParseQuery reads a query from the request's URL values.
 func ParseQuery(v url.Values) (FollowUpQuery, error) {
-	q := FollowUpQuery{Projects: v["project"]}
+	q := FollowUpQuery{Projects: v["project"], Text: v.Get("text")}
 	if raw := v.Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 {

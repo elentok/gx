@@ -330,6 +330,55 @@ test("the project filter is read from ?project= and changes the query", async ()
   expect(fetchList).toHaveBeenLastCalledWith(50, "project=other&project=gx")
 })
 
+const filterBox = () =>
+  screen.getByRole<HTMLInputElement>("searchbox", { name: "Filter follow-ups" })
+const type = (value: string) => fireEvent.change(filterBox(), { target: { value } })
+
+test("the text filter is read from ?text= and typing keeps the box and the list", async () => {
+  let land: (l: FollowUpList) => void = () => {}
+  const fetchList = vi.fn<FetchFollowUps>(async () => everything())
+  renderPage(fetchList, "/follow-ups?project=gx&text=follow")
+  await advance(0)
+  expect(filterBox().value).toBe("follow")
+  expect(fetchList).toHaveBeenLastCalledWith(50, "project=gx&text=follow")
+
+  fetchList.mockImplementation(() => new Promise((resolve) => (land = resolve)))
+  const box = filterBox()
+  box.focus()
+  type("Follow-up 2 ")
+  await advance(0)
+  expect(urlQuery()).toBe("?project=gx&text=Follow-up+2+")
+  expect(fetchList).toHaveBeenLastCalledWith(50, "project=gx&text=Follow-up+2")
+  expect(box.value).toBe("Follow-up 2 ")
+  expect(rowOf("Follow-up 1")).toBeTruthy()
+  expect(screen.queryByText("Loading follow-ups")).toBeNull()
+
+  await act(async () => land({ ...list({ failed: [failed] }), questions: 1 }))
+  expect(screen.queryByRole("button", { name: /Follow-up 1/ })).toBeNull()
+  expect(screen.getByText("1 question · 1 failed")).toBeTruthy()
+  expect(filterBox()).toBe(box)
+  expect(document.activeElement).toBe(box)
+})
+
+test("no match says so and keeps the box, and Escape clears the text", async () => {
+  const fetchList = vi.fn<FetchFollowUps>(async (_, query) =>
+    query.includes("text=") ? list() : everything(),
+  )
+  renderPage(fetchList)
+  await advance(0)
+
+  type("zzz")
+  await advance(0)
+  expect(screen.getByText("No matches.")).toBeTruthy()
+  expect(screen.queryByText("No follow-ups yet.")).toBeNull()
+
+  fireEvent.keyDown(filterBox(), { key: "Escape" })
+  await advance(0)
+  expect(filterBox().value).toBe("")
+  expect(urlQuery()).toBe("")
+  expect(rowOf("Follow-up 1")).toBeTruthy()
+})
+
 test("with nothing at all the page says so", async () => {
   renderPage(async () => list())
   await advance(0)

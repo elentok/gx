@@ -24,7 +24,7 @@ import {
 import type { Tone } from "../ui/tone"
 import { exactTime } from "../usage/format"
 
-/** `query` is the project picks as a URL query; "" selects every project. */
+/** `query` is the project picks and the text filter as a URL query; "" selects everything. */
 export type FetchFollowUps = (limit: number, query: string) => Promise<FollowUpList>
 
 export const fetchFollowUps: FetchFollowUps = async (limit, query) => {

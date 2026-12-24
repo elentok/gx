@@ -19,6 +19,7 @@ import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
 import { MultiFilter } from "../ui/multi-filter/MultiFilter"
 import { Question } from "../ui/question-sheet/Question"
 import type { Answer, QuestionCard } from "../ui/question-sheet/round"
+import { TextBox } from "../ui/text-box/TextBox"
 import type { Tone } from "../ui/tone"
 import { useFetched } from "../useFetched"
 import { useFetchedReady } from "../useReady"
@@ -47,7 +48,8 @@ import {
 } from "./followups"
 
 // The URL names of `FollowUpQuery` in the server's `followuplist` wire package.
-const QUERY_KEYS = ["project"]
+const PROJECT = "project"
+const TEXT = "text"
 // The URL name of the selected item's address.
 const SELECTED = "item"
 
@@ -423,9 +425,16 @@ export function FollowUpsPage({
   // Read for its tick, which moves the times on.
   useConnectionState(conn)
   const [params, setParams] = useSearchParams()
-  const query = new URLSearchParams(
-    [...params].filter(([key]) => QUERY_KEYS.includes(key)),
-  ).toString()
+  const projects = params.getAll(PROJECT)
+  const urlText = params.get(TEXT) ?? ""
+  // The box holds its own value: the URL catches up a render later, which would move the caret.
+  const [box, setBox] = useState({ url: urlText, value: urlText })
+  if (box.url !== urlText) setBox({ url: urlText, value: urlText })
+  // The server ignores surrounding spaces, so typing one asks nothing new.
+  const text = urlText.trim()
+  const search = new URLSearchParams(projects.map((p) => [PROJECT, p]))
+  if (text) search.set(TEXT, text)
+  const query = search.toString()
   // The result count "Show 50 more" asked for; it outlives a refetch that overtakes that request.
   const asked = useRef({ query, results: 0 })
   const { data, failed, source, retry } = useFetched(
@@ -439,12 +448,16 @@ export function FollowUpsPage({
     conn,
     { id: query },
   )
-  const groups = data ? groupsOf(data) : []
+  // The header and the filter options keep the last answer while the next query loads.
+  const latest = data && { data, query, text, projects: projects.join() }
+  const [answer, setAnswer] = useState(latest)
+  if (latest && (latest.data !== answer?.data || latest.query !== answer.query)) setAnswer(latest)
+  // So does the list while only the text changes, or it would blink away on each keystroke.
+  const shown = latest ?? (answer?.projects === projects.join() ? answer : null)
+  const list = shown?.data
+  const groups = list ? groupsOf(list) : []
   const items = groups.flatMap((g) => g.items)
   useFetchedReady({ failed, source }, items.length === 0)
-  // The header and the filter options keep the last answer while the next query loads.
-  const [answer, setAnswer] = useState(data)
-  if (data && data !== answer) setAnswer(data)
   const now = Date.now()
 
   const showMore = () => {
@@ -467,18 +480,21 @@ export function FollowUpsPage({
   // A phone shows the list until a row is picked; a wide page always has a detail beside it.
   const selected = items.find((i) => itemAddress(i) === named) ?? (wide ? items[0] : undefined)
   const showList = wide || !selected
-  const ready = <ReadyEpicButton epics={answer?.ready_epics ?? []} />
+  const ready = <ReadyEpicButton epics={answer?.data.ready_epics ?? []} />
   const back = () => {
     const next = new URLSearchParams(params)
     next.delete(SELECTED)
     setParams(next, { replace: true })
   }
 
-  const projects = params.getAll("project")
-  // Nothing to filter on an empty page. A selected project keeps the filter, to unselect it.
-  const showFilter = !data || items.length > 0 || projects.length > 0
+  const setText = (value: string) => {
+    setBox({ url: box.url, value })
+    replaceParam(TEXT, [value])
+  }
+  // Nothing to filter on an empty page. A set filter keeps the row, to change it.
+  const showFilter = !data || items.length > 0 || projects.length > 0 || box.value !== ""
   // On a phone the Ready epic button lives in this row, so it keeps the row alive on its own.
-  const phoneReady = !wide && !!answer?.ready_epics?.length
+  const phoneReady = !wide && !!answer?.data.ready_epics?.length
 
   return (
     // A wide page fills the window, so the list and the detail each scroll on their own.
@@ -487,7 +503,7 @@ export function FollowUpsPage({
         <PageHeader
           title="Follow-ups"
           icon={<PageIcon kind="followUps" />}
-          subtitle={answer && headerLine(answer)}
+          subtitle={answer && headerLine(answer.data)}
           actions={wide ? ready : undefined}
         />
       </Box>
@@ -497,16 +513,34 @@ export function FollowUpsPage({
           display="flex"
           alignItems="center"
           gap={wide ? "4" : "3"}
+          flexWrap="wrap"
           mt="4"
         >
           {showFilter && (
-            <MultiFilter
-              name="Project"
-              plural="projects"
-              options={answer?.projects ?? []}
-              selected={projects}
-              onChange={(next) => replaceParam("project", next)}
-            />
+            <>
+              <TextBox
+                kind="search"
+                name="follow-ups-filter"
+                label="Filter follow-ups"
+                hideLabel
+                placeholder="Filter follow-ups"
+                maxW="320px"
+                flex="1"
+                minW="160px"
+                value={box.value}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setText("")
+                }}
+              />
+              <MultiFilter
+                name="Project"
+                plural="projects"
+                options={answer?.data.projects ?? []}
+                selected={projects}
+                onChange={(next) => replaceParam(PROJECT, next)}
+              />
+            </>
           )}
           {!wide && <Box ml="auto">{ready}</Box>}
         </Box>
@@ -518,13 +552,19 @@ export function FollowUpsPage({
             Retry
           </Button>
         </Box>
-      ) : !data ? (
+      ) : !list ? (
         <FullScreenLoader label="Loading follow-ups" />
       ) : items.length === 0 ? (
         <Box data-mock-part="empty" mt="6">
-          <EmptyState title="No follow-ups yet.">
-            A judge starts as soon as someone files one.
-          </EmptyState>
+          {shown?.text ? (
+            <EmptyState title="No matches.">
+              No follow-up has this text in its title or number.
+            </EmptyState>
+          ) : (
+            <EmptyState title="No follow-ups yet.">
+              A judge starts as soon as someone files one.
+            </EmptyState>
+          )}
         </Box>
       ) : (
         <Box
@@ -562,7 +602,7 @@ export function FollowUpsPage({
                       onSelect={() => select(itemAddress(item))}
                     />
                   ))}
-                  {g.key === "results" && data.results.length < data.result_total && (
+                  {g.key === "results" && list.results.length < list.result_total && (
                     <Box data-mock-part="show-more" display="flex" justifyContent="center" pt="3">
                       <Button
                         emphasis="secondary"

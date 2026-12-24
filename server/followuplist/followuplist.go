@@ -65,6 +65,7 @@ func (l *Lister) build(q wirelist.FollowUpQuery, withResults bool) (wirelist.Fol
 		Results: []wirelist.FollowUpResult{}, Projects: []string{}, ReadyEpics: []wirelist.ReadyEpicCount{},
 	}
 	var results []pendingResult
+	text := strings.ToLower(strings.TrimSpace(q.Text))
 	pace := l.Pace()
 	for _, dir := range dirs {
 		project := l.ProjectCache.Name(dir)
@@ -83,18 +84,31 @@ func (l *Lister) build(q wirelist.FollowUpQuery, withResults bool) (wirelist.Fol
 			continue
 		}
 		for _, r := range open {
+			// Counted before the text filter, which does not narrow the counts.
+			var group *[]wirelist.FollowUpRow
 			switch r.State {
 			case wirelist.FollowUpStateAsking:
-				out.Asking = append(out.Asking, r)
+				group = &out.Asking
+				out.Questions++
 			case wirelist.FollowUpStateFailed:
-				out.Failed = append(out.Failed, r)
+				group = &out.Failed
+				out.Failures++
 			case wirelist.FollowUpStateJudging:
-				out.Judging = append(out.Judging, r)
+				group = &out.Judging
+				out.InProgress++
 			case wirelist.FollowUpStateWaiting:
-				out.Waiting = append(out.Waiting, r)
+				group = &out.Waiting
+				out.InProgress++
+			}
+			if matchesText(text, r.Title, r.Address) {
+				*group = append(*group, r)
 			}
 		}
-		results = append(results, closed...)
+		for _, p := range closed {
+			if matchesText(text, p.Title, p.Address) {
+				results = append(results, p)
+			}
+		}
 		out.ReadyEpics = append(out.ReadyEpics, readyCounts(project, epics)...)
 	}
 	slices.Sort(out.Projects)
@@ -111,9 +125,14 @@ func (l *Lister) build(q wirelist.FollowUpQuery, withResults bool) (wirelist.Fol
 	for _, p := range results[:min(len(results), cmp.Or(q.Limit, wirelist.FollowUpDefaultLimit))] {
 		out.Results = append(out.Results, p.fill())
 	}
-	out.Questions, out.Failures = len(out.Asking), len(out.Failed)
-	out.InProgress = len(out.Judging) + len(out.Waiting)
 	return out, nil
+}
+
+// matchesText reports whether the title or the follow-up number, the last
+// segment of address, contains text, which is lower case. "" matches all.
+func matchesText(text, title, address string) bool {
+	number := address[strings.LastIndex(address, "/")+1:]
+	return strings.Contains(strings.ToLower(title), text) || strings.Contains(strings.ToLower(number), text)
 }
 
 // read lists a project's open follow-ups, and its results: the archived

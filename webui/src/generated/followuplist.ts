@@ -12,10 +12,17 @@ package of their own because server/wire is at its size limit.
  */
 export const FollowUpDefaultLimit = 50;
 /**
- * FollowUpQuery selects the projects of the list. Values combine with OR.
+ * FollowUpQuery selects the follow-ups of the list. Projects combine with OR,
+ * and Text narrows what they select.
  */
 export interface FollowUpQuery {
   projects?: string[];
+  /**
+   * Text keeps the rows and results whose title or follow-up number (the last
+   * segment of the address) contains it, ignoring case and surrounding spaces.
+   * It narrows neither the counts, the project list nor the Ready epics.
+   */
+  text?: string;
   /**
    * Limit is the result count, 0 is FollowUpDefaultLimit. The open groups are never cut.
    */

@@ -382,6 +382,53 @@ func TestList_ProjectFilterCutsRowsAndCountsButNotTheProjectList(t *testing.T) {
 	}
 }
 
+func TestList_TextFilterMatchesTitleOrNumberButNotTheCounts(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	open := "status: open\ntype: implement\n"
+	closed := "status: done\ntype: implement\ndone_at: 2026-02-0%dT00:00:00Z\njudge_state: result\njudge_result: closed-fixed\n"
+	titled := func(project, epic, id, title, front, body string) {
+		put(t, store, project, epic, "", id, front, body)
+		path := filepath.Join(store, project, epic, "issues", id+"-t"+id+".md")
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(strings.Replace(string(raw), "# t"+id, "# "+title, 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	titled("a", tickets.FollowUpsEpic, "1052", "Crash on Save", open, "")
+	titled("a", tickets.FollowUpsEpic, "2000", "Other", open, "")
+	titled("a", tickets.ArchivedFollowUpsEpic, "01", "Old crash", fmt.Sprintf(closed, 1), resolution("fixed", "n"))
+	titled("a", tickets.ArchivedFollowUpsEpic, "02", "Newer", fmt.Sprintf(closed, 2), resolution("fixed", "n"))
+	titled("b", tickets.FollowUpsEpic, "01", "crash in b", open, "")
+
+	for _, tc := range []struct {
+		text    string
+		waiting []string
+		results []string
+	}{
+		// The older match is found though the limit keeps one result.
+		{"  CRASH ", []string{"a:follow-ups/1052"}, []string{"a:follow-ups-archived/01"}},
+		{"05", []string{"a:follow-ups/1052"}, nil},
+		{"follow-ups", nil, nil},
+	} {
+		got := list(t, store, fakeJudges{}, wirelist.FollowUpQuery{Projects: []string{"a"}, Text: tc.text, Limit: 1})
+
+		var results []string
+		for _, r := range got.Results {
+			results = append(results, r.Address)
+		}
+		if !slices.Equal(addresses(got.Waiting), tc.waiting) || !slices.Equal(results, tc.results) || got.ResultTotal != len(tc.results) {
+			t.Errorf("%q: waiting = %v, results = %v of %d; want %v, %v", tc.text, addresses(got.Waiting), results, got.ResultTotal, tc.waiting, tc.results)
+		}
+		if got.InProgress != 2 || !slices.Equal(got.Projects, []string{"a", "b"}) {
+			t.Errorf("%q: in progress = %d, projects = %v; want them unfiltered", tc.text, got.InProgress, got.Projects)
+		}
+	}
+}
+
 func resolution(reason, note string) string {
 	return "## Resolution\n\n" + schema.Resolution{Reason: reason, Note: note}.Render()
 }

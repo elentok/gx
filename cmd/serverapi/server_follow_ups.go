@@ -31,6 +31,7 @@ func newServerFollowUpsCmd(d Deps) *cobra.Command {
 	}
 	f := cmd.Flags()
 	f.StringArrayVar(&q.Projects, "project", nil, "only this project (repeatable)")
+	f.StringVar(&q.Text, "text", "", "only follow-ups whose title or number contains this, ignoring case")
 	f.IntVar(&q.Limit, "limit", followuplist.FollowUpDefaultLimit, "the number of results to list")
 	f.BoolVar(&jsonOut, "json", false, "emit structured JSON instead of human-readable text")
 	return cmd
