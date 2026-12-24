@@ -187,6 +187,19 @@ test.each([
   expect(pane().textContent).toBe(want)
 })
 
+test("a picked text row on a preview question shows its text box", () => {
+  show(
+    options({
+      options: [
+        { id: "a", label: "Alpha", preview: "┌ alpha ┐" },
+        { id: "o", label: "Other", text: true },
+      ],
+    }),
+    { answer: { choice: "o" } },
+  )
+  expect(screen.getByRole("textbox", { name: "Answer to question 1" })).toBeTruthy()
+})
+
 test("a question without previews has no preview pane", () => {
   show(options())
   expect(screen.queryByRole("region", { name: "Option preview" })).toBeNull()

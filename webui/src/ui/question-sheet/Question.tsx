@@ -91,6 +91,19 @@ export function Question({
       />
     )
   })
+  const rowText = textRow && (
+    <PromptBox
+      size="sm"
+      rows={big ? 5 : 2}
+      label={`Answer to question ${card.label}`}
+      name="question-row-text"
+      title={`${textRow.label} - ${nameOf(card)}`}
+      editorLabel={`Answer to question ${card.label}`}
+      placeholder="Your answer"
+      value={answer.text ?? ""}
+      onChange={(t) => onChange({ ...answer, huh: false, text: t })}
+    />
+  )
   return (
     <Box display="flex" flexDirection="column" gap={big ? "3" : "2"}>
       {card.context &&
@@ -178,23 +191,12 @@ export function Question({
           }
         >
           {rows}
+          {rowText}
         </PreviewLayout>
       ) : (
         <Box display="flex" flexDirection="column" gap="2" data-mock-part="answers">
           {rows}
-          {textRow && (
-            <PromptBox
-              size="sm"
-              rows={big ? 5 : 2}
-              label={`Answer to question ${card.label}`}
-              name="question-row-text"
-              title={`${textRow.label} - ${nameOf(card)}`}
-              editorLabel={`Answer to question ${card.label}`}
-              placeholder="Your answer"
-              value={answer.text ?? ""}
-              onChange={(t) => onChange({ ...answer, huh: false, text: t })}
-            />
-          )}
+          {rowText}
         </Box>
       )}
       {huh && (
