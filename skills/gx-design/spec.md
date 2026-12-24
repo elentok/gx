@@ -7,21 +7,36 @@ output to a subagent as [Skill conventions](../gx-local-tracker.md#skill-convent
 ## Step 4: draft the spec
 
 First list the unrun behaviours: each behaviour a decision rests
-on that has no source, as [Sourced facts](../gx-grilling/SKILL.md#sourced-facts) says. Print the
-list, or "none". When it has entries, file their probe tickets and end the run with the run-end
-line, so the next run matches step 3.
+on that has no source, as [Sourced facts](../gx-grilling/SKILL.md#sourced-facts) says. Each
+failure case of an outside tool or service (offline, expired, revoked), and of the operating system
+and file locks, is unrun until a source shows it. Print the list, or "none". When it has entries,
+file their probe tickets and end the run with the run-end line, so the next run matches step 3.
+
+**Spec-ready pass.** Then, before the spec writer starts, list:
+
+- each state, rename and output shape the stories need;
+- for each failure: where the error shows, how long it stays, how the Person recovers, and what a
+  server restart in the middle does;
+- the session states against the screens, with images, concurrency, click, empty, live and keyboard
+  states.
+
+Decide or ask each open item under the [asking rules](asking.md). Each item you must ask joins the
+known-questions round below, so the pass adds no round kind of its own. Give the spec writer the
+decided items, to list under `## Self-decided design questions`.
 
 Then list the known questions: the design questions you can already see in the map, meaning
 `## Not yet specified` items, an item in the Destination that no `## Out of scope` line or closed
-ticket settles, and runner or harness coverage the map never states. Print the list, or "none".
-When it has entries, grill them in this same session (`gx-grilling`) and record the round as a
+ticket settles, runner or harness coverage the map never states, and the items the spec-ready pass
+must ask. Print the list, or "none".
+When it has entries that are on the [asking list](asking.md#when-to-ask), grill those in this same session (`gx-grilling`) and record the round as a
 closed `spec-round-` ticket, as the rules below say, before you dispatch. This round counts toward
-the 2-round cap. With "none", dispatch at once. Otherwise, or after the round, dispatch a subagent (model from `gx agent model worker`) to read [gx-to-spec](../gx-to-spec/SKILL.md) and follow it. Seed it with
+the 2-round cap. The writer decides the other entries. With "none" or nothing on the list, dispatch at once. Otherwise, or after the round, dispatch a subagent (model from `gx agent model worker`) to read [gx-to-spec](../gx-to-spec/SKILL.md) and follow it. Seed it with
 the map body (Destination, Decisions so far), the map epic and the address of every closed map
 ticket. List the addresses with `gx tickets show <project:epic> --brief`; do not paste ticket
 bodies into the brief.
 Also seed it with the list of stored mocks under `<root>/<map-slug>/mocks/`. `<map-slug>` is the
 map's bare epic slug, with no `project:` part: `<root>` already ends in the project folder.
+The stored mocks are the files directly in `mocks`, never `picks`.
 Name its commands in the brief: `gx tickets show <project:epic>` for the map,
 `gx tickets show <project:epic/NN>` for a ticket and `gx tickets root` for `<root>`. Tell it to
 read every closed map ticket in full, because a decision lives only in its ticket. When a
@@ -38,10 +53,13 @@ The spec is where the map's gaps first show, so tell the subagent to sort
 every fact the map never decided:
 - **Implementer's choice** (a name, a config key, an internal marker only): the spec says the
   implementer picks it, and moves on.
-- **Design question** (behaviour, scope, parity, which runners or harnesses it covers, each scope
-  exclusion the spec would add that no map decision or closed ticket made, and each new piece of
-  tooling the spec would add that no decision asked for, such as a proof script, a helper command or
-  a fixture): the subagent writes no spec and returns the questions, each with a suggested answer.
+- **Design question**: only a choice on the [asking list](asking.md#when-to-ask). That includes each
+  scope exclusion the spec would add that no map decision or closed ticket made. A new command or
+  setting is a question; test tooling is not (a proof script, a test helper, a fixture). The subagent
+  writes no spec and returns the questions, each with a suggested answer.
+- **Every other choice** (how an agreed feature behaves in detail, test tooling, the new e2e flow
+  list): From the first draft, the subagent decides every other choice and lists it in a
+  `## Self-decided design questions` section of the spec: the question, the choice and the reason.
 - **Fact that needs a real run, a probe, a prototype or a proof of concept** (how a tool or
   process behaves): a design question, never an implementer's choice. The spec never says the
   implementer confirms, checks or verifies it; the impl epic starts with no open question.
@@ -64,7 +82,7 @@ Also tell it:
   where focus goes when a view opens, closes or switches, never into a hidden part; each count
   shown in more than one place, naming the one existing rule it reuses (for example `isAnswered`);
   what tells the Person why each button that can be disabled is off (a phone with the keyboard
-  open too). An item the map never decided is a design question with a suggested answer.
+  open too). An item the map never decided is sorted by the bullets above.
 - Each measured number a story or scope line relies on is re-measured now, or cited from a source
   made fresh in this session (name and date). Otherwise it is "not measured", and no story or scope
   decision rests on it.
@@ -103,9 +121,10 @@ is fine where the harness allows it. The returned questions are raw input: rewri
   open question may end the run.
 - **Before each redraft**, run `gx agent context-window --fits spec-redraft`. On a stop, end the run
   with the run-end line.
-- **From the third draft on**, the subagent decides new design questions itself and lists each
-  in a `## Self-decided design questions` section of the spec: the question, the choice and
-  the reason.
+- **From the third draft on**, the subagent also decides the open questions on the asking list and
+  lists each under `## Self-decided design questions`, marked "normally asked". Three kinds are
+  still always asked, in a further round if needed: scope and new things; spending money or usage
+  limit; deleting or rewriting data or published work.
 - **Research or prototype.** Only a question that needs research or a prototype becomes an open
   probe map ticket, never a `grilling` one. Choose `research` or `prototype` by gx-wayfinder
   [Ticket Types](../gx-wayfinder/SKILL.md#ticket-types), for both `--type` and the
@@ -114,6 +133,8 @@ is fine where the harness allows it. The returned questions are raw input: rewri
   [Sourced facts](../gx-grilling/SKILL.md#sourced-facts).
 - A spec never carries open design questions to the review.
 - Set `--design-step spec` only after the draft is written.
+- After the spec is written, add its choices and the ones the subagent reported to the
+  [choice list](asking.md#the-choice-list).
 - In a map with `initiative:`, after the spec is written follow [Item states](SKILL.md#item-states). The
   spec-round questions use [Scope answers](SKILL.md#scope-answers).
 
@@ -121,7 +142,9 @@ is fine where the harness allows it. The returned questions are raw input: rewri
 
 This is still the
 spec step: report it as `spec` and leave `design_step` at `spec`. Run pass 1 as [claims.md](claims.md)
-says. A fix that changes a design decision is asked of the person now, before the review: a
-grilling round with the [claim cards](claims.md#claim-cards) of those fixes, recorded as one closed
-`grilling` map ticket with the slug prefix `claim-round-` plus a Decisions so far line, as the
-Close operation says. Check off each box in the step that takes its reply, as [claim cards](claims.md#claim-cards) say. Other fixes wait for the review round.
+says. A fix on the [asking list](asking.md#when-to-ask) is asked of the person now, before the
+review: a grilling round with the [claim cards](claims.md#claim-cards) of those fixes, recorded as
+one closed `grilling` map ticket with the slug prefix `claim-round-` plus a Decisions so far line, as
+the Close operation says. Check off each box in the step that takes its reply, as
+[claim cards](claims.md#claim-cards) say. A fix off the list is already applied and checked, so with
+no listed fix there is no round.

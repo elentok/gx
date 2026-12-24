@@ -206,7 +206,8 @@ For every seam file, state what the agent cannot guess:
 - **Generated files**: for "regenerate", name the exact command (e.g. `make web-types`) after
   checking the target exists.
 - **Mock path**: give the stored mock's HTML path (`$(gx tickets root)/<map-slug>/mocks/<file>.html`).
-  `<map-slug>` is the map's bare epic slug, with no `project:` part.
+  `<map-slug>` is the map's bare epic slug, with no `project:` part. The stored mocks are
+  the files directly in `mocks`, never `picks`.
 - **Examples against the helper**: when a ticket reuses a predicate and gives examples of what it
   shows or hides, read it and check each one. If they disagree, say which wins.
 

@@ -41,6 +41,8 @@ Create files lazily: only when you have something to write. If no `GLOSSARY.md` 
 
 ## During the session
 
+In a Design (a `gx-design` run), ask the term and contradiction challenges only for a new concept. Settle any other yourself and record it, as [asking.md](../gx-design/asking.md) says.
+
 ### Challenge against the glossary
 
 When the user uses a term that conflicts with the existing language in `GLOSSARY.md`, call it out immediately. "Your glossary defines 'cancellation' as X, but you seem to mean Y. Which is it?"

@@ -15,6 +15,7 @@ later ticket runs the look check.
 
 - The map's mock directory is `$(gx tickets root)/<map-slug>/mocks/`. `<map-slug>` is the map's bare
   epic slug, with no `project:` part: the output of `gx tickets epic design <ticket's epic address>`.
+  The stored mocks are the files directly in `mocks`, never `picks`.
 - Follow [gx-ui-check/MOCK-CHECK.md](../gx-ui-check/MOCK-CHECK.md). Do not copy its steps here.
 - **Web mock:** run `gx tickets mock check <addr>`. It records the results itself. Its "Web mocks"
   section covers a state that does not open (`gx tickets mock clicks`), a broken or missing mock and

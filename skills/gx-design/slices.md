@@ -11,7 +11,8 @@ planned. For a `draft` first Slice epic, finish only the publishing steps that a
 "Published but not opened" in [retry-and-resume.md](../gx-to-tickets/retry-and-resume.md) says,
 then continue to step 8. Otherwise follow [gx-to-tickets](../gx-to-tickets/SKILL.md) inline on the amended
 spec (no separate explore or draft subagent: the main agent writes the plan and the writers
-explore; `gx-to-tickets` names the draft command). The publish address is `<epic>-impl`,
+explore; `gx-to-tickets` names the draft command). After the draft and before any ticket body or
+writer, run the [Final review](final-review.md). The publish address is `<epic>-impl`,
 whatever the Slices are named. Never publish into the map epic: its tickets are
 hand-resolved decisions, and implementation tickets belong to ralph-loop. Then read the Slices
 again (item 1 of "Detecting the next step" in SKILL.md) and continue to step 8 in the same run.

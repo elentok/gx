@@ -45,14 +45,14 @@ func TestToTicketsVerifyPlanTakesTheDraftedSliceName(t *testing.T) {
 		"`draft` or `publish` printed")
 }
 
-// The keys, commands, printed lines and card answers are what gx and the Person
-// read, so the skill names them exactly.
+// The keys, commands and printed lines are what gx and the Agent read, so the
+// skill names them exactly.
 func TestToTicketsSplitRules(t *testing.T) {
 	checkAnchors(t, "gx-to-tickets/splitting.md",
-		"## When to split", "## Plan keys", "## Slice rules", "## The split card",
+		"## When to split", "## Plan keys", "## Slice rules", "## Confirm the split",
 		"`slices:`", "`delivers`", "`refactor: true`", "`no_split_reason`",
-		"`needs`", "titles of earlier Slices", "epic names it needs", "needs none",
-		`"Use this split"`, `"Keep one Slice"`, `"Split it"`, "`gx-question`",
+		"`needs`", "titles of earlier Slices",
+		"A Design has no split card and no create-tickets quiz", "`## Split details`",
 		"`gx tickets draft confirm-split <project:epic>`",
 		"`split card: needed`", "`split card: not needed`",
 		fmt.Sprintf("%d estimated changed code files", ticketspec.SplitLimitFiles))
@@ -62,21 +62,27 @@ func TestToTicketsSplitRules(t *testing.T) {
 	requirePhrases(t, "publishing.md step 1",
 		sectionAfter(t, publishing, "## 1. Draft and hand in", "**No `writer` in the plan**"),
 		"`split card: needed`", pointer)
+	requirePhrases(t, "publishing.md quiz",
+		sectionAfter(t, publishing, "## 2. Quiz the user", "## 3. Publish the tickets"),
+		"Always skip it for a Design", "With no Design, skip the quiz unless one of these triggers fires")
+	checkAnchors(t, "gx-design/final-review.md",
+		"always takes one of the 10 lines", "regroup the Slices", "`no_split_reason`",
+		"(../gx-to-tickets/splitting.md#confirm-the-split)")
 	rules := normalizeSpace(readFile(t, "gx-to-tickets/retry-and-resume.md"))
 	requirePhrases(t, "retry-and-resume Resume a draft",
 		sectionAfter(t, rules, "## Resume a draft", "start writer N"),
-		"`split card: needed`", "(splitting.md)")
-}
+		"`split card: needed`", "(splitting.md#confirm-the-split)")
+	requirePhrases(t, "retry-and-resume intro",
+		sectionAfter(t, rules, "# Retry and resume", "## A writer failed"),
+		"The one pause is the [Final review]")
 
-// An interrupted publish must still read as unfinished, and a second publish
-// is the way to finish it.
-func TestToTicketsSplitPublishRules(t *testing.T) {
+	// An interrupted publish must still read as unfinished, and a second
+	// publish is the way to finish it.
 	checkAnchors(t, "gx-to-tickets/splitting.md",
 		"## Publish a split", "`## Slices`", "keyed by epic name", "`gx tickets verify-plan` once per Slice",
 		"A pure refactor Slice gets a code review and no verify ticket", "first Slice last")
 	checkAnchors(t, "gx-to-tickets/publishing.md", "(splitting.md#publish-a-split)")
 
-	rules := normalizeSpace(readFile(t, "gx-to-tickets/retry-and-resume.md"))
 	resume := sectionAfter(t, rules, "## Published but not opened", "\x00")
 	requirePhrases(t, "retry-and-resume Published but not opened", resume,
 		"Run the same `publish` again", "no user-visible behaviour", "no spec")

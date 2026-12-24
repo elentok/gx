@@ -231,7 +231,7 @@ a ticket's scope goes to whoever writes its body, not into the plan. A `mock_sta
 `test_files`.
 
 **Slices.** For a Design's plan, follow [splitting.md](splitting.md): when to split it, the `slices:`
-and `no_split_reason` keys, and the split card. A run with no Design never splits.
+and `no_split_reason` keys, and the confirm. A run with no Design never splits.
 
 **`area`.** When the map has a "Code areas" section, every agent-written ticket has an `area` key: one
 area's name from its `###` headings, or `none`. `draft` copies that block into the body under

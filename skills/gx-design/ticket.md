@@ -18,6 +18,8 @@ when step 5 below says so.
    Read. A ticket with a `## Waiting for the Person` section follows gx-wayfinder's
    [Denied probe](../gx-wayfinder/SKILL.md#denied-probe).
 3. **Resolve it as its type.** The `wayfinder:<type>` label names the type; the body never does.
+   For every type: before you decide how a command or control behaves, find the nearest existing
+   command or control, copy its refusals and limits, and name it in the reason for the decision.
    - **Research.** A worker-tier subagent resolves it, never the session model: run
      `gx agent model worker` and pass the first word as `model` and the second, if any, as
      `reasoning_effort`. The subagent follows [gx-research](../gx-research/SKILL.md) as the
@@ -27,18 +29,27 @@ when step 5 below says so.
      skip step 4 for it.
    - **Grilling.** Load the skills that "Asking questions" in SKILL.md names before the first
      question. Before you send a round, check the facts its questions and defaults rest on, as
-     [Sourced facts](../gx-grilling/SKILL.md#sourced-facts) says. A checklist grilling ticket (its
-     `## Question` names manual work the person must do) gets a precise checklist, and closes only
-     after the person says the work is done.
+     [Sourced facts](../gx-grilling/SKILL.md#sourced-facts) says. With nothing to ask, resolve it
+     with no card, as [asking.md](asking.md) says, and list your choices in the Resolution under
+     `### Decided by default`. A checklist grilling ticket (its `## Question` names manual work the
+     person must do) is never resolved alone. First run what you can, then hand over one checklist
+     for the rest, with the "work done?" card. It closes only after the person says the work is
+     done.
    - **Prototype.** Follow [gx-prototype](../gx-prototype/SKILL.md) and link the prototype from the
      ticket. For a UI prototype, run the "Store the approved mock" step in
      [UI.md](../gx-prototype/UI.md) before you record the Resolution.
-4. **Record.** Follow the Close operation in [gx-tracker-maps.md](../gx-tracker-maps.md): write one
+4. **Record.** Before the close, run each command the Resolution names, as `--help` or one call that
+   writes nothing, and add the output to the ticket's claim list (below). Never run a call that
+   writes for this. Record a refusal or an "unknown command" answer as it is, and correct the
+   Resolution when it disagrees with the output. This holds for every ticket type, a research ticket
+   that a subagent resolved included.
+   Then follow the Close operation in [gx-tracker-maps.md](../gx-tracker-maps.md): write one
    scratchpad file with a `## Resolution` and a `## Decisions` section (`## Out of scope` instead
    when the answer rules the ticket out of scope), then run
    `gx tickets resolve <project:epic/NN> <file>`. That one command writes the Resolution, adds the
    map line and closes the ticket. Close's `Amends:` check comes first. When the Resolution supersedes a Note in
-   `## Notes`, rewrite that Note in place.
+   `## Notes`, rewrite that Note in place. Add the Resolution's choices to the
+   [choice list](asking.md#the-choice-list) in this step.
    - Each map ticket Resolution ends with a claim list: each claim, its proof (a file, a command or
      a probe) and the commit it was read at. A claim is a statement about current code or behaviour
      that the decision rests on. With none, write "none".

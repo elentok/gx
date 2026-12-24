@@ -1,8 +1,8 @@
 # Retry and resume
 
 For a failed writer, a request to stop a writer, and a run that picks up an earlier draft. The rules
-hold on Claude and Codex. Handle all of it in the same run, without pausing or asking. The one
-exception is the split card.
+hold on Claude and Codex. Handle all of it in the same run, without pausing or asking. The one pause
+is the [Final review](../gx-design/final-review.md) of a Design.
 
 A run with no Design adds `--manifest <file>` to every command here. All three work with the server
 down.
@@ -40,15 +40,17 @@ Before you plan, run `resume`. On `no draft manifest: plan from the start`, do t
 plan and the bodies exist already:
 
 1. If it prints a `record the move first:` line, run that command.
-2. On `split card: needed`, follow "The split card" in [splitting.md](splitting.md) before any writer
-   starts or any body is written.
-3. For each `writer N` line, start writer N with those slugs and body paths, with the launch rules
+2. On `split card: needed`, follow ["Confirm the split"](splitting.md#confirm-the-split) before any
+   writer starts or any body is written.
+3. In a Design, follow "A resumed draft" in [final-review.md](../gx-design/final-review.md) before any
+   writer starts or any body is written.
+4. For each `writer N` line, start writer N with those slugs and body paths, with the launch rules
    and prompt of [publishing.md](publishing.md) step 1. For each `Main agent` line, write the ticket
    yourself.
-4. Once every ticket is handed in, go to [publishing.md](publishing.md) step 2.
+5. Once every ticket is handed in, go to [publishing.md](publishing.md) step 2.
 
-Keep the manifest and the bodies: do not run `draft` again (unless the Person asks for a change on
-the split card), and leave handed-in tickets as they are.
+Keep the manifest and the bodies: do not run `draft` again (unless a note on the Final review asks
+for a change), and leave handed-in tickets as they are.
 An ended Design agent is not a writer failure, so a resumed writer is on its first try unless
 `resume` shows `Main agent`.
 

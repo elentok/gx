@@ -63,51 +63,25 @@ Pick no epic names: `draft` builds them and prints them.
 - A wide change done in steps (add the new form, move the callers, delete the old form) stays in one
   Slice, so trunk never holds both forms.
 
-## The split card
+## Confirm the split
+
+A Design has no split card and no create-tickets quiz. The split is one line on the
+[Final review](../gx-design/final-review.md) card, and a note there changes it.
 
 `draft` and `draft resume` print `split card: needed` or `split card: not needed`. Follow that line,
 and leave the comparing of splits to gx. On `split card: not needed`, carry on.
 
-On `split card: needed`, show the card before any writer starts and before any body is written, the
-bodies you would write yourself included. The one exception is "Keep one Slice" below.
+On `split card: needed`, do both before any writer starts and before any body is written, the bodies
+you would write yourself included:
 
-Print one `gx-question` round in the [gx-grilling](../gx-grilling/SKILL.md) round format, as the last
-thing in the turn, then wait. Use no harness question tool. The "unattended" skip of the quiz does
-not apply: a split is never used unconfirmed.
+1. Run `gx tickets draft confirm-split <project:epic>`.
+2. Record the split under `## Split details` of the choice list, from the `slice N:` lines and the
+   plan. Add the `reason` of a Slice over the limit, or the `no_split_reason` of one kept whole.
 
-**A split.** For each Slice, the card shows:
-
-- its epic name (from the `slice N:` line of `draft`), title and one-line goal
-- the epic names it needs (from the same line), or that it needs none. The Person fixes a wrong list
-  with a note on this card, before publish: no command edits it after publish
-- what the user sees once it merges
-- its user stories by name
-- its ticket titles
-- the estimated code files and changed lines, and the `reason` when it is over the limit
-
-The answers are "Use this split" and "Keep one Slice" (`type: options`).
-
-**One Slice over the limit** (you kept it whole). The card shows the estimates and the
-`no_split_reason`. The answers are "Keep one Slice" and "Split it".
-
-Any other change comes in the card's free-text note.
-
-### The answer
-
-- **"Use this split"**, or "Keep one Slice" on the one-Slice card: run
-  `gx tickets draft confirm-split <project:epic>`, then carry on.
-- **"Keep one Slice"** on a split: remove `slices:`. Over the limit, add `no_split_reason`: the
-  Person's choice is the reason. Run `draft`, then `confirm-split`. Show no second card, whatever
-  `draft` prints.
-- **"Split it"** or any other change: regroup in the same run, run `draft` again and show the card
-  again.
+A later `draft` run can print `split card: needed` again. Confirm and record it again.
 
 To change the plan, edit the file on the `plan: <path>` line of `draft` or `draft resume`. With no
 such line and no plan file, write the plan again from the manifest and the body titles.
-
-A later `draft` run can print `split card: needed` again. Show the card again before you go on.
-
-The create-tickets quiz keeps its place and triggers. It asks about tickets, the card about Slices.
 
 ## Publish a split
 

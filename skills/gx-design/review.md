@@ -14,24 +14,28 @@ markdown checklist (`- [ ] …`) to `design-review-1.md` (new) in your scratchpa
 `gx tickets section <project:epic> "Review findings" -`. Write `- [x] No findings` if there are none. Then set `--design-step review`.
 Name its commands in the brief: `gx tickets show <project:epic>` for the map,
 `gx tickets show <project:epic> --section Resolution` for the ticket resolutions and that section
-command. Tell it to read large files one at a time with Read, not a shell command. Add the
+command. Also name `gx tickets root` for `<root>` and give `<map-slug>` (the map's bare epic slug),
+so the rubric can find `choices.md`. Tell it to read large files one at a time with Read, not a shell command. Add the
 [review file rule](#review-file-rule) and the [live database rule](#live-database-rule) to the brief.
 
 ## Step 6: grill the findings
 
-Set `--design-step grill-findings`, then run a `gx-grilling` session on the unchecked findings,
-resident in this same run. Each unchecked
+Set `--design-step grill-findings`. A finding off the [asking list](asking.md#when-to-ask) is not
+asked: apply its fix and check its box in the same step, with a "(default)" tag on a defaulted
+finding's resolution. Add each such choice to the [choice list](asking.md#the-choice-list) in the
+same step. Then run a `gx-grilling` session on the unchecked findings that are on the
+list, resident in this same run. Each unchecked
 claim box adds its [claim card](claims.md#claim-cards); with no unchecked finding, the round holds only the
-claim cards; check each claim box in the step that takes its reply, as the claim cards say. A fix that rests on a new fact adds it to the claim list as a new claim. Amend
+claim cards; check each claim box in the step that takes its reply, as the claim cards say. With no card left in a round, go on without waiting. A fix that rests on a new fact adds it to the claim list as a new claim. Amend
 `docs/specs/<epic>.md` as each finding resolves, as [amend-spec.md](amend-spec.md) says.
-A finding with no objection to its "(default)"
-resolution is checked off after the person's next reply. Check each finding off with
+Check each finding off with
 `gx tickets section <project:epic> "Review findings" -`. Write a one-line resolution after each
 checked finding. Add the marker `(stories/scope changed)` when the fix added or removed user
 stories or changed scope. Do not `/clear` between rounds. When every finding is checked, go back
 to "Detecting the next step", unless the mock rule below ends the run.
 
-**Mock rule.** Stored mocks are the files under `<root>/<map-slug>/mocks/`. The rule applies when a
+**Mock rule.** Stored mocks are in `<root>/<map-slug>/mocks/`:
+the files directly in `mocks`, never `picks`. The rule applies when a
 finding changes what a stored mock shows (any visible change to a state or part, wording
 included), or adds a screen element to a mocked screen that the mock lacks.
 
@@ -47,6 +51,8 @@ included), or adds a screen element to a mocked screen that the mock lacks.
   resolution that names the filed ticket.
 - Then set `--design-step resolve-tickets --allow-backward` and end the run with the run-end
   line. The next run matches step 3. Never resolve that ticket in the run that filed it.
+- One exception: a note on the Final review reworks the mock in the same run with no map ticket, as
+  [final-review.md](final-review.md#mock-rework) says.
 
 ## Step 6a: second review
 
@@ -58,7 +64,8 @@ they affect, and writes the findings as a checklist to `design-review-2.md` (new
 scratchpad directory, then pipes that file into `gx tickets section <project:epic>
 "Re-review findings" -`. It may write `- [x] No findings`.
 Name its commands in the brief: `gx tickets show <project:epic>` for the map (it holds the first
-checklist) and that section command. Tell it to read large files one at a time with Read, not a
+checklist) and that section command. Name `gx tickets root` for `<root>` and give `<map-slug>` too,
+for `choices.md`. Tell it to read large files one at a time with Read, not a
 shell command. Add the [review file rule](#review-file-rule) and the
 [live database rule](#live-database-rule) to the brief.
 
@@ -66,17 +73,18 @@ shell command. Add the [review file rule](#review-file-rule) and the
 
 Set `--design-step grill-findings`, then run
 one `gx-grilling` round on the unchecked re-review findings, resident in this same run, checking each off as in step 6, its
-mock rule included. Every amendment follows [amend-spec.md](amend-spec.md). When this
+off-list rule and mock rule included. Every amendment follows [amend-spec.md](amend-spec.md). When this
 round filed a `prototype` ticket, end the run as the mock rule says, so the ticket resolves before
 step 7. Otherwise go back to detection, even if this round changes stories again.
-Never run a third review.
+Never run a third review. The one exception is the
+[focused re-review](final-review.md#focused-re-review) of a Final review note.
 
 ## Step 6c: claim check, pass 2
 
 Every review fix is in, so check the claims they
 added or changed: report the step as `grill-findings`, leave `design_step` as it is, and run
-pass 2 as [claims.md](claims.md) says. Its wrong claims are unchecked boxes, so detection then matches
-step 6 for one more round before create-tickets. There are never more than two passes.
+pass 2 as [claims.md](claims.md) says. Its wrong claims with a listed fix are unchecked boxes, so
+detection then matches step 6 for one more round before create-tickets. There are never more than two passes.
 
 ## Live database rule
 

@@ -17,8 +17,10 @@ paths and symbols the plan names, stamps the caller lists and prints the environ
 edits a body: its writer parts ("What to build", the acceptance criteria, the `### Details` blocks
 and `### Styling facts`) go into `draft-parts-<slug>.md`, and `submit` renders the body from it.
 
-**Split card.** On `split card: needed`, follow [splitting.md](splitting.md) before you write a body
-or start a writer.
+**Split.** On `split card: needed`, confirm it as [splitting.md](splitting.md) says before you write
+a body or start a writer.
+
+**Design:** run [Final review](../gx-design/final-review.md) first, too.
 
 **No `writer` in the plan**: follow [writer.md](writer.md) for every ticket, then hand in each one with
 `gx tickets draft submit <project:epic> <slug>` (a run with no Design adds `--manifest <file>`).
@@ -64,15 +66,15 @@ a claim lint miss) goes into its writer file and is submitted again: a submit ov
 ## 2. Quiz the user (only when a trigger fires)
 
 Run `gx tickets publish <project:epic> --manifest <file> --dry-run` first: trigger 3 needs its output.
-It prints the IDs it would assign, without writing. Skip the quiz unless one of these triggers fires:
+It prints the IDs it would assign, without writing. With no Design, skip the quiz unless one of these triggers fires:
 
 1. A ticket estimate is over 45K tokens.
 2. The breakdown has a prefactor or wide-refactor ticket.
 3. `publish --dry-run` prints a "consider splitting" line.
 4. The spec does not name the tickets, so you guessed the split.
 
-Always skip it when running unattended (e.g. inside ralph-loop): publish the breakdown as drafted
-and let the tickets themselves carry the record of what was decided.
+Always skip it for a Design, and when running unattended (e.g. inside ralph-loop): publish the
+breakdown as drafted.
 
 After a skip, publish (step 3), print the breakdown table (title, blocked by, estimate, test seam
 files) and the epic Summary, then print `quiz skipped: no trigger fired` (or name the trigger that

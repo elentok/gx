@@ -10,7 +10,7 @@ func newSave(d Deps) *cobra.Command {
 	var req mockcapture.SaveRequest
 	var session string
 	cmd := &cobra.Command{
-		Use:   "save <states.json> --out <mock.html> [--leave-out <part>,...] [--shots <dir>] [-s <session>]",
+		Use:   "save <states.json> --out <mock.html> [--switcher] [--leave-out <part>,...] [--shots <dir>] [-s <session>]",
 		Short: "save states of a running web app into one stored mock",
 		Long: `Save the states listed in <states.json> from a running web app into one stored
 mock. The render check drives an already open playwright-cli session, so open it
@@ -51,6 +51,18 @@ and url are required:
    {"name": "gear-menu", "width": 1280, "url": "https://app.example/#/epics",
     "clicks": ["[aria-label=\"Menu\"]"]}]
 
+--switcher keeps a version switcher in the mock, to flip between variants, also on
+a phone. In both list forms each state then takes variant (a short key, e.g. "A";
+required) and variant_label (optional; default: the key):
+
+  [{"name": "dense", "width": 1280, "url": "https://app.example/?v=a",
+    "variant": "A", "variant_label": "Dense list"},
+   {"name": "cards", "width": 1280, "url": "https://app.example/?v=b", "variant": "B"}]
+
+State names stay unique across variants. The mock groups the states by variant, in
+the order the variants first appear, and needs at least two. The render check
+screenshots the states of every variant. It does not go with --leave-out.
+
 --leave-out <part>[,<part>...] saves a variant of the listed states without the
 parts (data-mock-part names) that a later ticket builds. The parts are hidden in
 the running prototype before the first click and removed from the capture. It
@@ -89,6 +101,7 @@ Any failure exits non-zero and leaves <mock.html> as it was.`,
 	cmd.Flags().StringVar(&req.Out, "out", "", "the stored mock to write (required)")
 	cmd.Flags().StringVar(&req.Shots, "shots", "", "directory for the render check images (default: a new temp one)")
 	cmd.Flags().StringSliceVar(&req.LeaveOut, "leave-out", nil, "save a variant of the states without these parts")
+	cmd.Flags().BoolVar(&req.Switcher, "switcher", false, "keep a version switcher in the mock")
 	cmd.Flags().StringVarP(&session, "session", "s", "", "open playwright-cli session (default: the default one)")
 	_ = cmd.MarkFlagRequired("out") // the flag is defined above
 	return cmd

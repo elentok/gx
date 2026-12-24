@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/mockresults"
 )
@@ -70,6 +71,7 @@ type saveState struct {
 	Height int      `json:"height"`
 	URL    string   `json:"url"`
 	Clicks []string `json:"clicks"`
+	variantFields
 }
 
 type capturedState struct {
@@ -93,6 +95,8 @@ type SaveRequest struct {
 	StartFixture FixtureStarter
 	// LeaveOut names the parts to save a variant without.
 	LeaveOut []string
+	// Switcher keeps a switcher between the variants of the list in the mock.
+	Switcher bool
 	// replace, when set, writes Out itself once the render check passed, in place
 	// of the checked page.
 	replace func() error
@@ -110,6 +114,9 @@ func Save(b Browser, req SaveRequest, w io.Writer) error {
 		return err
 	}
 	req.LeaveOut = leftOutSet(req.LeaveOut)
+	if req.Switcher && len(req.LeaveOut) > 0 {
+		return errors.New("--switcher does not go with --leave-out")
+	}
 	has, _, err := mockresults.TrunkHasFixture(b.Dir)
 	if err != nil {
 		return err
@@ -120,7 +127,7 @@ func Save(b Browser, req SaveRequest, w io.Writer) error {
 		}
 		return saveFromFixture(b, req, w)
 	}
-	states, err := readStateList(req.List)
+	states, err := readStateList(req.List, req.Switcher)
 	if err != nil {
 		return fmt.Errorf("%s: %w", req.List, err)
 	}
@@ -144,12 +151,16 @@ func Save(b Browser, req SaveRequest, w io.Writer) error {
 			return fmt.Errorf("state %q: %w", s.Name, err)
 		}
 		saved.add(s.Name, s.Width, s.Height, "", req.LeaveOut, got)
+		saved.setVariant(s.variantFields)
 	}
 	return writeMock(b, req, stamp, saved, w)
 }
 
 // section is the stored form of one state.
-type section struct{ name, text string }
+type section struct {
+	name, text string
+	variant    variantFields
+}
 
 // savedStates is what a run captured.
 type savedStates struct {
@@ -173,9 +184,14 @@ func (saved *savedStates) add(name string, width, height int, attrs string, left
 	} else {
 		writeSection(&b, name, width, height, attrs, got.Doc)
 	}
-	saved.sections = append(saved.sections, section{name, b.String()})
+	saved.sections = append(saved.sections, section{name: name, text: b.String()})
 	saved.sample = saved.sample || got.Sample
 	saved.match(got.Matched)
+}
+
+// setVariant puts the state added last into a variant.
+func (saved *savedStates) setVariant(v variantFields) {
+	saved.sections[len(saved.sections)-1].variant = v
 }
 
 func (saved *savedStates) match(parts []string) {
@@ -222,8 +238,20 @@ func writeMock(b Browser, req SaveRequest, stamp string, saved savedStates, w io
 		for _, s := range saved.sections {
 			sections.WriteString(s.text)
 		}
-		page = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Mock</title>\n" + stamp + "</head>\n<body>\n" +
-			note + sections.String() + "</body>\n</html>\n"
+		document := func(head, body string) string {
+			return "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n" + head +
+				"<title>Mock</title>\n" + stamp + "</head>\n<body>\n" + note + body + "</body>\n</html>\n"
+		}
+		page = document("", sections.String())
+		if req.Switcher {
+			body, err := switcherPage(saved.sections)
+			if err != nil {
+				return err
+			}
+			// The render check opens page, which shows every variant.
+			final := document(switcherHead, body)
+			req.replace = func() error { return fsutil.WriteFileAtomic(req.Out, []byte(final)) }
+		}
 	}
 	shoot := ShootRequest{LeftOut: req.LeaveOut}
 	if len(req.LeaveOut) > 0 {
@@ -337,22 +365,26 @@ func checkState(i int, name string, width int, height *int, seen map[string]bool
 	return nil
 }
 
-func readStateList(file string) ([]saveState, error) {
-	states, err := decodeList[saveState](file, "name, width, height, url and clicks")
+func readStateList(file string, switcher bool) ([]saveState, error) {
+	states, err := decodeList[saveState](file, "name, width, height, url, clicks, variant and variant_label")
 	if err != nil {
 		return nil, err
 	}
 	seen := map[string]bool{}
+	variants := variantCheck{switcher: switcher}
 	for i := range states {
 		s := &states[i]
 		if err := checkState(i, s.Name, s.Width, &s.Height, seen); err != nil {
+			return nil, err
+		}
+		if err := variants.add(s.Name, s.variantFields); err != nil {
 			return nil, err
 		}
 		if s.URL == "" {
 			return nil, fmt.Errorf("state %q: no url", s.Name)
 		}
 	}
-	return states, nil
+	return states, variants.done()
 }
 
 // captureState brings the page to the state and returns its document.

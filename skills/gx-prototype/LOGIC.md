@@ -55,6 +55,8 @@ Send them the file, or open it for them. They'll click through the walkthroughs 
 
 When the prototype resolves a map ticket (a `gx-design` run), end the turn by asking your question as a `gx-grilling` round (a `❓ **Q1**` card with a `gx-question` block, recommended answer first), as the last thing in the turn. Plain prose raises no card and the session is not marked Actionable.
 
+In a Design, [asking.md](../gx-design/asking.md) limits that round: ask only for a behaviour on its asking list. With none, decide alone, list the choices under "Decided by default" and resolve the ticket with no card.
+
 ### 5. Capture the answer and the prototype
 
 Once the prototype has answered its question, capture the answer, then capture the prototype the way the [SKILL](SKILL.md) describes. The logic-specific mapping: the validated reducer / machine / function set lifts into the real module (the decision, absorbed); the HTML shell rides along to the throwaway branch that keeps the prototype as a primary source, and being one self-contained file, it stays trivially re-runnable there.

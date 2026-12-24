@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/server/sessions/chat/roundparse"
 	"github.com/elentok/gx/skills"
 	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/elentok/gx/tickets/ticketlog"
 )
 
 // The skills print the text the design detector reads. These tests read the
@@ -17,6 +18,8 @@ import (
 
 // runEndShape is the structure the gx-design skill gives its closing line.
 var runEndShape = regexp.MustCompile(`^✅ [^:\n]+: .+ Next: .+$`)
+
+var choiceLine = regexp.MustCompile(`(?m)^\d+\. .+$`)
 
 func skillText(t *testing.T, name string) string {
 	t.Helper()
@@ -176,6 +179,36 @@ func TestAgentfakeClaimCardsRound_ParsesToOneYesNoCardPerWrongClaim(t *testing.T
 		if !strings.Contains(c.Body, want) {
 			t.Errorf("claim card body %q lacks %q", c.Body, want)
 		}
+	}
+}
+
+func TestGxDesignFinalReviewTemplate_IsOneCard(t *testing.T) {
+	t.Parallel()
+	md, err := skills.Bundle.ReadFile("gx-design/final-review.md")
+	if err != nil {
+		t.Fatalf("read final-review.md: %v", err)
+	}
+	templates := fencedBlocks(string(md), "````")
+	if len(templates) != 1 {
+		t.Fatalf("got %d card templates, want 1", len(templates))
+	}
+	a, ok := designActionable(templates[0], designRef, "claude", false)
+	if !ok || !a.Grilling {
+		t.Errorf("template yields (%+v, %v), want the grilling Actionable", a, ok)
+	}
+	cards := roundparse.RoundCards(templates[0])
+	if len(cards) != 1 {
+		t.Fatalf("got %d cards, want 1", len(cards))
+	}
+	card := cards[0]
+	if card.Title != "Final review" || card.Kind != ticketlog.QuestionYesNo || card.Recommended != "yes" {
+		t.Errorf("card title, kind, recommended = %q, %q, %q", card.Title, card.Kind, card.Recommended)
+	}
+	if lines := choiceLine.FindAllString(card.Body, -1); len(lines) != 10 {
+		t.Errorf("card body has %d choice lines, want 10:\n%s", len(lines), card.Body)
+	}
+	if len(card.Links) != 2 {
+		t.Errorf("card links = %+v, want the full list and a fixed mock", card.Links)
 	}
 }
 

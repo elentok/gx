@@ -54,9 +54,12 @@ or "follow gx-to-spec's…", that means [gx-wayfinder](../gx-wayfinder/SKILL.md)
 
 ## Asking questions
 
+[asking.md](asking.md) says which choices go to the person and which you decide alone. Read it
+before the first question or decision of the run.
+
 Whenever you grill the person (gx-wayfinder's Destination and frontier grilling, a HITL ticket
 (a prototype ticket is one, though it is not a grilling ticket), the
-provisional Destination, the review, the create-tickets quiz of step 7, when it runs), read [gx-grilling](../gx-grilling/SKILL.md)
+provisional Destination, the review), read [gx-grilling](../gx-grilling/SKILL.md)
 and [gx-unslop](../gx-unslop/SKILL.md) first, and print each round in the format `gx-grilling`
 defines. Read [gx-domain-modeling](../gx-domain-modeling/SKILL.md) first too for the Destination
 grilling (steps 1 and 2). In any other round, read it when a question turns on what a domain term
@@ -86,7 +89,8 @@ At ticket creation (step 7), before any ticket exists, bring the prototype branc
 - A difference that a named main commit explains is kept. The run's summary reports it, with links to both mocks.
 - Every other difference, and every lost approved part, is a question to the person.
 
-Then point the spec's Mock states lines at the mock that now stands.
+Then point the spec's Mock states lines at the mock that now stands. The
+[Final review](final-review.md) card follows, after the draft.
 
 The `gx-question` block is YAML with a `type` key (`yes-no` or `options`; the denied probe round below uses `text`), never JSON and never
 free fields such as `id`, `question` or `recommendation`. The format is in

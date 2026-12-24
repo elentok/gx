@@ -81,6 +81,7 @@ For terminal mocks, and for a closer look at a web difference.
 1. Resolve the mock directory first: `mocks=$(gx tickets root)/<map-slug>/mocks`. `<map-slug>` is
    the map's bare epic slug, with no `project:` part: the output of `gx tickets epic design <ticket's epic address>`. Do it
    before any `cd`; outside a git repo `gx tickets root` fails with "not inside a git repo".
+   The stored mocks are the files directly in `mocks`, never `picks`.
    Then, before the fixture starts (so before any web build), list the mock's names with
    `rg -o 'data-mock-(part|state)="[^"]+"' <mock> | sort -u` and compare them with the parts and
    states in your brief. A part or state missing from the mock: record that line as

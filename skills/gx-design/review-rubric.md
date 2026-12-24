@@ -15,7 +15,8 @@ Review the spec against the map it came from and its own template, not in the ab
 - Does every user story have an entry in the spec's `## Verification` section? A story with no
   entry is a finding. An epic with no user-visible behavior may say so in one line instead.
 - Does each state of each stored mock have a Mock states line in `## Verification`? A missing line
-  is a finding, like a story with no entry.
+  is a finding, like a story with no entry. The stored mocks are in `<root>/<map-slug>/mocks/`:
+  the files directly in `mocks`, never `picks`.
 - Does a `## Verification` entry run something under load? One that does not state the measured
   durations of a run and of the load window, or whose runs cannot fit the window, is a finding.
 - Does the spec add a verification helper (a gate, checker or lint that decides whether other work
@@ -43,6 +44,9 @@ Review the spec against the map it came from and its own template, not in the ab
   it back to the map.
 - Does `## Self-decided design questions` hold a choice you disagree with, or one that changes user
   stories or scope? Each one is a finding. File none otherwise.
+- Read the choice list, `<root>/<map-slug>/choices.md` (`<root>` from `gx tickets root`). A choice
+  there that falls under the [asking list](asking.md#when-to-ask) and was never asked is a finding.
+  One marked "normally asked" is allowed by the third-draft rule. A missing file is not a finding.
 - Does the spec say the implementer confirms, checks or verifies something? Each one is a finding:
   a fact that needs a real run or a proof of concept belongs to a map ticket that runs before the spec.
 - Does the spec pick a quick fix where a clean, correct fix exists, without a reason from the

@@ -17,7 +17,7 @@ import (
 func newConfirmSplitCmd(d Deps) *cobra.Command {
 	return &cobra.Command{
 		Use:   "confirm-split <project:epic>",
-		Short: "record the drafted split as the one the Person confirmed",
+		Short: "record the drafted split as the confirmed one",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			cwd, err := d.Getwd()

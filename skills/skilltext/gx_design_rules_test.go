@@ -231,29 +231,6 @@ func TestGxDesignChainingRules(t *testing.T) {
 	}
 }
 
-// gx-grilling names these two gx-design steps by number as the Destination grillings that always ask.
-func TestGxDesignStepNumbersMatchGxGrilling(t *testing.T) {
-	grilling := readFile(t, "gx-grilling/SKILL.md")
-	for _, want := range []string{
-		`"Chart the map" (gx-design step 1)`,
-		"unconfirmed-Destination grilling (gx-design step 2)",
-	} {
-		if !strings.Contains(grilling, want) {
-			t.Errorf("gx-grilling/SKILL.md lacks %q", want)
-		}
-	}
-	design := readFile(t, "gx-design/SKILL.md")
-	for _, want := range []string{
-		"\n1. **The map has no `## Destination`** → report the step as `chart`.",
-		"follow gx-wayfinder's \"Chart the map\"",
-		"\n2. **`destination_unconfirmed: true`** → follow `gx-grilling` on the Destination alone",
-	} {
-		if !strings.Contains(design, want) {
-			t.Errorf("gx-design/SKILL.md lacks %q", want)
-		}
-	}
-}
-
 func TestGxDesignSpecStepGrillsInPlace(t *testing.T) {
 	text := collapseSpace(readFile(t, "gx-design/spec.md"))
 	for _, want := range []string{
@@ -772,7 +749,7 @@ func TestChartingAwaitsResearchBeforeClosing(t *testing.T) {
 	chart := collapseSpace(readFile(t, "gx-wayfinder/CHART.md"))
 	fire := strings.Index(chart, "Fire the research subagents")
 	wait := strings.Index(chart, "[Skill conventions](../gx-local-tracker.md#skill-conventions), wait for every research subagent")
-	closing := strings.Index(chart, "Ask the closing round once")
+	closing := strings.Index(chart, "**Close the charting grilling.**")
 	if fire < 0 || wait < fire || closing < wait {
 		t.Errorf("Chart the map must fire research (%d), then wait (%d), then ask the closing round (%d)", fire, wait, closing)
 	}
@@ -835,7 +812,7 @@ func TestGxDesignClaimRules(t *testing.T) {
 	claims := collapseSpace(readFile(t, "gx-design/claims.md"))
 	requirePhrases(t, "gx-design Claim cards", sectionAfter(t, claims, "## Claim cards", "## Scope answers"),
 		"at the end of the first question card's body", "recommendation line", "`gx-question` block",
-		"`**Not verified** (information, no answer needed)`", `"Accept these defaults?"`,
+		"`**Not verified** (information, no answer needed)`",
 		"nowhere else", "no `---` line", `"Decided unless you object" heading`, "With no not verified claim", "in the same step that takes the reply", "before the next claim round starts", "to match it first")
 	requirePhrases(t, "gx-design claim fix in the Design", sectionAfter(t, claims, "## Claim check", "## Claim cards"),
 		"a file the Design already changes", "no follow-up", "recorded in the Design's decisions")

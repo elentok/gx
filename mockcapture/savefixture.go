@@ -32,22 +32,28 @@ type fixtureState struct {
 	Highlight   bool     `json:"highlight"`
 	// URL is the other list form's field, taken only to be refused by name.
 	URL string `json:"url"`
+	variantFields
 }
 
-const fixtureFields = "name, width, height, scenario, page, clicks, build_clicks, size_reason and highlight"
+const fixtureFields = "name, width, height, scenario, page, clicks, build_clicks, size_reason, highlight, " +
+	"variant and variant_label"
 
 // standardSizes are the sizes that need no size_reason.
 var standardSizes = map[[2]int]bool{{390, 844}: true, {744, 1133}: true, {1280, 800}: true}
 
-func readFixtureList(file string) ([]fixtureState, error) {
+func readFixtureList(file string, switcher bool) ([]fixtureState, error) {
 	states, err := decodeList[fixtureState](file, fixtureFields)
 	if err != nil {
 		return nil, err
 	}
 	seen := map[string]bool{}
+	variants := variantCheck{switcher: switcher}
 	for i := range states {
 		s := &states[i]
 		if err := checkState(i, s.Name, s.Width, &s.Height, seen); err != nil {
+			return nil, err
+		}
+		if err := variants.add(s.Name, s.variantFields); err != nil {
 			return nil, err
 		}
 		switch {
@@ -67,12 +73,12 @@ func readFixtureList(file string) ([]fixtureState, error) {
 			s.BuildClicks = s.Clicks
 		}
 	}
-	return states, nil
+	return states, variants.done()
 }
 
 // saveFromFixture is Save for a project with the gx fixture.
 func saveFromFixture(b Browser, req SaveRequest, w io.Writer) error {
-	states, err := readFixtureList(req.List)
+	states, err := readFixtureList(req.List, req.Switcher)
 	if err != nil {
 		return fmt.Errorf("%s: %w", req.List, err)
 	}
@@ -141,6 +147,7 @@ func captureFixtureStates(b Browser, start FixtureStarter, states []fixtureState
 			return saved, err
 		}
 		saved.add(s.Name, s.Width, s.Height, attrs, leftOut, got)
+		saved.setVariant(s.variantFields)
 	}
 	return saved, nil
 }

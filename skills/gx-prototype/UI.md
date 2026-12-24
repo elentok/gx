@@ -101,16 +101,33 @@ Put the switcher in a single shared component so both sub-shapes can reuse it. L
 
 ### 5. Hand it over
 
-Surface the URL (and the `?variant=` keys). The user will flip through whenever they get to it. The interesting feedback is usually **"I want the header from B with the sidebar from C"**, which is the actual design they want. For a mock you saved as a file, give the person a `gx files url <path>` link; never start an HTTP server.
+Surface the URL (and the `?variant=` keys). The user will flip through whenever they get to it. The interesting feedback is usually **"I want the header from B with the sidebar from C"**, which is the actual design they want. For a mock you saved as a file, give the person a `gx files url <path>` link; never start an HTTP server. When a map ticket has several versions, build the [pick file](#pick-file) before the card.
 
-When the prototype resolves a map ticket (a `gx-design` run), end the turn by asking the pick as a `gx-grilling` round: a `type: options` question with the recommended variant, printed as a `❓ **Q1**` card with a `gx-question` block, after the link, as the last thing in the turn. Plain prose ("Is B the right pick?") raises no card and the session is not marked Actionable.
+When the prototype resolves a map ticket (a `gx-design` run), end the turn with one approval card per mock, as a `gx-grilling` round: a `❓ **Q1**` card with a `gx-question` block, after the link, as the last thing in the turn. Plain prose ("Is B the right pick?") raises no card and the session is not marked Actionable.
+
+- The card lists the small choices the Agent made. The mock shows the same choices.
+- With one layout it is a `type: yes-no` card. With several layouts it is a `type: options` card with one option per layout: one answer picks the layout and approves the mock. `recommended` is the option `id`.
+- An answer that approves and asks for a fix is an approval. Apply the fix, store the mock ([step 5a](#5a-store-the-approved-mock)) and go on, with no new card.
+- An answer that does not approve gets a new card. Store nothing before an approval.
+- When the Agent changed something the Person did not ask for, the card says what changed and why.
+
+#### Pick file
+
+One stored file with a version switcher, where the Person compares the versions. Its link still works after a computer restart.
+
+- Store it at `<root>/<map-slug>/mocks/picks/<NN>-<slug>-<round>.html`, with `<root>`, `<map-slug>` and `<NN>-<slug>` as in [step 5a](#5a-store-the-approved-mock). `<round>` is a number from 1.
+- A new round writes a new file. No pick file is overwritten or deleted while the map exists.
+- From a route: follow the steps in [From a route](#from-a-route) and run `gx mock save <states.json> --out <pick file> --switcher`. Each state then also takes `variant` and `variant_label` (`gx mock save --help`).
+- A standalone mock file with its own switcher takes the same folder and name.
+- Before the card, open the pick file under the [hosted page limits](MOCK.md#check-a-page-under-the-hosted-limits) with a mobile device profile, and check that it loads and the switcher works.
+- Give the Person a `gx files url <pick file>` link.
 
 ### 5a. Store the approved mock
 
-Applies to a UI prototype that resolves a map ticket. The session that resolves the ticket runs this step just before it records the Resolution. LOGIC.md and TUI mocks have no such step.
+Applies to a UI prototype that resolves a map ticket. The session that resolves the ticket runs this step after the approval, with any requested fix applied first, and just before it records the Resolution. LOGIC.md and TUI mocks have no such step.
 
 - Store the mock at `<root>/<map-slug>/mocks/<NN>-<slug>.html`. `<root>` is `gx tickets root`; `<map-slug>` is the map's bare epic slug, with no `project:` part; `<NN>-<slug>` is the prototype ticket. Never store it in the repo or the `-impl` branch.
-- Keep only the approved rows and states. No rejected variants.
+- Keep only the approved rows and states. The stored mock holds only the chosen version and no switcher: save it without `--switcher`.
 - Before storing, confirm the mock follows [MOCK.md](MOCK.md). When `[ -d testutil/gxfixture ]`, also run `go run ./testutil/mocklint/cmd <file>...` on the stored files. In other projects the design rubric check is the only enforcement.
 - Write the comparison pairs (or the source-only note) and the helper output into the ticket's Resolution. The one block the helper exempts is `<style data-mock-inlined>`.
 #### From a standalone file

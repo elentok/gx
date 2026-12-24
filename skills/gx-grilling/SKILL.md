@@ -62,6 +62,7 @@ In each round, mark the low-risk questions as decided and ask the rest. A questi
 The "Decided unless you object" list holds at most 5 lines per round. Ask a sixth low-risk question as a card.
 
 When in doubt, ask. This applies to every grilling: map tickets, the spec's design questions and review findings.
+A design session follows the [gx-design asking rules](../gx-design/asking.md) instead.
 
 Put the defaulted questions after the asked ones, after a `---` line, in plain text under their own heading. They get no `❓` marker and no `gx-question` block. Without the `---` the server may fold them into the last card.
 
@@ -129,13 +130,13 @@ Make every question **self-contained**. The user reads only the question card, n
   - The rewrite adds no fact. A fact the first card lacked needs a source first, as [Sourced facts](#sourced-facts) says. With none, the card says it is unknown.
   - Before sending, compare the rewrite with the first card, claim by claim: each claim must be in the first card or have a source.
 
-Ask one decision per card. A card never asks for two or more decisions. Each decision gets its own card, with its own recommendation and `gx-question` block. A decision that depends on one still open waits for a later round.
+Ask one decision per card. A card never asks for two or more decisions. Each decision gets its own card, with its own recommendation and `gx-question` block. A decision that depends on one still open waits for a later round. Two exceptions, in design sessions only: the [mock approval card](../gx-design/asking.md#the-mock-approval-card) and the [Final review card](../gx-design/final-review.md#the-card).
 
 ## Pre-send checklist: can the Person answer this card?
 
 This runs on every card before a round is sent. It wins over "Keep every fact or caveat" and "Sourced facts" on wording: a fact stays, but in plain words with an example, never as a lead of statistics or markup.
 
-1. One decision per card.
+1. One decision per card (the exceptions are named above this checklist).
 2. No undefined term. Explain or replace every product or tool word.
 3. Start with what will be built, or what the Person will see or do. Statistics and sources come after.
 4. Ask about what the Person sees or does, with a small example. Keep markup, tool names, file structure and spec story numbers out of the card body.
@@ -195,6 +196,8 @@ When a fact cannot be found, the card says that it is unknown and why. When ther
 Do not send the card until all five are on it.
 
 ## Closing: ask, or skip and summarize
+
+A design session follows the [gx-design asking rules](../gx-design/asking.md) instead of this section where they differ.
 
 Close a grilling with a one-question "Shared understanding" round only when the grilling was not straightforward. After a straightforward grilling, skip the question: record, close and chain as usual, then print a short summary of what you recorded.
 

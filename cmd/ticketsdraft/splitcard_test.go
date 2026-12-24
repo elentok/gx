@@ -157,6 +157,18 @@ func TestTicketsDraft_ConfirmSplitRefusals(t *testing.T) {
 	})
 }
 
+// The Agent confirms a split alone, so the help claims nothing about a Person.
+func TestTicketsDraft_ConfirmSplitHelp(t *testing.T) {
+	d, _, _ := draftSetup(t, sizedPlan(3, ""))
+	out, err := draftCmd(t, d, "confirm-split", "--help")
+	if err != nil {
+		t.Fatalf("help: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "Person") {
+		t.Errorf("help claims a Person confirmed:\n%s", out)
+	}
+}
+
 func TestTicketsDraft_KeepsThePlanCopy(t *testing.T) {
 	plan := "# kept as written\n" + sizedPlan(3, "")
 	d, planPath, drafts := splitSetup(t, plan, "")

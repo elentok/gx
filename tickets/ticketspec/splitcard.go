@@ -2,8 +2,8 @@ package ticketspec
 
 import "slices"
 
-// ConfirmedSlice is what the split card shows of one Slice. Epic names and
-// ticket slugs are left out: they may change without a new card.
+// ConfirmedSlice is what a split confirmation records of one Slice. Epic names
+// and ticket slugs are left out: they may change without a new confirmation.
 type ConfirmedSlice struct {
 	Title     string   `json:"title,omitempty"`
 	Stories   []string `json:"stories,omitempty"`
@@ -43,8 +43,8 @@ func SplitOf(m Manifest) []ConfirmedSlice {
 	return out
 }
 
-// SplitCardNeeded reports whether the Person must see the split card for
-// current. confirmed is empty when no split was confirmed.
+// SplitCardNeeded reports whether current must be confirmed. confirmed is empty
+// when no split was confirmed.
 func SplitCardNeeded(confirmed, current []ConfirmedSlice) bool {
 	if len(confirmed) == 0 {
 		return len(current) > 1 || current[0].OverLimit

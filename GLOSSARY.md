@@ -519,6 +519,12 @@ _Avoid_: unread (a read session can still be actionable).
 **Auto-queue** — a per-session switch on a Design session, off by default and kept in the session meta. It
 is the sibling of Auto-advance; on its own it starts nothing.
 
+**Choice list** — the file `choices.md` in a map's ticket-store folder: every choice the Agent made
+alone in that Design, the claims nobody verified, the split details and the state of the Final review.
+
+**Final review** — the one yes-no card at the end of a Design, after the tickets are drafted and
+before their bodies are written. It shows the choices the Person is most likely to change.
+
 **Chain** — a design run moving on to the next step or map ticket in the same session.
 
 **Action** — the prompts an agent attaches to an Actionable it raised, which gx can send into the

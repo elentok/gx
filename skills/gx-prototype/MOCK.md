@@ -55,6 +55,25 @@ async page => {
 
 Run `playwright-cli open`, then `playwright-cli run-code --filename=<absolute path of the script>`. Use the page's controls, read `playwright-cli console` for errors, then run `playwright-cli close`.
 
+For a [pick file](UI.md#pick-file), run `playwright-cli open --mobile` instead: it gives touch, a device scale and a mobile viewport. Keep the route and its header, and replace the `page.goto` line with:
+
+```js
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('https://sandbox.invalid/page.html');
+  const read = () => page.evaluate(() => ({
+    variant: document.querySelector('[data-v]:not([hidden])')?.dataset.v,
+    width: innerWidth,
+    pageWidth: document.documentElement.scrollWidth,
+    scale: visualViewport.scale,
+  }));
+  const before = await read();
+  await page.getByRole('button', { name: 'Next variant' }).tap();
+  await page.waitForFunction(v => document.querySelector('[data-v]:not([hidden])')?.dataset.v !== v, before.variant);
+  return [before, await read()];
+```
+
+It passes when `variant` changes, `width` and `pageWidth` are both 390, and `scale` is 1. Run `playwright-cli screenshot` and look at the image: the version must show, not a blank page.
+
 ## Text another program prints
 
 A mock may show a message, error line or dialog text that a program outside the project prints (an error line from a CLI tool, the output of a version control command).

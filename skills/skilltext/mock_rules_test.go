@@ -73,6 +73,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"\"Fixture-unrenderable states\" in `webui/e2e/CATALOG.md`",
 			"record it `unchecked` under `## Spec deviations` and finish without asking",
 			"It does not block `finished`",
+			"the files directly in `mocks`, never `picks`",
 		}},
 		{"ui check fixture start", "gx-ui-check/FIXTURE.md", []string{
 			"go run ./testutil/gxfixture [--hold] <scenario>",
@@ -105,6 +106,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"Run the mock check before the final `gx check`, not after it",
 			"`data-mock-part=\"<p>\"`",
 			"Never inject it at check time",
+			"the files directly in `mocks`, never `picks`",
 		}},
 		{"catalog", "../webui/e2e/CATALOG.md", []string{
 			"## Fixture-unrenderable states",
@@ -117,6 +119,25 @@ func TestMockRulesAnchors(t *testing.T) {
 			"`data-mock-width=\"<px>\"`",
 			"`data-mock-part=\"<kebab-name>\"`",
 			"render check", "gx mock save", "gx mock shot",
+			"one approval card per mock", "small choices the Agent made",
+			"`type: yes-no`", "one answer picks the layout", "`recommended` is the option `id`",
+			"approves and asks for a fix is an approval", "with no new card",
+			"does not approve gets a new card", "Store nothing before an approval",
+			"what changed and why",
+			"#### Pick file", "`gx mock save <states.json> --out <pick file> --switcher`",
+			"`<root>/<map-slug>/mocks/picks/<NN>-<slug>-<round>.html`",
+			"A new round writes a new file",
+			"No pick file is overwritten or deleted while the map exists",
+			"[hosted page limits](MOCK.md#check-a-page-under-the-hosted-limits) with a mobile device profile",
+			"`gx files url <pick file>`",
+			"only the chosen version and no switcher",
+		}},
+		{"design mock card exception", "gx-design/asking.md", []string{
+			"## The mock approval card", "](../gx-prototype/UI.md#5-hand-it-over)",
+		}},
+		{"grilling mock card exception", "gx-grilling/SKILL.md", []string{
+			"](../gx-design/asking.md#the-mock-approval-card)",
+			"[Final review card](../gx-design/final-review.md#the-card)",
 		}},
 		{"wayfinder", "gx-wayfinder/SKILL.md", []string{
 			"\"Store the approved mock\" step in [UI.md](../gx-prototype/UI.md)",
@@ -125,24 +146,30 @@ func TestMockRulesAnchors(t *testing.T) {
 			"**Mock states** list",
 			"`$(gx tickets root)/<map-slug>/mocks/<NN>-<slug>.html`",
 			"Each entry stands alone", "First-draft check",
+			"the files directly in `mocks`, never `picks`",
 		}},
 		{"design spec step", "gx-design/spec.md", []string{
 			"`<root>/<map-slug>/mocks/`",
+			"the files directly in `mocks`, never `picks`",
 		}},
 		{"design review steps", "gx-design/review.md", []string{
 			"`<root>/<map-slug>/mocks/`",
+			"the files directly in `mocks`, never `picks`",
 		}},
 		{"design amend", "gx-design/amend-spec.md", []string{
 			"Mock states line",
 		}},
 		{"design rubric", "gx-design/review-rubric.md", []string{
 			"point elsewhere for its surfaces or lists", "names a fixture that does not exist",
+			"`<root>/<map-slug>/mocks/`",
+			"the files directly in `mocks`, never `picks`",
 		}},
 		{"to-tickets writer", "gx-to-tickets/writer.md", []string{
 			"## Mock check",
 			"### Styling facts",
 			"one line per part",
 			"colours, casing, placement, tokens",
+			"the files directly in `mocks`, never `picks`",
 		}},
 		{"to-tickets publishing", "gx-to-tickets/publishing.md", []string{
 			"gx tickets verify-plan <project:slice-epic> --plan <file>",

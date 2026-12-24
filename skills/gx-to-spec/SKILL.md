@@ -27,7 +27,7 @@ With no map, write no notes. A continued subagent follows the same rules.
 
 ## Scope and tooling are design questions
 
-In a Design, a scope exclusion the spec would add that no map decision or closed ticket made, and a new piece of tooling no decision asked for (a proof script, a helper command, a fixture), are design questions. Write no spec: return each as a question with a suggested answer, so the review never runs on work the Person may drop.
+In a Design, only a choice on the [asking list](../gx-design/asking.md#when-to-ask) is a design question. That includes a scope exclusion the spec would add that no map decision or closed ticket made, and a new command or setting. Test tooling (a proof script, a test helper, a fixture) is not a question. For design questions, write no spec: return each as a question with a suggested answer, so the review never runs on work the Person may drop. Return all your questions in one reply: check the whole draft for questions before you return. Decide every other choice yourself, from the first draft, and list it under `## Self-decided design questions` in the spec: the question, the choice and the reason.
 
 ## Process
 
@@ -137,8 +137,10 @@ A list of testing decisions that were made. Include:
 The first line is fixed: `New e2e flows: N`. N=0 when the spec adds no Playwright flow. The guard
 reads N from this line, so spell it exactly.
 
-For each flow, list a title, the scenario, and why vitest or a Go test cannot cover it. The Person
-approves this list in the spec rounds and the review round, not in the create-tickets quiz.
+For each flow, list a title, the scenario, and why vitest or a Go test cannot cover it. In a
+Design, you decide this list and it goes on the choice list
+([asking rules](../gx-design/asking.md#the-choice-list)). Outside a Design, the Person approves it.
+It is never asked in the create-tickets quiz.
 
 ## Verification
 
@@ -182,7 +184,8 @@ If the epic has no user-visible behavior (no web, CLI or server change), write o
 
 If the map has a stored mock (`$(gx tickets root)/<map-slug>/mocks/*.html`, where `<map-slug>` is
 the map's bare epic slug, with no `project:` part), end `## Verification` with a
-**Mock states** list: one line per approved state in each stored mock. Each line names:
+**Mock states** list. The stored mocks are the files directly in `mocks`, never `picks`.
+The **Mock states** list: one line per approved state in each stored mock. Each line names:
 
 - the mock path, in full: `$(gx tickets root)/<map-slug>/mocks/<NN>-<slug>.html`
 - the state name

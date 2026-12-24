@@ -51,8 +51,9 @@ Steps 4a and 6c each run one pass, in this order:
      - Fix: <the fix applied to the spec>
    ```
 
-   The box stays unchecked until the person accepts the fix. The server does not count these boxes:
-   detection does. A corrected statement that the design rests on is added as a new claim.
+   A fix off the [asking list](asking.md#when-to-ask) is applied, so check its box in the same step
+   (`- [x]`). The box of a fix on the list stays unchecked until the person accepts the fix. The
+   server does not count these boxes: detection does. A corrected statement that the design rests on is added as a new claim.
 
    When the wrong sentence is in a file the Design already changes (the spec's Slices or planned
    tickets list it), fix it inside the Design: the spec writer adds a line to the spec's decisions,
@@ -62,7 +63,7 @@ Steps 4a and 6c each run one pass, in this order:
 
 ## Claim cards
 
-Each unchecked box of `## Claim list` is its own question card, never a default: the claim, the proof
+Only a fix on the asking list gets a card. Each unchecked box of `## Claim list` is its own question card, never a default: the claim, the proof
 it had, what the checker found, the applied fix, and a request to accept the fix
 (`type: yes-no`, `recommended: yes`). Check the box in the same step that takes the reply, with
 `gx tickets section <project:epic> "Claim list" -`: on "Yes", check it. On another answer, change
@@ -75,8 +76,9 @@ after that card's own text, and before its recommendation line and its `gx-quest
 list the label `**Not verified** (information, no answer needed)`. The Person reads the cards, not
 the text above them.
 
-- The first card is the first question card of the round, whatever it asks: a claim card, a review
-  finding card or the "Accept these defaults?" card.
+- The first card is the first question card of the round, whatever it asks: a claim card or a review
+  finding card.
+- When a round has no card, print the list as information with the summary, with no card.
 - The list appears there and nowhere else, neither above the cards nor in another card.
 - It needs no answer and does not change what that card asks.
 - Put no `---` line and no "Decided unless you object" heading in the list. Either one cuts the card

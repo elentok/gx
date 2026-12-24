@@ -257,6 +257,8 @@ var Scenarios = map[string]scenario{
 	"next-prompt": nextPromptScenario(),
 	// composer-states: the states the composer mock checks load (see composerStatesScenario).
 	"composer-states": composerStatesScenario(),
+	// long-chat: a chat whose message box scrolls by itself (see longChatScenario).
+	"long-chat": longChatScenario(),
 	// chat-server: chat-capture with the server-notice sources a fixture can reach.
 	// A held fake agent on a queued demo epic gives the spend ledger (seeded, today
 	// under the soft limit) a transcript to append usage to; the one-turn long-ticket
