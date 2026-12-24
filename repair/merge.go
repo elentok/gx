@@ -33,6 +33,14 @@ type MergeInput struct {
 	IgnoreLiveTab bool
 	Continue      bool
 	Abort         bool
+	// AlreadyMerged marks the ticket done without picking: a person saw its
+	// change on the feature branch already (see markAlreadyMerged).
+	AlreadyMerged bool
+	// FromUI is a merge from the web or the TUI, whose person has no worktree
+	// to resolve a conflict in: a conflicted pick is aborted and refused, never
+	// left pending, and a pending conflict the person already committed is
+	// continued.
+	FromUI bool
 	// Source is who asked for the merge: it ends the ticket's open Pause round.
 	Source string
 	Cwd    string
@@ -47,6 +55,9 @@ func Merge(in MergeInput, d deps.Deps) (MergeResult, string, error) {
 	}
 	if in.Continue && in.Abort {
 		return MergeResult{}, "", errors.New("--continue and --abort are mutually exclusive")
+	}
+	if in.AlreadyMerged && (in.Continue || in.Abort || in.From != "" || in.To != "") {
+		return MergeResult{}, "", errors.New("--already-merged cannot be combined with --continue, --abort, --from or --to")
 	}
 	if in.Continue || in.Abort {
 		return resolveMerge(in, d)
@@ -82,6 +93,9 @@ func Merge(in MergeInput, d deps.Deps) (MergeResult, string, error) {
 	if how == landCloseCommitless {
 		return closeCommitless(in, d, epic, t, parsed.Status)
 	}
+	if in.AlreadyMerged {
+		return markAlreadyMerged(in, d, epic, t, parsed.Status)
+	}
 	featurePath, err := featureWorktree(d, in.Cwd, epic)
 	if err != nil {
 		return MergeResult{}, "", err
@@ -100,7 +114,14 @@ func Merge(in MergeInput, d deps.Deps) (MergeResult, string, error) {
 	if err != nil {
 		return MergeResult{}, "", err
 	}
+	if err := clearStaleMarker(lockDir, featurePath, d); err != nil {
+		return MergeResult{}, "", err
+	}
 	if err := preflightMerge(lockDir, epic, in.ID, featurePath, d); err != nil {
+		if continueResolved(in, err) {
+			in.Continue = true
+			return resolveMerge(in, d)
+		}
 		return MergeResult{}, "", err
 	}
 	if err := merge.AcquireMergeLockFor(lockDir, epic, in.ID); err != nil {
@@ -138,6 +159,11 @@ func Merge(in MergeInput, d deps.Deps) (MergeResult, string, error) {
 
 	out := MergeResult{Outcome: jsonOutcome(res.Outcome), SHA: res.SHA, TrailerValue: res.TrailerValue, MetricsStamped: res.MetricsStamped}
 	if res.Outcome == merge.Conflicted {
+		if in.FromUI {
+			if refusal := abortConflicted(d, featurePath, epic, in.ID); refusal != nil {
+				return MergeResult{}, "", refusal
+			}
+		}
 		conflicted = true
 		marker := merge.MergeMarker{Epic: epic, Ticket: in.ID, SourceRange: rng.Base + ".." + rng.Tip, PrePickHead: prePickHead}
 		if err := merge.WriteMergeMarker(lockDir, marker); err != nil {
@@ -146,7 +172,7 @@ func Merge(in MergeInput, d deps.Deps) (MergeResult, string, error) {
 		return out, fmt.Sprintf("%s: conflict landing %s; resolve it in %s, then --continue or --abort", EpicTicketLabel(in.EpicPath, in.ID), marker.SourceRange, featurePath), nil
 	}
 
-	asked, err := recordLanded(in.EpicPath, epic, in.Source, t, parsed.Status, res, session)
+	asked, err := recordLanded(in.EpicPath, epic, in.Source, t, parsed.Status, res, session, "")
 	if err != nil {
 		return MergeResult{}, "", err
 	}
@@ -188,7 +214,8 @@ func abortOrphanLock(epicPath, lockDir, id string) (MergeResult, string, error) 
 // through the pause path. The ticket's open Pause round ends first, so a crash
 // between the two leaves a closed round on a paused ticket, not an open one on a done ticket.
 // asked is whether that round was an open question.
-func recordLanded(epicPath, epic, source string, t tickets.Ticket, status schema.Status, res merge.MergeResult, session merge.MergeSession) (asked bool, err error) {
+// note, when set, is the event's reason in place of the missing-session one.
+func recordLanded(epicPath, epic, source string, t tickets.Ticket, status schema.Status, res merge.MergeResult, session merge.MergeSession, note string) (asked bool, err error) {
 	if asked, err = hasOpenQuestion(t.Path); err != nil {
 		return false, err
 	}
@@ -202,7 +229,10 @@ func recordLanded(epicPath, epic, source string, t tickets.Ticket, status schema
 		AgentSession: session.ID,
 		Agent:        session.Agent,
 	}
-	if session.ID == "" {
+	switch {
+	case note != "":
+		ev.Reason = note
+	case session.ID == "":
 		ev.Reason = "no recoverable agent session; metrics not stamped"
 	}
 	if err := ticketops.RecordManualMerge(filepath.Dir(filepath.Clean(epicPath)), epic, t.Identifier, t.Path, status == schema.StatusDone, ev); err != nil {
@@ -296,7 +326,7 @@ func resolveMerge(in MergeInput, d deps.Deps) (MergeResult, string, error) {
 	if err != nil {
 		return MergeResult{}, "", err
 	}
-	asked, err := recordLanded(in.EpicPath, epic, in.Source, t, parsed.Status, res, session)
+	asked, err := recordLanded(in.EpicPath, epic, in.Source, t, parsed.Status, res, session, "")
 	if err != nil {
 		return MergeResult{}, "", err
 	}
@@ -351,7 +381,7 @@ func checkLandable(id string, t schema.Ticket) (landing, error) {
 // closeCommitless closes a ticket that has no commits to land: only the done
 // write remains.
 func closeCommitless(in MergeInput, d deps.Deps, epic string, t tickets.Ticket, status schema.Status) (MergeResult, string, error) {
-	asked, err := recordLanded(in.EpicPath, epic, in.Source, t, status, merge.MergeResult{}, merge.MergeSession{})
+	asked, err := recordLanded(in.EpicPath, epic, in.Source, t, status, merge.MergeResult{}, merge.MergeSession{}, "")
 	if err != nil {
 		return MergeResult{}, "", err
 	}

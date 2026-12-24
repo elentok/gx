@@ -130,6 +130,18 @@ func MergeTicket(d MergeDeps, lp MergeParams) (MergeResult, error) {
 	return StampMerged(d, lp)
 }
 
+// MarkAlreadyMerged is the result of a person's "already merged": the ticket's
+// change sits on the feature branch inside another commit, which no patch-id
+// matches. Nothing is picked or stamped; the session's metrics are, as for an
+// already-applied merging.
+func MarkAlreadyMerged(d MergeDeps, lp MergeParams) (MergeResult, error) {
+	stamped, err := stampAppliedMetrics(d, lp)
+	if err != nil {
+		return MergeResult{}, err
+	}
+	return MergeResult{Outcome: AlreadyApplied, TrailerValue: mergeTrailerValue(lp), MetricsStamped: stamped}, nil
+}
+
 // pickRange runs the already-applied ladder, then the cherry-pick core. It
 // reports Merged for a clean pick that is not yet stamped.
 func pickRange(d MergeDeps, lp MergeParams) (MergeOutcome, error) {

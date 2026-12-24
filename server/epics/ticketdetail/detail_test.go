@@ -136,7 +136,7 @@ func TestDetail_ActionsFollowTheTable(t *testing.T) {
 		want    []string
 	}{
 		{schema.PauseIterationError, []string{}, []string{wire.ActionRetry, wire.ActionStartOver}},
-		{schema.PauseMergeConflict, []string{wire.ActionMerge}, []string{wire.ActionMerge, wire.ActionStartOver}},
+		{schema.PauseMergeConflict, []string{wire.ActionMerge, wire.ActionAlreadyMerged}, []string{wire.ActionMerge, wire.ActionAlreadyMerged, wire.ActionStartOver}},
 		{schema.PauseStrandedCommits, []string{wire.ActionReopenAndRetry}, []string{wire.ActionReopenAndRetry}},
 		{schema.PauseAmbiguousBase, []string{wire.ActionChooseBase}, []string{wire.ActionChooseBase}},
 		{schema.PauseBlockedPane, []string{wire.ActionRetry}, []string{wire.ActionRetry}},

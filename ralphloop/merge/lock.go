@@ -220,6 +220,23 @@ func ClearMerge(dir string) error {
 	return ReleaseMergeLock(dir)
 }
 
+// ClearStaleMarker removes a marker (and its lock) that no longer stands for a
+// pending conflict: no cherry-pick is in progress and HEAD is still the
+// pre-pick head, so the pick was aborted by hand and nothing was committed.
+// That is exactly what --abort would leave, minus the marker. A marker whose
+// pick a person resolved and committed (HEAD moved) is kept for --continue. It
+// reports whether it cleared one.
+func ClearStaleMarker(dir, head string, pickInProgress bool) (bool, error) {
+	m, err := ReadMergeMarker(dir)
+	if err != nil || m == nil || pickInProgress || m.PrePickHead == "" || m.PrePickHead != head {
+		return false, err
+	}
+	if err := ClearMerge(dir); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 // MergePreflight decides whether epic/ticket may merge, given the marker in dir
 // and whether a cherry-pick is in progress.
 func MergePreflight(dir, epic, ticket string, pickInProgress bool) (MergeVerdict, error) {

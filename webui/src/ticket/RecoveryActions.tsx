@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react"
 import { useActions } from "../actions/useActions"
 import { modelName } from "../modelName"
 import {
+  ActionAlreadyMerged,
   ActionChooseBase,
   ActionResume,
   ActionResumeOnWorker,
@@ -29,6 +30,7 @@ const SUCCESS_TOASTS: Record<string, string> = {
   [ActionRetry]: "Retry started",
   [ActionResume]: "Resumed",
   [ActionResumeOnWorker]: "Resumed",
+  [ActionAlreadyMerged]: "Marked merged",
 }
 
 // The web verb resume-on-worker is a resume whose next launch uses the worker tier.
@@ -116,11 +118,13 @@ export function RecoveryActions({
     run(
       async () => {
         const tier = action === ActionResumeOnWorker ? { tier: WORKER_TIER } : {}
+        const merged = action === ActionAlreadyMerged ? { already_merged: true } : {}
         const res = await trackRecover(() =>
           post(action, {
             address: detail.address,
             state: detail.state ?? "",
             ...tier,
+            ...merged,
             ...extra,
           }),
         )

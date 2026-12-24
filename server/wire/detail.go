@@ -18,6 +18,7 @@ const (
 	ActionChooseBase     = "choose-base"
 	ActionReopenAndRetry = "reopen-and-retry"
 	ActionStashMerge     = "stash-merge"
+	ActionAlreadyMerged  = "already-merged" // a merge with already_merged: done, nothing picked
 	// ActionResumeOnWorker ends a model-mismatch pause; the web posts a resume with tier=worker.
 	ActionResumeOnWorker = "resume-on-worker"
 	// ActionKeepWaiting and ActionStopTask answer a background-task-gate pause whose task still lives.

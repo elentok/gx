@@ -215,6 +215,13 @@ func mergeOne(d deps.Deps, lp mergeQueueParams, job mergeJob) outcome {
 	// The pre-pick HEAD lets a restart finish this merging if gx stops
 	// after git does (see recoverInterruptedMerging).
 	head, _ := d.RevParse(p.FeatureWorktree, "HEAD")
+	// A marker whose pick a person aborted by hand holds the lock for nothing:
+	// clear it, or every merging of the epic defers until a --abort.
+	if inProgress, err := d.CherryPickInProgress(p.FeatureWorktree); err == nil && head != "" {
+		if _, err := merge.ClearStaleMarker(lockDir, head, inProgress); err != nil {
+			return outcome{ticket: job.ticket, err: fmt.Errorf("clearing stale merge marker: %w", err)}
+		}
+	}
 	if err := merge.AcquireMergeLockAt(lockDir, p.FeatureBranch, job.ticket.Identifier, head); err != nil {
 		if errors.Is(err, merge.ErrMergeLocked) {
 			return outcome{ticket: job.ticket, mergeDeferred: true, holder: mergeLockHolder(d, p)}

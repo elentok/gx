@@ -240,6 +240,7 @@ export const ActionMerge = "merge";
 export const ActionChooseBase = "choose-base";
 export const ActionReopenAndRetry = "reopen-and-retry";
 export const ActionStashMerge = "stash-merge";
+export const ActionAlreadyMerged = "already-merged"; // a merge with already_merged: done, nothing picked
 /**
  * ActionResumeOnWorker ends a model-mismatch pause; the web posts a resume with tier=worker.
  */
@@ -252,7 +253,7 @@ export const ActionStopTask = "stop-task";
 /**
  * Actions the detail route offers. The server decides them; the UI renders them.
  */
-export type Action = typeof ActionAnswer | typeof ActionApprove | typeof ActionResume | typeof ActionRetry | typeof ActionStartOver | typeof ActionMerge | typeof ActionChooseBase | typeof ActionReopenAndRetry | typeof ActionStashMerge | typeof ActionResumeOnWorker | typeof ActionKeepWaiting | typeof ActionStopTask;
+export type Action = typeof ActionAnswer | typeof ActionApprove | typeof ActionResume | typeof ActionRetry | typeof ActionStartOver | typeof ActionMerge | typeof ActionChooseBase | typeof ActionReopenAndRetry | typeof ActionStashMerge | typeof ActionAlreadyMerged | typeof ActionResumeOnWorker | typeof ActionKeepWaiting | typeof ActionStopTask;
 export const RoundOpen = "open";
 export const RoundAnswered = "answered";
 export const RoundClosed = "closed";

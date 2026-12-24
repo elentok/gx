@@ -164,7 +164,7 @@ func assertCapPause(t *testing.T, ticketPath, holder, branch string) {
 		t.Fatal(err)
 	}
 	fakes.AssertRawPaused(t, string(raw), schema.PauseClassRepair, schema.PauseMergeConflict)
-	for _, want := range []string{holder, branch + " is intact", "gx server tickets merge"} {
+	for _, want := range []string{holder, branch + " is intact", "Use Merge again"} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("ticket lacks %q:\n%s", want, raw)
 		}

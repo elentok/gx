@@ -279,13 +279,19 @@ write `## Findings`, report, and run no recovery verb.
     stale status is the common case; `merge` just writes `status: done`.
   - Incomplete → `gx server tickets start-over <project:epic/NN> --reason "<why>" --json`. The branch is kept under
     `ralph-loop/attic/`; the reason is written to Comments as unverified partial work.
+  - Already merged → `gx server tickets merge <project:epic/NN> --already-merged --json` (web:
+    "Already merged"). Use it when the diff of the ticket's change is already on the feature branch
+    inside another commit, so a pick only conflicts. Check the diff first: it marks the ticket done
+    without picking anything.
 - `draft` / `open` → nothing ran; neither ending applies.
 
-**Every failure stops and reports.** Name the reason code and the human's next gesture, including
-the `m` menu path (`m` on the ticket → Investigate / Answer… / Resume). Examples:
+**Every failure stops and reports.** Name the reason code and the human's next gesture as the web
+button on the ticket's page (Merge again, Already merged, Start over, Resume, Answer), never a TUI or
+CLI path. A pause that only a CLI command can clear is a gx bug: file it. Examples:
 `fork_children` → start a child over instead; `iteration_branch_missing` → `merge --from/--to` with
 an explicit range; `merge_conflict_pending` → resolve in the feature worktree, then
-`merge --continue` or `--abort`; the merge-lock refusal → retry later. Don't retry around a refusal.
+`merge --continue` or `--abort`; `merge_conflicted` (a web merge hit a conflict and was rolled
+back) → Already merged if the change is there, else Start over; the merge-lock refusal → retry later. Don't retry around a refusal.
 
 **A refused live agent starts an investigation, not a stop.** `merge` closes an idle or done agent
 once the commits are in, and you may run such a merge under the go-ahead rules above. If the result has a

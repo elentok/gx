@@ -113,3 +113,39 @@ func TestOrphanMergeLock_NeedsLockAndNoMarker(t *testing.T) {
 		t.Fatal("lock with marker reported as orphan")
 	}
 }
+
+func TestClearStaleMarker_OnlyAnAbortedUncommittedPick(t *testing.T) {
+	cases := []struct {
+		name       string
+		head       string
+		inProgress bool
+		want       bool
+	}{
+		{"pick aborted by hand", "pre", false, true},
+		{"pick still in progress", "pre", true, false},
+		{"pick resolved and committed", "moved", false, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := AcquireMergeLock(dir); err != nil {
+				t.Fatal(err)
+			}
+			if err := WriteMergeMarker(dir, MergeMarker{Epic: "e", Ticket: "06", PrePickHead: "pre"}); err != nil {
+				t.Fatal(err)
+			}
+			cleared, err := ClearStaleMarker(dir, c.head, c.inProgress)
+			if err != nil || cleared != c.want {
+				t.Fatalf("cleared = %v, %v; want %v", cleared, err, c.want)
+			}
+			m, _ := ReadMergeMarker(dir)
+			lock, _ := ReadMergeLock(dir)
+			if gone := m == nil && lock == nil; gone != c.want {
+				t.Errorf("marker %v, lock %v; want both gone = %v", m, lock, c.want)
+			}
+		})
+	}
+	if cleared, err := ClearStaleMarker(t.TempDir(), "pre", false); err != nil || cleared {
+		t.Errorf("no marker: cleared = %v, %v; want false", cleared, err)
+	}
+}

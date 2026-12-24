@@ -60,6 +60,7 @@ func addServerRepairCmds(parent *cobra.Command, d Deps) {
 		c.Flags().BoolVar(&req.IgnoreLiveTab, "ignore-live-tab", false, "merge without checking the iteration's agent session, and leave it running")
 		c.Flags().BoolVar(&req.Continue, "continue", false, "finish a conflicted merge after resolving it")
 		c.Flags().BoolVar(&req.Abort, "abort", false, "abandon a conflicted merge")
+		c.Flags().BoolVar(&req.AlreadyMerged, "already-merged", false, "mark the ticket done without merging: its change is already on the feature branch")
 	})
 	verb("start-over", "start-over <project:epic/NN>", "send a stuck ticket back to open and keep its commits on a backup branch", cobra.ExactArgs(1), func(c *cobra.Command) {
 		c.Flags().StringVar(&req.Reason, "reason", "", "why the ticket is being started over (required)")

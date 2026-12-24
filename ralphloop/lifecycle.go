@@ -771,7 +771,7 @@ func mergeBuilt(d deps.Deps, p iterationParams, built *builtAwaitingMergeError) 
 		}
 		reason := "merge waited too long: " + holder + " holds the feature worktree." +
 			"\nThe iteration branch " + built.job.branch +
-			" is intact. Merge it again with `gx server tickets merge`."
+			" is intact. Use Merge again."
 		_, err := ticketops.PauseTicket(p.Sink, ticketops.PauseRequest{
 			ScratchDir: p.ScratchDir, EpicName: p.FeatureBranch, Ticket: p.Ticket.Identifier, Path: p.Ticket.Path,
 			Type: events.Paused, Kind: events.MergeConflict, Reason: reason,
@@ -789,7 +789,7 @@ func mergeBuilt(d deps.Deps, p iterationParams, built *builtAwaitingMergeError) 
 		}
 		reason := "merge conflict not resolved: " + r.childReason +
 			"\n" + left + "; the iteration branch " + built.job.branch +
-			" is intact. Merge it again with `gx server tickets merge`."
+			" is intact. Use Merge again, or Already merged if its change is on " + p.FeatureBranch + " already."
 		_, err := ticketops.PauseTicket(p.Sink, ticketops.PauseRequest{
 			ScratchDir: p.ScratchDir, EpicName: p.FeatureBranch, Ticket: p.Ticket.Identifier, Path: p.Ticket.Path,
 			Type: events.Paused, Kind: events.MergeConflict, Reason: reason,

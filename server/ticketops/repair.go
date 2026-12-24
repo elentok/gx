@@ -196,7 +196,8 @@ func (o *Ops) repairMerge(req wire.RepairRequest, rc repairCtx) (wire.RepairResu
 	}
 	res, _, err := repair.Merge(repair.MergeInput{
 		EpicPath: epicPath, ID: id, From: req.From, To: req.To,
-		IgnoreLiveTab: req.IgnoreLiveTab, Continue: req.Continue, Abort: req.Abort, Source: rc.origin, Cwd: cwd,
+		IgnoreLiveTab: req.IgnoreLiveTab, Continue: req.Continue, Abort: req.Abort, AlreadyMerged: req.AlreadyMerged,
+		FromUI: rc.origin == wire.OriginWeb || rc.origin == wire.OriginTUI, Source: rc.origin, Cwd: cwd,
 	}, o.d.Launch.HostingDeps(epicTicketAddress(epicPath, id)))
 	if err != nil {
 		return repairRefusal(err), nil

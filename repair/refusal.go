@@ -25,13 +25,15 @@ const (
 	ReasonCommitless             = "commitless"
 	ReasonRalphLoopCwd           = "ralph_loop_cwd"
 	ReasonMergeConflictPending   = "merge_conflict_pending"
-	ReasonMergeBlocked           = "merge_blocked"
-	ReasonNoPendingMerge         = "no_pending_merge"
-	ReasonMergeNotResolved       = "merge_not_resolved"
-	ReasonMergeSuperseded        = "merge_superseded"
-	ReasonReasonRequired         = "reason_required"
-	ReasonWrongRepo              = "wrong_repo"
-	ReasonNotRecoverable         = "not_recoverable"
+	// ReasonMergeConflicted is a UI merge whose pick conflicted and was aborted.
+	ReasonMergeConflicted  = "merge_conflicted"
+	ReasonMergeBlocked     = "merge_blocked"
+	ReasonNoPendingMerge   = "no_pending_merge"
+	ReasonMergeNotResolved = "merge_not_resolved"
+	ReasonMergeSuperseded  = "merge_superseded"
+	ReasonReasonRequired   = "reason_required"
+	ReasonWrongRepo        = "wrong_repo"
+	ReasonNotRecoverable   = "not_recoverable"
 	// ReasonError is the fallback for a failure that carries no specific code.
 	ReasonError = "error"
 )

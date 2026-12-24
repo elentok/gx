@@ -20,6 +20,10 @@ const (
 	VerbReopenRetry PauseVerb = "reopen-retry"
 	VerbStashMerge  PauseVerb = "stash-merge"
 
+	// VerbAlreadyMerged closes a ticket whose change a person sees already on
+	// the target branch, inside some other commit: nothing is picked.
+	VerbAlreadyMerged PauseVerb = "already-merged"
+
 	// VerbTryAgain reruns the failed pull request step. VerbRetry means a
 	// fresh agent and stays separate.
 	VerbTryAgain PauseVerb = "try-again"
@@ -62,6 +66,8 @@ var pauseVerbs = map[PauseVerb]VerbInfo{
 	VerbAllowDeny:   {Word: "approve", Label: "Allow / Deny", Tooltip: "Answer the agent's permission request. The agent goes on from where it stopped."},
 	VerbReopenRetry: {Word: "reopen-and-retry", Label: "Reopen and retry", Tooltip: "Reopen the ticket and start a fresh agent on the stranded commits."},
 	VerbStashMerge:  {Word: "stash-merge", Label: "Stash, merge and restore", Tooltip: "Set your changes aside, merge, then put them back. Conflicts are left for you to fix."},
+
+	VerbAlreadyMerged: {Word: "already-merged", Label: "Already merged", Tooltip: "Its change is already on the target branch. Mark the ticket done without merging anything."},
 
 	VerbTryAgain: {Word: "try-again", Label: "Try again", Tooltip: "Run the failed pull request step again."},
 
@@ -187,8 +193,8 @@ var pauseRows = map[PauseReason]PauseRow{
 	PauseMockReview:         verbs(VerbRetry).from(ReceiverGx),
 
 	PauseMergeUnreported: verbs(VerbRetry, VerbMergeAgain, VerbStartOver),
-	PauseMergeConflict:   verbs(VerbMergeAgain, VerbStartOver),
-	PauseAmbiguousMerge:  retryStartOver,
+	PauseMergeConflict:   verbs(VerbMergeAgain, VerbAlreadyMerged, VerbStartOver),
+	PauseAmbiguousMerge:  verbs(VerbRetry, VerbAlreadyMerged, VerbStartOver),
 	PauseBudgetKilled:    retryStartOver,
 	PauseProcessStorm:    retryStartOver,
 	PauseConflictMarkers: retryStartOver,

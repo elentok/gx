@@ -109,6 +109,7 @@ const info = {
   retry: { label: "Retry", tooltip: "Start a fresh agent now." },
   "start-over": { label: "Start over", tooltip: "Throw away the work and run again." },
   merge: { label: "Merge again", tooltip: "Merge the commits again." },
+  "already-merged": { label: "Already merged", tooltip: "Mark it done without merging." },
   resume: { label: "Resume", tooltip: "Lift the pause." },
   "resume-on-worker": {
     label: "Resume on worker",
@@ -239,6 +240,20 @@ test("Merge again posts to the merge route", async () => {
   expect(posted(fetchMock)[0]).toEqual([
     "/v1/tickets/merge",
     { address: "gx:demo/12", state: "tok-3" },
+  ])
+})
+
+test("Already merged posts a merge that picks nothing", async () => {
+  const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: {} })))
+  stubFetch(fetchMock)
+  renderTicket(() =>
+    repair(["merge", "already-merged", "start-over"], { pause_reason: "merge-conflict" }),
+  )
+  fireEvent.click(await screen.findByRole("button", { name: "Already merged" }))
+  await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+  expect(posted(fetchMock)[0]).toEqual([
+    "/v1/tickets/merge",
+    { address: "gx:demo/12", state: "tok-3", already_merged: true },
   ])
 })
 

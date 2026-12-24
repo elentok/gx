@@ -1,4 +1,5 @@
 import {
+  ActionAlreadyMerged,
   ActionChooseBase,
   ActionKeepWaiting,
   ActionMerge,
@@ -67,6 +68,8 @@ export interface RecoverBody {
   reason?: string
   /** Resume only: a one-time tier for the ticket's next launch. */
   tier?: string
+  /** Merge only: mark the ticket done without merging, its change is already there. */
+  already_merged?: boolean
 }
 
 export type PostRecover = (action: string, body: RecoverBody) => Promise<Refusable>
@@ -83,6 +86,7 @@ const ROUTES: Partial<Record<Action | typeof ActionCancel, string>> = {
   [ActionKeepWaiting]: "/v1/tickets/keep-waiting",
   [ActionStopTask]: "/v1/tickets/stop-task",
   [ActionMerge]: "/v1/tickets/merge",
+  [ActionAlreadyMerged]: "/v1/tickets/merge",
   [ActionStartOver]: "/v1/tickets/start-over",
 }
 
