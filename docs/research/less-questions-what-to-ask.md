@@ -7,10 +7,11 @@ Research for `gx:less-questions/01`, 2026-12-24.
 - A rule that asks by topic catches **14 of the 30** changed cards. One of the 14 became pointless
   because the Person took back an earlier note.
 - Of the 16 it does not ask, **4 changed nothing**. Of the other 12, **7** show a sign that puts them
-  in the top 10 of the final review. The last 5 are questions back, one spec-fix idea and one fact
-  update.
-- None of the 30 picked a different listed option: 15 accepted and added a note, 15 replied in free
-  text. So most changes are additions or questions, which a final review with a note can take.
+  in the top 10 of the final review. The last 5 are three questions back, one spec-fix idea and one
+  fact update.
+- None of the 30 picked a different listed option: 14 accepted with a note, 1 plainly accepted and 15
+  replied in free text. So most changes are additions or questions, which a final review with a note
+  can take.
 - Estimate: about **14 cards per design** (mean, final review included), against 32 today. Range 11
   to 18. The median design goes from 22 to about 10.
 - The 30 are not the whole risk. Another 28 changed cards were judged `person` but are technical,
