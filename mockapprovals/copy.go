@@ -194,6 +194,9 @@ func moveStates(body string, units []mockmisses.Unit, events []ticketlog.LogEven
 		handedLines = append(handedLines, fmt.Sprintf("%s%s | %s | %s", mockresults.HandedPrefix, childAddr, st.File, st.State))
 	}
 	err := schema.UpdateTicketWithBody(childPath, func(_ *schema.Ticket, b *string) {
+		// A per-state line stops the old form from counting, so convert it first.
+		// childPath is <project>/<epic>/issues/<file>.
+		*b = schema.SetSection(*b, mockCheckHeading, perStateForm(filepath.Dir(filepath.Dir(filepath.Dir(childPath))), *b))
 		addLines(b, mockCheckHeading, checkLines)
 		addLines(b, mockresults.Heading, resultLines)
 	})

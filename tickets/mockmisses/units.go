@@ -27,21 +27,54 @@ func NormalizeWidth(w string) string {
 	return strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(w), "px"))
 }
 
+// CheckLine is one line of a "## Mock check" section.
+type CheckLine struct {
+	Raw  string // as written, without the newline
+	Text string // without the list bullet
+	// OldForm says the line is a "States:" or "Parts this ticket builds:" line
+	// that counts. None counts under a "###" (or deeper) heading, where notes
+	// stand, nor in a section that has a per-state line.
+	OldForm bool
+}
+
+// CheckLines is the lines of a "## Mock check" section.
+func CheckLines(section string) []CheckLine {
+	var lines []CheckLine
+	notes, perState := false, false
+	for raw := range strings.Lines(section) {
+		raw = strings.TrimRight(raw, "\n")
+		text := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(raw), "-"))
+		notes = notes || strings.HasPrefix(text, "###")
+		perState = perState || perStateUnit.MatchString(text)
+		old := !notes && (strings.HasPrefix(text, "States:") || strings.HasPrefix(text, "Parts this ticket builds:"))
+		lines = append(lines, CheckLine{raw, text, old})
+	}
+	if perState {
+		for i := range lines {
+			lines[i].OldForm = false
+		}
+	}
+	return lines
+}
+
 // Units lists the units body's "## Mock check" section holds, in the per-state
 // form ("<file>, <state>, <width>, parts: <parts>") and in the old two-line form
 // ("States:" and "Parts this ticket builds:" lines, built in the section's first
-// mock file unless a "States:" segment names another path). projectDir is that of
-// the ticket holding body.
+// mock file unless a "States:" segment names another path; CheckLine.OldForm
+// says which of them count). projectDir is that of the ticket holding body.
 func Units(projectDir, body string) []Unit {
 	var units, old []Unit
 	var wantParts, refs []string
-	for line := range strings.Lines(strings.ReplaceAll(schema.Section(body, mockCheckSection), ticketsRootExpr, rootToken)) {
-		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "-"))
+	for _, l := range CheckLines(strings.ReplaceAll(schema.Section(body, mockCheckSection), ticketsRootExpr, rootToken)) {
+		line := l.Text
 		if m := perStateUnit.FindStringSubmatch(line); m != nil {
 			units = append(units, Unit{mockPath(projectDir, trimRef(m[1])), m[2], NormalizeWidth(m[3]), partNames(m[4])})
 			continue
 		}
 		refs = append(refs, mockRefs(line)...)
+		if !l.OldForm {
+			continue
+		}
 		if rest, ok := strings.CutPrefix(line, "States:"); ok {
 			old = append(old, oldStates(projectDir, rest, refs)...)
 		} else if rest, ok := strings.CutPrefix(line, "Parts this ticket builds:"); ok {

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
@@ -209,6 +210,20 @@ func TestRemoveUnit_OldForm(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRemoveUnit_KeepsStylingFacts(t *testing.T) {
+	const notes = "### Styling facts\n\n- States: the dialog dims the page\n- Parts this ticket builds: status, dialog"
+	path := writeTicket(t, "# First\n\n## Mock check\n\n- /m/a.html, default, 390px, parts: badge\n- /m/a.html, empty, 390px, parts: badge\n\n"+notes+"\n")
+	seq := ask(t, path, "type: yes-no\nunit: \"empty\"\n")
+	answer(t, path, seq, ticketlog.SourceWeb, "yes", false)
+	if err := RemoveUnit(path, seq); err != nil {
+		t.Fatal(err)
+	}
+	want := "- /m/a.html, default, 390px, parts: badge\n\n" + notes
+	if got := schema.Section(body(t, path), mockCheckHeading); got != want {
+		t.Fatalf("Mock check = %q, want %q", got, want)
 	}
 }
 

@@ -209,6 +209,21 @@ func TestMisses_Names(t *testing.T) {
 			check: "- Mock file: `{root}/demo/mocks/01.html`\n- Parts this ticket builds: banner, banner\n",
 			want:  []string{"names a part banner"},
 		},
+		{
+			name:  "old prefixes in styling facts beside per-state lines",
+			files: map[string]string{"01.html": twoStateHTML},
+			check: "- {root}/demo/mocks/01.html, busy, 390px, parts: busy-part\n\n### Styling facts\n\n- States: `nope` at `390px`\n- Parts this ticket builds: banner\n",
+		},
+		{
+			name:  "old prefixes under a deeper heading without per-state lines",
+			files: map[string]string{"01.html": twoStateHTML},
+			check: "- Mock file: `{root}/demo/mocks/01.html`\n\n#### Notes\n\n- States: `nope` at `390px`\n- Parts this ticket builds: banner\n",
+		},
+		{
+			name:  "old prefixes above any heading beside per-state lines",
+			files: map[string]string{"01.html": twoStateHTML},
+			check: "- States: `nope` at `390px`\n- Parts this ticket builds: banner\n- {root}/demo/mocks/01.html, busy, 390px, parts: busy-part\n",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -258,6 +273,20 @@ func TestUnits(t *testing.T) {
 				{"/p/demo/mocks/01.html", "hold-phone", "390", []string{"strip-spend", "close-spend"}},
 				{"/p/demo/mocks/01.html", "gear", "1280", []string{"strip-spend", "close-spend"}},
 			},
+		},
+		{
+			name:  "old prefixes in styling facts beside per-state lines",
+			check: "- /p/demo/mocks/01.html, down, 390px, parts: a\n\n### Styling facts\n\n- States: `up` at `390px`\n- Parts this ticket builds: status, dialog",
+			want:  []Unit{{"/p/demo/mocks/01.html", "down", "390", []string{"a"}}},
+		},
+		{
+			name:  "old prefixes under a ### heading without per-state lines",
+			check: "- Mock file: `/p/demo/mocks/01.html`\n\n### Styling facts\n\n- States: `up` at `390px`\n- Parts this ticket builds: status",
+		},
+		{
+			name:  "old prefixes above any heading beside per-state lines",
+			check: "- States: `up` at `390px`\n- Parts this ticket builds: status\n- /p/demo/mocks/01.html, down, 390px, parts: a",
+			want:  []Unit{{"/p/demo/mocks/01.html", "down", "390", []string{"a"}}},
 		},
 	}
 	for _, tc := range cases {

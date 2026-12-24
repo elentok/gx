@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
@@ -130,6 +131,26 @@ func TestFork_CopyKeepsValues(t *testing.T) {
 	got := Accepted(body(t, child), evs, f.read)
 	if len(got) != 2 || !slices.Contains(got, a) {
 		t.Errorf("child approvals = %+v, want the valueless one and %+v", got, a)
+	}
+}
+
+func TestFork_KeepsOldFormUnitsOfChild(t *testing.T) {
+	f := newForkFixture(t)
+	child := f.child(t, "03")
+	if err := schema.UpdateTicketWithBody(child, func(_ *schema.Ticket, b *string) {
+		addLines(b, mockCheckHeading, []string{"- Mock file: `" + f.mock + "`", "- States: `up` at 390px", "- Parts this ticket builds: `pill`"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := HandOver(f.project, "wt", origAddr, f.orig, "proj:epic/03", child, f.mock, "err", f.read); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, u := range mockmisses.Units(f.project, body(t, child)) {
+		got = append(got, u.State)
+	}
+	if want := []string{"up", "err"}; !slices.Equal(got, want) {
+		t.Errorf("child states = %v, want %v", got, want)
 	}
 }
 

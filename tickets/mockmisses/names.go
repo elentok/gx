@@ -114,8 +114,8 @@ func nameMisses(projectDir, section string, files []string) []string {
 
 	var listed []listedState
 	var wantParts []string
-	for line := range strings.Lines(strings.ReplaceAll(section, ticketsRootExpr, rootToken)) {
-		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "-"))
+	for _, l := range CheckLines(strings.ReplaceAll(section, ticketsRootExpr, rootToken)) {
+		line := l.Text
 		if m := perStateLine.FindStringSubmatch(line); m != nil {
 			file := mockPath(projectDir, trimRef(m[1]))
 			doc, ok := docs[file]
@@ -131,9 +131,9 @@ func nameMisses(projectDir, section string, files []string) []string {
 					add("part", part, file, " in state "+m[2])
 				}
 			}
-		} else if rest, ok := strings.CutPrefix(line, "States:"); ok {
+		} else if rest, ok := strings.CutPrefix(line, "States:"); ok && l.OldForm {
 			listed = append(listed, statesOf(projectDir, rest, files, docs, add, all)...)
-		} else if rest, ok := strings.CutPrefix(line, "Parts this ticket builds:"); ok {
+		} else if rest, ok := strings.CutPrefix(line, "Parts this ticket builds:"); ok && l.OldForm {
 			wantParts = append(wantParts, partNames(rest)...)
 		}
 	}

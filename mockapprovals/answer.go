@@ -273,19 +273,21 @@ func RemoveUnit(ticketPath string, seq int) error {
 
 // perStateForm is body's "## Mock check" with the old two-line form ("States:"
 // and "Parts this ticket builds:") rewritten into per-state lines, so dropUnit
-// can edit it. A section with no old-form lines comes back as it is.
+// can edit it. A section with no old-form lines that count
+// (mockmisses.CheckLine.OldForm) comes back as it is.
 func perStateForm(projectDir, body string) string {
 	section := schema.Section(body, mockCheckHeading)
-	if !strings.Contains(section, "States:") {
-		return section
-	}
 	var out []string
-	for line := range strings.Lines(section) {
-		line = strings.TrimRight(line, "\n")
-		if t := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "-")); strings.HasPrefix(t, "States:") || strings.HasPrefix(t, "Parts this ticket builds:") {
+	states := false
+	for _, l := range mockmisses.CheckLines(section) {
+		if l.OldForm {
+			states = states || strings.HasPrefix(l.Text, "States:")
 			continue
 		}
-		out = append(out, line)
+		out = append(out, l.Raw)
+	}
+	if !states {
+		return section
 	}
 	for _, u := range mockmisses.Units(projectDir, body) {
 		if len(u.Parts) == 0 {
