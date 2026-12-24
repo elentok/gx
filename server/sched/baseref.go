@@ -127,8 +127,18 @@ func retargetIfMerged(ref, trunk string, isAncestor func(ancestor, descendant st
 }
 
 // CommitlessRef is the ref a commitless ticket's detached worktree starts at:
-// where its blockers resolve to.
+// where its blockers resolve to. A mock review reads the epic's feature branch,
+// which holds the screens, once that exists.
 func (s *Scheduler) CommitlessRef(addr tickets.Address, t tickets.Ticket, repo string, epics []tickets.Epic) (string, error) {
+	if t.IsMockReview() {
+		branch := "refs/heads/" + addr.Epic
+		switch _, err := git.RevParse(repo, branch); {
+		case err == nil:
+			return branch, nil
+		case !errors.Is(err, git.ErrRefNotFound):
+			return "", fmt.Errorf("resolve %s: %w", addr.Epic, err)
+		}
+	}
 	if ref, ok := srvrecovery.InvestigateRef(repo, addr, t, epics); ok && t.Type == string(schema.TypeInvestigate) {
 		return ref, nil
 	}

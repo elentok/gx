@@ -110,6 +110,31 @@ func TestRootRefs(t *testing.T) {
 	}
 }
 
+func TestCommitlessRef_MockReviewReadsTheFeatureBranch(t *testing.T) {
+	t.Parallel()
+	s, repo := rootRefsFixture(t)
+	// Branch a is one commit ahead of trunk; epic b has no branch.
+	for name, tc := range map[string]struct {
+		epic, ticketType, want string
+	}{
+		"mock review reads the branch tip": {"a", "mock-review", revParse(t, repo, "a")},
+		"mock review with no branch":       {"b", "mock-review", revParse(t, repo, "develop")},
+		"other ticket keeps the base":      {"a", "code-review", revParse(t, repo, "develop")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ticket := tickets.Ticket{Number: 1, Identifier: "01", Status: "open", Type: tc.ticketType, Commitless: true}
+			epics := []tickets.Epic{{Name: tc.epic, Tickets: []tickets.Ticket{ticket}}}
+			ref, err := s.CommitlessRef(tickets.Address{Project: "proj", Epic: tc.epic, ID: "01"}, ticket, repo, epics)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := revParse(t, repo, ref); got != tc.want {
+				t.Errorf("CommitlessRef(%s, %s) = %q at %s, want %s", tc.epic, tc.ticketType, ref, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestRootRefs_MergedBlockerWithDeletedBranchTargetsTrunk(t *testing.T) {
 	t.Parallel()
 	s, repo := rootRefsFixture(t)
