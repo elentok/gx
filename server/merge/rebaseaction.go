@@ -3,17 +3,22 @@ package merge
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 
+	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/ralphloop"
 	"github.com/elentok/gx/ralphloop/deps"
 	rlmerge "github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/supervise"
-	"github.com/elentok/gx/ralphloop/worktree"
+	"github.com/elentok/gx/server/epics"
+	"github.com/elentok/gx/server/merge/rebaselist"
+	"github.com/elentok/gx/server/merge/rebaseoffer"
+	"github.com/elentok/gx/server/merge/rebasepanel"
+	"github.com/elentok/gx/server/merge/rebaserestore"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/sched/rebasenote"
@@ -25,10 +30,10 @@ import (
 
 // The four steps of a rebase onto main, as the steps panel names them.
 const (
-	RebaseStepStop    = "stop"
-	RebaseStepFeature = "feature"
-	RebaseStepTickets = "tickets"
-	RebaseStepResume  = "resume"
+	RebaseStepStop    = rebasepanel.StepStop
+	RebaseStepFeature = rebasepanel.StepFeature
+	RebaseStepTickets = rebasepanel.StepTickets
+	RebaseStepResume  = rebasepanel.StepResume
 )
 
 // RebaseHooks are the parts of a rebase that reach outside the repo: stopping a
@@ -48,9 +53,16 @@ type rebaseState struct {
 	hooks    RebaseHooks
 	mu       sync.Mutex
 	progress map[string]RebaseProgress
+	// changed tells open pages to refetch: progress lives in memory and the run
+	// log, and the store watcher sees neither.
+	changed func(root queue.RootRef)
 }
 
 func (r *rebaseState) set(root queue.RootRef, f func(p *RebaseProgress)) {
+	if r.changed != nil {
+		// Deferred first, so it runs after the unlock: a reader must not block on it.
+		defer r.changed(root)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.progress == nil {
@@ -130,14 +142,15 @@ func startRebase(s *Merger, req wire.QueueRequest, again bool) (wire.QueueResult
 	if !m.epic.MergedAt.IsZero() {
 		return queue.Refusal(wire.ReasonAlreadyMerged, m.root.String()+" is merged already"), nil
 	}
+	if epics.OnlyMergeTicketsRemain(m.epic) {
+		return queue.Refusal(wire.ReasonEpicNotOpen, m.root.String()+" is merging into trunk"), nil
+	}
 	_, base, target, err := s.EpicRefs(m.root.Project, m.epics, m.root.Epic, m.repo)
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
-	for _, o := range m.epics {
-		if o.Name != m.root.Epic && o.MergedAt.IsZero() && base != "" && base == o.Branch() {
-			return queue.Refusal(wire.ReasonEpicNotOpen, fmt.Sprintf("the base epic %s is not merged yet", o.Name)), nil
-		}
+	if name, ok := rebaseoffer.UnmergedBase(m.root.Epic, m.epics, base); ok {
+		return queue.Refusal(wire.ReasonEpicNotOpen, fmt.Sprintf("the base epic %s is not merged yet", name)), nil
 	}
 	if !git.RefExists(m.repo, "refs/heads/"+m.epic.Branch()) {
 		return queue.Refusal(wire.ReasonBranchMissing, m.root.String()+" has no feature branch"), nil
@@ -204,12 +217,12 @@ func runRebase(s *Merger, m mergeEpicRef, target string) (step string, marker rl
 		_ = rlmerge.ClearRebaseMarker(r.lockDir)
 	}()
 	if err := r.rebaseFeature(); err != nil {
-		restoreRebaseBranches(s.log, wtDir, epic, m.repo, r.marker)
+		rebaserestore.Branches(s.log, m.dir, wtDir, epic, m.repo, r.marker)
 		return RebaseStepFeature, marker, err
 	}
 	r.step(RebaseStepTickets)
 	if err := r.rebaseTickets(); err != nil {
-		restoreRebaseBranches(s.log, wtDir, epic, m.repo, r.marker)
+		rebaserestore.Branches(s.log, m.dir, wtDir, epic, m.repo, r.marker)
 		return RebaseStepTickets, marker, err
 	}
 	r.step(RebaseStepResume)
@@ -220,6 +233,7 @@ func runRebase(s *Merger, m mergeEpicRef, target string) (step string, marker rl
 // merge lock, saves the feature edits and writes the marker.
 func (r *rebaseRun) stopAndSave() error {
 	root := r.m.root.String()
+	stopped := 0
 	for _, t := range r.s.registry.List() {
 		// A settling run is mid-merge; the lock wait below waits for that merge.
 		if t.Root != root || t.Settling || r.s.rebase.hooks.StopRun == nil {
@@ -228,10 +242,13 @@ func (r *rebaseRun) stopAndSave() error {
 		if err := r.s.rebase.hooks.StopRun(t); err != nil {
 			return fmt.Errorf("stopping %s: %w", t.Address, err)
 		}
+		stopped++
 	}
+	_ = RebaseStep(r.m.dir, r.m.root.Epic, rebasepanel.AgentsStopped+strconv.Itoa(stopped))
 	if err := r.collectTickets(); err != nil {
 		return err
 	}
+	var moving []string
 	for _, t := range r.tickets {
 		if t.Dir == "" {
 			continue
@@ -241,6 +258,7 @@ func (r *rebaseRun) stopAndSave() error {
 			if err := runs.WipTicketBranch(t.Dir); err != nil {
 				return fmt.Errorf("saving the edits of ticket %s: %w", t.ID, err)
 			}
+			moving = append(moving, t.ID)
 		}
 		tip, err := git.RevParse(t.Dir, "HEAD")
 		if err != nil {
@@ -248,6 +266,8 @@ func (r *rebaseRun) stopAndSave() error {
 		}
 		r.marker.TicketTips[t.ID] = tip
 	}
+	// Set before the wait, so the stopped tickets read so while it lasts.
+	r.s.rebase.set(r.m.root, func(p *RebaseProgress) { p.Branches, p.TicketsTotal = moving, len(moving) })
 	wait := r.s.rebase.hooks.LockWait
 	wait.OnWait = func(waiting bool) {
 		r.s.rebase.set(r.m.root, func(p *RebaseProgress) { p.WaitingForMerge = waiting })
@@ -266,7 +286,6 @@ func (r *rebaseRun) stopAndSave() error {
 	for i := range r.tickets {
 		r.tickets[i].Tip = r.marker.TicketTips[r.tickets[i].ID]
 	}
-	r.s.rebase.set(r.m.root, func(p *RebaseProgress) { p.TicketsTotal = len(r.tickets) })
 	return nil
 }
 
@@ -294,19 +313,13 @@ func (r *rebaseRun) saveFeature() error {
 // each is cut from.
 func (r *rebaseRun) collectTickets() error {
 	r.marker.TicketTips = map[string]string{}
-	for _, t := range r.m.epic.Tickets {
-		parent, err := tickets.DeriveLeafBase(r.m.root.Project, r.m.epics, r.m.root.Epic, t)
-		if err != nil {
-			return fmt.Errorf("the base of ticket %s: %w", t.Identifier, err)
-		}
-		_, branch, wt := worktree.IterationIdentity(r.m.root.Epic, t.Identifier, r.wtDir)
-		tb := deps.TicketBranch{ID: t.Identifier, Parent: parent, Waiting: t.IsDone()}
-		if _, err := os.Stat(wt); err == nil && git.RefExists(r.m.repo, "refs/heads/"+branch) {
-			tb.Dir = wt
-		}
-		r.tickets = append(r.tickets, tb)
-	}
-	return nil
+	var err error
+	r.tickets, err = rebaselist.Branches(r.m.listSource(r.wtDir))
+	return err
+}
+
+func (m mergeEpicRef) listSource(wtDir string) rebaselist.Source {
+	return rebaselist.Source{Root: m.root, Repo: m.repo, WorktreeDir: wtDir, Epics: m.epics, Epic: m.epic}
 }
 
 func (r *rebaseRun) rebaseFeature() error {
@@ -364,7 +377,8 @@ func (r *rebaseRun) agent(do func() error, step, dir string) func() error {
 		_ = RebaseConflictStarted(r.m.dir, r.m.root.Epic, step, files)
 		err := do()
 		outcome := "fixed"
-		if err != nil {
+		// An agent can end cleanly and still leave the conflict.
+		if err != nil || len(git.ConflictedFiles(dir)) > 0 {
 			outcome = "failed"
 		}
 		_ = RebaseConflictEnded(r.m.dir, r.m.root.Epic, step, files, outcome)
@@ -381,18 +395,29 @@ func (r *rebaseRun) rebaseTickets() error {
 	addr := func(id string) tickets.Address {
 		return tickets.Address{Project: r.m.root.Project, Epic: r.m.root.Epic, ID: id}
 	}
+	moved := func(id string) {
+		r.s.rebase.set(r.m.root, func(p *RebaseProgress) {
+			p.TicketsDone++
+			p.Rebased = append(p.Rebased, id)
+		})
+		_ = appendRebase(r.m.dir, r.m.root.Epic, events.RebaseStep, id, RebaseStepTickets, "")
+	}
 	// A failure here never fails the rebase: the straggler keeps its old base.
 	err = deps.RebaseTicketBranches(deps.TicketRebase{
 		FeatureOld: r.marker.FeatureTipBefore, FeatureNew: newTip, Tickets: r.tickets,
 		Resolve: func(t deps.TicketBranch) error {
 			return r.agent(func() error { return r.resolve(t.Dir, t.ID) }, RebaseStepTickets, t.Dir)()
 		},
+		Starting: func(t deps.TicketBranch) {
+			r.s.rebase.set(r.m.root, func(p *RebaseProgress) { p.CurrentTicket = t.ID })
+		},
+		AlreadyRebased: func(t deps.TicketBranch) { moved(t.ID) },
 		Rebased: func(t deps.TicketBranch, newBase string) error {
 			tip, err := git.RevParse(t.Dir, "HEAD")
 			if err != nil {
 				return err
 			}
-			r.s.rebase.set(r.m.root, func(p *RebaseProgress) { p.TicketsDone++ })
+			moved(t.ID)
 			return rebasenote.Write(r.m.dir, addr(t.ID), t.Dir, newBase, t.Tip, tip)
 		},
 		Straggler: func(t deps.TicketBranch, cause error) error {

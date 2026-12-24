@@ -14,9 +14,11 @@ type Guards struct {
 	Refused Refusals
 	// HeldMerges holds the roots whose merge waits for a trunk-conflict ticket.
 	HeldMerges Refusals
-	Merges     MergeGuard
-	Trunks     TrunkLocks
-	LoginWaits LoginWaits
+	// TrunkMerges holds the roots merging into their trunk now.
+	TrunkMerges Refusals
+	Merges      MergeGuard
+	Trunks      TrunkLocks
+	LoginWaits  LoginWaits
 	// AdoptMu is held by a late-finish adoption from its finish to the cancel of
 	// unstarted investigations; the runner claims under it. One owner for the
 	// protocol, so merge and sched both take it from here.
@@ -135,6 +137,17 @@ func (l *TrunkLocks) Locked() []string {
 		trunks = append(trunks, trunk)
 	}
 	return trunks
+}
+
+// LockTrunkMerge is Trunks.Lock for a merge of root, which TrunkMerges holds
+// until unlock, the wait for the lock included.
+func (g *Guards) LockTrunkMerge(root, repo, trunk string) (unlock func()) {
+	g.TrunkMerges.Set(root, true)
+	release := g.Trunks.Lock(repo, trunk)
+	return func() {
+		release()
+		g.TrunkMerges.Set(root, false)
+	}
 }
 
 // GoSettle runs f, a finishRun, settleRun or recoverFrom, on its own

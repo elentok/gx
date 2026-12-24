@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -188,7 +189,7 @@ func startRebaseRig(t *testing.T, o rebaseRigOpts) *rebaseRig {
 		// The fake resolves a stopped rebase only in a worktree carrying a worker config.
 		behaviour := map[string]string{}
 		if o.agentFails {
-			behaviour[agentfake.ResolveFailKey("epic-a")] = agentfake.BehaviourResolveFail
+			behaviour[agentfake.ResolveKey("epic-a")] = agentfake.BehaviourResolveFail
 		}
 		cfg, err := json.Marshal(agentfake.WorkerConfig{Behaviour: behaviour})
 		if err != nil {
@@ -261,14 +262,18 @@ func (r *rebaseRig) rebase(t *testing.T) (wire.QueueResult, error) {
 
 func (r *rebaseRig) epicMD(t *testing.T) string { return servertest.ReadFile(t, r.epicFile) }
 
-func (r *rebaseRig) events(t *testing.T) map[string]int {
+func (r *rebaseRig) log(t *testing.T) []runlog.Event {
 	t.Helper()
 	evs, _, err := runlog.ReadEvents(r.pdir, "epic-a")
 	if err != nil {
 		t.Fatal(err)
 	}
+	return evs
+}
+
+func (r *rebaseRig) events(t *testing.T) map[string]int {
 	n := map[string]int{}
-	for _, e := range evs {
+	for _, e := range r.log(t) {
 		n[string(e.Type)]++
 	}
 	return n
@@ -394,8 +399,8 @@ func TestWeb_EpicRebaseMovesEveryBranchAndFlagsThePushWhenTheRemoteHasTheBranch(
 					t.Errorf("branch %s is not on the new main", b)
 				}
 			}
-			if got := r.events(t); got["rebase-finished"] != 1 || got["rebase-failed"] != 0 || got["rebase-step"] != 4 {
-				t.Errorf("events = %v, want one rebase-finished and four rebase-step", got)
+			if got := r.events(t); got["rebase-finished"] != 1 || got["rebase-failed"] != 0 || got["rebase-step"] != 7 {
+				t.Errorf("events = %v, want one rebase-finished and seven rebase-step", got)
 			}
 		})
 	}
@@ -443,6 +448,13 @@ func TestWeb_EpicRebaseFeatureConflictRestoresEveryBranchAndFails(t *testing.T) 
 	if got := r.events(t); got["rebase-failed"] != 1 || got["rebase-finished"] != 0 {
 		t.Errorf("events = %v, want one rebase-failed", got)
 	}
+	r.assertPanel(t, r.detail(t), "Rebase on main failed", "stopped")
+	servertest.WriteTicket(t, filepath.Dir(r.pdir), "proj", "epic-a", "03", "third", "") // the queue needs an open ticket
+	servertest.WaitUntil(t, "a summary with the failed rebase status", func() bool {
+		_, _ = r.h.Client.Queue.Add(t.Context(), "proj:epic-a", "")
+		snap, err := r.h.Client.Snapshot(t.Context())
+		return err == nil && len(snap.Epics) == 1 && snap.Epics[0].RebaseStatus == "Rebase on main failed"
+	})
 }
 
 func TestWeb_EpicRebaseFeatureConflictIsFixedByTheProductionAgent(t *testing.T) {
@@ -462,6 +474,9 @@ func TestWeb_EpicRebaseFeatureConflictIsFixedByTheProductionAgent(t *testing.T) 
 	}
 	if got := r.events(t); got["rebase-conflict"] != 2 || got["rebase-finished"] != 1 {
 		t.Errorf("events = %v, want rebase-conflict twice and one rebase-finished", got)
+	}
+	if got := r.conflictOutcomes(t); !slices.Equal(got, []string{"fixed"}) {
+		t.Errorf("conflict outcomes = %v, want one fixed", got)
 	}
 }
 
@@ -499,6 +514,7 @@ func TestWeb_EpicRebaseProgressIsInTheEpicDetailWhileItRuns(t *testing.T) {
 	if p := during.Rebase; p == nil || p.Step != merge.RebaseStepFeature || p.TicketsTotal != 2 || !strings.Contains(p.ConflictAgent, "edits.txt") {
 		t.Errorf("detail during the feature step has rebase %+v, want step feature, 2 tickets, edits.txt", p)
 	}
+	r.assertPanel(t, during, "Rebasing on main · step 2 of 4", "stopped")
 	if d, err := r.h.Client.Reads.EpicDetail(t.Context(), "proj:epic-a"); err != nil || d.Rebase != nil {
 		t.Errorf("detail after the rebase has rebase %+v, err %v; want none", d.Rebase, err)
 	}
@@ -579,7 +595,7 @@ func TestWeb_EpicRebaseShowsWaitingForMergeWhileTheLockIsHeld(t *testing.T) {
 	merge.SetRebaseHooks(r.h.Server.Merger(), merge.RebaseHooks{
 		LockWait: rlmerge.RebaseLockWait{Cap: time.Minute, Poll: time.Millisecond, Sleep: func(time.Duration) {
 			p, _ := merge.RebaseProgressOf(r.h.Server.Merger(), root)
-			whileHeld = p.WaitingForMerge
+			whileHeld = p.WaitingForMerge && p.TicketsTotal > 0 && len(p.Branches) == p.TicketsTotal
 			_ = rlmerge.ReleaseMergeLock(lockDir)
 		}},
 		ResolveFeature: func(string) error {
@@ -594,7 +610,7 @@ func TestWeb_EpicRebaseShowsWaitingForMergeWhileTheLockIsHeld(t *testing.T) {
 	}
 
 	if !whileHeld || afterTaken {
-		t.Errorf("WaitingForMerge while held = %v, after taken = %v; want true, false", whileHeld, afterTaken)
+		t.Errorf("waiting with its branches while held = %v, waiting after taken = %v; want true, false", whileHeld, afterTaken)
 	}
 }
 
@@ -618,6 +634,9 @@ func TestWeb_EpicRebaseLeavesASettlingRunAlone(t *testing.T) {
 	if len(stopped) != 1 || stopped[0] != "proj:epic-a/02" {
 		t.Errorf("stopped runs = %v, want only the one that is not settling", stopped)
 	}
+	if !slices.ContainsFunc(r.log(t), func(e runlog.Event) bool { return e.Reason == "agents stopped: 1" }) {
+		t.Error("the log does not count the stopped agent")
+	}
 }
 
 func TestWeb_EpicRebaseTicketFailureStillFinishesAsSuccess(t *testing.T) {
@@ -633,22 +652,23 @@ func TestWeb_EpicRebaseTicketFailureStillFinishesAsSuccess(t *testing.T) {
 		t.Errorf("the epic is still rebasing or failed:\n%s", md)
 	}
 	r.assertUnmoved(t, r.wt2, r.tip2)
+	for _, row := range r.detail(t).Rows {
+		if old := strings.HasSuffix(row.Address, "/02"); old != (row.RebaseLabel == "running · old base") {
+			t.Errorf("row %s label = %q", row.Address, row.RebaseLabel)
+		}
+	}
 	if !r.onMain(t, r.branch1) || !r.onMain(t, "epic-a") {
 		t.Error("the feature branch and the other ticket should have moved")
 	}
 	if got := r.events(t); got["rebase-finished"] != 1 || got["rebase-failed"] != 0 {
 		t.Errorf("events = %v, want one rebase-finished", got)
 	}
-	evs, _, err := runlog.ReadEvents(r.pdir, "epic-a")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range evs {
+	for _, e := range r.log(t) {
 		if e.Type == "rebase-ticket-old-base" && strings.Contains(e.Reason, "cannot resolve") {
 			return
 		}
 	}
-	t.Errorf("no rebase-ticket-old-base event carries the rebase error: %+v", evs)
+	t.Error("no rebase-ticket-old-base event carries the rebase error")
 }
 
 func TestWeb_EpicDetailNamesOldBaseTicketsUntilRebaseOrFinish(t *testing.T) {
@@ -657,13 +677,7 @@ func TestWeb_EpicDetailNamesOldBaseTicketsUntilRebaseOrFinish(t *testing.T) {
 	if _, err := r.rebase(t); err != nil {
 		t.Fatal(err)
 	}
-	oldBase := func() []string {
-		d, err := r.h.Client.Reads.EpicDetail(t.Context(), "proj:epic-a")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return d.OldBaseTickets
-	}
+	oldBase := func() []string { return r.detail(t).OldBaseTickets }
 	if got := oldBase(); len(got) != 1 || got[0] != "02" {
 		t.Fatalf("old-base tickets after the ticket failure = %v, want [02]", got)
 	}
@@ -743,6 +757,7 @@ func TestEpicRebaseExits_ResumeWithoutRebasingClearsThePauseAndRecordsTheAbandon
 	if got := r.events(t)["rebase-abandoned"]; got != 1 {
 		t.Errorf("rebase-abandoned events = %d, want 1", got)
 	}
+	r.assertLastStep(t, "Not rebased: the epic kept the old code")
 	root := queue.RootRef{Project: "proj", Epic: "epic-a"}
 	if p, ok := merge.RebaseProgressOf(r.h.Server.Merger(), root); !ok || !p.Abandoned || p.Step != "" {
 		t.Errorf("progress = %+v, %v; want only the abandon", p, ok)
@@ -843,6 +858,7 @@ func TestWeb_EpicRebaseRefusesThePushWhenTheRemoteMovedOnAndKeepsRunning(t *test
 	if got := r.events(t); got["rebase-push-refused"] != 1 {
 		t.Errorf("events = %v, want one rebase-push-refused", got)
 	}
+	r.assertLastStep(t, "Not pushed: someone pushed to the branch")
 	if got := waitForChat(count, pushRefusedText); got != 1 {
 		t.Errorf("%q sent %d times, want once", pushRefusedText, got)
 	}
@@ -876,8 +892,7 @@ func TestWeb_EpicRebaseRefusesThePushWhenTheRemoteRejectsIt(t *testing.T) {
 	}
 }
 
-// refusedPushRig is a rebase whose push was refused because someone else
-// pushed n commits to origin first. It returns the rig and that person's clone.
+// refusedPushRig is a rebase refused its push by n foreign commits; it returns the rig and that clone.
 func refusedPushRig(t *testing.T, n int) (*rebaseRig, string) {
 	t.Helper()
 	r := startRebaseRig(t, rebaseRigOpts{remote: true})
@@ -896,7 +911,7 @@ func refusedPushRig(t *testing.T, n int) (*rebaseRig, string) {
 	return r, clone
 }
 
-func TestRebasePushPreview_ListsExactlyTheRemoteCommitsNotOnTheLocalBranch(t *testing.T) {
+func TestRebasePushPreview_ListsTheRemoteCommitsNotOnTheLocalBranchOldestFirst(t *testing.T) {
 	t.Parallel()
 	r, _ := refusedPushRig(t, 2)
 
@@ -905,7 +920,7 @@ func TestRebasePushPreview_ListsExactlyTheRemoteCommitsNotOnTheLocalBranch(t *te
 	if err != nil || res.Refused {
 		t.Fatalf("res = %+v, err %v", res, err)
 	}
-	if len(res.RemoteCommits) != 2 || !strings.HasSuffix(res.RemoteCommits[0], "theirs 1") || !strings.HasSuffix(res.RemoteCommits[1], "theirs 0") {
+	if len(res.RemoteCommits) != 2 || !strings.HasSuffix(res.RemoteCommits[0], "theirs 0 (o)") || !strings.HasSuffix(res.RemoteCommits[1], "theirs 1 (o)") {
 		t.Errorf("remote commits = %q, want the two foreign commits", res.RemoteCommits)
 	}
 }
@@ -925,12 +940,8 @@ func TestRebasePushAgain_OverwritesTheLiveRemoteTipAndClearsTheFlag(t *testing.T
 	if md := r.epicMD(t); strings.Contains(md, "rebase_push") {
 		t.Errorf("rebase_push left in the epic:\n%s", md)
 	}
-	evs, _, err := runlog.ReadEvents(r.pdir, "epic-a")
-	if err != nil {
-		t.Fatal(err)
-	}
 	again := 0
-	for _, e := range evs {
+	for _, e := range r.log(t) {
 		if e.Type == "rebase-step" && e.Reason == "pushed again" {
 			again++
 		}
@@ -938,6 +949,7 @@ func TestRebasePushAgain_OverwritesTheLiveRemoteTipAndClearsTheFlag(t *testing.T
 	if again != 1 {
 		t.Errorf("%d rebase-step events with reason %q, want 1", again, "pushed again")
 	}
+	r.assertLastStep(t, "Pushed")
 }
 
 func TestRebasePushAgain_RefusedWhenSomeonePushesBetweenTheLiveReadAndThePush(t *testing.T) {

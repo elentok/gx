@@ -174,8 +174,18 @@ func (s *Epics) decorateLive(d *wire.EpicDetail, root queue.RootRef, e tickets.E
 			d.Rebase = &p
 		}
 	}
+	// A map epic has no feature branch to rebase.
+	if s.RebaseOffer != nil && !e.IsMap {
+		d.RebaseOffer = s.RebaseOffer(root, e)
+	}
 	if s.OldBaseTickets != nil {
 		d.OldBaseTickets = s.OldBaseTickets(root, e)
+	}
+	var labels map[string]string // by ticket id
+	if s.RebasePanel != nil && !e.IsMap {
+		if d.RebasePanel = s.RebasePanel(root, e); d.RebasePanel != nil {
+			labels = d.RebasePanel.TicketLabels
+		}
 	}
 	if d.Queueable && d.SlicePlace != nil {
 		if first := s.Queue.SliceOrderOf(root.Project).MustQueueFirst(s.Queue.List(), root.Project, root.Epic); first != "" {
@@ -212,6 +222,7 @@ func (s *Epics) decorateLive(d *wire.EpicDetail, root queue.RootRef, e tickets.E
 		address := root.TicketAddress(t.DisplayNumber())
 		if i := slices.IndexFunc(d.Rows, func(r wire.EpicDetailRow) bool { return r.Address == address }); i >= 0 {
 			s.decorateRow(&d.Rows[i], root, e, t)
+			d.Rows[i].RebaseLabel = labels[t.DisplayNumber()]
 		}
 	}
 	s.decoratePRDetail(d, root, e)

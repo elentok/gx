@@ -9,10 +9,6 @@ export type SurfaceContext =
 
 /** What the confirm shows: the consequence lines, the rows a bulk run lists, and the input it collects. */
 export interface ConfirmBody extends ConfirmContent {
-  /** A bulk run lists every row it runs on. */
-  rows?: string[]
-  /** Cautions shown apart from the lines, such as an epic that is not on trunk. */
-  warnings?: string[]
   /** What the dry run answered (Archive: live sessions, `on_trunk`). */
   prepared?: unknown
 }

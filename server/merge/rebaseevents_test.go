@@ -1,8 +1,10 @@
 package merge_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -12,9 +14,40 @@ import (
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/merge"
+	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 )
+
+func (r *rebaseRig) detail(t *testing.T) wire.EpicDetail {
+	d, err := r.h.Client.Reads.EpicDetail(t.Context(), "proj:epic-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func (r *rebaseRig) assertPanel(t *testing.T, d wire.EpicDetail, status, label string) {
+	t.Helper()
+	if p := d.RebasePanel; p == nil || p.Status != status {
+		t.Errorf("panel = %+v, want status %q", p, status)
+	}
+	for _, row := range d.Rows {
+		if row.RebaseLabel != label {
+			t.Errorf("row %s label = %q, want %q", row.Address, row.RebaseLabel, label)
+		}
+	}
+}
+
+// assertLastStep waits, as the push flag shows only once the epic is rescanned.
+func (r *rebaseRig) assertLastStep(t *testing.T, title string) {
+	t.Helper()
+	servertest.WaitUntil(t, "the last rebase to end "+title, func() bool {
+		p := r.detail(t).RebasePanel
+		return p != nil && p.Title == "Last rebase on main" && p.Steps[len(p.Steps)-1].Title == title
+	})
+}
 
 type crashedRebase struct {
 	lockDir, feature, ticketWt, epicFile, pdir string
@@ -50,9 +83,11 @@ func startCrashedRebase(t *testing.T, withMarker bool, opts ...func(*server.Conf
 func (c crashedRebase) settle(t *testing.T, h *servertest.Harness) {
 	t.Helper()
 	h.Restart(t)
-	waitUntil(t, "rebase_state failed", func() bool {
+	// Releasing the lock is the recovery's last step, after the state write.
+	waitUntil(t, "rebase_state failed and the lock released", func() bool {
 		b, _ := os.ReadFile(c.epicFile)
-		return strings.Contains(string(b), "rebase_state: failed")
+		owner, err := rlmerge.OrphanMergeLock(c.lockDir)
+		return strings.Contains(string(b), "rebase_state: failed") && err == nil && owner == nil
 	})
 	log, _, err := runlog.ReadEvents(c.pdir, "epic-a")
 	if err != nil {
@@ -146,41 +181,101 @@ func TestRebaseRecovery_HalfDoneRebaseIsAbortedBeforeTheRestore(t *testing.T) {
 	}
 }
 
-func TestRebaseEvents_EachHelperAppendsOneEventOfItsType(t *testing.T) {
-	pdir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(pdir, "e"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	steps := []struct {
-		typ, ticket, reason, outcome string
-		write                        func() error
-	}{
-		{"rebase-started", "", "", "", func() error { return merge.RebaseStarted(pdir, "e") }},
-		{"rebase-step", "", "fetch", "", func() error { return merge.RebaseStep(pdir, "e", "fetch") }},
-		{"rebase-conflict", "", "s1: a.go, b.go", "", func() error { return merge.RebaseConflictStarted(pdir, "e", "s1", "a.go, b.go") }},
-		{"rebase-conflict", "", "s1: a.go, b.go", "resolved", func() error { return merge.RebaseConflictEnded(pdir, "e", "s1", "a.go, b.go", "resolved") }},
-		{"rebase-ticket-old-base", "03", "boom", "", func() error { return merge.RebaseTicketOldBase(pdir, "e", "03", "boom") }},
-		{"rebase-finished", "", "", "", func() error { return merge.RebaseFinished(pdir, "e") }},
-		{"rebase-failed", "", "s2: boom", "", func() error { return merge.RebaseFailed(pdir, "e", "s2", "boom") }},
-		{"rebase-push-refused", "", "non-fast-forward", "", func() error { return merge.RebasePushRefused(pdir, "e", "non-fast-forward") }},
-		{"rebase-abandoned", "", "", "", func() error { return merge.RebaseAbandoned(pdir, "e") }},
-	}
-	for _, s := range steps {
-		if err := s.write(); err != nil {
-			t.Fatalf("%s: %v", s.typ, err)
+// conflictOutcomes are the outcomes of the run log's ended conflicts.
+func (r *rebaseRig) conflictOutcomes(t *testing.T) []string {
+	t.Helper()
+	var outcomes []string
+	for _, e := range r.log(t) {
+		if e.Type == "rebase-conflict" && e.Outcome != "" {
+			outcomes = append(outcomes, e.Outcome)
 		}
 	}
-	log, _, err := runlog.ReadEvents(pdir, "e")
+	return outcomes
+}
+
+func TestWeb_EpicRebaseConflictTheAgentLeavesIsLoggedFailed(t *testing.T) {
+	t.Parallel()
+	r := startRebaseRig(t, rebaseRigOpts{dirtyFeature: true})
+	merge.SetRebaseHooks(r.h.Server.Merger(), merge.RebaseHooks{ResolveFeature: func(string) error { return nil }})
+
+	if _, err := r.rebase(t); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := r.conflictOutcomes(t); !slices.Equal(got, []string{"failed"}) {
+		t.Errorf("conflict outcomes = %v, want one failed", got)
+	}
+	if md := r.epicMD(t); !strings.Contains(md, "rebase_state: failed") {
+		t.Errorf("epic has no failed state:\n%s", md)
+	}
+	if got := gitOut(t, r.feature, "rev-parse", "HEAD"); got != r.featureBefore {
+		t.Errorf("feature at %s, want %s", got, r.featureBefore)
+	}
+	r.assertUnmoved(t, r.wt1, r.tip1)
+	r.assertUnmoved(t, r.wt2, r.tip2)
+}
+
+// ticketSteps are the tickets the run log's "tickets" rebase-step events name.
+func (r *rebaseRig) ticketSteps(t *testing.T) []string {
+	t.Helper()
+	evs, _, err := runlog.ReadEvents(r.pdir, "epic-a")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(log) != len(steps) {
-		t.Fatalf("got %d events, want %d", len(log), len(steps))
-	}
-	for i, s := range steps {
-		ev := log[i]
-		if ev.Type != s.typ || ev.Ticket != s.ticket || ev.Reason != s.reason || ev.Outcome != s.outcome {
-			t.Errorf("event %d = {%s %q %q %q}, want {%s %q %q %q}", i, ev.Type, ev.Ticket, ev.Reason, ev.Outcome, s.typ, s.ticket, s.reason, s.outcome)
+	var ids []string
+	for _, e := range evs {
+		if e.Type == "rebase-step" && e.Reason == "tickets" && e.Ticket != "" {
+			ids = append(ids, e.Ticket)
 		}
+	}
+	return ids
+}
+
+func TestWeb_EpicRebaseProgressNamesTheMovingTicketBranches(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		firstDone         bool
+		branches, rebased []string
+	}{
+		"both move":   {branches: []string{"01", "02"}, rebased: []string{"01"}},
+		"first waits": {firstDone: true, branches: []string{"02"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := startRebaseRig(t, rebaseRigOpts{ticketConflict: true, firstDone: tc.firstDone})
+			var p merge.RebaseProgress
+			merge.SetRebaseHooks(r.h.Server.Merger(), merge.RebaseHooks{ResolveTicket: func(string, string) error {
+				p, _ = merge.RebaseProgressOf(r.h.Server.Merger(), queue.RootRef{Project: "proj", Epic: "epic-a"})
+				return errors.New("cannot resolve")
+			}})
+
+			if _, err := r.rebase(t); err != nil {
+				t.Fatal(err)
+			}
+
+			if !slices.Equal(p.Branches, tc.branches) || p.TicketsTotal != len(tc.branches) {
+				t.Errorf("branches = %v of %d, want %v", p.Branches, p.TicketsTotal, tc.branches)
+			}
+			if p.CurrentTicket != "02" || !slices.Equal(p.Rebased, tc.rebased) || p.TicketsDone != len(tc.rebased) {
+				t.Errorf("current %q, rebased %v, done %d; want 02 and %v", p.CurrentTicket, p.Rebased, p.TicketsDone, tc.rebased)
+			}
+			if got := r.ticketSteps(t); !slices.Equal(got, tc.rebased) {
+				t.Errorf("ticket rebase-step events = %v, want %v", got, tc.rebased)
+			}
+		})
+	}
+}
+
+func TestWeb_EpicRebaseLogsAStepForAnAlreadyRebasedTicket(t *testing.T) {
+	t.Parallel()
+	r := startRebaseRig(t, rebaseRigOpts{})
+	for range 2 {
+		if res, err := r.rebase(t); err != nil || res.Refused {
+			t.Fatalf("res = %+v, err %v", res, err)
+		}
+	}
+
+	if got, want := r.ticketSteps(t), []string{"01", "02", "01", "02"}; !slices.Equal(got, want) {
+		t.Errorf("ticket rebase-step events = %v, want %v", got, want)
 	}
 }

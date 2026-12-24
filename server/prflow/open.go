@@ -136,8 +136,8 @@ func Open(h OpenHost, root queue.RootRef) (Outcome, error) {
 	if !git.RefExists(repoDir, "refs/heads/"+root.Epic) {
 		return blocked(fmt.Sprintf("the epic branch %q does not exist", root.Epic))
 	}
-	// A rebase owns the epic branch until it clears rebase_push; the next pass pushes.
-	if tickets.LoadEpicAt(dir).RebasePush != "" {
+	// The next pass pushes.
+	if pushHeld(dir) {
 		return OutcomeSkipped, nil
 	}
 	if _, _, err := git.Run(repoDir, nonInteractive(h.Env()), "push", "origin", root.Epic); err != nil {

@@ -20,6 +20,7 @@ import {
   type SessionPlacement,
   type WorkspaceView,
 } from "../generated/server"
+import type { RebaseOffer } from "../generated/rebaseprogress"
 import { isActionable, isUnread, isWorking, stateLabel } from "../agents/rules"
 import { RING_KIND, isLive, ringArc, ringProgress } from "../epics/ring"
 import {
@@ -103,6 +104,8 @@ export interface SidebarRow {
   starred?: boolean
   /** Why the server would refuse a Hold for the queue; Hold is then disabled. */
   holdRefusal?: string
+  /** The server's "Rebase on main" offer. */
+  rebaseOffer?: RebaseOffer
   /** The map the card's epic pairs with. */
   map?: MapRef
   /** A Finished loop epic or a Design at its last step: Archive fits it. */
@@ -340,6 +343,7 @@ function cardRow(
     ...(held ? { held: true } : {}),
     ...(r.starred ? { starred: true } : {}),
     ...(r.hold_refusal ? { holdRefusal: r.hold_refusal } : {}),
+    ...(r.rebase_offer ? { rebaseOffer: r.rebase_offer } : {}),
     ...(r.map ? { map: r.map } : {}),
     ...(isArchivable(r) ? { archivable: true } : {}),
     // A Design is unread by its sessions; an epic by the server's Needs-you or Merged mark.

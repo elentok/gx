@@ -1,4 +1,5 @@
 import { projectOf, viewDiffUrl, worktreeUrl, type DiffUrl } from "../diff/diffUrl"
+import type { RebaseOffer } from "../generated/rebaseprogress"
 import type { Action, MapRef, SessionInfo, ViewDiff } from "../generated/server"
 
 export type EntityKind = "epic" | "design" | "ticket" | "chat" | "design-draft" | "chat-draft"
@@ -22,6 +23,8 @@ export interface Entity {
   starred?: boolean
   /** Why the server would refuse a Hold for the queue; Hold is greyed with it. */
   holdRefusal?: string
+  /** The server's "Rebase on main" offer; a reason greys it. */
+  rebaseOffer?: RebaseOffer
   prUrl?: string
   /** The map an epic pairs with; a Design is its own, so read it through `mapOf`. */
   map?: MapRef

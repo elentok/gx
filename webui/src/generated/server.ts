@@ -20,7 +20,7 @@ export * from './costwire';
 import type { Breakdown } from './costwire';
 import type { EpicSlice, Retro, SliceMembership } from './epicslice';
 import type { StoppingTicket } from './stopping';
-import type { RebaseProgress } from './rebaseprogress';
+import type { RebaseOffer, RebasePanel, RebasePreview, RebaseProgress } from './rebaseprogress';
 import type { ViewDiff } from './diffwire';
 import type { MigrationFailure, MigrationProgress } from './migrationstate';
 import type { SessionSubagent } from './subagent';
@@ -904,9 +904,7 @@ export interface EpicDetailRow extends HarnessLabel {
   long_ticket_turns?: number /* int */;
   long_ticket_threshold?: number /* int */;
   /**
-   * Elapsed is in seconds and set once the ticket merges; a running row ticks
-   * on the client from ClaimedAt. On a map row it is the done time minus the
-   * claim time, absent when either is unset.
+   * Elapsed (seconds) is set on merge, running rows tick from ClaimedAt; on a map row it is done minus claim.
    */
   elapsed?: number /* int */;
   cost?: number /* float64 */;
@@ -948,6 +946,7 @@ export interface EpicDetailRow extends HarnessLabel {
    */
   current?: boolean;
   blocked?: boolean;
+  rebase_label?: string; // where the rebase onto main left it
   /**
    * FollowUps are the follow-ups a Ready epic's ticket was made from.
    */
@@ -1065,6 +1064,7 @@ export interface EpicDetail extends ViewDiff, SliceMembership, BackLink {
   stopping?: StoppingTicket[];
   rebase?: RebaseProgress; // nil unless a rebase onto main runs
   old_base_tickets?: string[]; // tickets a rebase left on the old base
+  rebase_panel?: RebasePanel;
   queued: boolean; // holds a queue item; a Waiting epic not queued waits for no slot
   /**
    * FollowUpActions is set on a Ready epic that is open and was never queued:
@@ -1082,8 +1082,7 @@ export interface EpicDetail extends ViewDiff, SliceMembership, BackLink {
    */
   land_block_files?: string[];
   /**
-   * Actions are the verbs of a Merge blocked epic's pause, from the pause-to-verb
-   * table, in display order.
+   * Actions are a Merge blocked epic's pause verbs (pause-to-verb table), in display order.
    */
   actions?: string[];
   /**
@@ -1112,13 +1111,13 @@ export interface EpicDetail extends ViewDiff, SliceMembership, BackLink {
    * Blockers are the epics this one waits on, as in EpicListRow.Blockers.
    */
   blockers?: EpicBlocker[];
+  rebase_offer?: RebaseOffer;
   /**
    * RingProgress is a map epic's Design progress in percent, as on the Design card.
    */
   ring_progress?: number /* int */;
   /**
-   * DesignSection is a map epic's own Design card section, which the page's tone
-   * reads even when a joined card shows the -impl epic instead.
+   * DesignSection is a map's own card section, read for the page tone even when the card shows -impl.
    */
   design_section?: CardSection;
   /**
@@ -1297,8 +1296,7 @@ export interface EpicListRow extends BackLink {
    */
   stopping?: StoppingTicket[];
   /**
-   * Blockers are the epics this row waits on, empty when none. WaitingOnEpic
-   * marks a Waiting epic, whose list State is only queued or ready.
+   * Blockers are the epics this row waits on; WaitingOnEpic marks a Waiting one, listed as queued or ready.
    */
   blockers: EpicBlocker[];
   waiting_on_epic?: boolean;
@@ -1307,8 +1305,7 @@ export interface EpicListRow extends BackLink {
    */
   last_activity_at?: string;
   /**
-   * MergeBlockKind and MergeBlockReason are set only on a Merge blocked row;
-   * see EpicDetail.
+   * MergeBlockKind and MergeBlockReason are set only on a Merge blocked row; see EpicDetail.
    */
   land_block_kind?: string;
   land_block_reason?: string;
@@ -1408,6 +1405,8 @@ export interface EpicListRow extends BackLink {
    * HoldRefusal is why Hold would be refused for the queue, on Design and epic cards.
    */
   hold_refusal?: string;
+  rebase_offer?: RebaseOffer;
+  rebase_state?: string;
   /**
    * QueuedSlice is the address of the first queued Slice after the current one, on a split Design card.
    */
@@ -1417,8 +1416,7 @@ export interface EpicListRow extends BackLink {
    */
   workspaces?: string[];
   /**
-   * Unread is set on an Implementation card that is in Needs you or Merged and
-   * whose state a person has not seen yet. Opening the epic clears it.
+   * Unread marks an Implementation card in Needs you or Merged not yet seen; opening the epic clears it.
    */
   unread?: boolean;
 }
@@ -1578,8 +1576,7 @@ export const CardActionMerge: CardActionKind = "merge";
  */
 export const CardActionStashMerge: CardActionKind = "stash-merge";
 /**
- * The Design actions target the Design's epic address. Design and Continue
- * start a session first (POST open-design); Answer and Open only navigate.
+ * Design actions target its epic. Design and Continue start a session, Answer and Open navigate.
  */
 export const CardActionDesign: CardActionKind = "design";
 export const CardActionContinue: CardActionKind = "continue";
@@ -1595,6 +1592,8 @@ export const CardActionCreatePR: CardActionKind = "create-pr";
 export const CardActionTryAgain: CardActionKind = "try-again";
 export const CardActionMarkMerged: CardActionKind = "mark-merged";
 export const CardActionOpenPR: CardActionKind = "open-pr";
+export const CardActionRebaseTryAgain: CardActionKind = "rebase-try-again";
+export const CardActionRebaseResume: CardActionKind = "rebase-resume-without";
 /**
  * PRState is PRInfo.State.
  */
@@ -1612,9 +1611,8 @@ export const PRReady: PRState = "ready";
  */
 export const PRMerged: PRState = "merged";
 /**
- * PRInfo is an epic's pull request as the Epics page and the epic page show it.
- * It is live and never stored; after a restart only Number, URL and Chip are set
- * until the first poll answers.
+ * PRInfo is an epic's pull request as both pages show it. It is live and never
+ * stored; after a restart only Number, URL and Chip are set until the first poll.
  */
 export interface PRInfo {
   number: number /* int */;
@@ -1642,8 +1640,7 @@ export interface CardAction {
   label: string;
   target?: string;
   /**
-   * Link is the hash route the button opens, when the server decides it. Answer
-   * sets it for a Design question; the client falls back to the ticket page.
+   * Link is the server's hash route for the button; without it the client opens the ticket page.
    */
   link?: string;
 }
@@ -1766,6 +1763,11 @@ export interface EpicSummary {
    * Blockers are the epics this one waits on, as in EpicListRow.Blockers.
    */
   blockers?: EpicBlocker[];
+  rebase_offer?: RebaseOffer;
+  /**
+   * RebaseStatus is the status line of a running or failed rebase onto main.
+   */
+  rebase_status?: string;
   /**
    * HasRepair is set when a paused ticket is broken (stuck or error), so
    * both clients show a fault in the alarm color instead of a question.
@@ -2318,14 +2320,12 @@ export interface QueueResult {
    */
   mode?: QueueMode;
   /**
-   * ExtraUsage is the warning an enqueue carries while the account
-   * auto-purchases extra usage.
+   * ExtraUsage warns an enqueue that the account auto-purchases extra usage.
    */
   extra_usage?: boolean;
   /**
-   * Merged, MergeTicket and Paused are an epic merge's outcome: a direct
-   * merge, the address of the merge ticket it forked, or a pause of the root
-   * with PauseKind and Message.
+   * Merged, MergeTicket and Paused are an epic merge's outcome: a direct merge,
+   * the merge ticket it forked, or a root pause with PauseKind and Message.
    */
   merged?: boolean;
   merge_ticket?: string;
@@ -2341,9 +2341,10 @@ export interface QueueResult {
   closed?: string;
   moved?: string;
   /**
-   * RemoteCommits: the push-again preview, "<short sha> <subject>" each.
+   * RemoteCommits: the push-again preview, "<short sha> <subject> (<author>)" each.
    */
   remote_commits?: string[];
+  rebase_preview?: RebasePreview;
   parked?: boolean;
   park_kind?: string;
   /**

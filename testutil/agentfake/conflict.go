@@ -69,14 +69,18 @@ func conflictWork(cfg WorkerConfig, address string) error {
 	return finishTicket(cfg, address)
 }
 
-// BehaviourResolveFail, set in WorkerConfig.Behaviour under ResolveFailKey of a
-// branch, makes the merge-conflict agent leave that branch's conflict in place
-// and exit non-zero.
-const BehaviourResolveFail = "resolve-fail"
+// The merge-conflict agent's behaviours, set in WorkerConfig.Behaviour under
+// ResolveKey of a branch. BehaviourResolveFail leaves that branch's conflict in
+// place and exits non-zero; BehaviourResolveHold resolves it only once the Hold
+// file is gone, so a rebase stays running on a screen.
+const (
+	BehaviourResolveFail = "resolve-fail"
+	BehaviourResolveHold = "resolve-hold"
+)
 
-// ResolveFailKey is the Behaviour key for the conflict on branch (the feature
+// ResolveKey is the Behaviour key for the conflict on branch (the feature
 // branch, or a ticket's iteration branch).
-func ResolveFailKey(branch string) string { return ResolveConflictAddress + ":" + branch }
+func ResolveKey(branch string) string { return ResolveConflictAddress + ":" + branch }
 
 // rebaseStopDir returns the rebase state directory of the current directory's
 // worktree, or "" when no rebase is stopped.
@@ -123,11 +127,15 @@ func stoppedBranch() string {
 	return ""
 }
 
-// ResolveConflict is the merge-conflict agent's turn: it fails when cfg says so
-// for the stopped branch, else resolves a stopped rebase or cherry-pick.
+// ResolveConflict is the merge-conflict agent's turn: it fails or waits when cfg
+// says so for the stopped branch, then resolves a stopped rebase or cherry-pick.
 func ResolveConflict(cfg WorkerConfig) error {
-	if branch := stoppedBranch(); cfg.Behaviour[ResolveFailKey(branch)] == BehaviourResolveFail {
+	branch := stoppedBranch()
+	switch cfg.Behaviour[ResolveKey(branch)] {
+	case BehaviourResolveFail:
 		return fmt.Errorf("agentfake: told to leave the conflict on %s unresolved", branch)
+	case BehaviourResolveHold:
+		WaitHold(cfg)
 	}
 	if rebaseStopDir() != "" {
 		return resolveRebase()

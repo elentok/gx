@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, renderHook, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import {
   closeConfirm,
@@ -6,7 +6,10 @@ import {
   type ConfirmBody,
   type ConfirmRequest,
 } from "../actions/confirmRequest"
+import type { Entity } from "../actions/entity"
+import { useActions } from "../actions/useActions"
 import { ConnectionContext } from "../connection"
+import type { RebasePreview } from "../generated/rebaseprogress"
 import { expectViEditor, findLargeEditor, viConnection } from "../ui/expandable-text/testing"
 import { renderThemed } from "../ui/render"
 import { WideContext } from "../useWide"
@@ -377,6 +380,110 @@ test("a bulk request lists every row and counts them on the button", () => {
   expect(screen.getAllByRole("alertdialog")).toHaveLength(1)
   fireEvent.click(confirm(/^Stop 3/))
   expect(req.onConfirm).toHaveBeenCalledTimes(1)
+})
+
+describe("the rebase confirm", () => {
+  const tickets = [
+    { id: "01", title: "first", running: true },
+    { id: "02", title: "second" },
+  ]
+  const idle = tickets.map(({ id, title }) => ({ id, title }))
+
+  /** Each preview read answers the next entry; writes are recorded. */
+  function server(...previews: RebasePreview[]) {
+    const writes: unknown[] = []
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.includes("rebase-preview"))
+          return Response.json({ rebase_preview: previews.shift() })
+        writes.push({ url, body: JSON.parse(init?.body as string) })
+        return Response.json({})
+      }),
+    )
+    return writes
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  async function choose(over: Partial<Entity> = {}) {
+    const epic: Entity = {
+      kind: "epic",
+      key: "p:epic-a",
+      name: "epic-a",
+      rebaseOffer: {},
+      ...over,
+    }
+    const hook = renderHook(() => useActions(epic, { surface: { mode: "anchor", anchor } }))
+    renderThemed(<ConfirmHost />)
+    act(() => hook.result.current.get("rebase")!.run())
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull())
+  }
+  const text = () => screen.getByRole("alertdialog").textContent
+  const rows = () => screen.queryAllByRole("listitem").map((li) => li.textContent)
+
+  test.each([false, true])("lists a running epic's tickets (remote branch %s)", async (remote) => {
+    server({ tickets, remote_branch: remote })
+    await choose()
+    expect(screen.getByText("Rebase epic-a on main?")).toBeTruthy()
+    expect(text()).toContain("gx stops 1 agent and saves its unfinished edits")
+    expect(text()).toContain("the feature branch and 2 ticket branches on main")
+    expect(text()).toContain("the epic runs again by itself")
+    expect(rows()).toEqual(["01 first (running)", "02 second"])
+    expect(text()?.includes("--force-with-lease")).toBe(remote)
+  })
+
+  test.each([false, true])("says an idle epic has no agents (remote branch %s)", async (remote) => {
+    server({ tickets: idle, remote_branch: remote })
+    await choose()
+    expect(text()).toContain(
+      "No agents are running. gx rebases the feature branch and 2 ticket branches on main.",
+    )
+    expect(rows()).toEqual([])
+    expect(text()?.includes("--force-with-lease")).toBe(remote)
+    expect(text()).not.toContain("gx stops")
+  })
+
+  test("counts and names an agent that has no moving branch", async () => {
+    server({ tickets: idle, agents: [{ id: "09", title: "fix ci" }] })
+    await choose()
+    expect(text()).toContain("gx stops 1 agent and saves its unfinished edits")
+    expect(text()).toContain("2 ticket branches on main")
+    expect(text()).not.toContain("No agents are running")
+    expect(rows()).toEqual(["01 first", "02 second", "09 fix ci (running)"])
+  })
+
+  test("names the open PR in the force-push warning", async () => {
+    server({ remote_branch: true, pr_url: "https://x/pr/7" })
+    await choose()
+    expect(text()).toContain("https://x/pr/7")
+  })
+
+  test("Cancel writes nothing, and confirm starts the rebase once", async () => {
+    const writes = server({ tickets }, { tickets })
+    await choose()
+    fireEvent.keyDown(window, { key: "n" })
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    expect(writes).toEqual([])
+
+    cleanup()
+    await choose()
+    fireEvent.keyDown(window, { key: "y" })
+    fireEvent.keyDown(window, { key: "y" })
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    expect(writes).toEqual([{ url: "/v1/epics/rebase", body: { address: "p:epic-a", state: "" } }])
+  })
+
+  test("reads the remote branch again at each confirm", async () => {
+    server({ remote_branch: false }, { remote_branch: true })
+    await choose()
+    expect(text()).not.toContain("--force-with-lease")
+    fireEvent.keyDown(window, { key: "n" })
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+
+    cleanup()
+    await choose()
+    expect(text()).toContain("--force-with-lease")
+  })
 })
 
 describe("on a phone", () => {

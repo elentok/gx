@@ -113,6 +113,10 @@ type Deps struct {
 	Delivery func(project string) string
 	// RebaseProgress is the live progress of root's rebase onto main; false when none runs.
 	RebaseProgress func(root queue.RootRef) (rebaseprogress.RebaseProgress, bool)
+	// RebasePanel is the steps panel of e's running or last rebase. Nil shows none.
+	RebasePanel func(root queue.RootRef, e tickets.Epic) *rebaseprogress.RebasePanel
+	// RebaseOffer is the "Rebase on main" action of root's epic e. Nil offers none.
+	RebaseOffer func(root queue.RootRef, e tickets.Epic) *rebaseprogress.RebaseOffer
 	// OldBaseTickets lists the ids of e's tickets left on the old base by a rebase.
 	OldBaseTickets func(root queue.RootRef, e tickets.Epic) []string
 	// RepoOf is the project's repo path, "" for none. Nil means no project has

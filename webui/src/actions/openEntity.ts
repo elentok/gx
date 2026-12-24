@@ -53,6 +53,7 @@ export function useOpenEntity(): {
         kind: "epic",
         workspace: card?.workspace || undefined,
         starred: card?.starred,
+        rebaseOffer: card?.rebase_offer,
         map: detail?.map,
         viewDiff: detail ? viewDiffOf(key, detail) : undefined,
       },

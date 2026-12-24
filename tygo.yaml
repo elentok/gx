@@ -24,7 +24,7 @@ packages:
       import type { Breakdown } from './costwire';
       import type { EpicSlice, Retro, SliceMembership } from './epicslice';
       import type { StoppingTicket } from './stopping';
-      import type { RebaseProgress } from './rebaseprogress';
+      import type { RebaseOffer, RebasePanel, RebasePreview, RebaseProgress } from './rebaseprogress';
       import type { ViewDiff } from './diffwire';
       import type { MigrationFailure, MigrationProgress } from './migrationstate';
       import type { SessionSubagent } from './subagent';
@@ -83,6 +83,9 @@ packages:
       epicslice.SliceMembership: "SliceMembership"
       stopping.StoppingTicket: "StoppingTicket"
       rebaseprogress.RebaseProgress: "RebaseProgress"
+      rebaseprogress.RebaseOffer: "RebaseOffer"
+      rebaseprogress.RebasePreview: "RebasePreview"
+      rebaseprogress.RebasePanel: "RebasePanel"
       agent.ContextLevel: '"green" | "yellow" | "orange" | "red"'
       agent.Tier: '"light" | "worker" | "strongest"'
     enum_style: "union"
@@ -101,6 +104,7 @@ packages:
     output_path: "webui/src/generated/rebaseprogress.ts"
     include_files:
       - rebaseprogress.go
+      - panel.go
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/stopping"
     output_path: "webui/src/generated/stopping.ts"

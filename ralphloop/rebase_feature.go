@@ -12,8 +12,8 @@ import (
 	"github.com/elentok/gx/ralphloop/worktree"
 )
 
-// rebaseConflictLabel names the conflict agent of a rebase; there is at most
-// one at a time, as the rebase holds the merge lock.
+// rebaseConflictLabel starts the name of a rebase's conflict agent. The epic
+// completes it: two epics of one project can rebase at the same time.
 const rebaseConflictLabel = "rebase"
 
 // ResolveRebaseConflict runs the conflict agent in dir, a worktree where a
@@ -44,7 +44,7 @@ func ResolveRebaseConflict(d deps.Deps, o OneIteration, dir string) error {
 // resolveRebaseConflict runs the conflict agent in p.FeatureWorktree, where the
 // rebase stopped.
 func resolveRebaseConflict(d deps.Deps, p iterationParams) (resultErr error) {
-	label := worktree.ConflictLabel(rebaseConflictLabel)
+	label := worktree.ConflictLabel(rebaseConflictLabel + "-" + p.FeatureBranch)
 	prompt := conflictPrompt(p)
 	if err := supervise.WaitClaudeLogin(d, p.launchAndPromptParams(label, "", "", p.FeatureWorktree), claudeauth.LoginHold{ToStart: claudeauth.ToStartConflict}); err != nil {
 		return fmt.Errorf("waiting for the Claude login to start conflict-resolution agent %s: %w", label, err)

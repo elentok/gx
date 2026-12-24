@@ -84,11 +84,16 @@ function Check() {
   )
 }
 
+// A ticket the rebase holds is waiting, whatever its status says. One left on the old base runs on.
+const isHeld = (row: EpicDetailRow) =>
+  !!row.rebase_label && row.rebase_label !== "running · old base"
+
 function Dot({ row }: { row: EpicDetailRow }) {
-  const tone = toneOf(row)
+  const held = isHeld(row)
+  const tone = held ? "waiting" : toneOf(row)
   let mark: ReactNode
-  if (isRunning(row)) mark = <Spinner />
-  else if (isDoneOrCancelled(row) && !isCancelled(row)) mark = <Check />
+  if (!held && isRunning(row)) mark = <Spinner />
+  else if (!held && isDoneOrCancelled(row) && !isCancelled(row)) mark = <Check />
   else
     mark = <Box as="span" data-dot w="10px" h="10px" borderRadius="full" bg={`tone.${tone}.fg`} />
   return (
@@ -107,8 +112,11 @@ function Dot({ row }: { row: EpicDetailRow }) {
   )
 }
 
-const metaColor = (row: EpicDetailRow) =>
-  isRunning(row) ? "tone.running.fg" : cardLook(row).kind === "note" ? "tone.paused.fg" : "text.dim"
+const metaColor = (row: EpicDetailRow) => {
+  if (isHeld(row)) return "tone.waiting.fg"
+  if (isRunning(row)) return "tone.running.fg"
+  return cardLook(row).kind === "note" ? "tone.paused.fg" : "text.dim"
+}
 
 // Wide: one row. Phone: the meta drops to a second line, indented under the title.
 function Line({

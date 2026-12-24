@@ -33,7 +33,15 @@ import { CostsLink } from "../epiccosts/CostsLink"
 import { formatDate } from "../formatDate"
 import { QueueButton } from "../epics/QueueButton"
 import { EpicActionButton } from "../page/epics/EpicActionButton"
-import { postEpicMarkMerged, postEpicMarkSeen, postQueueRemove } from "../epics/queue"
+import {
+  postEpicMarkMerged,
+  postEpicMarkSeen,
+  postEpicRebasePushAgain,
+  postEpicRebaseResume,
+  postEpicRebaseTryAgain,
+  postQueueRemove,
+  type PostEpicWrite,
+} from "../epics/queue"
 import { useEpicList, type EpicList, type FetchEpicList } from "../epics/list"
 import { Markdown } from "../page/markdown/Markdown"
 import { DetailPage } from "../page/DetailPage"
@@ -56,7 +64,16 @@ import { RetroButton } from "./RetroButton"
 import { FollowUpLines } from "./FollowUpLines"
 import { TicketCard } from "./TicketCard"
 import { stoppingNote } from "./waiting"
-import { cardMeta, designStatParts, isNotStarted, loopStatParts, rowContext } from "./rows"
+import { RebasePanel } from "./RebasePanel"
+import {
+  cardMeta,
+  designStatParts,
+  isNotStarted,
+  loopStatParts,
+  rowContext,
+  failedRebase,
+  runningRebase,
+} from "./rows"
 import { FoldRow } from "./FoldRow"
 import { foldRows, toggleFold } from "./folds"
 import { NotStartedLine } from "./NotStartedLine"
@@ -234,6 +251,19 @@ export function ActionRow({ wide, children }: { wide: boolean; children: ReactNo
   )
 }
 
+interface PageAction {
+  disabled: boolean
+  run: (anchor?: HTMLElement) => void
+}
+
+const thenRefetch =
+  (post: PostEpicWrite, onChanged: () => void): PostEpicWrite =>
+  async (body) => {
+    const res = await post(body)
+    if (!res.refused) onChanged()
+    return res
+  }
+
 // One bar under a hairline holding the buttons. A merge-blocked epic's notice sits under the bar, and it has no Merge.
 function EpicBar({
   address,
@@ -243,6 +273,7 @@ function EpicBar({
   openDesign,
   onChanged,
   onMarkMerged,
+  rebaseExits,
 }: {
   address: string
   detail: EpicDetail
@@ -250,17 +281,24 @@ function EpicBar({
   partner?: string
   openDesign?: OpenDesign
   onChanged: () => void
-  onMarkMerged: { disabled: boolean; run: (anchor: HTMLElement) => void }
+  onMarkMerged: PageAction
+  rebaseExits: { tryAgain: PageAction; resume: PageAction; pushAgain: PageAction }
 }) {
   const navigate = useNavigate()
+  const rebase = runningRebase(detail)
+  const rebasePanel = detail.rebase_panel
   const isImpl = !!detail.slice_of
   const queueAfter = detail.slice_place?.queue_after
   const removeAfter = detail.slice_place?.remove_after
   // An archived Design has no live epic page.
   const partnerHref = isImpl && detail.map?.archived ? archiveHref : epicHref
-  return (
-    <>
-      <ActionRow wide={wide}>
+  const costs = <CostsLink address={detail.map?.address ?? address} />
+  // While a rebase rewrites the branches, or has failed, the row offers nothing but the costs.
+  const actions =
+    rebase || failedRebase(detail) ? (
+      costs
+    ) : (
+      <>
         <RetroButton retro={detail.retro} />
         {partner && (
           <Button
@@ -281,7 +319,7 @@ function EpicBar({
         {detail.shows_view_diff && (
           <ViewDiffLink epic={address} base={detail.diff_base} tip={detail.diff_tip} />
         )}
-        <CostsLink address={detail.map?.address ?? address} />
+        {costs}
         {detail.kind === "map" && <DesignSessionButton detail={detail} open={openDesign} />}
         {detail.queueable &&
           (queueAfter ? (
@@ -317,7 +355,47 @@ function EpicBar({
           <MergeButton address={address} state={detail.state} onMerged={onChanged} />
         )}
         <PrActions detail={detail} onChanged={onChanged} onMarkMerged={onMarkMerged} />
-      </ActionRow>
+      </>
+    )
+  return (
+    <>
+      <ActionRow wide={wide}>{actions}</ActionRow>
+      {rebasePanel && (
+        <RebasePanel
+          panel={rebasePanel}
+          buttons={
+            rebasePanel.push_again ? (
+              <Button
+                tone="running"
+                emphasis="secondary"
+                data-mock-sample="true"
+                disabled={rebaseExits.pushAgain.disabled}
+                onClick={(e) => rebaseExits.pushAgain.run(e.currentTarget)}
+              >
+                Push again
+              </Button>
+            ) : (
+              <>
+                <Button
+                  tone="running"
+                  disabled={rebaseExits.tryAgain.disabled}
+                  onClick={(e) => rebaseExits.tryAgain.run(e.currentTarget)}
+                >
+                  Try again
+                </Button>
+                <Button
+                  tone="running"
+                  emphasis="secondary"
+                  disabled={rebaseExits.resume.disabled}
+                  onClick={(e) => rebaseExits.resume.run(e.currentTarget)}
+                >
+                  Resume without rebasing
+                </Button>
+              </>
+            )
+          }
+        />
+      )}
       {detail.queueable && queueAfter && (
         <Text
           data-testid="queue-reason"
@@ -483,6 +561,7 @@ export function useEpicActions(
         held: card?.section === SectionOnHold,
         starred: (card ?? joinedCard)?.starred,
         holdRefusal: card ? card.hold_refusal : detail.queued ? HoldQueuedText : undefined,
+        rebaseOffer: detail.rebase_offer,
         prUrl: prLink,
         archived: !!detail.archived_at,
         map: detail.map,
@@ -507,6 +586,9 @@ export function useEpicActions(
           if (!res.refused) onChanged()
           return res
         },
+        rebaseTryAgain: thenRefetch(postEpicRebaseTryAgain, onChanged),
+        rebaseResume: thenRefetch(postEpicRebaseResume, onChanged),
+        rebasePushAgain: thenRefetch(postEpicRebasePushAgain, onChanged),
         unarchive: async (a) => {
           const res = await unarchiveOne(a)
           if (!res.refused) navigate(epicHref(res.new_address ?? a).slice(1))
@@ -516,6 +598,10 @@ export function useEpicActions(
     },
   )
   const fromFooter = (id: string) => (anchor?: HTMLElement) => get(id)?.run(anchor ?? null)
+  const footer = (id: string): PageAction => ({
+    disabled: get(id)?.disabled ?? true,
+    run: fromFooter(id),
+  })
   const menu = (
     <span ref={wrap} style={{ display: "contents" }}>
       <GxMenu trigger={<MoreActionsButton />} items={menuGroups(groups)} />
@@ -523,8 +609,13 @@ export function useEpicActions(
   )
   return {
     menu,
-    markMerged: { disabled: get("mark-merged")?.disabled ?? true, run: fromFooter("mark-merged") },
-    unarchive: { disabled: get("unarchive")?.disabled ?? true, run: fromFooter("unarchive") },
+    markMerged: footer("mark-merged"),
+    unarchive: footer("unarchive"),
+    rebaseExits: {
+      tryAgain: footer("rebase-try-again"),
+      resume: footer("rebase-resume-without"),
+      pushAgain: footer("rebase-push-again"),
+    },
   }
 }
 
@@ -753,6 +844,7 @@ function EpicPageBody({
                   openDesign={openDesign}
                   onChanged={refetch}
                   onMarkMerged={page.markMerged}
+                  rebaseExits={page.rebaseExits}
                 />
               )
             }

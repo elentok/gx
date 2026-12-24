@@ -81,7 +81,7 @@ func (s *Merger) completeEpic(root queue.RootRef, one ralphloop.OneIteration, di
 			return
 		}
 	}
-	unlock := s.guards.Trunks.Lock(repo, lockKey)
+	unlock := s.guards.LockTrunkMerge(root.String(), repo, lockKey)
 	d := s.mergeEpic(root, one, repo, epics, e, target, false)
 	unlock()
 	s.actOnMerge(root, one, dir, e, d)

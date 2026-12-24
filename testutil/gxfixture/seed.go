@@ -45,6 +45,22 @@ func (f *fixture) seed(sc scenario, now time.Time) error {
 		if err := f.initRepo(dir); err != nil {
 			return "", err
 		}
+		commitConfig := func() error {
+			if err := os.WriteFile(filepath.Join(dir, agentfake.WorkerConfigFile), cfg, 0o644); err != nil {
+				return err
+			}
+			for _, args := range [][]string{{"add", agentfake.WorkerConfigFile}, {"commit", "-m", "worker config"}} {
+				if err := f.git(dir, args...); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		if slices.Contains(sc.AgentRepos, p) {
+			if err := commitConfig(); err != nil {
+				return "", err
+			}
+		}
 		if setup := sc.OwnGitSetup[p]; setup != nil {
 			if err := setup(f.git, dir); err != nil {
 				return "", err
@@ -55,14 +71,7 @@ func (f *fixture) seed(sc scenario, now time.Time) error {
 		}
 		if sc.Judge != nil && sc.Judge.Text != nil {
 			// A judge runs in a worktree of the repo, which only sees what is committed.
-			if err := os.WriteFile(filepath.Join(dir, agentfake.WorkerConfigFile), cfg, 0o644); err != nil {
-				return "", err
-			}
-			for _, args := range [][]string{{"add", agentfake.WorkerConfigFile}, {"commit", "-m", "worker config"}} {
-				if err := f.git(dir, args...); err != nil {
-					return "", err
-				}
-			}
+			return dir, commitConfig()
 		}
 		return dir, nil
 	}

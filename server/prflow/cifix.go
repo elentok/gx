@@ -188,6 +188,9 @@ func (w *Watcher) startCIFix(r pr.Runner, repo string, t Target, v View) error {
 			}
 			return w.rerun(r, repo, t, v, c, key)
 		}
+		if pushHeld(t.Dir) {
+			return nil
+		}
 		id, res, err := ForkCIFix(t.Dir, CIFixJob{
 			Project: t.Project, Epic: t.Epic, Number: t.Number, URL: t.URL, HeadSHA: v.HeadSHA, Check: c,
 			Skills: w.host.CIFixSkills(t.Project), PerCheck: perCheck, PerPR: perPR,

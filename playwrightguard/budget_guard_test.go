@@ -14,8 +14,9 @@ import (
 // The flow cap rises only by the number of new flows a person approved in the
 // owning epic's spec ("New e2e flows: N", docs/specs/e2e-cleanup.md). N is read
 // from the commit that first added that spec on the branch since the merge-base
-// with trunk, so editing N later on the branch counts for nothing. Load the
-// gx-only-e2es skill (.claude/skills/gx-only-e2es/SKILL.md) before raising it.
+// with trunk, so editing N later on the branch counts for nothing. A spec that
+// is already on trunk counts too, see trunkApproval. Load the gx-only-e2es
+// skill (.claude/skills/gx-only-e2es/SKILL.md) before raising it.
 
 const (
 	capFile  = "playwrightguard/budget_test.go"
@@ -25,6 +26,7 @@ const (
 var (
 	capLine     = regexp.MustCompile(`(?m)^const maxFlows = (\d+)\s*$`)
 	approvedRe  = regexp.MustCompile(`(?m)^New e2e flows: (\d+)\s*$`)
+	implSubject = regexp.MustCompile(`(?m)^([\w-]+?)-impl(?:-\d+)?[:/]`)
 	trunkRefs   = []string{"main", "origin/main"}
 	errNoCapRow = fmt.Errorf("no `const maxFlows = N` line in %s", capFile)
 )
@@ -93,6 +95,9 @@ func checkCapRaise(dir string) (guardVerdict, string) {
 	}
 	approved, ok := approvedFlows(dir, base)
 	if !ok {
+		approved, ok = trunkApproval(dir, base)
+	}
+	if !ok {
 		return guardFail, fmt.Sprintf("flow cap raised by %d (%d to %d) but no spec on this branch has a `New e2e flows: N` line. Only a Design can approve new flows; load the gx-only-e2es skill (.claude/skills/gx-only-e2es/SKILL.md)", raise, baseCap, curCap)
 	}
 	if raise > approved {
@@ -127,6 +132,62 @@ func approvedFlows(dir, base string) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// trunkApproval is what is left of the N of a spec that reached trunk with an
+// earlier implementation epic of the same Design: then no branch adds the spec
+// again. The epic is named by the branch's commit subjects, and what its trunk
+// commits already raised the cap by is used up.
+func trunkApproval(dir, base string) (int, bool) {
+	subjects, err := gitOut(dir, "log", "--format=%s", base+"..HEAD")
+	if err != nil {
+		return 0, false
+	}
+	m := implSubject.FindStringSubmatch(subjects)
+	if m == nil {
+		return 0, false
+	}
+	slug := m[1]
+	spec := strings.Replace(specGlob, "*", slug, 1)
+	added, err := gitOut(dir, "log", "--reverse", "--diff-filter=A", "--format=%H", base, "--", spec)
+	if err != nil || added == "" {
+		return 0, false
+	}
+	first, _, _ := strings.Cut(added, "\n")
+	src, err := gitOut(dir, "show", first+":"+spec)
+	if err != nil {
+		return 0, false
+	}
+	n := approvedRe.FindStringSubmatch(src)
+	if n == nil {
+		return 0, false
+	}
+	left, _ := strconv.Atoi(n[1])
+	log, err := gitOut(dir, "log", "--format=%H %s", base, "--", capFile)
+	if err != nil {
+		return 0, false
+	}
+	sameDesign := regexp.MustCompile(`^` + regexp.QuoteMeta(slug) + `-impl(-\d+)?[:/]`)
+	for line := range strings.SplitSeq(log, "\n") {
+		commit, subject, _ := strings.Cut(line, " ")
+		if !sameDesign.MatchString(subject) {
+			continue
+		}
+		after, afterErr := capAt(dir, commit)
+		before, beforeErr := capAt(dir, commit+"^")
+		if afterErr == nil && beforeErr == nil {
+			left -= after - before
+		}
+	}
+	return max(left, 0), true
+}
+
+func capAt(dir, rev string) (int, error) {
+	src, err := gitOut(dir, "show", rev+":"+capFile)
+	if err != nil {
+		return 0, err
+	}
+	return parseCap(src)
 }
 
 type tempRepo struct {
@@ -254,6 +315,35 @@ func TestFlowCapRaiseGuard(t *testing.T) {
 			r.setCap(11)
 			r.commit("raise")
 		}, guardPass},
+		{"unused approval of a spec on trunk", func(r *tempRepo) {
+			r.setSpec("e", 1)
+			r.commit("e-impl-1: e-impl-1")
+			r.git("switch", "-q", "-c", "s2", "main")
+			r.setCap(11)
+			r.commit("e-impl-2/01: raise")
+		}, guardPass},
+		{"unused approval of a spec on trunk, squashed branch", func(r *tempRepo) {
+			r.setSpec("e", 1)
+			r.commit("e-impl-1: e-impl-1")
+			r.git("switch", "-q", "-c", "s2", "main")
+			r.setCap(11)
+			r.commit("e-impl-2: e-impl-2")
+		}, guardPass},
+		{"used approval of a spec on trunk", func(r *tempRepo) {
+			r.setSpec("e", 1)
+			r.setCap(11)
+			r.commit("e-impl-1: e-impl-1")
+			r.git("switch", "-q", "-c", "s2", "main")
+			r.setCap(12)
+			r.commit("e-impl-2/01: raise")
+		}, guardFail},
+		{"another epic cannot use a spec on trunk", func(r *tempRepo) {
+			r.setSpec("e", 1)
+			r.commit("e-impl-1: e-impl-1")
+			r.git("switch", "-q", "-c", "other", "main")
+			r.setCap(11)
+			r.commit("f-impl/01: raise")
+		}, guardFail},
 		{"lowered cap", func(r *tempRepo) {
 			r.git("switch", "-q", "-c", "fix", "main")
 			r.setCap(9)

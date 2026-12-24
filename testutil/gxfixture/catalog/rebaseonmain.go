@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/ghfake"
 	"github.com/elentok/gx/testutil/gxfixture/output"
@@ -68,7 +69,7 @@ func rebaseOnMain() spec.Scenario {
 	prURL := "https://github.com/" + ghfake.Repo + "/pull/77"
 	branches := []string{rebaseIdle, rebaseRunning, rebasePR, rebasePushedNoPR, rebaseMerging, rebaseStacked, rebaseStackedBase}
 	return spec.Scenario{
-		Epics: append(append(shapeEpics(), pushShapeEpics()...), []spec.Epic{
+		Epics: append(append(append(shapeEpics(), pushShapeEpics()...), screenEpics()...), []spec.Epic{
 			{Project: project, Name: rebaseIdle, Tickets: []spec.Ticket{step("01", "first", paused), step("02", "second", paused)}},
 			{Project: project, Name: rebaseRunning, Tickets: live()},
 			{Project: project, Name: rebasePR, Tickets: live()},
@@ -78,20 +79,36 @@ func rebaseOnMain() spec.Scenario {
 			{Project: project, Name: rebaseStacked, Tickets: []spec.Ticket{step("01", "first", servertest.TicketOpts{Status: "done"})}},
 			{Project: project, Name: rebaseNoBranch, Tickets: []spec.Ticket{step("01", "first", paused)}},
 		}...),
-		EpicMeta: pushShapeEpicMeta(map[string]string{
+		EpicMeta: screenEpicMeta(pushShapeEpicMeta(map[string]string{
 			addr(rebasePR):      "status: open\npr_number: 77\npr_url: " + prURL + "\n",
 			addr(rebaseStacked): "status: open\nbase: " + rebaseStackedBase + "\nblocked_by: [" + rebaseStackedBase + "]\n",
-		}),
+		})),
+		RunLog:       screenRefusedRunLog(),
 		ProjectExtra: map[string]string{project: `,"delivery":"pr"`},
-		Queue:        []string{addr(rebaseRunning), addr(rebasePR), addr(pushMergeType), addr(pushCIFix)},
-		Config:       []string{"execution-queue.max-agents=6"},
+		Queue:        []string{addr(rebaseRunning), addr(rebasePR), addr(pushMergeType), addr(pushCIFix), screenPlain + ":" + screenEpic, screenRefused + ":" + screenEpic},
+		Config:       []string{"execution-queue.max-agents=12"},
 		Behaviour:    shapeBehaviour(),
 		Hold:         true,
+		OwnRepos:     []string{screenIdle, screenRebasing, screenConflict, screenFailed, screenOldBase, screenRefused},
+		AgentRepos:   []string{screenRefused},
+		OwnGitSetup: map[string]func(spec.Git, string) error{
+			screenIdle:     screenIdleGitSetup,
+			screenRebasing: screenRebasingGitSetup,
+			screenConflict: screenConflictGitSetup,
+			// The same clash on the feature branch; its conflict agent gives up.
+			screenFailed:  screenConflictGitSetup,
+			screenOldBase: screenOldBaseGitSetup,
+			screenRefused: screenRefusedGitSetup,
+		},
 		GitSetup: func(git spec.Git, repo string) error {
 			for _, b := range branches {
 				if err := spec.CommitOnBranch(git, repo, b, b+".txt", b); err != nil {
 					return err
 				}
+			}
+			// No commit of its own: the mock's menu has no Show diff.
+			if err := git(repo, "branch", screenEpic); err != nil {
+				return err
 			}
 			if err := pushShapesGitSetup(git, repo); err != nil {
 				return err
@@ -110,6 +127,13 @@ func rebaseOnMain() spec.Scenario {
 					}
 				}
 			}
+			for _, id := range screenAgents {
+				for _, p := range []string{screenPlain, screenRefused} {
+					if err := waitClaimed(env, p+":"+screenEpic+"/"+id); err != nil {
+						return nil, err
+					}
+				}
+			}
 			for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
 				sessions, err := env.Sessions()
 				if err != nil {
@@ -123,6 +147,23 @@ func rebaseOnMain() spec.Scenario {
 						if err := pushShapesPostStart(env, filepath.Dir(si.Dir)); err != nil {
 							return nil, err
 						}
+						if err := addScreenTicketWorktree(env.Git, env.Repo, filepath.Dir(si.Dir)); err != nil {
+							return nil, err
+						}
+						// The paused ticket of running has a branch too, so its confirm lists it.
+						if err := env.Git(env.Repo, "worktree", "add", "-q", "-b", worktree.IterationBranch(rebaseRunning, "03"),
+							worktree.IterationWorktreePath(filepath.Dir(si.Dir), rebaseRunning, "03"), rebaseRunning); err != nil {
+							return nil, err
+						}
+						// Uncommitted here and committed on trunk below: the stop step saves it, so
+						// 02's rebase stops on it and stays at step 3.
+						dirty := filepath.Join(worktree.IterationWorktreePath(filepath.Dir(si.Dir), rebaseRunning, "02"), "trunk-late.txt")
+						if err := os.WriteFile(dirty, []byte("ticket"), 0o644); err != nil {
+							return nil, err
+						}
+						if err := screenWorkerConfigs(env.Root, env.Repo); err != nil {
+							return nil, err
+						}
 						return nil, trunkMovesOn(env.Git, env.Repo, "trunk-late.txt")
 					}
 				}
@@ -131,12 +172,12 @@ func rebaseOnMain() spec.Scenario {
 		},
 		FakeGH: &spec.FakeGH{
 			State: ghfake.State{
-				PRs:    append([]ghfake.PR{{Number: rebasePRNumber, URL: prURL, Head: rebasePR, Base: "main", State: "OPEN", HeadSHA: rebasePRHead, Mergeable: "MERGEABLE"}}, pushShapePRs()...),
-				Checks: map[string][]ghfake.Check{rebasePRHead: nil, pushCIFixPRHead: nil},
+				PRs:    append([]ghfake.PR{{Number: rebasePRNumber, URL: prURL, Head: rebasePR, Base: "main", State: "OPEN", HeadSHA: rebasePRHead, Mergeable: "MERGEABLE"}, screenPR()}, pushShapePRs()...),
+				Checks: map[string][]ghfake.Check{rebasePRHead: nil, pushCIFixPRHead: nil, screenPRHead: nil},
 			},
 			RefusePushes: []string{pushRefused},
 			OriginSetup: func(git spec.Git, repo string) error {
-				for _, b := range []string{rebasePR, rebasePushedNoPR} {
+				for _, b := range []string{rebasePR, rebasePushedNoPR, screenEpic} {
 					if err := git(repo, "push", "-q", "origin", b); err != nil {
 						return err
 					}

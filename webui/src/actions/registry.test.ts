@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { session } from "../agents/agentsTestKit"
 import { ActionStartOver, HoldQueuedText } from "../generated/server"
 import { chordTable } from "../shell/chords"
@@ -109,7 +109,7 @@ describe("registry invariants", () => {
     ["a chord clash", broken("rename", { chord: "w" }), "clashes"],
     ["an app chord clash", broken("rename", { chord: "d" }), "app chord"],
     ["a duplicated label", broken("hold", { label: "Stop" }), "duplicate label"],
-    ["a duplicated order", broken("hold", { order: 4 }), "duplicate group+order"],
+    ["a duplicated order", broken("hold", { order: 5 }), "duplicate group+order"],
     ["a Cancel label", broken("cancel-run", { label: "Cancel" }), "labeled Cancel"],
     ["a destructive action without danger", broken("remove", { danger: false }), "remove"],
   ])("rejects %s", (_, actions, text) => {
@@ -157,6 +157,53 @@ describe("View map", () => {
       expect(idsOf(FIXTURES[name]!)).not.toContain("view-map")
     },
   )
+})
+
+describe("Rebase on main", () => {
+  const offered = e("epic", { workspace: "w", rebaseOffer: {} })
+
+  it("sits right after Hold on an epic the server offers it for", () => {
+    const ids = idsOf(offered)
+    expect(ids[ids.indexOf("hold") + 1]).toBe("rebase")
+    expect(actionById("rebase")?.label).toBe("Rebase on main")
+    expect(violations(ACTIONS)).toEqual([])
+  })
+
+  it.each([
+    ["an epic without an offer", e("epic", { workspace: "w" })],
+    ["an archived epic", e("epic", { archived: true, rebaseOffer: {} })],
+    ["a ticket", e("ticket", { rebaseOffer: {} })],
+    ["a Design", e("design", { workspace: "w", rebaseOffer: {} })],
+    ["a chat", e("chat", { session: live, rebaseOffer: {} })],
+  ])("is not offered on %s", (_, x) => {
+    expect(idsOf(x)).not.toContain("rebase")
+  })
+
+  it("is greyed with the reason the server sent", () => {
+    const rebase = actionById("rebase")!
+    expect(rebase.disabled?.(e("epic", { rebaseOffer: { reason: "wire reason" } }))).toBe(
+      "wire reason",
+    )
+    expect(rebase.disabled?.(offered)).toBeUndefined()
+  })
+
+  it("always confirms, with content built from a live preview", async () => {
+    const epic = e("epic", { key: "p:epic-a", name: "epic-a", rebaseOffer: {} })
+    const preview = { rebase_preview: { tickets: [{ id: "01", title: "first", running: true }] } }
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => Response.json(preview))
+    vi.stubGlobal("fetch", fetch)
+    const { rule, prepare, body } = actionById("rebase")!.confirm
+
+    expect(rule).toBe(actionById("archive")!.confirm.rule)
+    const prepared = await prepare!(epic)
+    expect(fetch.mock.calls[0][0]).toContain("/v1/epics/rebase-preview")
+    expect(JSON.parse(fetch.mock.calls[0][1]!.body as string)).toEqual({
+      address: "p:epic-a",
+      state: "",
+    })
+    expect(body!(epic, prepared).rows).toEqual(["01 first (running)"])
+    vi.unstubAllGlobals()
+  })
 })
 
 describe("availability", () => {

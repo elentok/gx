@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/epics/prstate"
+	"github.com/elentok/gx/server/epics/rebasecard"
 	"github.com/elentok/gx/server/epics/stoplist"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
@@ -335,6 +336,9 @@ func (s *Epics) epicListRow(project string, e tickets.Epic, qidx queueIndex) wir
 			}
 		}
 		row.Removed = e.MergedAt.IsZero() && s.Queue.Removed(root)
+		if s.RebaseOffer != nil {
+			row.RebaseOffer = s.RebaseOffer(root, e)
+		}
 		if n, ok := s.loopNeedsYou(root, e, row.State, row.Removed); ok {
 			row.Verdict, row.LaunchStep = "", wire.LaunchStep{}
 			row.Section, row.StatePill, row.Reason, row.WaitingSince = wire.SectionNeedsYou, n.Pill, n.Reason, n.Since
@@ -343,6 +347,11 @@ func (s *Epics) epicListRow(project string, e tickets.Epic, qidx queueIndex) wir
 		s.decoratePR(&row, root, e)
 		if r := rebaseReason(e); r != "" {
 			row.Reason = r
+			card := rebasecard.Card{State: e.RebaseState, Words: r, Since: cmp.Or(e.CompletedAt, lastActivity(e)), Target: root.String()}
+			if s.RebasePanel != nil {
+				card.Panel = s.RebasePanel(root, e)
+			}
+			rebasecard.Decorate(&row, card)
 		}
 		if w := removedWords(row.Removed, row.State); w != "" {
 			row.StatusWords = w

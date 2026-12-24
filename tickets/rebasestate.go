@@ -6,6 +6,9 @@ const (
 	RebaseStateFailed   = "failed"
 )
 
+// RebasePushRefused is the Epic.RebasePush value of a push the remote refused.
+const RebasePushRefused = "refused"
+
 // The Paused reasons an epic shows for each RebaseState.
 const (
 	RebaseReasonRebasing = "Rebasing on main"

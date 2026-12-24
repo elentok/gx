@@ -1,5 +1,7 @@
 import { ActionStartOver } from "../generated/server"
 import { isExited } from "../agents/sessionWrites"
+import type { RebasePreviewResult, RebasePushPreviewResult } from "../epics/queue"
+import { preparePushAgain, prepareRebase, pushAgainBody, rebaseBody } from "./rebaseConfirm"
 import {
   agentOf,
   isChatEntity,
@@ -20,6 +22,10 @@ export const GROUP_ORDER: Group[] = ["open", "edit", "lifecycle", "info", "dange
 export interface ConfirmContent {
   lines: string[]
   input?: { label: string; required?: boolean; placeholder?: string; name?: string }
+  /** A bulk run lists every row it runs on; a rebase, every ticket it moves. */
+  rows?: string[]
+  /** Cautions shown apart from the lines, such as an epic that is not on trunk. */
+  warnings?: string[]
 }
 
 /** The confirm of one action. The rule is data; `prepare` and `body` are filled by the writers in 02. */
@@ -202,10 +208,24 @@ export const ACTIONS = [
     }),
   },
   {
+    id: "rebase",
+    label: "Rebase on main",
+    group: "lifecycle",
+    order: 3,
+    // The server decides who is offered it and why it is greyed.
+    available: (e) => e.kind === "epic" && !e.archived && !!e.rebaseOffer,
+    disabled: (e) => e.rebaseOffer?.reason || undefined,
+    confirm: {
+      ...confirmAlways,
+      prepare: prepareRebase,
+      body: (e, prepared) => rebaseBody(e, prepared as RebasePreviewResult),
+    },
+  },
+  {
     id: "unhold",
     label: "Take off hold",
     group: "lifecycle",
-    order: 3,
+    order: 4,
     available: (e) => inWorkspace(e) && !!e.held,
     confirm: confirmNever,
     bulk: bulkRule((e) => (e.held ? undefined : "not on hold")),
@@ -214,7 +234,7 @@ export const ACTIONS = [
     id: "stop",
     label: "Stop",
     group: "lifecycle",
-    order: 4,
+    order: 5,
     available: canStop,
     confirm: confirmAlways,
     bulk: bulkRule((e) => {
@@ -231,7 +251,7 @@ export const ACTIONS = [
     id: "mark-merged",
     label: "Mark as merged",
     group: "lifecycle",
-    order: 5,
+    order: 6,
     available: (e) => e.kind === "epic" && !e.archived,
     confirm: confirmAlways,
   },
@@ -239,7 +259,7 @@ export const ACTIONS = [
     id: "archive",
     label: "Archive",
     group: "lifecycle",
-    order: 6,
+    order: 7,
     chord: "a",
     available: inWorkspace,
     confirm: confirmAlways,
@@ -250,7 +270,7 @@ export const ACTIONS = [
     id: "unarchive",
     label: "Unarchive",
     group: "lifecycle",
-    order: 7,
+    order: 8,
     chord: "a",
     available: (e) => e.kind === "epic" && !!e.archived,
     confirm: confirmNever,
@@ -308,6 +328,34 @@ export const ACTIONS = [
   { id: "queue", label: "Queue", menu: false, available: never, confirm: confirmNever },
   { id: "merge", label: "Merge", menu: false, available: never, confirm: confirmNever },
   { id: "create-pr", label: "Create PR", menu: false, available: never, confirm: confirmNever },
+  {
+    id: "rebase-try-again",
+    label: "Try again",
+    menu: false,
+    available: never,
+    confirm: confirmNever,
+  },
+  {
+    id: "rebase-resume-without",
+    label: "Resume without rebasing",
+    menu: false,
+    available: never,
+    confirm: {
+      ...confirmAlways,
+      body: (e) => ({ lines: [], warnings: [`${e.name} keeps running on the old code.`] }),
+    },
+  },
+  {
+    id: "rebase-push-again",
+    label: "Push again",
+    menu: false,
+    available: never,
+    confirm: {
+      ...confirmAlways,
+      prepare: preparePushAgain,
+      body: (e, prepared) => pushAgainBody(e, prepared as RebasePushPreviewResult),
+    },
+  },
   {
     id: "start-design-session",
     label: "Start design session",

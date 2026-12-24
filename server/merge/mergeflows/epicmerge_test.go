@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
+	"github.com/elentok/gx/server/merge"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
@@ -139,6 +140,11 @@ func TestEpicMerge_RefusalsWriteNothing(t *testing.T) {
 		if err != nil || !res.Refused || res.Reason != want {
 			t.Errorf("merge %s = %+v, %v, want refusal %s", addr, res, err, want)
 		}
+	}
+	// A rebase would move the branch the pending merge ticket is about to land.
+	res, err := merge.RebaseOnMain(f.H.Server.Merger(), wire.QueueRequest{Address: "proj:pending"})
+	if err != nil || !res.Refused || res.Reason != wire.ReasonEpicNotOpen {
+		t.Errorf("rebase proj:pending = %+v, %v, want refusal %s", res, err, wire.ReasonEpicNotOpen)
 	}
 
 	if q, err := f.H.Client.Queue.Items(context.Background()); err != nil || len(q) != 0 {

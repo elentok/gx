@@ -49,6 +49,7 @@ export function ringTone(row: EpicListRow): Tone {
   // The mock draws the same teal ring in every state; only the pill and border turn amber.
   if (row.card_kind === CardKindFollowUps && row.state_pill) return "running"
   if (isRemovedDone(row)) return "muted"
+  if (row.rebase_state === "failed") return "paused"
   if (row.section === SectionNeedsYou) return needsYouTone(row)
   if (row.state === EpicListFinished || isReadyForReview(row)) return "done"
   return isLive(row) ? "running" : "muted"

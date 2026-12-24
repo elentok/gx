@@ -3,6 +3,7 @@ package wire
 import (
 	"time"
 
+	"github.com/elentok/gx/server/wire/rebaseprogress"
 	"github.com/elentok/gx/server/wire/stopping"
 )
 
@@ -88,14 +89,12 @@ type EpicListRow struct {
 	Removed bool `json:"removed,omitempty"`
 	// Stopping names the tickets still running on a removed epic; see EpicDetail.
 	Stopping []stopping.StoppingTicket `json:"stopping,omitempty"`
-	// Blockers are the epics this row waits on, empty when none. WaitingOnEpic
-	// marks a Waiting epic, whose list State is only queued or ready.
+	// Blockers are the epics this row waits on; WaitingOnEpic marks a Waiting one, listed as queued or ready.
 	Blockers      []EpicBlocker `json:"blockers"`
 	WaitingOnEpic bool          `json:"waiting_on_epic,omitempty"`
 	// LastActivityAt is the newest claimed_at or done_at of the epic's tickets.
 	LastActivityAt time.Time `json:"last_activity_at,omitzero"`
-	// MergeBlockKind and MergeBlockReason are set only on a Merge blocked row;
-	// see EpicDetail.
+	// MergeBlockKind and MergeBlockReason are set only on a Merge blocked row; see EpicDetail.
 	MergeBlockKind   string `json:"land_block_kind,omitempty"`
 	MergeBlockReason string `json:"land_block_reason,omitempty"`
 	// Map is the map of this epic; see EpicDetail.
@@ -156,16 +155,16 @@ type EpicListRow struct {
 	// Starred is set on Design and epic cards only.
 	Starred bool `json:"starred,omitempty"`
 	// HoldRefusal is why Hold would be refused for the queue, on Design and epic cards.
-	HoldRefusal string `json:"hold_refusal,omitempty"`
+	HoldRefusal string                      `json:"hold_refusal,omitempty"`
+	RebaseOffer *rebaseprogress.RebaseOffer `json:"rebase_offer,omitempty"`
+	RebaseState string                      `json:"rebase_state,omitempty"`
 	// QueuedSlice is the address of the first queued Slice after the current one, on a split Design card.
 	QueuedSlice string `json:"queued_slice,omitempty"`
-	// BackLink names the Milestone a Design or Implementation card belongs to.
-	// It is empty when the card has no resolvable Milestone.
+	// BackLink names the Design or Implementation card's Milestone, empty when none resolves.
 	BackLink `tstype:",extends"`
 	// Workspaces is set on a Follow-ups card only: the workspaces of its project.
 	Workspaces []string `json:"workspaces,omitempty"`
-	// Unread is set on an Implementation card that is in Needs you or Merged and
-	// whose state a person has not seen yet. Opening the epic clears it.
+	// Unread marks an Implementation card in Needs you or Merged not yet seen; opening the epic clears it.
 	Unread bool `json:"unread,omitempty"`
 }
 
@@ -296,18 +295,19 @@ const (
 	CardActionMerge      CardActionKind = "merge"
 	// StashMerge targets the epic like Merge; its route is a later ticket's.
 	CardActionStashMerge CardActionKind = "stash-merge"
-	// The Design actions target the Design's epic address. Design and Continue
-	// start a session first (POST open-design); Answer and Open only navigate.
+	// Design actions target its epic. Design and Continue start a session, Answer and Open navigate.
 	CardActionDesign   CardActionKind = "design"
 	CardActionContinue CardActionKind = "continue"
 	CardActionOpen     CardActionKind = "open"
 	// Unhold targets the card's active address.
 	CardActionUnhold CardActionKind = "unhold"
 	// The PR actions target the epic. Open on GitHub is a link: its Link is the PR's URL.
-	CardActionCreatePR   CardActionKind = "create-pr"
-	CardActionTryAgain   CardActionKind = "try-again"
-	CardActionMarkMerged CardActionKind = "mark-merged"
-	CardActionOpenPR     CardActionKind = "open-pr"
+	CardActionCreatePR       CardActionKind = "create-pr"
+	CardActionTryAgain       CardActionKind = "try-again"
+	CardActionMarkMerged     CardActionKind = "mark-merged"
+	CardActionOpenPR         CardActionKind = "open-pr"
+	CardActionRebaseTryAgain CardActionKind = "rebase-try-again"
+	CardActionRebaseResume   CardActionKind = "rebase-resume-without"
 )
 
 // PRState is PRInfo.State.
@@ -320,9 +320,8 @@ const (
 	PRMerged PRState = "merged"
 )
 
-// PRInfo is an epic's pull request as the Epics page and the epic page show it.
-// It is live and never stored; after a restart only Number, URL and Chip are set
-// until the first poll answers.
+// PRInfo is an epic's pull request as both pages show it. It is live and never
+// stored; after a restart only Number, URL and Chip are set until the first poll.
 type PRInfo struct {
 	Number int     `json:"number"`
 	URL    string  `json:"url,omitempty"`
@@ -341,8 +340,7 @@ type CardAction struct {
 	Kind   CardActionKind `json:"kind"`
 	Label  string         `json:"label"`
 	Target string         `json:"target,omitempty"`
-	// Link is the hash route the button opens, when the server decides it. Answer
-	// sets it for a Design question; the client falls back to the ticket page.
+	// Link is the server's hash route for the button; without it the client opens the ticket page.
 	Link string `json:"link,omitempty"`
 }
 
@@ -428,7 +426,10 @@ type EpicSummary struct {
 	Active []SummaryTicket `json:"active"`
 	Paused []SummaryTicket `json:"parked"`
 	// Blockers are the epics this one waits on, as in EpicListRow.Blockers.
-	Blockers []EpicBlocker `json:"blockers,omitempty"`
+	Blockers    []EpicBlocker               `json:"blockers,omitempty"`
+	RebaseOffer *rebaseprogress.RebaseOffer `json:"rebase_offer,omitempty"`
+	// RebaseStatus is the status line of a running or failed rebase onto main.
+	RebaseStatus string `json:"rebase_status,omitempty"`
 	// HasRepair is set when a paused ticket is broken (stuck or error), so
 	// both clients show a fault in the alarm color instead of a question.
 	HasRepair bool `json:"has_repair"`

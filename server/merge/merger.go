@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/ticketwrite"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 )
 
@@ -57,7 +58,10 @@ func NewMerger(d Deps, rec *Reconciler, landing *Landing) *Merger {
 		oneOffs: d.OneOffs, events: d.Events, writer: d.Writer, chat: d.Chat, registry: d.Registry,
 		guards: d.Guards, settings: d.Settings, rec: rec, landing: landing, harness: d.Harness,
 		mergeInto: history.MergeBranchInto, savedLoginHold: d.SavedLoginHold,
-		rebase: rebaseState{hooks: RebaseHooks{StopRun: d.StopForRebase}},
+		rebase: rebaseState{
+			hooks:   RebaseHooks{StopRun: d.StopForRebase},
+			changed: func(root queue.RootRef) { d.Events.Publish(wire.EventQueueChanged, root.String()) },
+		},
 	}
 }
 

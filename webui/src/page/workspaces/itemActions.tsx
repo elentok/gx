@@ -9,6 +9,7 @@ import {
   type SessionInfo,
   type Workspace,
 } from "../../generated/server"
+import type { RebaseOffer } from "../../generated/rebaseprogress"
 import { isExited } from "../../agents/sessionWrites"
 import { designOf } from "../../design/view"
 import { agentKindOf, type AgentKind, type Entity, type EntityKind } from "../../actions/entity"
@@ -46,6 +47,7 @@ export interface ItemRef {
   map?: MapRef
   /** Why the server would refuse a Hold for the queue. */
   holdRefusal?: string
+  rebaseOffer?: RebaseOffer
   held?: boolean
   starred?: boolean
   /** A chat's session, for Stop and Remove; a Design row with one live session carries that one. */
@@ -78,6 +80,7 @@ export function entityOfItem(item: ItemRef): Entity {
     held: item.held,
     starred: item.starred,
     holdRefusal: item.holdRefusal,
+    rebaseOffer: item.rebaseOffer,
     prUrl: item.prUrl,
     map: item.map,
     session: item.session,
@@ -96,6 +99,7 @@ export function itemOfCard(card: EpicListRow | undefined): ItemRef | undefined {
     workspace: card.workspace,
     map: card.map,
     holdRefusal: card.hold_refusal,
+    rebaseOffer: card.rebase_offer,
     held: card.section === SectionOnHold,
     starred: card.starred,
   }
@@ -119,6 +123,7 @@ export function itemOfAnyCard(card: EpicListRow, sessions: SessionInfo[] = []): 
     kind: design ? "design" : "epic",
     map: card.map,
     holdRefusal: card.hold_refusal,
+    rebaseOffer: card.rebase_offer,
     held: card.section === SectionOnHold,
     starred: card.starred,
     ...(design ? liveOfDesign(sessions.filter((s) => designOf(s) === card.address)) : {}),
@@ -168,7 +173,7 @@ export function entryOf(a: ReadyAction): MenuEntry {
     value: a.id,
     label: a.label,
     danger: a.danger || undefined,
-    mockPart: a.id === "view-map" ? a.id : undefined,
+    mockPart: a.id === "view-map" ? a.id : a.id === "rebase" ? "rebase-item" : undefined,
     disabled: a.disabled,
     hint: a.reason,
     onSelect: () => a.run(),

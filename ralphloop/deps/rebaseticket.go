@@ -28,6 +28,10 @@ type TicketRebase struct {
 	Tickets                []TicketBranch
 	// Resolve has the conflict agent finish the stopped rebase in t.Dir.
 	Resolve func(t TicketBranch) error
+	// Starting, when set, runs before t's own rebase.
+	Starting func(t TicketBranch)
+	// AlreadyRebased, when set, runs when t holds its base's new tip already.
+	AlreadyRebased func(t TicketBranch)
 	// Rebased runs after t was rebased onto newBase (the rebase note).
 	Rebased func(t TicketBranch, newBase string) error
 	// Straggler runs when t keeps its old tip; cause is the error of its own
@@ -80,7 +84,13 @@ func RebaseTicketBranches(r TicketRebase) error {
 				return fmt.Errorf("reading the tip of ticket %s: %w", t.ID, err)
 			}
 			moved[t.ID] = tip
+			if r.AlreadyRebased != nil {
+				r.AlreadyRebased(t)
+			}
 			return nil
+		}
+		if r.Starting != nil {
+			r.Starting(t)
 		}
 		if err := rebaseTicket(r, t, newBase, oldBase); err != nil {
 			if serr := r.Straggler(t, err); serr != nil {

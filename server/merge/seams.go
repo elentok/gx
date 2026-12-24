@@ -34,14 +34,25 @@ func Routes(merger func() *Merger, landing func() *Landing) []wire.Route {
 			},
 		}
 	}
+	// The menus that offer a rebase hold no state token. RebaseOnMain refuses
+	// by the epic's own state and the preview is read live, so none is needed.
+	stateless := func(pattern string, do func(*Merger, wire.QueueRequest) (wire.QueueResult, error)) wire.Route {
+		return wire.Route{
+			Pattern: pattern, Web: wire.WebWrite,
+			WebHandler: func(w http.ResponseWriter, r *http.Request) {
+				queue.HandlerWebStateless(func(req wire.QueueRequest) (wire.QueueResult, error) { return do(merger(), req) })(w, r)
+			},
+		}
+	}
 	return []wire.Route{
+		stateless("POST /v1/epics/rebase-preview", RebasePreview),
 		webOnly("POST /v1/epics/rebase-try-again", RebaseTryAgain),
 		webOnly("POST /v1/epics/rebase-resume-without", RebaseResumeWithout),
-		webOnly("POST /v1/epics/rebase-push-preview", RebasePushPreview),
-		webOnly("POST /v1/epics/rebase-push-again", RebasePushAgain),
+		stateless("POST /v1/epics/rebase-push-preview", RebasePushPreview),
+		stateless("POST /v1/epics/rebase-push-again", RebasePushAgain),
 		write("POST /v1/epics/merge", func() func(wire.QueueRequest) (wire.QueueResult, error) { return merger().EpicMerge }),
 		write("POST /v1/epics/stash-merge", func() func(wire.QueueRequest) (wire.QueueResult, error) { return landing().EpicStashMerge }),
-		webOnly("POST /v1/epics/rebase", RebaseOnMain),
+		stateless("POST /v1/epics/rebase", RebaseOnMain),
 	}
 }
 

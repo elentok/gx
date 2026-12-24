@@ -60,11 +60,20 @@ func shapeEpics() []spec.Epic {
 }
 
 // shapeBehaviour sets the fake conflict agent to fail on the branches that
-// must stay conflicted.
+// must stay conflicted, and to wait on those whose rebase must stay running.
+// Keys are branch names alone, so a held name is held in every repo.
 func shapeBehaviour() map[string]string {
 	b := map[string]string{}
 	for _, branch := range shapeFailingBranches {
-		b[agentfake.ResolveFailKey(branch)] = agentfake.BehaviourResolveFail
+		b[agentfake.ResolveKey(branch)] = agentfake.BehaviourResolveFail
+	}
+	for _, branch := range []string{
+		shapeConflictFeature,
+		worktree.IterationBranch(rebaseRunning, "02"),
+		screenEpic,
+		worktree.IterationBranch(screenEpic, "05"),
+	} {
+		b[agentfake.ResolveKey(branch)] = agentfake.BehaviourResolveHold
 	}
 	return b
 }

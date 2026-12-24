@@ -1,4 +1,5 @@
 import { apiFetch } from "../apiFetch"
+import type { RebasePreview } from "../generated/rebaseprogress"
 import { WriteError } from "../useWrite"
 
 export interface EpicWriteBody {
@@ -22,7 +23,7 @@ export type EpicWriteResult =
 export type PostEpicWrite = (body: EpicWriteBody) => Promise<EpicWriteResult>
 
 // Same-origin, so the browser sends the Origin header the server's CSRF guard checks.
-async function postEpicWrite(path: string, body: EpicWriteBody): Promise<EpicWriteResult> {
+async function postEpicWrite<R = EpicWriteResult>(path: string, body: EpicWriteBody): Promise<R> {
   const res = await apiFetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -50,6 +51,31 @@ export const postEpicMarkMerged: PostEpicWrite = (body) =>
   postEpicWrite("/v1/epics/mark-merged", body)
 
 export const postEpicTryAgain: PostEpicWrite = (body) => postEpicWrite("/v1/epics/try-again", body)
+
+export const postEpicRebase: PostEpicWrite = (body) => postEpicWrite("/v1/epics/rebase", body)
+
+// The two exits of a failed rebase, for the card footer and the epic page panel.
+export const postEpicRebaseTryAgain: PostEpicWrite = (body) =>
+  postEpicWrite("/v1/epics/rebase-try-again", body)
+
+export const postEpicRebaseResume: PostEpicWrite = (body) =>
+  postEpicWrite("/v1/epics/rebase-resume-without", body)
+
+export type RebasePushPreviewResult =
+  | { refused?: false; remote_commits?: string[] }
+  | { refused: true; reason: string; message: string }
+
+export const postEpicRebasePushPreview = (body: EpicWriteBody) =>
+  postEpicWrite<RebasePushPreviewResult>("/v1/epics/rebase-push-preview", body)
+export const postEpicRebasePushAgain: PostEpicWrite = (body) =>
+  postEpicWrite("/v1/epics/rebase-push-again", body)
+
+export type RebasePreviewResult =
+  | { refused?: false; rebase_preview: RebasePreview }
+  | { refused: true; reason: string; message: string }
+
+export const postEpicRebasePreview = (body: EpicWriteBody) =>
+  postEpicWrite<RebasePreviewResult>("/v1/epics/rebase-preview", body)
 
 /** Records the card's current Needs-you or Merged state as seen, which clears its sidebar bold. */
 export async function postEpicMarkSeen(address: string): Promise<void> {

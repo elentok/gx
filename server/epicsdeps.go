@@ -12,6 +12,8 @@ import (
 	"github.com/elentok/gx/server/followuplist"
 	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/merge"
+	"github.com/elentok/gx/server/merge/rebaseoffer"
+	"github.com/elentok/gx/server/merge/rebasepanel"
 	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sched/rebasenote"
@@ -66,6 +68,12 @@ func (f followUpsLate) Open() (wirelist.FollowUpList, error) {
 // epicsDeps wires the epic read models to the root. The helpers that stay up
 // are bound late, so a test that swaps a Server member is still seen.
 func epicsDeps(s *Server) epics.Deps {
+	progress := func(root queue.RootRef) (rebaseprogress.RebaseProgress, bool) {
+		return merge.RebaseProgressOf(s.merger, root)
+	}
+	oldBase := func(root queue.RootRef, e tickets.Epic) []string {
+		return rebasenote.OldBaseTickets(s.projects.Dir, root.Project, e)
+	}
 	return epics.Deps{
 		Log:         s.log,
 		TicketStore: s.cfg.TicketStore,
@@ -86,25 +94,13 @@ func epicsDeps(s *Server) epics.Deps {
 		Workspaces: s.workspaces,
 		Seen:       epics.OpenSeen(s.cfg.StateDir),
 
-		CapHeld:     func(root queue.RootRef, e tickets.Epic) (wire.Explanation, bool) { return s.explain.CapHeld(root, e) },
-		AutoFFMerge: func(project string, e tickets.Epic) bool { return s.merger.AutoFFMerge(project, e) },
-		Delivery:    func(project string) string { return s.merger.Delivery(project) },
-		RebaseProgress: func(root queue.RootRef) (rebaseprogress.RebaseProgress, bool) {
-			return merge.RebaseProgressOf(s.merger, root)
-		},
-		OldBaseTickets: func(root queue.RootRef, e tickets.Epic) []string {
-			dir, err := s.projects.Dir(root.Project)
-			if err != nil {
-				return nil
-			}
-			var ids []string
-			for _, t := range e.Tickets {
-				if rebasenote.HasOldBase(dir, tickets.Address{Project: root.Project, Epic: root.Epic, ID: t.DisplayNumber()}) {
-					ids = append(ids, t.DisplayNumber())
-				}
-			}
-			return ids
-		},
+		CapHeld:        func(root queue.RootRef, e tickets.Epic) (wire.Explanation, bool) { return s.explain.CapHeld(root, e) },
+		AutoFFMerge:    func(project string, e tickets.Epic) bool { return s.merger.AutoFFMerge(project, e) },
+		Delivery:       func(project string) string { return s.merger.Delivery(project) },
+		RebaseProgress: progress,
+		RebasePanel:    rebasepanel.For(rebasepanel.Sources{Dir: s.projects.Dir, Live: progress, OldBase: oldBase}),
+		RebaseOffer:    rebaseoffer.For(rebaseoffer.Sources{Projects: s.projects, Refs: s.merger.EpicRefs, Merging: s.guards.TrunkMerges.Has}),
+		OldBaseTickets: oldBase,
 		RepoOf: func(project string) string {
 			_, repo, _ := s.projects.Of(project)
 			return repo

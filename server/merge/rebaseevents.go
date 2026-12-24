@@ -1,19 +1,17 @@
 package merge
 
 import (
-	"errors"
 	"fmt"
-	"log/slog"
-	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/git"
-	"github.com/elentok/gx/git/history"
 	rlmerge "github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/runlog"
-	"github.com/elentok/gx/ralphloop/worktree"
+	"github.com/elentok/gx/server/merge/rebaselist"
+	"github.com/elentok/gx/server/merge/rebasepanel"
+	"github.com/elentok/gx/server/merge/rebaserestore"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
@@ -102,14 +100,16 @@ func recoverEpicRebase(s *Merger, projectDir, epicPath string) (bool, error) {
 		return true, err
 	}
 	epic := filepath.Base(epicPath)
+	var lost []string
 	if marker != nil {
-		restoreRebaseBranches(s.log, s.projects.WorktreeDir(project), epic, repo, *marker)
+		lost = rebaserestore.Branches(s.log, projectDir, s.projects.WorktreeDir(project), epic, repo, *marker)
 	}
 	fields := map[string]any{"rebase_state": tickets.RebaseStateFailed, "rebase_reason": tickets.RebaseReasonFailed}
 	if err := epicstamp.OverwriteEpicFields(epicPath, fields); err != nil {
 		return true, fmt.Errorf("marking the rebase failed: %w", err)
 	}
-	if err := RebaseFailed(projectDir, epic, "restart", "the server stopped during the rebase; branches restored"); err != nil {
+	reason := "the server stopped during the rebase; " + rebaserestore.Summary(lost)
+	if err := RebaseFailed(projectDir, epic, "restart", reason); err != nil {
 		return true, err
 	}
 	if err := rlmerge.ClearRebaseMarker(lockDir); err != nil {
@@ -118,57 +118,9 @@ func recoverEpicRebase(s *Merger, projectDir, epicPath string) (bool, error) {
 	if err := rlmerge.ReleaseMergeLock(lockDir); err != nil {
 		return true, fmt.Errorf("releasing the rebase lock: %w", err)
 	}
-	s.chat.RebaseFailed(project, s.projects.ChatOverride(project), epic, "the server stopped during the rebase; branches restored")
+	s.chat.RebaseFailed(project, s.projects.ChatOverride(project), epic, reason)
 	s.log.Info("restored a rebase interrupted by a restart", "epic", epicPath, "marker", marker != nil)
 	return true, nil
-}
-
-// restoreRebaseBranches aborts a half-done rebase in each worktree the marker
-// names, then puts every branch back. Best effort per branch: one failure must
-// not leave the others half rebased.
-func restoreRebaseBranches(log *slog.Logger, wtDir, epic, repo string, m rlmerge.RebaseMarker) {
-	feature := filepath.Join(wtDir, epic)
-	dirs := []string{feature}
-	for id := range m.TicketTips {
-		_, _, wt := worktree.IterationIdentity(epic, id, wtDir)
-		dirs = append(dirs, wt)
-	}
-	for _, dir := range dirs {
-		if _, err := os.Stat(dir); err != nil {
-			continue
-		}
-		if rebasing, _ := history.RebaseInProgress(dir); rebasing {
-			if err := history.AbortRebase(dir); err != nil {
-				log.Warn("abort rebase", "dir", dir, "err", err)
-			}
-		}
-	}
-	for id, tip := range m.TicketTips {
-		_, branch, wt := worktree.IterationIdentity(epic, id, wtDir)
-		restoreBranch(log, repo, wt, branch, tip)
-	}
-	if m.FeatureTipAfter != "" {
-		restoreBranch(log, repo, feature, epic, m.FeatureTipAfter)
-		if _, err := history.UndoWipCommit(feature); err != nil {
-			log.Warn("undo feature wip commit", "epic", epic, "err", err)
-		}
-	}
-}
-
-// restoreBranch resets the branch in its worktree when that exists, so the
-// files follow, else moves the ref alone.
-func restoreBranch(log *slog.Logger, repo, wt, branch, tip string) {
-	var err error
-	if _, statErr := os.Stat(wt); statErr == nil {
-		err = history.ResetHard(wt, tip)
-	} else if errors.Is(statErr, os.ErrNotExist) {
-		err = git.UpdateRef(repo, "refs/heads/"+branch, tip)
-	} else {
-		err = statErr
-	}
-	if err != nil {
-		log.Warn("restore branch", "branch", branch, "err", err)
-	}
 }
 
 // RebaseStepPushed is the last step of the panel after a push again.
@@ -176,7 +128,7 @@ const RebaseStepPushed = "pushed"
 
 // refusePush marks rebase_push refused, logs it and notifies.
 func refusePush(s *Merger, m mergeEpicRef, reason string) {
-	if err := epicstamp.OverwriteEpicFields(m.epic.Path, map[string]any{"rebase_push": "refused"}); err != nil {
+	if err := epicstamp.OverwriteEpicFields(m.epic.Path, map[string]any{"rebase_push": tickets.RebasePushRefused}); err != nil {
 		s.log.Warn("marking the push refused", "epic", m.root, "err", err)
 	}
 	_ = RebasePushRefused(m.dir, m.root.Epic, reason)
@@ -184,10 +136,24 @@ func refusePush(s *Merger, m mergeEpicRef, reason string) {
 }
 
 func needRefusedPush(m mergeEpicRef) (wire.QueueResult, bool) {
-	if m.epic.RebasePush != "refused" {
+	if m.epic.RebasePush != tickets.RebasePushRefused {
 		return queue.Refusal(wire.ReasonEpicNotOpen, fmt.Sprintf("the push of %s was not refused", m.root)), true
 	}
 	return wire.QueueResult{}, false
+}
+
+// RebasePreview is the data of the "Rebase on main" confirm. It is a verb, not
+// part of a snapshot, as it asks origin.
+func RebasePreview(s *Merger, req wire.QueueRequest) (wire.QueueResult, error) {
+	m, err := s.loadMergeEpic(req)
+	if err != nil {
+		return mergeVerbError(err)
+	}
+	preview, err := rebaselist.Preview(m.listSource(s.projects.WorktreeDir(m.root.Project)), s.registry.List())
+	if err != nil {
+		return wire.QueueResult{}, err
+	}
+	return wire.QueueResult{RebasePreview: preview}, nil
 }
 
 // RebasePushPreview fetches the epic branch and lists the remote commits that
@@ -204,7 +170,7 @@ func RebasePushPreview(s *Merger, req wire.QueueRequest) (wire.QueueResult, erro
 	if err := git.Fetch(m.repo, "origin"); err != nil {
 		return wire.QueueResult{}, err
 	}
-	out, _, err := git.Run(m.repo, nil, "log", "--format=%h %s", "refs/heads/"+epic+"..refs/remotes/origin/"+epic)
+	out, _, err := git.Run(m.repo, nil, "log", "--reverse", "--format=%h %s (%an)", "refs/heads/"+epic+"..refs/remotes/origin/"+epic)
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
@@ -242,6 +208,6 @@ func RebasePushAgain(s *Merger, req wire.QueueRequest) (wire.QueueResult, error)
 		return wire.QueueResult{}, err
 	}
 	s.rebase.set(m.root, func(p *RebaseProgress) { *p = RebaseProgress{Step: RebaseStepPushed} })
-	_ = RebaseStep(m.dir, epic, "pushed again")
+	_ = RebaseStep(m.dir, epic, rebasepanel.PushedAgain)
 	return wire.QueueResult{}, nil
 }

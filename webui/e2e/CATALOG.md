@@ -621,7 +621,13 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - the epic card's ⋯ menu (Move to workspace, Hold, Archive, Copy ID; Hold and Archive share Copy ID's neutral color)
     and a ticket card's ⋯ that holds Copy ID only and copies the ticket address;
   - the page shows one list with the done and cancelled tickets in place and no done divider;
-  - one "Not started" line sits below the done and cancelled tickets and above the first open one.
+  - one "Not started" line sits below the done and cancelled tickets and above the first open one;
+  - on `rebase-on-main`, "Rebase on main" sits under Hold on `gx:slow-tests`, is greyed with a reason on
+    `demo:merging` and `demo:stacked`, and is absent on `demo:no-branch`.
+  - its confirm, cancelled with `n`, counts agents and ticket branches on the `demo` shapes, `gx:slow-tests`
+    and `gx-idle:slow-tests`, and warns of a force-push only where origin has the branch.
+  - confirmed on `demo:running` and `demo:conflict-feature` (held conflict agents), the status line and the steps
+    panel stay at step 3 and step 2.
 - **2. Epic PWA: Force refresh and cold open:**
   - a fresh `mixed` fixture (declares `reloads: 1`): the manifest link, fields and icons;
   - the worker activates and an outside ticket still reaches the page through the event stream;
@@ -659,6 +665,15 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - a CLI `epic set --blocked-by` adds a chip;
   - a stale ticket ref is an error chip cleared by ×;
   - the cycle refusal shows inside the open picker and writes nothing.
+
+- **280. Rebase on main: confirm, rebase, fail, try again, resume without rebasing:**
+  - "Rebase on main" sits under Hold, and its confirm names the running tickets;
+  - the status line and steps panel read "Rebasing on main" while the conflict agent is held;
+  - the released rebase ends in the "Last rebase on main" panel with no status left;
+  - a feature-branch conflict shows "Rebase on main failed", "Not started" and "Restored every branch";
+  - "Try again" runs a second rebase that fails again;
+  - "Resume without rebasing" keeps the panel, with "Not rebased: the epic kept the old code";
+  - `rebase_state` from `gx tickets show` agrees with the status line at each point.
 
 ### `judge.e2e.ts`
 

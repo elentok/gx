@@ -1266,3 +1266,87 @@ describe("Stop on a Design card", () => {
     expect(await menuItems()).not.toContain("Stop")
   })
 })
+
+const statusEl = () => screen.getByTestId("status")
+
+test.each(["needs-you", "queued"] as const)(
+  "a rebasing %s row reads its step in the waiting tone",
+  (section) => {
+    renderThemed(
+      <EpicCard
+        row={needsYou({
+          section,
+          rebase_state: "rebasing",
+          status_words: "Rebasing on main · step 3 of 4",
+        })}
+      />,
+    )
+    expect(text(statusEl())).toBe("Rebasing on main · step 3 of 4")
+    expect(getComputedStyle(statusEl()).color).toContain("tone-waiting-fg")
+    expect(screen.queryByTestId("pill")).toBeNull()
+    expect(screen.queryByTestId("reason")).toBeNull()
+    expect(footerButtons()).toHaveLength(0)
+  },
+)
+
+test("a failed rebase row reads in the paused tone and offers only its two exits", () => {
+  renderThemed(
+    <EpicCard
+      row={needsYou({
+        rebase_state: "failed",
+        state_pill: "Needs you",
+        status_words: "Rebase on main failed",
+        actions: [
+          { kind: "open-ticket", label: "Open ticket", target: "gx:blog/06" },
+          { kind: "rebase-try-again", label: "Try again", target: "gx:blog" },
+          { kind: "rebase-resume-without", label: "Resume without rebasing", target: "gx:blog" },
+        ],
+      })}
+    />,
+  )
+  expect(text(statusEl())).toBe("Rebase on main failed")
+  expect(getComputedStyle(statusEl()).color).toContain("tone-paused-fg")
+  expect(document.querySelector("[data-tone]")?.getAttribute("data-tone")).toBe("paused")
+  expect(screen.queryByTestId("pill")).toBeNull()
+  expect(footerButtons().map((b) => [text(b), b.getAttribute("data-emphasis")])).toEqual([
+    ["Try again", "main"],
+    ["Resume without rebasing", "secondary"],
+  ])
+})
+
+test.each(["rebasing", "failed"] as const)(
+  "a %s rebase card keeps the plain border",
+  (rebase_state) => {
+    renderThemed(<EpicCard row={needsYou({ rebase_state, state_pill: "Paused" })} />)
+    const card = document.querySelector<HTMLElement>('[data-mock-part="card"]')
+    expect(card?.style.borderColor).toBe("")
+  },
+)
+
+test("a failed rebase card posts Try again at once and asks before it resumes", async () => {
+  const rebaseTryAgain = vi.fn().mockResolvedValue({})
+  const rebaseResume = vi.fn().mockResolvedValue({})
+  renderThemed(
+    <>
+      <EpicCard
+        row={needsYou({
+          actions: [
+            { kind: "rebase-try-again", label: "Try again", target: "gx:blog" },
+            { kind: "rebase-resume-without", label: "Resume without rebasing", target: "gx:blog" },
+          ],
+        })}
+        writes={{ rebaseTryAgain, rebaseResume }}
+      />
+      <ConfirmHost />
+    </>,
+  )
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+  await waitFor(() => expect(rebaseTryAgain).toHaveBeenCalled())
+  const resume = screen.getByRole("button", { name: "Resume without rebasing" })
+  await waitFor(() => expect(resume).toHaveProperty("disabled", false))
+  fireEvent.click(resume)
+  const confirm = await screen.findByRole("alertdialog")
+  expect(rebaseResume).not.toHaveBeenCalled()
+  fireEvent.click(within(confirm).getByRole("button", { name: /^Resume without rebasing/ }))
+  await waitFor(() => expect(rebaseResume).toHaveBeenCalled())
+})

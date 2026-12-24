@@ -17,6 +17,8 @@ import {
   CardActionQueue,
   CardActionStashMerge,
   CardActionTryAgain,
+  CardActionRebaseTryAgain,
+  CardActionRebaseResume,
   CardActionUnhold,
   CardKindDesign,
   CardKindOneOff,
@@ -51,12 +53,16 @@ import { EpicActionButton } from "../page/epics/EpicActionButton"
 import { titleHref } from "./cardLinks"
 import { timeLabel } from "./cardTime"
 import { mergeToast } from "./MergeButton"
+import { useEntityActions } from "../page/workspaces/itemActions"
+import type { ActionWriters } from "../actions/useActions"
 import {
   postEpicCreatePR,
   postEpicMarkMerged,
   postEpicMerge,
   postEpicStashMerge,
   postEpicTryAgain,
+  postEpicRebaseTryAgain,
+  postEpicRebaseResume,
   postQueueAdd,
   type PostEpicWrite,
 } from "./queue"
@@ -105,6 +111,8 @@ export interface CardWrites {
   merge?: PostEpicWrite
   stashMerge?: PostEpicWrite
   tryAgain?: PostEpicWrite
+  rebaseTryAgain?: PostEpicWrite
+  rebaseResume?: PostEpicWrite
   createPR?: PostEpicWrite
   markMerged?: PostEpicWrite
   openDesign?: OpenDesign
@@ -138,6 +146,12 @@ function ClaudeGated({
  * footer is just Open PR beside Try again, and Mark as merged has no card button.
  */
 const footerActions = (row: EpicListRow): CardAction[] => {
+  // A rebase leaves the card only its own two exits.
+  if (row.rebase_state) {
+    return (row.actions ?? []).filter(
+      (a) => a.kind === CardActionRebaseTryAgain || a.kind === CardActionRebaseResume,
+    )
+  }
   // Queue is on the epic page of a stopping epic.
   const all = (row.actions ?? []).filter((a) => !(isStopping(row) && a.kind === CardActionQueue))
   const create = all.find((a) => a.kind === CardActionCreatePR)
@@ -158,6 +172,37 @@ const goTo = (href: string) => {
   window.location.hash = href
 }
 
+/** A failed rebase's exit, run through the registry so that the card asks what the epic page asks. */
+function RebaseExit({
+  action,
+  address,
+  state,
+  writers,
+}: {
+  action: CardAction
+  address: string
+  state: string
+  writers: Pick<ActionWriters, "rebaseTryAgain" | "rebaseResume">
+}) {
+  const { get } = useEntityActions(
+    { kind: "epic", key: address, name: address.slice(address.indexOf(":") + 1) },
+    [],
+    {},
+    { state, writers },
+  )
+  const exit = get(action.kind)
+  return (
+    <Button
+      tone="running"
+      emphasis={action.kind === CardActionRebaseResume ? "secondary" : "main"}
+      disabled={exit?.disabled}
+      onClick={(e) => exit?.run(e.currentTarget)}
+    >
+      {action.label}
+    </Button>
+  )
+}
+
 function ActionButtons({
   row,
   writes,
@@ -172,12 +217,22 @@ function ActionButtons({
     merge = postEpicMerge,
     stashMerge = postEpicStashMerge,
     tryAgain = postEpicTryAgain,
+    rebaseTryAgain = postEpicRebaseTryAgain,
+    rebaseResume = postEpicRebaseResume,
     createPR = postEpicCreatePR,
     openDesign = postOpenDesign,
     navigate = goTo,
     unhold = postUnhold,
   } = writes
   const { run, pending } = useWrite()
+
+  const thenChanged =
+    (post: PostEpicWrite): PostEpicWrite =>
+    async (body) => {
+      const res = await post(body)
+      if (!res.refused) onChanged()
+      return res
+    }
 
   const startDesign = (epic: string) =>
     run(() => openDesign({ epic }), { onDone: () => navigate(designHref(epic)) })
@@ -236,6 +291,20 @@ function ActionButtons({
           pendingLabel={isQueue ? "Queueing…" : isTryAgain ? "Trying again…" : "Merging…"}
           success={isQueue || isStash || isTryAgain ? undefined : (res) => mergeToast(target, res)}
           onDone={onChanged}
+        />
+      )
+    }
+    if (a.kind === CardActionRebaseTryAgain || a.kind === CardActionRebaseResume) {
+      return (
+        <RebaseExit
+          key={i}
+          action={a}
+          address={target}
+          state={row.state}
+          writers={{
+            rebaseTryAgain: thenChanged(rebaseTryAgain),
+            rebaseResume: thenChanged(rebaseResume),
+          }}
         />
       )
     }
@@ -357,7 +426,7 @@ export function EpicCard({
               borderColor: "var(--chakra-colors-tone-running-fg)",
               background: "var(--chakra-colors-tone-running-bg)",
             }
-          : tone
+          : tone && !row.rebase_state
             ? {
                 borderColor: `color-mix(in srgb, var(--chakra-colors-tone-${tone}-fg) 40%, var(--chakra-colors-border))`,
               }
@@ -426,15 +495,17 @@ export function EpicCard({
               as="span"
               data-testid="status"
               color={
-                isStopping(row)
-                  ? "tone.waiting.fg"
-                  : isReadyForReview(row)
-                    ? "tone.done.fg"
-                    : removedDone
-                      ? "tone.waiting.fg"
-                      : row.pr && !tone
-                        ? "kind.design.fg"
-                        : `kind.${kind}.fg`
+                row.rebase_state === "failed"
+                  ? "tone.paused.fg"
+                  : row.rebase_state || isStopping(row)
+                    ? "tone.waiting.fg"
+                    : isReadyForReview(row)
+                      ? "tone.done.fg"
+                      : removedDone
+                        ? "tone.waiting.fg"
+                        : row.pr && !tone
+                          ? "kind.design.fg"
+                          : `kind.${kind}.fg`
               }
             >
               {row.stopping?.length ? stoppingStatus(row.stopping) : row.status_words}
@@ -489,7 +560,7 @@ export function EpicCard({
         </Box>
       )}
       <PrLine row={row} />
-      {((needsYou && !removedDone) || pillTone || reason) && (
+      {!row.rebase_state && ((needsYou && !removedDone) || pillTone || reason) && (
         <Box
           display="flex"
           flexDirection={followUps ? "row" : "column"}

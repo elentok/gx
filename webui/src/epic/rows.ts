@@ -1,3 +1,4 @@
+import { PanelFailed, PanelRunning } from "../generated/rebaseprogress"
 import { MapStepCurrent, MapStepDone, ProgressDone } from "../generated/server"
 import type { EpicDetail, EpicDetailRow } from "./detail"
 import { modelName, type ModelLabel } from "../modelName"
@@ -74,8 +75,20 @@ const STATE_TONES: Record<NonNullable<EpicDetail["state"]>, Tone> = {
   "pr-open": "waiting",
 }
 
+// The panel also outlives the run, so its state says whether the rebase is going on.
+export const runningRebase = (d: EpicDetail) =>
+  d.rebase_panel?.state === PanelRunning ? d.rebase_panel : undefined
+
+export const failedRebase = (d: EpicDetail) =>
+  d.rebase_panel?.state === PanelFailed ? d.rebase_panel : undefined
+
 // A draft Slice epic is still being published into; a Waiting epic that holds no queue item is not waiting for a slot.
 function statePart(d: EpicDetail): StatPart | undefined {
+  // The rebase pauses the epic, so its status replaces "Paused".
+  const rebase = runningRebase(d)
+  if (rebase?.status) return { text: rebase.status, tone: "waiting" }
+  const failed = failedRebase(d)
+  if (failed?.status) return { text: failed.status, tone: "paused" }
   if (!d.state) return undefined
   // The server's list decides; a question on a running ticket does not hide it.
   if (d.stopping?.length) return { text: stoppingStatus(d.stopping), tone: "waiting" }
@@ -102,7 +115,7 @@ export function loopStatParts(d: EpicDetail): StatPart[] {
     ].filter((p): p is StatPart => !!p)
   }
   const wall =
-    d.wall_clock === undefined
+    d.wall_clock === undefined || runningRebase(d)
       ? undefined
       : `${d.state === "running" ? "" : "took "}${formatDuration(d.wall_clock)}`
   return [
@@ -232,6 +245,7 @@ function designMeta(row: EpicDetailRow, ctx: RowContext): string {
 // The dim meta text of a card. A done or upcoming row says little; any other live row reads state word,
 // pause reason, elapsed time, cost, then the blockers.
 export function cardMeta(row: EpicDetailRow, ctx: RowContext): string {
+  if (row.rebase_label) return row.rebase_label
   if (isAsking(row)) return "needs answer"
   if (isCancelled(row)) return "cancelled"
   if (isDoneOrCancelled(row)) return doneMeta(row, ctx)

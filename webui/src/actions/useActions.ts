@@ -36,6 +36,10 @@ import {
   postEpicCreatePR,
   postEpicMarkMerged,
   postEpicMerge,
+  postEpicRebase,
+  postEpicRebasePushAgain,
+  postEpicRebaseResume,
+  postEpicRebaseTryAgain,
   postQueueAdd,
   type PostEpicWrite,
 } from "../epics/queue"
@@ -83,6 +87,10 @@ export interface ActionWriters extends ItemWriters {
   queue: PostEpicWrite
   merge: PostEpicWrite
   createPr: PostEpicWrite
+  rebase: PostEpicWrite
+  rebaseTryAgain: PostEpicWrite
+  rebaseResume: PostEpicWrite
+  rebasePushAgain: PostEpicWrite
   openDesign: OpenFlow
   deleteDesign: DeleteDesign
   recover: PostRecover
@@ -110,6 +118,10 @@ const defaults: ActionWriters = {
   queue: postQueueAdd,
   merge: postEpicMerge,
   createPr: postEpicCreatePR,
+  rebase: postEpicRebase,
+  rebaseTryAgain: postEpicRebaseTryAgain,
+  rebaseResume: postEpicRebaseResume,
+  rebasePushAgain: postEpicRebasePushAgain,
   openDesign: postOpenDesign,
   deleteDesign: postDeleteDesign,
   recover: postRecover,
@@ -472,6 +484,29 @@ export function useActions(entity: Entity | undefined, ctx: ActionContext) {
         return void run(() => w.unstar(e.key))
       case "stop":
         return runStop(decl, e, ask)
+      case "rebase":
+      case "rebase-push-again":
+        return ask(decl, e, {
+          confirmLabel: decl.label,
+          title: decl.id === "rebase" ? `Rebase ${e.name} on main?` : `Push ${e.name} again?`,
+          body: { lines: [] },
+          prepare: async () => {
+            const res = (await decl.confirm.prepare!(e)) as Refusable
+            if (res.refused) return { ...res, refused: true as const }
+            return decl.confirm.body!(e, res)
+          },
+          onConfirm: () =>
+            (decl.id === "rebase" ? w.rebase : w.rebasePushAgain)({ address: e.key, state: "" }),
+        })
+      case "rebase-try-again":
+        return epicWrite(w.rebaseTryAgain, e)
+      case "rebase-resume-without":
+        return ask(decl, e, {
+          confirmLabel: decl.label,
+          title: `Resume ${e.name} without rebasing?`,
+          body: decl.confirm.body!(e, undefined),
+          onConfirm: () => epicWrite(w.rebaseResume, e),
+        })
       case "mark-merged":
         return ask(decl, e, {
           confirmLabel: "Mark as merged",

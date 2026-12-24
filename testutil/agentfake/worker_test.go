@@ -342,7 +342,7 @@ func TestResolveConflict_ResolvesAStoppedRebase(t *testing.T) {
 
 func TestResolveConflict_FailsAndLeavesTheConflictWhenToldTo(t *testing.T) {
 	branch := stoppedRebase(t)
-	cfg := WorkerConfig{Behaviour: map[string]string{ResolveFailKey(branch): BehaviourResolveFail}}
+	cfg := WorkerConfig{Behaviour: map[string]string{ResolveKey(branch): BehaviourResolveFail}}
 	if err := ResolveConflict(cfg); err == nil {
 		t.Fatal("the resolver succeeded, want a failure")
 	}

@@ -582,6 +582,7 @@ function Row({
     kind,
     workspace: active,
     holdRefusal: row.holdRefusal,
+    rebaseOffer: row.rebaseOffer,
     held: row.held,
     starred: row.starred,
     map: row.map,

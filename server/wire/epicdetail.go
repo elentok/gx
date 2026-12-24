@@ -40,9 +40,7 @@ type EpicDetailRow struct {
 	// LongTicketTurns and LongTicketThreshold feed the Long-running badge; both are 0 when unmarked.
 	LongTicketTurns     int `json:"long_ticket_turns,omitempty"`
 	LongTicketThreshold int `json:"long_ticket_threshold,omitempty"`
-	// Elapsed is in seconds and set once the ticket merges; a running row ticks
-	// on the client from ClaimedAt. On a map row it is the done time minus the
-	// claim time, absent when either is unset.
+	// Elapsed (seconds) is set on merge, running rows tick from ClaimedAt; on a map row it is done minus claim.
 	Elapsed int     `json:"elapsed,omitempty"`
 	Cost    float64 `json:"cost,omitempty"`
 	// HadCodex marks a ticket with a Codex session; its Cost covers only the Claude part.
@@ -65,8 +63,9 @@ type EpicDetailRow struct {
 	FixPrompt string `json:"fix_prompt,omitempty"`
 	// Current and Blocked are set on a map epic's rows: Current is the claimed
 	// ticket, else the frontier one; Blocked is an open ticket with unresolved blockers.
-	Current bool `json:"current,omitempty"`
-	Blocked bool `json:"blocked,omitempty"`
+	Current     bool   `json:"current,omitempty"`
+	Blocked     bool   `json:"blocked,omitempty"`
+	RebaseLabel string `json:"rebase_label,omitempty"` // where the rebase onto main left it
 	// FollowUps are the follow-ups a Ready epic's ticket was made from.
 	FollowUps []EpicFollowUp `json:"follow_ups,omitempty"`
 	// HarnessLabel is set on a loop epic's open, blocked and claimed rows.
@@ -158,7 +157,8 @@ type EpicDetail struct {
 	Stopping       []stopping.StoppingTicket      `json:"stopping,omitempty"`
 	Rebase         *rebaseprogress.RebaseProgress `json:"rebase,omitempty"`           // nil unless a rebase onto main runs
 	OldBaseTickets []string                       `json:"old_base_tickets,omitempty"` // tickets a rebase left on the old base
-	Queued         bool                           `json:"queued"`                     // holds a queue item; a Waiting epic not queued waits for no slot
+	RebasePanel    *rebaseprogress.RebasePanel    `json:"rebase_panel,omitempty"`
+	Queued         bool                           `json:"queued"` // holds a queue item; a Waiting epic not queued waits for no slot
 	// FollowUpActions is set on a Ready epic that is open and was never queued:
 	// only then do Close and Move apply to its follow-ups.
 	FollowUpActions bool   `json:"follow_up_actions,omitempty"`
@@ -168,8 +168,7 @@ type EpicDetail struct {
 	MergeBlockReason string `json:"land_block_reason,omitempty"`
 	// MergeBlockFiles is every file a dirty-trunk pause names; the reason caps its list.
 	MergeBlockFiles []string `json:"land_block_files,omitempty"`
-	// Actions are the verbs of a Merge blocked epic's pause, from the pause-to-verb
-	// table, in display order.
+	// Actions are a Merge blocked epic's pause verbs (pause-to-verb table), in display order.
 	Actions []string `json:"actions,omitempty"`
 	// ActionInfo gives each entry of Actions its button label and tooltip.
 	ActionInfo map[string]ActionInfo `json:"action_info,omitempty"`
@@ -185,13 +184,13 @@ type EpicDetail struct {
 	// Retro is the epic's own Retro, absent when there is none.
 	Retro *epicslice.Retro `json:"retro,omitempty"`
 	// Blockers are the epics this one waits on, as in EpicListRow.Blockers.
-	Blockers []EpicBlocker `json:"blockers,omitempty"`
+	Blockers    []EpicBlocker               `json:"blockers,omitempty"`
+	RebaseOffer *rebaseprogress.RebaseOffer `json:"rebase_offer,omitempty"`
 	// BackLink names the Milestone a Design or its -impl epic belongs to.
 	BackLink `tstype:",extends"`
 	// RingProgress is a map epic's Design progress in percent, as on the Design card.
 	RingProgress int `json:"ring_progress,omitempty"`
-	// DesignSection is a map epic's own Design card section, which the page's tone
-	// reads even when a joined card shows the -impl epic instead.
+	// DesignSection is a map's own card section, read for the page tone even when the card shows -impl.
 	DesignSection CardSection `json:"design_section,omitempty"`
 	// Working is set while the epic works, by the same rule as the card: a map while its Design works, a loop in a state with a working word.
 	Working bool `json:"working,omitempty"`

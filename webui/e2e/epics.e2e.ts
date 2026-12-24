@@ -1,6 +1,6 @@
 import { createECDH, randomBytes } from "node:crypto"
 import { readFile } from "node:fs/promises"
-import type { Locator } from "@playwright/test"
+import type { Locator, Page } from "@playwright/test"
 import {
   blockEvents,
   card,
@@ -18,6 +18,151 @@ import { CACHE_PREFIX } from "../src/pwa/workerCore"
 
 // The PWA steps of flow 2 need a registered worker, which only registers with the fixture's untrusted root ignored.
 test.use({ serviceWorkers: "allow", launchOptions: { args: ["--ignore-certificate-errors"] } })
+
+// The step of flow 2 that needs feature branches, which the mixed scenario has none of.
+async function rebaseOnMainMenus(page: Page) {
+  const menu = page.getByRole("menu", nav("More actions"))
+  const open = async (address: string) => {
+    await page.evaluate((hash) => (location.hash = hash), `#/e/${address}`)
+    await expect(page.locator("[data-main-heading]")).toHaveText(new RegExp(address.split(":")[1]))
+    await page.getByTestId("page-header-actions").getByRole("button", nav("More actions")).click()
+    await expect(menu.getByRole("menuitem", nav("Copy ID"))).toBeVisible()
+  }
+  const close = async () => {
+    // Escape pressed before the menu takes focus is lost.
+    await expect(menu).toBeFocused()
+    await page.keyboard.press("Escape")
+    await expect(menu).toHaveCount(0)
+  }
+  const rebase = menu.getByRole("menuitem", { name: /^Rebase on main/ })
+
+  await open("gx:slow-tests")
+  // The epic is queued and has an open PR, so Hold is greyed and the PR items show.
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "Open PR",
+    /^Move to workspace/,
+    "Star",
+    /^Hold/,
+    "Rebase on main",
+    "Mark as merged",
+    "Archive",
+    "Copy ID",
+  ])
+  await expect(rebase).toBeEnabled()
+  await close()
+  for (const address of ["demo:merging", "demo:stacked"]) {
+    await open(address)
+    await expect(rebase).toBeDisabled()
+    // The reason line follows the label.
+    await expect(rebase).toHaveText(/^Rebase on main.+/)
+    await close()
+  }
+  await open("demo:no-branch")
+  await expect(rebase).toHaveCount(0)
+  await close()
+
+  const dialog = page.getByRole("alertdialog")
+  const confirms = async (address: string, text: string | RegExp, forcePushes: boolean) => {
+    await open(address)
+    await rebase.click()
+    await expect(dialog).toContainText(text)
+    await expect(dialog.getByText(/force-pushes origin\//)).toHaveCount(forcePushes ? 1 : 0)
+    await page.keyboard.press("n")
+    await expect(dialog).toHaveCount(0)
+  }
+  await confirms(
+    "demo:running",
+    /stops 2 agents.*3 ticket branches.*01.*\(running\).*02.*\(running\).*03/s,
+    false,
+  )
+  await confirms("demo:pr", "stops 2 agents", true)
+  await confirms("demo:pushed-no-pr", "No agents are running.", true)
+  await confirms("demo:idle", "No agents are running.", false)
+  // The two screens of the stored mock: agents and a PR, then one idle ticket branch.
+  await confirms("gx:slow-tests", /stops 2 agents.*3 ticket branches.*which updates the PR/s, true)
+  await confirms("gx-idle:slow-tests", "1 ticket branch on main", false)
+}
+
+async function startRebase(page: Page, address: string) {
+  await page.evaluate((hash) => (location.hash = hash), `#/e/${address}`)
+  await expect(page.locator("[data-main-heading]")).toHaveText(new RegExp(address.split(":")[1]))
+  await page.getByTestId("page-header-actions").getByRole("button", nav("More actions")).click()
+  await page.getByRole("menuitem", { name: /^Rebase on main/ }).click()
+  // A click waits out the preview: the `y` key is ignored while the confirm is still preparing.
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: /^Rebase on main/ })
+    .click()
+}
+
+// The fixture holds the conflict agent of both epics, so each rebase stays at its step.
+async function rebaseOnMainRuns(page: Page) {
+  const status = page.locator('[data-mock-part="status"]')
+  const panel = page.locator('[data-mock-part="panel"]')
+  const start = async (address: string, step: number) => {
+    await startRebase(page, address)
+    await expect(status).toHaveText(`Rebasing on main · step ${step} of 4`)
+  }
+
+  await start("demo:running", 3)
+  await expect(panel.getByRole("listitem")).toHaveText([
+    /✓.*Stopped 2 agents, saved their edits/,
+    /✓.*Rebased running on main/,
+    /●.*Rebasing ticket branches · 1 of 3.*A conflict agent is fixing a conflict/,
+    /○.*Resume agents/,
+  ])
+  await start("demo:conflict-feature", 2)
+  await expect(panel.getByRole("listitem")).toHaveText([
+    /✓.*Stopped .*saved (its|their) edits/,
+    /●.*Rebasing conflict-feature on main.*A conflict agent is fixing a conflict/,
+    /○.*Rebase ticket branches/,
+    /○.*Resume agents/,
+  ])
+}
+
+// The stored mock's screens: a running card, a failed card and a finished page
+// with one ticket left on the old base.
+async function rebaseOnMainOutcomes(page: Page) {
+  const epicCard = (project: string) =>
+    page.locator(`[data-kind][data-page-item="${project}:slow-tests"]`)
+  const onEpics = () => page.evaluate(() => (location.hash = "#/epics"))
+
+  await startRebase(page, "gx-rebasing:slow-tests")
+  await onEpics()
+  const running = epicCard("gx-rebasing")
+  await expect(running.getByTestId("status")).toHaveText("Rebasing on main · step 3 of 4")
+  await expect(running.getByTestId("footer")).toHaveCount(0)
+
+  await startRebase(page, "gx-failed:slow-tests")
+  await onEpics()
+  const failed = epicCard("gx-failed")
+  await expect(failed.getByTestId("status")).toHaveText("Rebase on main failed")
+  await expect(failed.getByTestId("footer").getByRole("button")).toHaveText([
+    "Try again",
+    "Resume without rebasing",
+  ])
+
+  const panel = page.locator('[data-mock-part="panel"]')
+  await page.evaluate(() => (location.hash = "#/e/gx-failed:slow-tests"))
+  await expect(page.locator('[data-mock-part="status"]')).toHaveText("Rebase on main failed")
+  await expect(panel).toContainText("Restored every branch")
+  await panel.getByRole("button", { name: "Resume without rebasing" }).click()
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Resume without rebasing" })
+    .click()
+  await expect(panel).toContainText("Last rebase on main")
+  await expect(panel).toContainText("Not rebased: the epic kept the old code")
+  await expect(panel.getByRole("button")).toHaveCount(0)
+
+  await startRebase(page, "gx-old-base:slow-tests")
+  // Both pages have a panel titled "Last rebase on main", so wait for the new page first.
+  await expect(panel).toContainText("Rebased ticket branches · 2 of 3")
+  await expect(panel).toContainText("Last rebase on main")
+  await expect(panel).toContainText("Rebased ticket branches · 2 of 3")
+  await expect(panel).toContainText("06 Add soak run is still on the old base")
+  await expect(page.getByText("running · old base")).toBeVisible()
+}
 
 test("2. Epic looks right", async ({ page, start, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"])
@@ -285,6 +430,19 @@ test("2. Epic looks right", async ({ page, start, context }) => {
     await expect(retrying).toBeVisible({ timeout: 60_000 })
     await expect(retrying).toHaveCount(0, { timeout: 60_000 })
   })
+
+  await test.step("Rebase on main: offered, greyed with a reason, or absent", async () => {
+    await start("rebase-on-main")
+    await rebaseOnMainMenus(page)
+  })
+
+  await test.step("Rebase on main: status line and steps panel while it runs", async () => {
+    await rebaseOnMainRuns(page)
+  })
+
+  await test.step("Rebase on main: running and failed cards, finished old-base page", async () => {
+    await rebaseOnMainOutcomes(page)
+  })
 })
 
 // Its own flow: with the other steps it ran close to the 45 s limit.
@@ -329,6 +487,8 @@ test("2. Epic PWA: Force refresh and cold open", async ({ page, start, context }
       "demo:mixed-epic",
       "--slug",
       "pwa-outside",
+      // The fixture epic has no checkout for the claim lint to read.
+      "--allow-claim-misses",
       "--body",
       "# pwa outside\n\n## What to build\n\nx",
     )
@@ -711,4 +871,69 @@ test("276. Waiting epic", async ({ page, start }) => {
   )
   await expect(picker.getByRole("button", { name: /☐ waits-on-alignment-impl/ })).toBeVisible()
   expect(await blockedBy()).toBe(before)
+})
+
+test("280. Rebase on main: confirm, rebase, fail, try again, resume without rebasing", async ({
+  page,
+  start,
+}) => {
+  const fixture = await start("rebase-on-main")
+  const status = page.locator('[data-mock-part="status"]')
+  const panel = page.locator('[data-mock-part="panel"]')
+  const dialog = page.getByRole("alertdialog")
+  const rebaseState = (epic: string) => async () => {
+    const shown = await fixture.cli("tickets", "show", `demo:${epic}`)
+    return /^rebase_state: (\S+)/m.exec(shown)?.[1] ?? ""
+  }
+  const open = async (epic: string) => {
+    await page.evaluate((hash) => (location.hash = hash), `#/e/demo:${epic}`)
+    await expect(page.locator("[data-main-heading]")).toHaveText(new RegExp(epic))
+  }
+
+  await open("running")
+  await page.getByTestId("page-header-actions").getByRole("button", nav("More actions")).click()
+  const items = page.getByRole("menu", nav("More actions")).getByRole("menuitem")
+  const rebase = items.filter({ hasText: /^Rebase on main/ })
+  await expect(rebase).toBeEnabled()
+  await expect
+    .poll(async () => {
+      const texts = await items.allInnerTexts()
+      return texts[texts.findIndex((t) => t.startsWith("Hold")) + 1]
+    })
+    .toBe("Rebase on main")
+  await rebase.click()
+  await expect(dialog).toContainText("Rebase running on main?")
+  await expect(dialog).toContainText(/01.*\(running\).*02.*\(running\).*03/s)
+  await dialog.getByRole("button", { name: /^Rebase on main/ }).click()
+
+  await expect(status).toHaveText("Rebasing on main · step 3 of 4")
+  await expect(panel.getByRole("listitem")).toHaveCount(4)
+  await expect.poll(rebaseState("running")).toBe("rebasing")
+  await fixture.release()
+  await expect(panel).toContainText("Last rebase on main")
+  await expect.poll(rebaseState("running")).toBe("")
+  await expect(status.filter({ hasText: /Rebas/ })).toHaveCount(0)
+
+  const failures = async () => {
+    const log = await fixture.cli("tickets", "filter-run-log", "demo:failed")
+    return log.match(/rebase-failed/g)?.length ?? 0
+  }
+  const expectFailed = async (times: number) => {
+    await expect.poll(failures).toBe(times)
+    await expect(status).toHaveText("Rebase on main failed")
+    await expect.poll(rebaseState("failed")).toBe("failed")
+    await expect(panel).toContainText("Not started")
+    await expect(panel).toContainText("Restored every branch")
+  }
+  await startRebase(page, "demo:failed")
+  await expectFailed(1)
+  await page.getByRole("button", nav("Try again")).click()
+  await expectFailed(2)
+
+  await page.getByRole("button", nav("Resume without rebasing")).click()
+  await dialog.getByRole("button", { name: /^Resume without rebasing/ }).click()
+  await expect(panel).toContainText("Not rebased: the epic kept the old code")
+  await expect(panel).toContainText("Last rebase on main")
+  await expect.poll(rebaseState("failed")).toBe("")
+  await expect(status.filter({ hasText: /failed/ })).toHaveCount(0)
 })

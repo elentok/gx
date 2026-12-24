@@ -114,7 +114,14 @@ function Label({ item }: { item: ItemBase }) {
     <>
       <Text as="span">{item.label}</Text>
       {hint && (
-        <Text as="span" fontSize="xs" fontWeight="400" color="text.muted">
+        <Text
+          as="span"
+          fontSize="xs"
+          fontWeight="400"
+          color="text.muted"
+          // The mock check skips the reason's wording: it comes from the server.
+          data-mock-sample={(item as ActionItem).mockPart === "rebase-item" || undefined}
+        >
           {hint}
         </Text>
       )}

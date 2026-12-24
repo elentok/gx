@@ -18,6 +18,18 @@ import type {
   SessionInfo,
   Workspace,
 } from "../generated/server"
+import {
+  PanelAbandoned,
+  PanelFailed,
+  PanelFinished,
+  PanelRunning,
+  StepDone,
+  StepFailed,
+  StepNotStarted,
+  StepPending,
+  StepRunning,
+  type RebasePanel,
+} from "../generated/rebaseprogress"
 import { stubResolveFetch } from "../files/stubResolver.testutil"
 import { archiveHref, routePath } from "../hrefs"
 import { appRoutes } from "../routes"
@@ -1631,6 +1643,31 @@ test("a queued epic's Hold is disabled", async () => {
   expect(hold.getAttribute("aria-disabled") ?? hold.hasAttribute("data-disabled")).toBeTruthy()
 })
 
+test("More actions and the sidebar row offer Rebase on main, greyed with the server's reason", async () => {
+  const offer = { reason: "wire reason" }
+  render(
+    "/e/gx:blog-impl",
+    [row("blog-impl", { workspace: "Work", rebase_offer: offer })],
+    "loop",
+    {
+      workspaces: spaces,
+      detail: { rebase_offer: offer },
+    },
+  )
+  await screen.findByRole("heading", { level: 1 })
+  expect(await menuLabels()).toContain("Rebase on mainwire reason")
+  cleanup()
+  render("/e/gx:blog-impl", [row("blog-impl", { workspace: "Work", rebase_offer: {} })], "loop", {
+    workspaces: spaces,
+  })
+  const rowButton = async () =>
+    (await screen.findAllByRole("button", { name: "More actions" })).find((b) =>
+      b.closest("aside"),
+    )!
+  fireEvent.click(await waitFor(rowButton))
+  expect(await screen.findByRole("menuitem", { name: "Rebase on main" })).toBeTruthy()
+})
+
 test("a queued epic has Remove from queue and a not queued one has none", async () => {
   render("/e/gx:blog-impl", [row("blog-impl")], "loop", { detail: { queued: true } })
   expect(await screen.findByRole("button", { name: "Remove from queue" })).toBeTruthy()
@@ -2820,5 +2857,347 @@ describe("the mock review strip", () => {
     await screen.findByText("01")
     expect(screen.queryByRole("link", { name: "Review mocks" })).toBeNull()
     expect(asked).not.toHaveBeenCalled()
+  })
+})
+
+describe("the epic page while a rebase onto main runs", () => {
+  const titles = [
+    "Stop agents and save their edits",
+    "Rebase the feature branch",
+    "Rebase ticket branches",
+    "Resume agents",
+  ]
+  const panelOf = (now: number, subLines: Record<number, string> = {}): RebasePanel => ({
+    state: PanelRunning,
+    status: `Rebasing on main · step ${now + 1} of 4`,
+    steps: titles.map((title, i) => ({
+      title: i === 2 && now === 2 ? `${title} · 1 of 2` : title,
+      state: i < now ? StepDone : i === now ? StepRunning : StepPending,
+      sub_line: subLines[i],
+    })),
+  })
+  const labelled = (id: string, rebase_label: string) => ({
+    address: `gx:blog/${id}`,
+    title: `Ticket ${id}`,
+    rendered_status: "claimed",
+    rebase_label,
+  })
+  const show = (detail: Partial<EpicDetail>) =>
+    render("/e/gx:blog", [], "loop", {
+      detail: { state: "paused", cost_total: 1.42, agent_time: 720, wall_clock: 300, ...detail },
+    })
+  const stepLines = async () => {
+    await screen.findByTestId("stats-line")
+    const panel = document.querySelector<HTMLElement>('[data-mock-part="panel"]')
+    expect(panel?.textContent).toContain("Rebase on main")
+    return within(panel!)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent)
+  }
+
+  test("shows the step in the stats line, the panel and the ticket rows", async () => {
+    show({
+      total: 3,
+      rebase_panel: panelOf(2, { 2: "05 Add soak run" }),
+      rows: [
+        labelled("03", "stopped"),
+        labelled("04", "rebased · resumes after"),
+        labelled("05", "rebasing"),
+      ] as unknown as EpicDetail["rows"],
+    })
+    expect(await stepLines()).toEqual([
+      "✓Stop agents and save their edits",
+      "✓Rebase the feature branch",
+      "●Rebase ticket branches · 1 of 2" + "05 Add soak run",
+      "○Resume agents",
+    ])
+    expect(await statsOf()).toBe("Rebasing on main · step 3 of 4 · $1.42 · 12m agent time")
+    const metas = [...document.querySelectorAll("[data-meta]")].map((m) => m.textContent)
+    expect(metas).toEqual(["stopped", "rebased · resumes after", "rebasing"])
+    expect(screen.queryByRole("img", { name: "Running" })).toBeNull()
+    expect(screen.queryByRole("button", { name: /Resume/ })).toBeNull()
+  })
+
+  test("colours the status in the waiting tone", async () => {
+    const statusOf = async (detail: Partial<EpicDetail>) => {
+      show(detail)
+      const line = await screen.findByTestId("stats-line")
+      const status = line.querySelector('[data-mock-part="status"]') as HTMLElement
+      const got = { text: status.textContent, color: getComputedStyle(status).color }
+      cleanup()
+      return got
+    }
+    const waiting = await statusOf({ state: "awaiting-merge" })
+    expect(await statusOf({ rebase_panel: panelOf(2) })).toEqual({
+      text: "Rebasing on main · step 3 of 4",
+      color: waiting.color,
+    })
+  })
+
+  test("shows the conflict agent under the feature branch step", async () => {
+    show({ rebase_panel: panelOf(1, { 1: "A conflict agent is fixing a conflict" }) })
+    expect((await stepLines())[1]).toBe(
+      "●Rebase the feature branch" + "A conflict agent is fixing a conflict",
+    )
+  })
+
+  test("shows the merge wait on step 1 only while it is set", async () => {
+    show({ rebase_panel: panelOf(0, { 0: "Waiting for a ticket merge to finish" }) })
+    expect((await stepLines())[0]).toBe(
+      "●Stop agents and save their edits" + "Waiting for a ticket merge to finish",
+    )
+    cleanup()
+    show({ rebase_panel: panelOf(0) })
+    expect((await stepLines())[0]).toBe("●Stop agents and save their edits")
+  })
+
+  test("leaves only Costs in the actions row", async () => {
+    const actionsOf = async (detail: Partial<EpicDetail>) => {
+      show({ queueable: true, shows_view_diff: true, diff_base: "a1", diff_tip: "b2", ...detail })
+      await screen.findByTestId("stats-line")
+      const row = document.querySelector('[data-mock-part="actions"]')!
+      const got = [...row.querySelectorAll("a, button")].map((el) => el.textContent)
+      cleanup()
+      return got
+    }
+    expect(await actionsOf({})).toEqual(["View diff", "Costs", "Queue"])
+    expect(await actionsOf({ rebase_panel: panelOf(2) })).toEqual(["Costs"])
+  })
+
+  test("a finished rebase with a ticket on the old base keeps its panel and row label", async () => {
+    const step = (title: string, sub_line?: string) => ({ title, state: StepDone, sub_line })
+    show({
+      state: "running",
+      total: 1,
+      old_base_tickets: ["06"],
+      rebase_panel: {
+        state: PanelFinished,
+        title: "Last rebase on main",
+        steps: [
+          step("Rebased ticket branches · 2 of 3", "06 Add soak run is still on the old base"),
+        ],
+      },
+      rows: [labelled("06", "running · old base")] as unknown as EpicDetail["rows"],
+    })
+    await screen.findByTestId("stats-line")
+    const panel = document.querySelector<HTMLElement>('[data-mock-part="panel"]')
+    expect(panel?.textContent).toBe(
+      "Last rebase on main✓Rebased ticket branches · 2 of 306 Add soak run is still on the old base",
+    )
+    expect(screen.getByRole("img", { name: "Running" })).toBeTruthy()
+    expect(document.querySelector("[data-meta]")?.textContent).toBe("running · old base")
+    expect(screen.queryByRole("button", { name: /Resume/ })).toBeNull()
+  })
+
+  test("a clean finished rebase keeps its panel and the pause status", async () => {
+    show({ rebase_panel: { state: PanelFinished, title: "Last rebase on main", steps: [] } })
+    expect(await statsOf()).toContain("Paused")
+    expect(document.querySelector('[data-mock-part="panel"]')?.textContent).toBe(
+      "Last rebase on main",
+    )
+  })
+
+  const skipped = (title: string) => ({ title, state: StepNotStarted, sub_line: "Not started" })
+  const failedSteps = [
+    { title: "Stopped the agents and saved their edits", state: StepDone },
+    { title: "Rebase the feature branch", state: StepFailed },
+    skipped("Rebase ticket branches"),
+    skipped("Resume agents"),
+  ]
+  const stayPaused = "The epic stays paused until you try again or resume without rebasing"
+  const failedDetail: Partial<EpicDetail> = {
+    total: 1,
+    rebase_panel: {
+      state: PanelFailed,
+      status: "Rebase on main failed",
+      steps: [
+        ...failedSteps,
+        { title: "Restored every branch", state: StepDone, sub_line: stayPaused },
+      ],
+    },
+    rows: [labelled("03", "stopped")] as unknown as EpicDetail["rows"],
+  }
+  const failedLines = [
+    "✓Stopped the agents and saved their edits",
+    "✕Rebase the feature branch",
+    "–Rebase ticket branchesNot started",
+    "–Resume agentsNot started",
+  ]
+  const exitButtons = () =>
+    screen.queryAllByRole("button", { name: /^(Try again|Resume without rebasing)$/ })
+
+  test("a failed rebase marks the failed step and offers its two exits", async () => {
+    show(failedDetail)
+    expect(await stepLines()).toEqual([...failedLines, `✓Restored every branch${stayPaused}`])
+    expect(await statsOf()).toContain("Rebase on main failed")
+    expect(document.querySelector("[data-meta]")?.textContent).toBe("stopped")
+    expect(exitButtons().map((b) => [b.textContent, b.getAttribute("data-emphasis")])).toEqual([
+      ["Try again", "main"],
+      ["Resume without rebasing", "secondary"],
+    ])
+    const actions = document.querySelector('[data-mock-part="actions"]')!
+    expect([...actions.querySelectorAll("a, button")].map((el) => el.textContent)).toEqual([
+      "Costs",
+    ])
+  })
+
+  test("Try again posts with no confirm, and Resume without rebasing asks first", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }))
+    vi.stubGlobal("fetch", fetchMock)
+    try {
+      show(failedDetail)
+      const posted = (path: string) =>
+        (fetchMock.mock.calls as unknown[][]).filter(([url]) => url === `/v1/epics/${path}`)
+      const click = async (name: string) =>
+        fireEvent.click(await screen.findByRole("button", { name }))
+
+      await click("Try again")
+      await waitFor(() => expect(posted("rebase-try-again")).toHaveLength(1))
+      expect(screen.queryByRole("alertdialog")).toBeNull()
+
+      await waitFor(() => expect(exitButtons()[1]).toHaveProperty("disabled", false))
+      await click("Resume without rebasing")
+      let confirm = await screen.findByRole("alertdialog")
+      expect(confirm.textContent).toContain("blog keeps running on the old code.")
+      fireEvent.click(within(confirm).getByRole("button", { name: /^Cancel/ }))
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+      expect(posted("rebase-resume-without")).toHaveLength(0)
+
+      await click("Resume without rebasing")
+      confirm = await screen.findByRole("alertdialog")
+      fireEvent.click(within(confirm).getByRole("button", { name: /^Resume without rebasing/ }))
+      await waitFor(() => expect(posted("rebase-resume-without")).toHaveLength(1))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  const notPushed = "Not pushed: someone pushed to the branch"
+  const finishedSteps = [{ title: "Resumed agents", state: StepDone }]
+  const refusedPush: Partial<EpicDetail> = {
+    state: "running",
+    rebase_panel: {
+      state: PanelFinished,
+      title: "Last rebase on main",
+      push_again: true,
+      steps: [...finishedSteps, { title: notPushed, state: StepFailed }],
+    },
+  }
+  const pushButton = () => screen.queryByRole("button", { name: "Push again" })
+  // A finished panel is titled "Last rebase on main", which stepLines does not match.
+  const pushLines = async () => {
+    await screen.findByTestId("stats-line")
+    return [...document.querySelectorAll('[data-mock-part="panel"] li')].map((li) => li.textContent)
+  }
+  const theirs = ["a1b2c3d Fix flaky timeout (Dana)", "e4f5a6b Bump retry count (Dana)"]
+  // The preview answers with `commits`; the push answers with `push`.
+  const stubPush = (commits: string[], push: object = {}) => {
+    const fetchMock = vi.fn(
+      async (url: string) =>
+        new Response(
+          JSON.stringify(url.endsWith("rebase-push-preview") ? { remote_commits: commits } : push),
+          { status: 200 },
+        ),
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    return () => fetchMock.mock.calls.filter(([url]) => url === "/v1/epics/rebase-push-again")
+  }
+  const openPushConfirm = async () => {
+    fireEvent.click(await screen.findByRole("button", { name: "Push again" }))
+    const confirm = await screen.findByRole("alertdialog")
+    await waitFor(() => expect(confirm.textContent).toContain("Someone pushed"))
+    return confirm
+  }
+
+  test("a refused push offers Push again, and a pushed one does not", async () => {
+    show(refusedPush)
+    expect(await pushLines()).toEqual(["✓Resumed agents", `✕${notPushed}`])
+    expect(pushButton()?.getAttribute("data-emphasis")).toBe("secondary")
+    expect(exitButtons()).toHaveLength(0)
+    cleanup()
+    show({
+      state: "running",
+      rebase_panel: {
+        state: PanelFinished,
+        title: "Last rebase on main",
+        steps: [...finishedSteps, { title: "Pushed", state: StepDone }],
+      },
+    })
+    await screen.findByTestId("stats-line")
+    expect(document.querySelector('[data-mock-part="panel"]')?.textContent).toBe(
+      "Last rebase on main✓Resumed agents✓Pushed",
+    )
+    expect(pushButton()).toBeNull()
+  })
+
+  test("Push again lists the remote commits and posts only on confirm", async () => {
+    const pushed = stubPush(theirs)
+    try {
+      show(refusedPush)
+      let confirm = await openPushConfirm()
+      expect(confirm.textContent).toContain("Push blog again?")
+      expect(confirm.textContent).toContain(
+        "Someone pushed 2 commits to blog after your last push. They are not on your local branch.",
+      )
+      expect(confirm.textContent).toContain(
+        "gx force-pushes blog with --force-with-lease and overwrites these commits. Bring them into the branch yourself first if you want to keep them.",
+      )
+      expect(
+        within(confirm)
+          .getAllByRole("listitem")
+          .map((li) => li.textContent),
+      ).toEqual(theirs)
+      expect(within(confirm).getByRole("button", { name: /^Cancel/ }).textContent).toBe("Cancel n")
+      expect(within(confirm).getByRole("button", { name: /^Push again/ }).textContent).toBe(
+        "Push again y",
+      )
+      fireEvent.click(within(confirm).getByRole("button", { name: /^Cancel/ }))
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+      expect(pushed()).toHaveLength(0)
+
+      confirm = await openPushConfirm()
+      fireEvent.click(within(confirm).getByRole("button", { name: /^Push again/ }))
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+      expect(pushed()).toHaveLength(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  test("one remote commit is named in the singular, and a refused push changes nothing", async () => {
+    stubPush(theirs.slice(0, 1), { refused: true, message: "the push was refused: stale info" })
+    try {
+      show(refusedPush)
+      const confirm = await openPushConfirm()
+      expect(confirm.textContent).toContain(
+        "Someone pushed 1 commit to blog after your last push. It is not on your local branch.",
+      )
+      expect(confirm.textContent).toContain("overwrites this commit. Bring it into")
+      fireEvent.click(within(confirm).getByRole("button", { name: /^Push again/ }))
+      await waitFor(() => expect(confirm.textContent).toContain("the push was refused"))
+      fireEvent.click(within(confirm).getByRole("button", { name: /^Cancel/ }))
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+      expect(await pushLines()).toEqual(["✓Resumed agents", `✕${notPushed}`])
+      expect(pushButton()).toBeTruthy()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  test("an abandoned rebase keeps its panel and has no buttons", async () => {
+    const last = "Not rebased: the epic kept the old code"
+    show({
+      state: "running",
+      rebase_panel: {
+        state: PanelAbandoned,
+        title: "Last rebase on main",
+        steps: [...failedSteps, { title: last, state: StepNotStarted }],
+      },
+    })
+    await screen.findByTestId("stats-line")
+    const panel = document.querySelector<HTMLElement>('[data-mock-part="panel"]')
+    expect(panel?.textContent).toBe(`Last rebase on main${failedLines.join("")}–${last}`)
+    expect(await statsOf()).toContain("Running")
+    expect(exitButtons()).toHaveLength(0)
   })
 })

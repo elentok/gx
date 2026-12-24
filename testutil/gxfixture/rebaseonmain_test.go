@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
@@ -55,6 +58,43 @@ func TestRebaseOnMain_ConflictAndChainShapesHaveTheirBranchState(t *testing.T) {
 		if merged, err := git.IsAncestor(r.Repo(), c[0], c[1]); err != nil || !merged {
 			t.Errorf("%s is not cut from %s (ancestor=%v, err=%v)", c[1], c[0], merged, err)
 		}
+	}
+}
+
+func TestRebaseOnMain_RefusedShapeHasItsPanelAndRemoteCommits(t *testing.T) {
+	r := start(t, "rebase-on-main")
+
+	for _, id := range []string{"04", "05"} {
+		r.WaitStatus(t, "gx-refused:slow-tests/"+id, "claimed")
+	}
+	var d wire.EpicDetail
+	var err error
+	testutil.Poll(30*time.Second, 100*time.Millisecond, func() bool {
+		d, err = apiclient.New(r.Socket).Reads.EpicDetail(context.Background(), "gx-refused:slow-tests")
+		return err != nil || d.State == wire.EpicStateRunning
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.State != wire.EpicStateRunning {
+		t.Errorf("state = %q, want %q", d.State, wire.EpicStateRunning)
+	}
+	p := d.RebasePanel
+	if p == nil || !p.PushAgain || len(p.Steps) != 5 || p.Steps[2].Title != "Rebased ticket branches · 3 of 3" {
+		t.Errorf("rebase panel = %+v, want a refused push after 3 of 3 ticket branches", p)
+	}
+
+	if !d.Queued {
+		t.Error("the refused epic is not queued, so its header does not read Running")
+	}
+
+	own := filepath.Join(r.Root(), "gx-refused-repo")
+	out, _, err := git.Run(own, nil, "log", "--format=%s (%an)", "slow-tests..origin/slow-tests")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.TrimSpace(out), "Bump retry count (Dana)\nFix flaky timeout (Dana)"; got != want {
+		t.Errorf("commits only on origin = %q, want %q", got, want)
 	}
 }
 

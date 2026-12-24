@@ -57,6 +57,15 @@ func (s *Epics) EpicSummaries(all []wire.TicketInfo) []wire.EpicSummary {
 		}
 		sum.Blockers = s.blockersOf(root.Project, e, epicsByName(projEpics))
 		sum.Stopping = stopping
+		if s.RebaseOffer != nil {
+			sum.RebaseOffer = s.RebaseOffer(root, e)
+		}
+		// Only a running or failed rebase has a status; skip the log otherwise.
+		if s.RebasePanel != nil && e.RebaseState != "" {
+			if p := s.RebasePanel(root, e); p != nil {
+				sum.RebaseStatus = p.Status
+			}
+		}
 		// A stopping epic shows no cap line, as no new ticket of it will start.
 		sum.Verdict, sum.VerdictReason = capLine(s.CapHeld, root, e, len(stopping) == 0 && (sum.State == wire.EpicStateWaiting || sum.State == wire.EpicStateRunning))
 		out = append(out, sum)
@@ -240,10 +249,10 @@ func EpicMergeBlocked(e tickets.Epic) bool {
 	return e.RebaseState == "" && StateOf(e) == StateDone && e.MergedAt.IsZero() && e.MergeBlockReason != "" && !prstate.IsBlockKind(e.MergeBlockKind) && !e.DirtyTrunkSuperseded()
 }
 
-// onlyMergeTicketsRemain reports whether every ticket is done or cancelled
+// OnlyMergeTicketsRemain reports whether every ticket is done or cancelled
 // except merge tickets that are open or claimed. A paused merge ticket does not
 // count, so the epic falls through to Paused.
-func onlyMergeTicketsRemain(e tickets.Epic) bool {
+func OnlyMergeTicketsRemain(e tickets.Epic) bool {
 	merging := false
 	for _, t := range e.Tickets {
 		switch e.RenderedStatus(t) {
@@ -287,7 +296,7 @@ func EpicStateFor(root queue.RootRef, e tickets.Epic, delivery string, claimedAt
 		}
 		return wire.EpicStateFinished
 	case StateRunnable:
-		if root.Mergeable() && onlyMergeTicketsRemain(e) {
+		if root.Mergeable() && OnlyMergeTicketsRemain(e) {
 			return wire.EpicStateMerging
 		}
 		for _, t := range e.Tickets {

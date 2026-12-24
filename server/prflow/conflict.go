@@ -18,6 +18,12 @@ func landBlocked(epicDir string) bool {
 	return false
 }
 
+// pushHeld is true while a rebase owns the epic branch: until it clears
+// rebase_push, neither gx nor a fix ticket may push.
+func pushHeld(epicDir string) bool {
+	return tickets.LoadEpicAt(epicDir).RebasePush != ""
+}
+
 // startConflictFix handles the epic's open PR conflicting with Trunk and a
 // finished push ticket that hit foreign commits. stop is true while the epic is
 // blocked, so no further fix starts. `UNKNOWN` forks nothing, and `BEHIND` is
@@ -33,7 +39,7 @@ func (w *Watcher) startConflictFix(t Target, v View) (stop bool, err error) {
 		return true, w.host.PauseForeignConflict(t, reason)
 	}
 	root := queue.RootRef{Project: t.Project, Epic: t.Epic}
-	if v.Mergeable != "CONFLICTING" || w.host.Removed(root) {
+	if v.Mergeable != "CONFLICTING" || pushHeld(t.Dir) || w.host.Removed(root) {
 		return false, nil
 	}
 	return false, w.host.ForkPRMerge(root)

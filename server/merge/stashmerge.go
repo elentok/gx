@@ -43,7 +43,7 @@ func (s *Landing) EpicStashMerge(req wire.QueueRequest) (wire.QueueResult, error
 		return s.prStashMerge(m, target)
 	}
 	one := ralphloop.OneIteration{Epic: m.root.Epic, Ticket: first}
-	unlock := s.guards.Trunks.Lock(m.repo, target)
+	unlock := s.guards.LockTrunkMerge(m.root.String(), m.repo, target)
 	res, d, err := s.stashMergeLocked(m, one, target)
 	unlock()
 	if err != nil {
@@ -60,7 +60,7 @@ func (s *Landing) EpicStashMerge(req wire.QueueRequest) (wire.QueueResult, error
 // the clashing files aside, fast-forwards Trunk to origin and puts them back, with
 // conflict markers where they clash, then stamps the epic like any Trunk update.
 func (s *Landing) prStashMerge(m mergeEpicRef, target string) (wire.QueueResult, error) {
-	unlock := s.guards.Trunks.Lock(m.repo, target)
+	unlock := s.guards.LockTrunkMerge(m.root.String(), m.repo, target)
 	res, err := s.prStashMergeLocked(m, target)
 	unlock()
 	if err != nil || res != nil {

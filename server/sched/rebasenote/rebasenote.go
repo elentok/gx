@@ -115,6 +115,21 @@ func HasOldBase(storeDir string, a tickets.Address) bool {
 	return err == nil
 }
 
+// OldBaseTickets lists the ids of e's tickets that have an old-base note.
+func OldBaseTickets(dirOf func(project string) (string, error), project string, e tickets.Epic) []string {
+	dir, err := dirOf(project)
+	if err != nil {
+		return nil
+	}
+	var ids []string
+	for _, t := range e.Tickets {
+		if HasOldBase(dir, tickets.Address{Project: project, Epic: e.Name, ID: t.DisplayNumber()}) {
+			ids = append(ids, t.DisplayNumber())
+		}
+	}
+	return ids
+}
+
 // RemoveAll drops both notes, for a ticket that finished.
 func RemoveAll(storeDir string, a tickets.Address) {
 	Remove(storeDir, a)

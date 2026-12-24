@@ -3,6 +3,7 @@ package wire
 import (
 	"time"
 
+	"github.com/elentok/gx/server/wire/rebaseprogress"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
@@ -21,12 +22,10 @@ type QueueResult struct {
 	Queue []QueueItem `json:"queue,omitempty"`
 	// Mode is set by pause, resume and flush: running or paused.
 	Mode QueueMode `json:"mode,omitempty"`
-	// ExtraUsage is the warning an enqueue carries while the account
-	// auto-purchases extra usage.
+	// ExtraUsage warns an enqueue that the account auto-purchases extra usage.
 	ExtraUsage bool `json:"extra_usage,omitempty"`
-	// Merged, MergeTicket and Paused are an epic merge's outcome: a direct
-	// merge, the address of the merge ticket it forked, or a pause of the root
-	// with PauseKind and Message.
+	// Merged, MergeTicket and Paused are an epic merge's outcome: a direct merge,
+	// the merge ticket it forked, or a root pause with PauseKind and Message.
 	Merged      bool   `json:"merged,omitempty"`
 	MergeTicket string `json:"merge_ticket,omitempty"`
 	// TrunkConflict is the address of the trunk-conflict ticket "Stash, merge and
@@ -36,10 +35,11 @@ type QueueResult struct {
 	Reopened string `json:"reopened,omitempty"`
 	Closed   string `json:"closed,omitempty"`
 	Moved    string `json:"moved,omitempty"`
-	// RemoteCommits: the push-again preview, "<short sha> <subject>" each.
-	RemoteCommits []string `json:"remote_commits,omitempty"`
-	Paused        bool     `json:"parked,omitempty"`
-	PauseKind     string   `json:"park_kind,omitempty"`
+	// RemoteCommits: the push-again preview, "<short sha> <subject> (<author>)" each.
+	RemoteCommits []string                      `json:"remote_commits,omitempty"`
+	RebasePreview *rebaseprogress.RebasePreview `json:"rebase_preview,omitempty"`
+	Paused        bool                          `json:"parked,omitempty"`
+	PauseKind     string                        `json:"park_kind,omitempty"`
 	// Outcome is an answer's result: delivered or adopted. A stale refusal
 	// carries the current Question and its State token.
 	Outcome  string              `json:"outcome,omitempty"`

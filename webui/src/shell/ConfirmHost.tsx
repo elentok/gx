@@ -257,6 +257,8 @@ function Confirm({ request }: { request: ConfirmRequest }) {
             role="alertdialog"
             aria-label={request.title}
             data-part="confirm-popover"
+            data-mock-part="dialog"
+            data-mock-sample="true"
             data-side={side}
             bg="surface.raised"
             borderWidth="1px"

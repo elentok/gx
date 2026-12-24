@@ -197,6 +197,10 @@ type Scenario struct {
 	NoCheckConfig bool
 	// OwnRepos lists the projects that get a repo of their own instead of the shared one.
 	OwnRepos []string
+	// AgentRepos lists the OwnRepos projects whose queued tickets launch agents.
+	// Their repo commits the worker config before OwnGitSetup cuts any branch, so
+	// the iteration worktrees inherit it.
+	AgentRepos []string
 	// PlainFolders lists the projects with no git ("vcs": "none"): each is a folder
 	// under the fixture root, and carries the worker config when Judge plays text.
 	PlainFolders []string
