@@ -50,7 +50,7 @@ func serverVerifyCapWait(t *testing.T, ticketType string, agent agent.AgentKind,
 func TestWaitIterationFinished_ForkGuard_OncePerRunAcrossWaits(t *testing.T) {
 	t.Parallel()
 	r := fakes.BoundGiveUpRunner(func(wait int) bool { return wait == 1 || wait == 3 })
-	d, one := serverCap(t, r, "implement", agent.AgentClaude, agent.DefaultSmartZone-supervise.ContextCapMargin+1)
+	d, one := serverCap(t, r, "implement", agent.AgentClaude, agent.DefaultSmartZone-supervise.ForkGuardMargin+1)
 	one.ContextCap = new(supervise.ContextCapState)
 	for i := range 2 {
 		if err := waitCap(d, one); err != nil {
@@ -62,9 +62,20 @@ func TestWaitIterationFinished_ForkGuard_OncePerRunAcrossWaits(t *testing.T) {
 	}
 }
 
+func TestWaitIterationFinished_ForkGuard_LeavesImplementAtTheVerifyLimit(t *testing.T) {
+	t.Parallel()
+	got := serverVerifyCapWait(t, "implement", agent.AgentClaude, 2, agent.DefaultSmartZone-supervise.VerifyCapMargin+1)
+	if got.Err != nil {
+		t.Fatal(got.Err)
+	}
+	if got.R.Interrupts != 0 || len(got.R.Prompts("iter-19")) != 0 {
+		t.Errorf("interrupts=%d prompts=%q, want neither", got.R.Interrupts, got.R.Prompts("iter-19"))
+	}
+}
+
 func TestWaitIterationFinished_VerifyCap_StopsVerifyOnce(t *testing.T) {
 	t.Parallel()
-	above := agent.DefaultSmartZone - supervise.ContextCapMargin + 1
+	above := agent.DefaultSmartZone - supervise.VerifyCapMargin + 1
 
 	v := serverVerifyCapWait(t, "verify", agent.AgentClaude, 3, above)
 	if v.Err != nil {
@@ -82,7 +93,7 @@ func TestWaitIterationFinished_VerifyCap_StopsVerifyOnce(t *testing.T) {
 
 func TestWaitIterationFinished_VerifyCap_SentInterruptPromptsBeforeReturning(t *testing.T) {
 	t.Parallel()
-	above := agent.DefaultSmartZone - supervise.ContextCapMargin + 1
+	above := agent.DefaultSmartZone - supervise.VerifyCapMargin + 1
 	got := serverVerifyCapWait(t, "verify", agent.AgentClaude, 1, above,
 		func(r *fakes.BlipRunner) { r.InterruptErr = agentrunner.ErrInterruptSent })
 	if got.Err != nil {
@@ -95,7 +106,7 @@ func TestWaitIterationFinished_VerifyCap_SentInterruptPromptsBeforeReturning(t *
 
 func TestWaitIterationFinished_VerifyCap_UndeliverablePromptEndsTheWait(t *testing.T) {
 	t.Parallel()
-	above := agent.DefaultSmartZone - supervise.ContextCapMargin + 1
+	above := agent.DefaultSmartZone - supervise.VerifyCapMargin + 1
 	got := serverVerifyCapWait(t, "verify", agent.AgentClaude, 1, above,
 		func(r *fakes.BlipRunner) { r.PromptErr = agentrunner.ErrNotDelivered })
 	if !errors.Is(got.Err, agentrunner.ErrNotDelivered) {
@@ -105,7 +116,7 @@ func TestWaitIterationFinished_VerifyCap_UndeliverablePromptEndsTheWait(t *testi
 
 func TestWaitIterationFinished_VerifyCap_BelowCapAndCodex(t *testing.T) {
 	t.Parallel()
-	below := serverVerifyCapWait(t, "verify", agent.AgentClaude, 2, agent.DefaultSmartZone-supervise.ContextCapMargin)
+	below := serverVerifyCapWait(t, "verify", agent.AgentClaude, 2, agent.DefaultSmartZone-supervise.VerifyCapMargin)
 	if below.Err != nil {
 		t.Fatal(below.Err)
 	}
@@ -116,7 +127,7 @@ func TestWaitIterationFinished_VerifyCap_BelowCapAndCodex(t *testing.T) {
 	uncapped := serverVerifyCapWait(t, "code-review", agent.AgentClaude, 2, agent.DefaultSmartZone)
 	uncapped.R.WantPolls(t, normalPoll, normalPoll)
 
-	codex := serverVerifyCapWait(t, "verify", agent.AgentCodex, 2, agent.DefaultSmartZone-supervise.ContextCapMargin+1)
+	codex := serverVerifyCapWait(t, "verify", agent.AgentCodex, 2, agent.DefaultSmartZone-supervise.VerifyCapMargin+1)
 	if codex.Err != nil {
 		t.Fatal(codex.Err)
 	}

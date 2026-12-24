@@ -190,7 +190,7 @@ exists; it only ever sees ticket files and frontmatter.
 ### Forking
 
 Triggered by the `gx-implement` skill itself, mid-iteration, when:
-- context usage crosses ~90K tokens (headroom under the 130K smart-zone ceiling), checked at
+- context usage crosses ~105K tokens (headroom under the 130K smart-zone ceiling), checked at
   natural checkpoints, or
 - a kind-mismatch is discovered — the ticket turns out to need different plumbing than planned,
   independent of token count.

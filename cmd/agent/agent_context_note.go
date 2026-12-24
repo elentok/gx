@@ -20,7 +20,7 @@ import (
 )
 
 // contextNoteTokens is the total context at which gx sends the fork note.
-const contextNoteTokens = 90_000
+const contextNoteTokens = 105_000
 
 var contextNote = fmt.Sprintf("This is an automated note from gx; no person sent it, and it does not stop you. "+
 	"Your total context passed %d tokens. If only finishing steps, or named edits of about 10K of work or less, are left, "+

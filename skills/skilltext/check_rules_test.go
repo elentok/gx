@@ -484,10 +484,10 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"to-tickets estimate", "gx-to-tickets/SKILL.md", []string{"median work-to-expected ratio", "more than about three jobs", "60K"}},
 		{"to-tickets calibration", "gx-to-tickets/SKILL.md", []string{"gx tickets calibration", "3 or more finished", "1.4"}},
 		{"implement fork triggers", "gx-implement/SKILL.md", []string{
-			"## Forking when the ticket outgrows budget", "20000 below the smart zone", "read [forking.md](forking.md)",
+			"## Forking when the ticket outgrows budget", "10000 below the smart zone", "read [forking.md](forking.md)",
 		}},
 		{"implement fork guard", "gx-implement/forking.md", []string{
-			"20000 below the smart zone",
+			"10000 below the smart zone",
 			"`gx tickets add <epic> --parent <original-id> --slug <descriptive-slug> --expected-context-window <tokens> --body - < <file>`",
 			"`# <title>`", "](../gx-tracker-forking.md#mid-flight-forking)",
 			"## When the fork guard rejects `gx check`",
@@ -511,7 +511,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"`# <title>`", "A refused add creates nothing", "`--allow-claim-misses`", "`--blocked-by <other child>`",
 			"](gx-local-tracker.md#reading-writing-and-validating)",
 		}},
-		{"implement budget is work", "gx-implement/SKILL.md", []string{"compare **work** with the ticket's `expected_context_window`", "`total=<n> prefix=<n> work=<n>`", "**90K** of **total**", "gx also sends one note when total passes **90K**", "Work above `expected_context_window` alone is not a fork trigger"}},
+		{"implement budget is work", "gx-implement/SKILL.md", []string{"compare **work** with the ticket's `expected_context_window`", "`total=<n> prefix=<n> work=<n>`", "**105K** of **total**", "gx also sends one note when total passes **105K**", "Work above `expected_context_window` alone is not a fork trigger"}},
 		{"tracker budget is work", "gx-tracker-frontmatter.md", []string{"estimated **work** tokens"}},
 		{"to-tickets publish", "gx-to-tickets/publishing.md", []string{"gx tickets publish", "--manifest", "--dry-run", "{{slug}}", "--allow-unordered-refs"}},
 		{"to-tickets 4c literal commands and helper fit", "gx-to-tickets/writer-checks.md", []string{"**Literal commands**", "**Seam commands are dry-run**", "**Reused helpers fit**", "**Criteria vs must-keep-passing tests**"}},

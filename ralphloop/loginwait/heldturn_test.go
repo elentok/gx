@@ -29,7 +29,7 @@ func TestTurnAfterLoginHoldIsStoppedByTheContextCap(t *testing.T) {
 	r := newHeldRig(t, "")
 	r.one.Ticket.Type = "implement"
 	r.one.SmartZone = 100_000
-	r.d.ReadOccupancy = func(string, string) (int, bool, error) { return 90_000, true, nil }
+	r.d.ReadOccupancy = func(string, string) (int, bool, error) { return 90_001, true, nil }
 	// The turn never ends, so the server stop is what ends the wait.
 	stopServer := sync.OnceFunc(func() { close(r.login.done) })
 	t.Cleanup(stopServer)

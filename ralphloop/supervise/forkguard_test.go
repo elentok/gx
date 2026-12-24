@@ -19,7 +19,7 @@ import (
 	"github.com/elentok/gx/transcript"
 )
 
-const forkGuardTestAbove = verifyCapTestZone - ContextCapMargin + 1
+const forkGuardTestAbove = verifyCapTestZone - ForkGuardMargin + 1
 
 func countEvents(t *testing.T, scratchDir string, eventType events.Type) int {
 	t.Helper()
@@ -63,7 +63,7 @@ func TestWaitForFinish_ForkGuard_InterruptsImplementOnceWithoutCompacting(t *tes
 		if got.R.Interrupts != 1 || len(prompts) != 1 {
 			t.Fatalf("type %q: interrupts=%d prompts=%q, want one of each", ticketType, got.R.Interrupts, prompts)
 		}
-		for _, want := range []string{"110000 tokens", "Do not compact", "child tickets", "Forking when the ticket outgrows budget", "gx-implement", "finish", "`gx check` is still allowed and required", "run it again", "only finishing steps", "10K of work or less", "in this session", "restore any temporary break", "too big to finish", "revert", "as a patch", "only when the ticket has no commit of its own and `git status` is clean", "--overrun", "2x", "expected_context_window", "subagent", "cannot be resumed", "fresh subagent", "child ticket"} {
+		for _, want := range []string{"120000 tokens", "Do not compact", "child tickets", "Forking when the ticket outgrows budget", "gx-implement", "finish", "`gx check` is still allowed and required", "run it again", "only finishing steps", "10K of work or less", "in this session", "restore any temporary break", "too big to finish", "revert", "as a patch", "only when the ticket has no commit of its own and `git status` is clean", "--overrun", "2x", "expected_context_window", "subagent", "cannot be resumed", "fresh subagent", "child ticket"} {
 			if !strings.Contains(prompts[0], want) {
 				t.Errorf("type %q: prompt %q lacks %q", ticketType, prompts[0], want)
 			}
@@ -219,9 +219,10 @@ func TestWaitForFinish_ForkGuard_LeavesOtherSessionsAlone(t *testing.T) {
 		name, ticketType string
 		zone, occupancy  int
 	}{
-		{"at the limit", "implement", verifyCapTestZone, verifyCapTestZone - ContextCapMargin},
+		{"at the limit", "implement", verifyCapTestZone, verifyCapTestZone - ForkGuardMargin},
+		{"past the verify limit", "implement", verifyCapTestZone, verifyCapTestZone - VerifyCapMargin + 1},
 		{"code review", "code-review", verifyCapTestZone, forkGuardTestAbove},
-		{"small smart zone", "implement", ContextCapMargin, ContextCapMargin - 1},
+		{"small smart zone", "implement", ForkGuardMargin, ForkGuardMargin - 1},
 	} {
 		got := runVerifyCapWait(t, tc.ticketType, agent.AgentClaude, tc.zone, 2, constOccupancy(tc.occupancy))
 		if got.Err != nil {
@@ -230,6 +231,18 @@ func TestWaitForFinish_ForkGuard_LeavesOtherSessionsAlone(t *testing.T) {
 		if got.R.Interrupts != 0 || len(got.R.Prompts("iter-19")) != 0 {
 			t.Errorf("%s: interrupts=%d prompts=%q, want neither", tc.name, got.R.Interrupts, got.R.Prompts("iter-19"))
 		}
+	}
+}
+
+// A smart zone too small for a verify cap still has room for the fork guard.
+func TestWaitForFinish_ForkGuard_CapsASmartZoneWithNoVerifyCap(t *testing.T) {
+	t.Parallel()
+	got := runVerifyCapWait(t, "implement", agent.AgentClaude, VerifyCapMargin, 2, constOccupancy(VerifyCapMargin-ForkGuardMargin+1))
+	if got.Err != nil {
+		t.Fatal(got.Err)
+	}
+	if got.R.Interrupts != 1 || len(got.R.Prompts("iter-19")) != 1 {
+		t.Errorf("interrupts=%d prompts=%q, want one of each", got.R.Interrupts, got.R.Prompts("iter-19"))
 	}
 }
 

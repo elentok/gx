@@ -120,10 +120,10 @@ read above, and before starting a new seam. To check: run `gx agent context-wind
 other's transcript format. `total` is the whole context, `prefix` is the context of the first model
 call, and `work` is total minus prefix. A `~` marks a prefix and work based on a fallback prefix.
 
-- Trigger a fork at **90K** of **total** context — that leaves headroom under the 130K smart-zone
+- Trigger a fork at **105K** of **total** context — that leaves headroom under the 130K smart-zone
   budget for growth the check can't see (mid-turn, between checkpoints).
-- gx also sends one note when total passes **90K**. It does not stop the session. Act on it as the
-  90K trigger, the same as when your own check shows 90K total.
+- gx also sends one note when total passes **105K**. It does not stop the session. Act on it as the
+  105K trigger, the same as when your own check shows 105K total.
 - The ticket's budget counts work only, so for the record compare **work** with the ticket's
   `expected_context_window`, never total. Work above `expected_context_window` alone is not a fork
   trigger.
@@ -141,7 +141,7 @@ the ticket actually needs new plumbing/infra the original ticket didn't scope fo
 extension of existing logic), that's gx-to-tickets' plumbing/feature split showing up late, not a
 budget problem — fork it the same way regardless of how much budget is left.
 
-gx interrupts an implement session once, 20000 below the smart zone. A command that stop cut off
+gx interrupts an implement session once, 10000 below the smart zone. A command that stop cut off
 reads as if a person refused it, but no person did.
 
 **When a trigger fires, or gx stops you, read [forking.md](forking.md) and follow it.** A tiny

@@ -69,7 +69,7 @@ func constOccupancy(n int) func([]string) int { return func([]string) int { retu
 
 func TestWaitForFinish_VerifyCap_StopsVerify(t *testing.T) {
 	t.Parallel()
-	above := constOccupancy(verifyCapTestZone - ContextCapMargin + 1)
+	above := constOccupancy(verifyCapTestZone - VerifyCapMargin + 1)
 
 	v := runVerifyCapWait(t, "verify", agent.AgentClaude, verifyCapTestZone, 2, above)
 	if v.Err != nil {
@@ -150,7 +150,8 @@ func TestWaitForFinish_ContextCap_SkipsFinishedReport(t *testing.T) {
 		t.Run(tc.ticketType, func(t *testing.T) {
 			t.Parallel()
 			r := fakes.BoundGiveUpRunner(func(wait int) bool { return wait == 1 || wait == 4 })
-			read := func(string, string) (int, bool, error) { return verifyCapTestZone - ContextCapMargin + 1, true, nil }
+			// Above both the verify cap and the fork guard.
+			read := func(string, string) (int, bool, error) { return forkGuardTestAbove, true, nil }
 			d := deps.Deps{Runner: r, ReadOccupancy: read, ReadCodexContext: read, Sleep: func(time.Duration) {}}
 			p := boundGiveUpParams()
 			p.SmartZone = verifyCapTestZone
@@ -207,7 +208,7 @@ func TestWaitForFinish_VerifyCap_FailedPromptSendLogsCapStopOnce(t *testing.T) {
 func TestWaitForFinish_VerifyCap_FollowsSmartZone(t *testing.T) {
 	t.Parallel()
 	const zone = 50_000
-	got := runVerifyCapWait(t, "verify", agent.AgentClaude, zone, 1, constOccupancy(zone-ContextCapMargin+1))
+	got := runVerifyCapWait(t, "verify", agent.AgentClaude, zone, 1, constOccupancy(zone-VerifyCapMargin+1))
 	if got.Err != nil {
 		t.Fatal(got.Err)
 	}
@@ -219,7 +220,7 @@ func TestWaitForFinish_VerifyCap_FollowsSmartZone(t *testing.T) {
 func TestWaitForFinish_VerifyCap_AbsentAtSmallSmartZone(t *testing.T) {
 	t.Parallel()
 	// Occupancy is below the smart zone, so only a cap could act.
-	got := runVerifyCapWait(t, "verify", agent.AgentClaude, ContextCapMargin, 2, constOccupancy(ContextCapMargin-1))
+	got := runVerifyCapWait(t, "verify", agent.AgentClaude, VerifyCapMargin, 2, constOccupancy(VerifyCapMargin-1))
 	if got.Err != nil {
 		t.Fatal(got.Err)
 	}
@@ -228,11 +229,11 @@ func TestWaitForFinish_VerifyCap_AbsentAtSmallSmartZone(t *testing.T) {
 	}
 
 	// Past the smart zone, normal recovery still runs.
-	got = runVerifyCapWait(t, "verify", agent.AgentClaude, ContextCapMargin, 1, func(prompts []string) int {
+	got = runVerifyCapWait(t, "verify", agent.AgentClaude, VerifyCapMargin, 1, func(prompts []string) int {
 		if slices.Contains(prompts, "/compact") {
 			return 1
 		}
-		return ContextCapMargin + 1
+		return VerifyCapMargin + 1
 	})
 	if got.Err != nil {
 		t.Fatal(got.Err)
@@ -244,7 +245,7 @@ func TestWaitForFinish_VerifyCap_AbsentAtSmallSmartZone(t *testing.T) {
 
 func TestWaitForFinish_VerifyCap_Codex(t *testing.T) {
 	t.Parallel()
-	got := runVerifyCapWait(t, "verify", agent.AgentCodex, verifyCapTestZone, 2, constOccupancy(verifyCapTestZone-ContextCapMargin+1))
+	got := runVerifyCapWait(t, "verify", agent.AgentCodex, verifyCapTestZone, 2, constOccupancy(verifyCapTestZone-VerifyCapMargin+1))
 	if got.Err != nil {
 		t.Fatal(got.Err)
 	}
@@ -255,7 +256,7 @@ func TestWaitForFinish_VerifyCap_Codex(t *testing.T) {
 
 func TestWaitForFinish_VerifyCap_FiresOncePerSession(t *testing.T) {
 	t.Parallel()
-	got := runVerifyCapWait(t, "verify", agent.AgentClaude, verifyCapTestZone, 4, constOccupancy(verifyCapTestZone-ContextCapMargin+1))
+	got := runVerifyCapWait(t, "verify", agent.AgentClaude, verifyCapTestZone, 4, constOccupancy(verifyCapTestZone-VerifyCapMargin+1))
 	if got.Err != nil {
 		t.Fatal(got.Err)
 	}
@@ -275,7 +276,7 @@ func TestWaitForFinish_VerifyCap_SmartZoneStillAppliesAfterwards(t *testing.T) {
 		case slices.Contains(prompts, "/compact"):
 			return 10_000
 		case len(prompts) == 0:
-			return verifyCapTestZone - ContextCapMargin + 1
+			return verifyCapTestZone - VerifyCapMargin + 1
 		case len(prompts) == 1:
 			return verifyCapTestZone + 1
 		}

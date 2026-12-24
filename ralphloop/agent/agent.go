@@ -9,7 +9,7 @@ import (
 )
 
 // DefaultSmartZone is the context-token ceiling used when none is configured.
-// It backstops the gx-implement skill's own proactive 90K split threshold, so
+// It backstops the gx-implement skill's own proactive 105K split threshold, so
 // a session that misses that threshold still gets paused before it runs away.
 const DefaultSmartZone = SmartZoneCeiling
 

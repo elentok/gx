@@ -59,7 +59,7 @@ func assertContextNote(t *testing.T, out string) {
 	if got.Hook.Event != "PostToolUse" {
 		t.Errorf("hookEventName = %q, want PostToolUse", got.Hook.Event)
 	}
-	for _, want := range []string{"automated note from gx", "no person sent it", "does not stop you", "90000", "Forking when the ticket outgrows budget", "gx-implement", "just finish", "only finishing steps", "10K of work or less", "in this session", "too big to finish", "reverted", "as a patch"} {
+	for _, want := range []string{"automated note from gx", "no person sent it", "does not stop you", "105000", "Forking when the ticket outgrows budget", "gx-implement", "just finish", "only finishing steps", "10K of work or less", "in this session", "too big to finish", "reverted", "as a patch"} {
 		if !strings.Contains(got.Hook.Context, want) {
 			t.Errorf("note %q lacks %q", got.Hook.Context, want)
 		}
@@ -69,17 +69,17 @@ func assertContextNote(t *testing.T, out string) {
 func TestAgentContextNote_BelowThresholdIsSilent(t *testing.T) {
 	t.Parallel()
 	state := t.TempDir()
-	if out := contextNoteRun(t, state, contextPayload("s-1", contextTranscript(t, 89_999), "")); out != "" {
+	if out := contextNoteRun(t, state, contextPayload("s-1", contextTranscript(t, 104_999), "")); out != "" {
 		t.Errorf("output = %q, want none", out)
 	}
 	// A quiet call must not use up the session's one note.
-	assertContextNote(t, contextNoteRun(t, state, contextPayload("s-1", contextTranscript(t, 90_000), "")))
+	assertContextNote(t, contextNoteRun(t, state, contextPayload("s-1", contextTranscript(t, 105_000), "")))
 }
 
 func TestAgentContextNote_OncePerSession(t *testing.T) {
 	t.Parallel()
 	state := t.TempDir()
-	payload := contextPayload("s-1", contextTranscript(t, 90_000), "")
+	payload := contextPayload("s-1", contextTranscript(t, 105_000), "")
 	assertContextNote(t, contextNoteRun(t, state, payload))
 	if out := contextNoteRun(t, state, payload); out != "" {
 		t.Errorf("second call printed %q, want none", out)
@@ -90,7 +90,7 @@ func TestAgentContextNote_OncePerSession(t *testing.T) {
 func TestAgentContextNote_SubagentLeavesTheNoteForTheMainAgent(t *testing.T) {
 	t.Parallel()
 	state := t.TempDir()
-	transcript := contextTranscript(t, 100_000)
+	transcript := contextTranscript(t, 110_000)
 	if out := contextNoteRun(t, state, contextPayload("s-1", transcript, "a-1")); out != "" {
 		t.Errorf("subagent call printed %q, want none", out)
 	}
@@ -120,13 +120,13 @@ func codexContextNoteRun(t *testing.T, state string, tokens int, agentID string)
 func TestAgentContextNote_CodexOncePerSessionAtThreshold(t *testing.T) {
 	t.Parallel()
 	state := t.TempDir()
-	if out := codexContextNoteRun(t, state, 89_999, ""); out != "" {
+	if out := codexContextNoteRun(t, state, 104_999, ""); out != "" {
 		t.Errorf("below the threshold printed %q, want none", out)
 	}
-	if out := codexContextNoteRun(t, state, 100_000, "a-1"); out != "" {
+	if out := codexContextNoteRun(t, state, 110_000, "a-1"); out != "" {
 		t.Errorf("subagent call printed %q, want none", out)
 	}
-	assertContextNote(t, codexContextNoteRun(t, state, 90_000, ""))
+	assertContextNote(t, codexContextNoteRun(t, state, 105_000, ""))
 	if out := codexContextNoteRun(t, state, 120_000, ""); out != "" {
 		t.Errorf("second call printed %q, want none", out)
 	}
@@ -134,7 +134,7 @@ func TestAgentContextNote_CodexOncePerSessionAtThreshold(t *testing.T) {
 
 func TestAgentContextNote_FailuresAreSilent(t *testing.T) {
 	t.Parallel()
-	full := contextTranscript(t, 100_000)
+	full := contextTranscript(t, 110_000)
 	blocked := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(blocked, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -158,11 +158,11 @@ func TestAgentContextNote_FailuresAreSilent(t *testing.T) {
 	}
 }
 
-// contextResultTranscript is an 80K turn, then a tool result t1 of resultBytes
+// contextResultTranscript is a 95K turn, then a tool result t1 of resultBytes
 // when resultBytes > 0.
 func contextResultTranscript(t *testing.T, resultBytes int) string {
 	t.Helper()
-	body := `{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":10,"cache_read_input_tokens":79990,"output_tokens":0}}}` + "\n"
+	body := `{"type":"assistant","message":{"id":"m1","usage":{"input_tokens":10,"cache_read_input_tokens":94990,"output_tokens":0}}}` + "\n"
 	if resultBytes > 0 {
 		body += fmt.Sprintf(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":%q}]}}`+"\n", strings.Repeat("x", resultBytes))
 	}
@@ -278,7 +278,7 @@ func TestAgentContextNote_UnsettledMockStatesAddALine(t *testing.T) {
 		"2": "- {mock}, down, 390px, parts: pill\n- {mock}, up, 390px, parts: pill",
 	} {
 		repo, _, _ := mockWorktree(t, check)
-		text := contextNoteText(t, contextNoteRunIn(t, t.TempDir(), contextPayloadAt("s-1", contextTranscript(t, 90_000), repo)))
+		text := contextNoteText(t, contextNoteRunIn(t, t.TempDir(), contextPayloadAt("s-1", contextTranscript(t, 105_000), repo)))
 		base, line, _ := strings.Cut(text, "\n")
 		if base != contextNote || !strings.Contains(line, " "+want+" unchecked") || !strings.Contains(line, "mock states. They are not finishing steps") {
 			t.Errorf("%s states: note = %q", want, text)
@@ -302,7 +302,7 @@ func TestAgentContextNote_FailedMockStateIsNotCounted(t *testing.T) {
 	}
 	testutil.WriteFile(t, project, "demo/issues/02-t.md", string(body)+"\n## "+mockresults.Heading+"\n\n"+line+"\n")
 	state := t.TempDir()
-	payload := contextPayloadAt("s-1", contextTranscript(t, 90_000), repo)
+	payload := contextPayloadAt("s-1", contextTranscript(t, 105_000), repo)
 	if text := contextNoteText(t, contextNoteRunIn(t, state, payload)); !strings.Contains(text, " 1 unchecked") {
 		t.Errorf("note = %q, want 1 unchecked", text)
 	}
@@ -314,7 +314,7 @@ func TestAgentContextNote_FailedMockStateIsNotCounted(t *testing.T) {
 func TestAgentContextNote_NoUnsettledStateIsTheUsualNote(t *testing.T) {
 	t.Parallel()
 	repo, _, _ := mockWorktree(t, "")
-	if text := contextNoteText(t, contextNoteRunIn(t, t.TempDir(), contextPayloadAt("s-1", contextTranscript(t, 90_000), repo))); text != contextNote {
+	if text := contextNoteText(t, contextNoteRunIn(t, t.TempDir(), contextPayloadAt("s-1", contextTranscript(t, 105_000), repo))); text != contextNote {
 		t.Errorf("note = %q, want the usual note", text)
 	}
 }
@@ -325,7 +325,7 @@ func TestAgentContextNote_UnreadableTicketIsTheUsualNote(t *testing.T) {
 	if err := os.Remove(ticket); err != nil {
 		t.Fatal(err)
 	}
-	if text := contextNoteText(t, contextNoteRunIn(t, t.TempDir(), contextPayloadAt("s-1", contextTranscript(t, 90_000), repo))); text != contextNote {
+	if text := contextNoteText(t, contextNoteRunIn(t, t.TempDir(), contextPayloadAt("s-1", contextTranscript(t, 105_000), repo))); text != contextNote {
 		t.Errorf("note = %q, want the usual note", text)
 	}
 }
@@ -334,7 +334,7 @@ func TestAgentContextNote_DetachedHeadIsTheUsualNote(t *testing.T) {
 	t.Parallel()
 	repo, _, _ := mockWorktree(t, "- {mock}, down, 390px, parts: pill")
 	testutil.GitOutput(t, repo, "checkout", "--detach")
-	if text := contextNoteText(t, contextNoteRunIn(t, t.TempDir(), contextPayloadAt("s-1", contextTranscript(t, 90_000), repo))); text != contextNote {
+	if text := contextNoteText(t, contextNoteRunIn(t, t.TempDir(), contextPayloadAt("s-1", contextTranscript(t, 105_000), repo))); text != contextNote {
 		t.Errorf("note = %q, want the usual note", text)
 	}
 }
@@ -343,7 +343,7 @@ func TestAgentContextNote_NonIterationBranchIsTheUsualNote(t *testing.T) {
 	t.Parallel()
 	repo, _, _ := mockWorktree(t, "- {mock}, down, 390px, parts: pill")
 	testutil.GitOutput(t, repo, "checkout", "-b", "feature/x")
-	if text := contextNoteText(t, contextNoteRunIn(t, t.TempDir(), contextPayloadAt("s-1", contextTranscript(t, 90_000), repo))); text != contextNote {
+	if text := contextNoteText(t, contextNoteRunIn(t, t.TempDir(), contextPayloadAt("s-1", contextTranscript(t, 105_000), repo))); text != contextNote {
 		t.Errorf("note = %q, want the usual note", text)
 	}
 }

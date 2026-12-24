@@ -15,9 +15,13 @@ import (
 	"github.com/elentok/gx/transcript"
 )
 
-// ContextCapMargin is how far below the smart zone a capped session is
-// interrupted, leaving room for it to write its results or commit and fork.
-const ContextCapMargin = 20_000
+// VerifyCapMargin is how far below the smart zone a verify session is
+// interrupted, leaving room for it to write its results.
+const VerifyCapMargin = 20_000
+
+// ForkGuardMargin is how far below the smart zone an implement session is
+// interrupted, leaving room for it to commit and fork.
+const ForkGuardMargin = 10_000
 
 // ContextCapPollMs is the poll interval while a cap can still fire. One
 // SmartZonePollMs poll is long enough for a session to run far past the limit.
@@ -66,11 +70,11 @@ type ContextCapState struct {
 }
 
 // ContextCap interrupts a verify or implement session once, when its context
-// occupancy first passes the smart zone minus ContextCapMargin. It sends a
-// wrap-up prompt and never compacts. The stop waits while a background task is
-// live and the agent is not in a running turn: interrupting a session that is
-// idle and waiting on a task can end with the agent quitting. A working agent
-// is stopped even with a task live.
+// occupancy first passes the smart zone minus VerifyCapMargin (verify) or
+// ForkGuardMargin (implement). It sends a wrap-up prompt and never compacts.
+// The stop waits while a background task is live and the agent is not in a
+// running turn: interrupting a session that is idle and waiting on a task can
+// end with the agent quitting. A working agent is stopped even with a task live.
 type ContextCap struct {
 	limit int
 	event events.Type
@@ -83,19 +87,22 @@ type ContextCap struct {
 // NewContextCap returns nil when p's pane gets no cap: a pane the launch did not
 // opt in by giving it a state (only the main iteration launch does; the
 // conflict-resolution pane shares the ticket's params but is not that session),
-// a ticket that is neither verify nor implement, or a smart zone of
-// ContextCapMargin or less.
+// a ticket that is neither verify nor implement, or a smart zone no larger than
+// the ticket's margin (VerifyCapMargin or ForkGuardMargin).
 func NewContextCap(p LaunchParams, smartZone int) *ContextCap {
-	if p.ContextCap == nil || smartZone <= ContextCapMargin {
+	if p.ContextCap == nil {
 		return nil
 	}
-	c := &ContextCap{limit: smartZone - ContextCapMargin, state: p.ContextCap}
+	c := &ContextCap{state: p.ContextCap}
+	var margin int
 	switch {
 	case p.TicketData.IsVerify():
+		margin = VerifyCapMargin
 		c.event, c.name = events.VerifyCapStopped, "verify cap"
 		c.prompt = automatedStopNote + "gx stopped you because you exceeded %d tokens in the context window, the verify token cap. " +
 			"Follow the cap-stop step in the `" + agent.VerifySkill + "` skill for your role (part, collect or lone) and finish up now. " + overrunNote
 	case IsImplementTicket(p):
+		margin = ForkGuardMargin
 		c.event, c.name = events.ForkGuardFired, "fork guard"
 		c.prompt = automatedStopNote + "gx stopped you because you passed %d tokens in the context window. Do not compact. " +
 			"First restore any temporary break you made in product code for a red run, with a file edit. Then commit what passes. If only finishing steps, or named edits of about 10K of work or less, are left, " +
@@ -106,6 +113,10 @@ func NewContextCap(p LaunchParams, smartZone int) *ContextCap {
 	default:
 		return nil
 	}
+	if smartZone <= margin {
+		return nil
+	}
+	c.limit = smartZone - margin
 	return c
 }
 
