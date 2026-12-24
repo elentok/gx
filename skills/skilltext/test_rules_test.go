@@ -500,7 +500,7 @@ func TestGxImplementTestRules(t *testing.T) {
 
 func TestNewE2eFlowsApprovalRule(t *testing.T) {
 	checkAnchors(t, "gx-to-spec/SKILL.md", "## New e2e flows", "New e2e flows: N", "N=0")
-	checkAnchors(t, "gx-implement/SKILL.md", "## New e2e flows", "`maxFlows` unchanged", "45 s", "raises the cap by 0")
+	checkAnchors(t, "gx-implement/e2e.md", "## New e2e flows", "`maxFlows` unchanged", "45 s", "raises the cap by 0")
 	checkAnchors(t, gxOnlySkill, "## New e2e flows", "`maxFlows` unchanged", "45 s", "raises the cap by 0")
 	checkAnchors(t, gxOnlySkill, "## Flow time budget", "60 s", "6 fixture starts", "--repeat-each 3 --workers 1")
 	checkAnchors(t, "gx-to-tickets/writer-checks.md", "60 s", "fixture starts")
@@ -514,15 +514,16 @@ func TestUnrelatedFlakyFlowRule(t *testing.T) {
 		"`gx-flake-tickets`",
 		"`--repeat-each`",
 	)
-	checkAnchors(t, "gx-implement/SKILL.md", "(../gx-playwright-tests/SKILL.md)", ".ai/index.md", "rerun the flow once")
+	checkAnchors(t, "gx-implement/e2e.md", "(../gx-playwright-tests/SKILL.md)", ".ai/index.md", "rerun the flow once")
 }
 
 // The steps were once scattered, so agents ran them out of order and repeated them.
 func TestE2eWorkOrder(t *testing.T) {
-	const path = "gx-implement/SKILL.md"
+	const path = "gx-implement/e2e.md"
 	const heading = "## E2e work: one order"
 	checkAnchors(t, path, heading, "`--repeat-each 20`, on new or rewritten flows only",
-		"`Red-first: n/a: <reason>`", "(#e2e-work-one-order)", "`gx check --kind format,lint,guards`")
+		"`Red-first: n/a: <reason>`", "`gx check --kind format,lint,guards`")
+	checkAnchors(t, "gx-implement/SKILL.md", "](e2e.md)", "](e2e.md#e2e-work-one-order)")
 	checkAnchors(t, gxOnlySkill, "## Red run of a flow", "reaches the new steps")
 
 	text := normalizeSpace(readFile(t, path))
@@ -547,7 +548,7 @@ func TestToTicketsE2eLoadLine(t *testing.T) {
 func TestPlaywrightRerunRuleAgrees(t *testing.T) {
 	checkAnchors(t, "gx-failing-tests.md",
 		"**Exception: a Playwright flow in an implement ticket**", "rerun it once, with no base run")
-	checkAnchors(t, "gx-implement/SKILL.md",
+	checkAnchors(t, "gx-implement/e2e.md",
 		"A flow file you touched is the exception", "](../gx-failing-tests.md#what-to-do)")
 	checkAnchors(t, gxOnlySkill,
 		"A flow file you touched is the exception", "](../../../skills/gx-failing-tests.md#what-to-do)", "both logs")
@@ -567,7 +568,7 @@ func TestFailingFlowReadsErrorContextFirst(t *testing.T) {
 		"clean worktree at HEAD",
 		"`gx tickets ask`",
 	)
-	checkAnchors(t, "gx-implement/SKILL.md", "read its `error-context.md` first", "(../gx-playwright-tests/SKILL.md)", ".ai/index.md")
+	checkAnchors(t, "gx-implement/e2e.md", "read its `error-context.md` first", "(../gx-playwright-tests/SKILL.md)", ".ai/index.md")
 }
 
 var portableTestSkills = []string{"gx-test-guidelines", "gx-go-tests", "gx-vitest-tests", "gx-playwright-tests"}

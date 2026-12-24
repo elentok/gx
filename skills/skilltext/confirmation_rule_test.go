@@ -3,7 +3,7 @@ package skilltext
 import "testing"
 
 func TestImplementNoConfirmationOfOwnRecommendationAnchors(t *testing.T) {
-	checkAnchors(t, "gx-implement/SKILL.md",
+	checkAnchors(t, "gx-implement/stuck.md",
 		"Do not ask to confirm your own in-scope recommendation",
 		"file it and finish",
 		"Ask only for a real fork",

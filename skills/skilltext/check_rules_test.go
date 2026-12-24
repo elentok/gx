@@ -73,6 +73,8 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"flake tickets in to-tickets", "gx-to-tickets/writer.md", []string{"](../gx-flake-tickets.md)"}},
 		{"implement", "gx-implement/SKILL.md", []string{
 			"](../gx-failing-tests.md)", "`gx check`",
+		}},
+		{"implement blocked sibling", "gx-implement/stuck.md", []string{
 			"`gx tickets block <addr> --on <addr>`", "Revert uncommitted changes first", "Never report a commitless finish for it",
 		}},
 		{"archived epics are read-only in the writer file", "gx-to-tickets/writer.md", []string{
@@ -81,14 +83,15 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"archived epics are read-only in the tracker layout", "gx-local-tracker.md", []string{"Archived epics are read-only"}},
 		{"bump marks release runs", "gx-bump/SKILL.md", []string{"GX_CHECK_ORIGIN=release"}},
 		{"implement blockers block", "gx-implement/SKILL.md", []string{"**Blockers** block", "blocker's recorded state wins"}},
-		{"implement guards kind", "gx-implement/SKILL.md", []string{"`gx check --kind guards`", "after each batch of edits", "`guards failed`", "`gx check --tests-on-red-guards`"}},
-		{"implement known failures", "gx-implement/SKILL.md", []string{"--known-failures", "--check-failures", "Both flags need a recorded failed run", "a file the ticket touched or a count it raised"}},
-		{"implement follow-up batch", "gx-implement/SKILL.md", []string{
-			"## Tickets made from follow-ups", "`## Follow-ups`", "`### From <address>`", "`Judged commit:`", "`Files:`",
+		{"implement guards kind", "gx-implement/SKILL.md", []string{"`gx check --kind guards`", "after each batch of edits"}},
+		{"implement red guards", "gx-implement/red-checks.md", []string{"`guards failed`", "`gx check --tests-on-red-guards`"}},
+		{"implement known failures", "gx-implement/red-checks.md", []string{"--known-failures", "--check-failures", "Both flags need a recorded failed run", "a file the ticket touched or a count it raised"}},
+		{"implement follow-up batch", "gx-implement/follow-up-tickets.md", []string{
+			"# Tickets made from follow-ups", "`## Follow-ups`", "`### From <address>`", "`Judged commit:`", "`Files:`",
 			"changes made to those files since that commit", "already fixed", "evidence", "at least one commit per follow-up",
-			"the commitless finish at the end of this skill",
+			"[commitless finish](SKILL.md#check-the-diff-against-the-ticket)",
 		}},
-		{"implement known red", "gx-implement/SKILL.md", []string{"gx tickets follow-up search", "\"known red\" line", "`project:epic/ID`"}},
+		{"implement known red", "gx-implement/red-checks.md", []string{"gx tickets follow-up search", "\"known red\" line", "`project:epic/ID`"}},
 		{"implement failure log", "gx-implement/SKILL.md", []string{"`gx brief failures <log> <test>`", "`guards.log`"}},
 		{"implement follow-up route", "gx-implement/SKILL.md", []string{"](../gx-follow-up/SKILL.md)"}},
 		{"index go run", "../.ai/index.md", []string{"`go run . <cmd>`"}},
@@ -306,9 +309,9 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"`gx tickets follow-up search <test name>`", "Three runs can miss a branch",
 			"The parent does not repeat the triage runs after the verdict",
 		}},
-		{"implement no-confirm", "gx-implement/SKILL.md", []string{
+		{"implement no-confirm", "gx-implement/stuck.md", []string{
 			"the ticket itself allows a fallback", "could be answered with \"agree\"",
-			"your own diff causes", "before raising a limit", "gx refuses `finished` while a [Mock check](#mock-check) state is unsettled",
+			"your own diff causes", "before raising a limit", "gx refuses `finished` while a [Mock check](SKILL.md#mock-check) state is unsettled",
 		}},
 		{"verify-epic", verifyEpicMain, []string{
 			"gx check --full", "](../gx-failing-tests.md)", "git merge-base main HEAD", "playwright --base main", "pre-existing, <addr of the follow-up>",
@@ -442,7 +445,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"**Denied research probe.**", "`type: text`", "in place of the run-end line", "stops the chain",
 			"](../gx-wayfinder/SKILL.md#denied-probe)",
 		}},
-		{"implement interrupted commands", "gx-implement/SKILL.md", []string{
+		{"implement interrupted commands", "gx-implement/forking.md", []string{
 			"## Commands a gx stop interrupted", "](#commands-a-gx-stop-interrupted)",
 			"`gx tickets show <epic> --brief`", "`Red-first: no: <reason>`",
 			"](#when-the-fork-guard-rejects-gx-check)",
@@ -480,8 +483,11 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"fixture timing knobs", "../.ai/fixture-knobs.md", []string{"## 8. Timing knobs", "`GX_LAUNCH_TIMINGS`"}},
 		{"to-tickets estimate", "gx-to-tickets/SKILL.md", []string{"median work-to-expected ratio", "more than about three jobs", "60K"}},
 		{"to-tickets calibration", "gx-to-tickets/SKILL.md", []string{"gx tickets calibration", "3 or more finished", "1.4"}},
-		{"implement fork guard", "gx-implement/SKILL.md", []string{
-			"## Forking when the ticket outgrows budget", "20000 below the smart zone",
+		{"implement fork triggers", "gx-implement/SKILL.md", []string{
+			"## Forking when the ticket outgrows budget", "20000 below the smart zone", "read [forking.md](forking.md)",
+		}},
+		{"implement fork guard", "gx-implement/forking.md", []string{
+			"20000 below the smart zone",
 			"`gx tickets add <epic> --parent <original-id> --slug <descriptive-slug> --expected-context-window <tokens> --body - < <file>`",
 			"`# <title>`", "](../gx-tracker-forking.md#mid-flight-forking)",
 			"## When the fork guard rejects `gx check`",
@@ -494,7 +500,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"tracker root parent", "gx-local-tracker.md", []string{
 			"parent folder of `gx tickets root`", "`.archive`", "`--hidden`", "read-only",
 		}},
-		{"implement fork sizing", "gx-implement/SKILL.md", []string{
+		{"implement fork sizing", "gx-implement/forking.md", []string{
 			"**Size the child from what you measured.**",
 			"Start at your own `expected_context_window`",
 			"**work** from your last `gx agent context-window` check",
@@ -602,9 +608,9 @@ func TestSectionReadUsesTicketsFlag(t *testing.T) {
 // Scoped to the section because the rest of the skill already holds the flag and
 // the link.
 func TestImplementPremiseRejectedAnchors(t *testing.T) {
-	_, rest, found := strings.Cut(readFile(t, "gx-implement/SKILL.md"), "\n## Premise rejected\n")
+	_, rest, found := strings.Cut(readFile(t, "gx-implement/stuck.md"), "\n## Premise rejected\n")
 	if !found {
-		t.Fatal("gx-implement/SKILL.md has no \"## Premise rejected\" section")
+		t.Fatal("gx-implement/stuck.md has no \"## Premise rejected\" section")
 	}
 	section, _, _ := strings.Cut(rest, "\n## ")
 	section = normalizeSpace(section)

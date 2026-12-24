@@ -91,7 +91,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"open about:blank",
 			"Never retry with the sandbox disabled on your own",
 		}},
-		{"implement", "gx-implement/SKILL.md", []string{
+		{"implement", "gx-implement/mock-check.md", []string{
 			"## Mock check",
 			"](../gx-ui-check/MOCK-CHECK.md)",
 			"does not read `MOCK-CHECK.md`",
@@ -100,7 +100,6 @@ func TestMockRulesAnchors(t *testing.T) {
 			"gx refuses `finished` while a state is unsettled",
 			"A `pass` needs a PNG read that returned an image",
 			"Skipping the check is never a question to ask a person",
-			"## Spec deviations",
 			"`gx tickets ask`",
 			"Read the mock HTML styling for the parts you build before you write any code",
 			"Run the mock check before the final `gx check`, not after it",
@@ -207,15 +206,16 @@ func TestMockRulesAnchors(t *testing.T) {
 
 // The gate is enforced by gx: the skill text explains how to settle a state.
 func TestMockGateSkillText(t *testing.T) {
-	checkAnchors(t, "gx-implement/SKILL.md", `--premise-rejected "<reason>"`, "gx tickets mock add", "gx tickets mock hand-over")
-	checkAnchors(t, "gx-implement/SKILL.md", `unit: "<state> | <part>"`, "mock-approve <addr> --question",
+	checkAnchors(t, "gx-implement/stuck.md", `--premise-rejected "<reason>"`, `unit: "<state> | <part>"`,
+		"mock-approve <addr> --question")
+	checkAnchors(t, "gx-implement/mock-check.md", "gx tickets mock add", "gx tickets mock hand-over",
 		"gx tickets mock check", "gx tickets mock repair", "--open-differences", "A fail does not block",
 		"A terminal fail blocks until every difference is approved")
 	checkAnchors(t, "gx-ui-check/MOCK-CHECK.md", "A terminal fail blocks until every difference is approved")
 	checkAnchors(t, "gx-ui-check/MOCK-CHECK.md", "## Web mocks", "gx tickets mock check <addr>",
 		"gx tickets mock clicks", "gx tickets mock repair", "gx tickets add --parent <id> --open-differences",
 		"refuses a touch state")
-	for _, path := range []string{"gx-implement/SKILL.md", "gx-ui-check/MOCK-CHECK.md", "gx-verify-epic/SKILL.md", "gx-verify-epic/collect-and-lone.md"} {
+	for _, path := range []string{"gx-implement/SKILL.md", "gx-implement/mock-check.md", "gx-implement/stuck.md", "gx-ui-check/MOCK-CHECK.md", "gx-verify-epic/SKILL.md", "gx-verify-epic/collect-and-lone.md"} {
 		text := normalizeSpace(readFile(t, path))
 		for _, g := range []string{`difference: "<state>`, "every Mock row is `pass` or an approved `fail`", "each unapproved `fail`"} {
 			if strings.Contains(text, normalizeSpace(g)) {
@@ -233,8 +233,8 @@ func TestMockGateSkillText(t *testing.T) {
 	}
 	checkAnchors(t, "gx-to-tickets/SKILL.md", "List a state only in the ticket that builds what makes it visible")
 	for path, gone := range map[string][]string{
-		"gx-implement/SKILL.md": {"never report `finished`", "still blocks `finished`", "A difference kept on purpose goes under"},
-		"gx-tracker-forking.md": {"records nothing about what it forked"},
+		"gx-implement/mock-check.md": {"never report `finished`", "still blocks `finished`", "A difference kept on purpose goes under"},
+		"gx-tracker-forking.md":      {"records nothing about what it forked"},
 	} {
 		text := normalizeSpace(readFile(t, path))
 		for _, g := range gone {
