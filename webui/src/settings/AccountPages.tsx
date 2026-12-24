@@ -1,7 +1,7 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
 import { useState, type FormEvent, type ReactNode } from "react"
-import { AddAuthenticator } from "../auth/AddAuthenticator"
-import { CodeBox, ErrorLine, formValues, PasswordBox } from "../auth/AuthFields"
+import { AddAuthenticator } from "../page/auth/AddAuthenticator"
+import { CodeBox, ErrorLine, formValues, PasswordBox } from "../page/auth/AuthFields"
 import { fetchAuthState, type AuthState } from "../auth/authState"
 import { MIN_PASSWORD, PASSWORD_HINT } from "../auth/refusals"
 import { SETTINGS_HREF } from "../hrefs"
@@ -15,7 +15,7 @@ import { useWrite } from "../useWrite"
 import { beginReset, changePassword, finishReset, type AccountCall } from "./account"
 import { fetchLogins, type FetchLogins } from "./logins"
 import { StateHeader } from "../page/StateHeader"
-import { BackLink, Frame, LoadingState } from "./parts"
+import { BackLink, Frame, LoadingState } from "../page/settings/parts"
 
 function Form({
   onSubmit,

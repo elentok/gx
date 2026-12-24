@@ -1,6 +1,6 @@
 import { Box, Text } from "@chakra-ui/react"
 import type { SummaryEntry, TicketDetail } from "../generated/server"
-import { Markdown } from "../markdown/Markdown"
+import { Markdown } from "../page/markdown/Markdown"
 import { SectionHeading } from "../page/SectionHeading"
 import { TicketLine } from "../ui/ticket-line/TicketLine"
 import type { Tone } from "../ui/tone"

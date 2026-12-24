@@ -21,7 +21,7 @@ import { renderThemed } from "../ui/render"
 import { WriteError } from "../useWrite"
 import type { FetchChat } from "./chat"
 import { Composer } from "./Composer"
-import { ComposerMenu } from "./ComposerMenu"
+import { ComposerMenu } from "../page/design/ComposerMenu"
 import type { PostAnswer, PostPrompt } from "./prompt"
 import { roundCards } from "./roundFixture"
 

@@ -2,7 +2,7 @@ import type { SessionInfo, SessionPromptRequest } from "../generated/server"
 import { ReasonStale } from "../ticket/answer"
 import { useWrite } from "../useWrite"
 import { postPrompt, type PostPrompt } from "./prompt"
-import { switchRunning } from "./modelSwitch"
+import { switchRunning } from "../page/design/modelSwitch"
 import { canSendNext, promptable } from "./view"
 
 /** The send call both composers share: one guarded prompt post that refetches the chat when the conversation moved. */

@@ -13,7 +13,7 @@ import {
   type EpicDetail,
   type PRActivityEntry,
 } from "../generated/server"
-import { EpicActionButton } from "../epics/EpicActionButton"
+import { EpicActionButton } from "../page/epics/EpicActionButton"
 import { postEpicCreatePR, postEpicTryAgain } from "../epics/queue"
 import { ticketHref } from "../hrefs"
 import { Button } from "../ui/button/Button"

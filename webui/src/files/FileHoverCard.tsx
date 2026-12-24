@@ -1,7 +1,7 @@
 import { chakra, HoverCard, Portal } from "@chakra-ui/react"
 import { type ReactElement, useState } from "react"
 import type { PixelSize } from "./FileHoverCardMedia"
-import { usePreviewMode } from "./FileLink"
+import { usePreviewMode } from "../page/files/FileLink"
 import { FilePreviewBody, FilePreviewHeader } from "./FilePreviewBody"
 import { useFileLinks } from "./FileLinkContext"
 import { viewerHref } from "./viewerUrl"

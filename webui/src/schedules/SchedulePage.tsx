@@ -18,7 +18,7 @@ import { DetailPage } from "../page/DetailPage"
 import { HeaderLink } from "../page/HeaderLink"
 import { StateHeader } from "../page/StateHeader"
 import { useClaimHeader } from "../page/useClaimHeader"
-import { MascotToggle } from "../shell/MascotToggle"
+import { MascotToggle } from "../page/shell/MascotToggle"
 import { Button } from "../ui/button/Button"
 import { PromptBox } from "../ui/expandable-text/PromptBox"
 import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
@@ -64,7 +64,7 @@ import {
   type PostRunNow,
   type PostSwitch,
 } from "./schedules"
-import { Switch } from "./Switch"
+import { Switch } from "../page/schedules/Switch"
 
 const DAY_LABEL: Record<string, string> = {
   mon: "Mon",

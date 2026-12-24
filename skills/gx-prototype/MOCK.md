@@ -10,6 +10,7 @@ Use this when a prototype must look like the project's real UI. A mock that only
 ## Take the look from the project
 
 - Find the project's own theme file, fonts, components and icons before you draw anything.
+- Before you draw, read the project's catalog of shared UI parts, and run `gx ui page <route>` for the page you change. The command names the parts in the page and the frame around it, so do not draw a new sidebar or app shell. When it says it cannot read the project, read the code. A project with no catalog skips this step.
 - Never invent colors, use `system-ui` or guess a font size. Read the value from the theme.
 - Never redraw an icon. Copy the app's own SVG or use the app's icon library.
 - A mock uses the app's existing components, or defines new standard ones. Unchanged parts then need no build work and give fewer differences.

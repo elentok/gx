@@ -7,7 +7,7 @@ import {
   type SessionChatResponse,
   type SessionInfo,
 } from "../generated/server"
-import type { ChatView } from "../stepped/ViewSwitch"
+import type { ChatView } from "../page/stepped/ViewSwitch"
 import { useOpenCard } from "./useOpenCard"
 import { useRemembered } from "./useRemembered"
 

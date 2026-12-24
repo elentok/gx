@@ -3,6 +3,7 @@
 Read [MOCK.md](../MOCK.md) first. This file only lists where things live in gx.
 
 - Real components: `webui/src/ui/<name>/`, for example `webui/src/ui/button/`, `webui/src/ui/card/`, `webui/src/ui/modal/`.
+- Catalog of shared UI parts: `webui/src/gallery/catalog.ts`.
 - Gallery: `webui/src/gallery/registry.tsx`. The dev route is the gallery page, `gallery.html` in `webui/`.
 - `PrototypeSwitcher`: `webui/src/dev/PrototypeSwitcher.tsx`. It reads `?variant=`.
 - Theme file: `webui/src/ui/theme.ts`.

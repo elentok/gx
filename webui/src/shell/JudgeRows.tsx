@@ -7,7 +7,7 @@ import {
   rowMockPart,
   twoLineRowStyle,
   TwoLineText,
-} from "./SidebarRows"
+} from "../page/shell/SidebarRows"
 import { JudgeIcon } from "../ui/judge-icon/JudgeIcon"
 import type { JudgeRow } from "../workspaces/sidebarModel"
 

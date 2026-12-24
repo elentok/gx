@@ -4,7 +4,7 @@ import { FileLinkProvider } from "../files/FileLinkContext"
 import { stubResolver } from "../files/stubResolver.testutil"
 import type { SessionChatMessage, SessionChatResponse } from "../generated/server"
 import { renderThemed } from "../ui/render"
-import { ChatMessages } from "./ChatCore"
+import { ChatMessages } from "../page/design/ChatCore"
 
 afterEach(cleanup)
 

@@ -5,7 +5,7 @@ import type {
   StatsWebPerfPoorINP,
   StatsWebPerfWhySlow,
 } from "../generated/server"
-import { Collapsible } from "../ticket/Collapsible"
+import { Collapsible } from "../page/ticket/Collapsible"
 import { shortCount } from "../ui/stat-card/format"
 import { formatPerf, type PerfUnit, perfUnit } from "./formatPerf"
 import { MIN_SAMPLES } from "./WebPerformanceTrend"

@@ -1,8 +1,8 @@
 import { Box } from "@chakra-ui/react"
 import { useState, type ReactNode, type Ref } from "react"
 import { PROMPT_BOX_ATTR } from "../ui/expandable-text/look"
-import { ComposerImages } from "./ComposerImages"
-import { StartButton } from "./StartButton"
+import { ComposerImages } from "../page/design/ComposerImages"
+import { StartButton } from "../page/design/StartButton"
 import type { ComposerImages as ComposerState } from "./useComposerImages"
 import type { DraftImages } from "./useDraftImages"
 

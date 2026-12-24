@@ -9,7 +9,7 @@ import { useFocusReport, type PostFocus } from "../design/focus"
 import type { DesignStartOptions, OpenFlow, ResumeSession, StopSession } from "../design/open"
 import type { PostAnswer, PostPrompt } from "../design/prompt"
 import type { FetchScreen } from "../design/screen"
-import { Failure, StartDesignButton } from "../design/SessionControls"
+import { Failure, StartDesignButton } from "../page/design/SessionControls"
 import type { SessionInfo } from "../generated/server"
 import type { CodexRefusal } from "../shell/modelPickerOpen"
 import { SubagentOriginContext } from "../subagentOrigin"
@@ -20,7 +20,7 @@ import { useDevice } from "../useWide"
 import type { SteppedModel } from "./model"
 import { Progress, StepLine, StepsSheet, summaryLine, type ExtraStep } from "./Progress"
 import { useChatView } from "./useChatView"
-import { ViewSwitch } from "./ViewSwitch"
+import { ViewSwitch } from "../page/stepped/ViewSwitch"
 
 /** The injected actions the frame talks to the server through. */
 export interface SteppedActions {

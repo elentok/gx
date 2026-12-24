@@ -9,7 +9,7 @@ import {
 } from "react"
 import { useZoomPan } from "../../design/useZoomPan"
 import type { View as PanZoom } from "../../design/viewerGeometry"
-import { Segmented } from "../../settings/parts"
+import { Segmented } from "../../page/settings/parts"
 import { useMinSmWidth } from "../../useWide"
 import { Button } from "../button/Button"
 

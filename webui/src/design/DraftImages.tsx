@@ -2,7 +2,7 @@ import { Box } from "@chakra-ui/react"
 import { useState } from "react"
 import { MAX_IMAGES, MSG_MAX_IMAGES } from "./imageLimits"
 import { ImageStrip } from "./ImageStrip"
-import { ImageViewer } from "./ImageViewer"
+import { ImageViewer } from "../page/design/ImageViewer"
 import type { DraftImages as State } from "./useDraftImages"
 
 function lineText(s: State): { text: string; red: boolean } | undefined {

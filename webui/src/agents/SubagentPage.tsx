@@ -1,9 +1,9 @@
 import { Box, Link, Text } from "@chakra-ui/react"
 import { Fragment, useContext, useEffect, useState, type ReactNode } from "react"
-import { BionicText } from "../bionic/BionicText"
+import { BionicText } from "../page/bionic/BionicText"
 import { useBionicReading } from "../bionicReading"
-import { ChatMessages } from "../design/ChatCore"
-import { WorkingRow } from "../design/WorkingRow"
+import { ChatMessages } from "../page/design/ChatCore"
+import { WorkingRow } from "../page/design/WorkingRow"
 import { formatElapsed, tokenText } from "../design/taskRows"
 import { FileLinkProvider } from "../files/FileLinkContext"
 import {

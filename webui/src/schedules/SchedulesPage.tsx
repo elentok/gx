@@ -14,7 +14,7 @@ import { useWrite } from "../useWrite"
 import { formatNextRun, formatWhen } from "./format"
 import { LastGreen } from "./LastGreen"
 import { fetchSchedules, postSwitch, type FetchSchedules, type PostSwitch } from "./schedules"
-import { Switch } from "./Switch"
+import { Switch } from "../page/schedules/Switch"
 
 const addressOf = (s: ScheduleInfo) => `${s.project}:${s.slug}`
 

@@ -7,7 +7,7 @@ import {
   type FocusEvent,
   type ReactNode,
 } from "react"
-import { ClaudeGateNote } from "../claude/ClaudeGateNote"
+import { ClaudeGateNote } from "../page/claude/ClaudeGateNote"
 import { useClaudeGate } from "../claude/useClaudeGate"
 import { useComposerDraft } from "../drafts"
 import {
@@ -19,7 +19,7 @@ import {
 } from "../generated/server"
 import { Button } from "../ui/button/Button"
 import { AutoCountdown, autoSwitches, type RunCall } from "./AutoAdvanceBar"
-import { ComposerMenu } from "./ComposerMenu"
+import { ComposerMenu } from "../page/design/ComposerMenu"
 import {
   postAutoAdvance,
   postAutoQueue,
@@ -35,18 +35,18 @@ import {
   type SetAutoQueue,
 } from "./open"
 import { codexSkillHint } from "./chat"
-import { ComposerCard } from "./ComposerCard"
+import { ComposerCard } from "../page/design/ComposerCard"
 import { ModeText } from "../ui/expandable-text/ModeText"
 import type { ViMode } from "../ui/expandable-text/types"
-import { ComposerImages, EditorBottomRow, useAttach } from "./ComposerImages"
+import { ComposerImages, EditorBottomRow, useAttach } from "../page/design/ComposerImages"
 import { LuArrowRight, LuArrowUp, LuMaximize2 } from "react-icons/lu"
-import { RefusalLine } from "./RefusalLine"
+import { RefusalLine } from "../page/design/RefusalLine"
 import { refusalText } from "../useWrite"
-import { FooterLine } from "./FooterLine"
-import { SendHint, sendPill, sendPlain, sendSquare, STOP_PILL } from "./sendSlot"
-import { InterruptControl } from "./InterruptControl"
-import { WorkingCard } from "./WorkingCard"
-import type { WorkingStep } from "./WorkingRow"
+import { FooterLine } from "../page/design/FooterLine"
+import { SendHint, sendPill, sendPlain, sendSquare, STOP_PILL } from "../page/design/sendSlot"
+import { InterruptControl } from "../page/design/InterruptControl"
+import { WorkingCard } from "../page/design/WorkingCard"
+import type { WorkingStep } from "../page/design/WorkingRow"
 import { useComposerImages } from "./useComposerImages"
 import { PromptBox } from "../ui/expandable-text/PromptBox"
 import { postAnswer, type PostAnswer, type PostPrompt } from "./prompt"
@@ -58,8 +58,8 @@ import { usePromptSend } from "./usePromptSend"
 import { useWide } from "../useWide"
 import { useSessionHistory } from "../history/useSessionHistory"
 import { canSendNext, promptable } from "./view"
-import { NextPromptStrip } from "./NextPromptStrip"
-import { MovedNote } from "./MovedNote"
+import { NextPromptStrip } from "../page/design/NextPromptStrip"
+import { MovedNote } from "../page/design/MovedNote"
 import { useNextPrompt } from "./useNextPrompt"
 
 type SendKind = "text" | "next" | "round" | "continue"

@@ -1,13 +1,13 @@
 import { useCallback, useState } from "react"
 import { roundKeyOf, roundOf } from "../design/chat"
-import { tailCard } from "../design/DeliveryCard"
-import { canRetryRateLimit, visibleFailure } from "../design/FailureBanner"
+import { tailCard } from "../page/design/DeliveryCard"
+import { canRetryRateLimit, visibleFailure } from "../page/design/FailureBanner"
 import {
   FailureKindRateLimit,
   type SessionChatResponse,
   type SessionInfo,
 } from "../generated/server"
-import type { ChatView } from "./ViewSwitch"
+import type { ChatView } from "../page/stepped/ViewSwitch"
 
 function needsPerson(session: SessionInfo, done?: boolean) {
   const failure = visibleFailure(session.failure, done)
@@ -41,7 +41,9 @@ export function useChatView(
   }
   const stored = pick?.key === viewKey ? pick : undefined
   const picked = need && stored?.view === "status" && !stored.overNeed ? undefined : stored?.view
-  const gone = (picked === "status" && !hasStatus) || (picked === "questions" && !hasRound) ||
+  const gone =
+    (picked === "status" && !hasStatus) ||
+    (picked === "questions" && !hasRound) ||
     (picked === "slices" && !hasSlices)
   const view: ChatView =
     picked && !gone ? picked : hasRound ? "questions" : hasStatus && !need ? "status" : "chat"

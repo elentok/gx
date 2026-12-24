@@ -6,7 +6,7 @@ import { EFFORTS } from "../agents/tierOptions"
 import { Button } from "../ui/button/Button"
 import { Modal } from "../ui/modal/Modal"
 import { refusalText, useWrite } from "../useWrite"
-import { ModelPopover } from "./ModelPopover"
+import { ModelPopover } from "../page/shell/ModelPopover"
 import { buildPickerList, effortFor } from "./modelPickerList"
 import { useModels } from "./useModels"
 import {

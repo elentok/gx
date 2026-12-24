@@ -1,7 +1,7 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
 import { useId } from "react"
-import { BionicText } from "../../bionic/BionicText"
-import { Markdown } from "../../markdown/Markdown"
+import { BionicText } from "../../page/bionic/BionicText"
+import { Markdown } from "../../page/markdown/Markdown"
 
 export function Choice({
   label,

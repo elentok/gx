@@ -1,7 +1,7 @@
 import { Box } from "@chakra-ui/react"
 import type { TicketDetail } from "../generated/server"
 import { epicHref } from "../hrefs"
-import { ViewDiffLink } from "../diff/ViewDiffLink"
+import { ViewDiffLink } from "../page/diff/ViewDiffLink"
 import { slugOf } from "../slug"
 import { StatLine } from "../page/StatLine"
 import { Arc } from "../ui/arc/Arc"

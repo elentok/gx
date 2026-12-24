@@ -33,6 +33,22 @@ func TestMockGuideAnchors(t *testing.T) {
 		"gx tickets mock clicks", "gx tickets mock repair", "gx tickets mock groups",
 		"Never edit product code", "make no commit", "every difference on the state has a proof",
 	)
+	// Catalog reuse. The page command must come before ## In gx, so every project reads it.
+	head, _, _ := strings.Cut(readFile(t, "gx-prototype/MOCK.md"), "## In gx")
+	if !strings.Contains(head, "gx ui page <route>") {
+		t.Error("gx-prototype/MOCK.md names the page command only after ## In gx")
+	}
+	checkAnchors(t, "gx-prototype/MOCK.md",
+		"read the project's catalog of shared UI parts", "run `gx ui page <route>` for the page you change",
+		"do not draw a new sidebar or app shell", "cannot read the project, read the code",
+		"A project with no catalog skips this step",
+	)
+	checkAnchors(t, "gx-to-tickets/writer.md",
+		"**Reused parts** (a ticket that builds a screen)", "name the existing shared parts the screen reuses",
+		"project's catalog of shared UI parts", "`gx ui page <route>`",
+		"A project with no catalog skips this line",
+	)
+	checkAnchors(t, "gx-prototype/gx/README.md", "`webui/src/gallery/catalog.ts`")
 }
 
 func TestPrototypeStepsWireMockGuide(t *testing.T) {

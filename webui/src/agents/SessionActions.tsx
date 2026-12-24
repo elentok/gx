@@ -4,14 +4,14 @@ import { renameEntry } from "../shell/renameOpen"
 import type { PostPrompt } from "../design/prompt"
 import { usePromptSend } from "../design/usePromptSend"
 import { postStopSession, type StopSession } from "../design/open"
-import { agentSection } from "../design/SessionControls"
+import { agentSection } from "../page/design/SessionControls"
 import type { SessionInfo } from "../generated/server"
 import { GxMenu, menuGroups, type MenuEntry } from "../ui/menu/Menu"
 import { MoreActionsButton } from "../ui/menu/MoreActionsButton"
 import { useWide } from "../useWide"
 import { chatEntity } from "../actions/entity"
 import { placementOf, useSnapshotField } from "../connection"
-import { useEntityActions } from "../workspaces/itemActions"
+import { useEntityActions } from "../page/workspaces/itemActions"
 
 /** The "⋯" menu: the Agent block, then the registry's actions for the chat, confirming on the ⋯. */
 export function SessionActions({

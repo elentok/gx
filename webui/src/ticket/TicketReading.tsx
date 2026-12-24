@@ -1,11 +1,11 @@
 import { Box, Text } from "@chakra-ui/react"
 import type { DetailRound, TicketDetail } from "../generated/server"
-import { Markdown } from "../markdown/Markdown"
+import { Markdown } from "../page/markdown/Markdown"
 import { Card } from "../ui/card/Card"
 import { withKeys } from "../uniqueKeys"
 import { answeredView, type Sent } from "./answer"
 import { AnswerResult } from "./AnswerResult"
-import { Collapsible } from "./Collapsible"
+import { Collapsible } from "../page/ticket/Collapsible"
 
 export const askerLabel = (latest: { by?: string } | null | undefined) =>
   latest?.by === "gx" ? "GX ASKS" : "THE AGENT ASKS"

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { type HostedKind, type HostedResolved, HostedFound } from "../generated/ops"
 import { renderThemed } from "../ui/render"
 import { CannotHoverContext } from "../useWide"
-import { FileLink } from "./FileLink"
+import { FileLink } from "../page/files/FileLink"
 import { FileLinkProvider, useFoundFile } from "./FileLinkContext"
 import type { FileResolver } from "./resolve"
 

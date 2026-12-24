@@ -1,9 +1,9 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
 import { useState, type ReactNode, type RefObject } from "react"
 import { usePublishHeaderBottom } from "../page/usePublishHeaderBottom"
-import { HistoryButton } from "../history/HistoryButton"
-import { MascotToggle } from "../shell/MascotToggle"
-import { DraftIcon } from "../shell/SidebarRows"
+import { HistoryButton } from "../page/history/HistoryButton"
+import { MascotToggle } from "../page/shell/MascotToggle"
+import { DraftIcon } from "../page/shell/SidebarRows"
 import { TextBox } from "../ui/text-box/TextBox"
 import { SaveIndicator, type SaveStatus } from "./SaveIndicator"
 

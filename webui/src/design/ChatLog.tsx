@@ -4,13 +4,13 @@ import { useConnectionContext, useConnectionState } from "../connection"
 import type { SessionChatResponse, SessionInfo } from "../generated/server"
 import { FileLinkProvider } from "../files/FileLinkContext"
 import { hasChat, roundKeyOf, roundOf, waitingOf } from "./chat"
-import { ChatMessages } from "./ChatCore"
-import type { WorkingStep } from "./WorkingRow"
-import { BlockingCard } from "./BlockingCard"
-import { DeliveryCard, tailCard } from "./DeliveryCard"
+import { ChatMessages } from "../page/design/ChatCore"
+import type { WorkingStep } from "../page/design/WorkingRow"
+import { BlockingCard } from "../page/design/BlockingCard"
+import { DeliveryCard, tailCard } from "../page/design/DeliveryCard"
 import { Composer } from "./Composer"
-import { FooterLine } from "./FooterLine"
-import { SwitchLine } from "./modelSwitch"
+import { FooterLine } from "../page/design/FooterLine"
+import { SwitchLine } from "../page/design/modelSwitch"
 import {
   FailureBanner,
   GxStopped,
@@ -18,10 +18,10 @@ import {
   replacesComposer,
   visibleFailure,
   type FailureActions,
-} from "./FailureBanner"
-import { NoChatNotice } from "./NoChatNotice"
+} from "../page/design/FailureBanner"
+import { NoChatNotice } from "../page/design/NoChatNotice"
 import type { PostAnswer, PostPrompt } from "./prompt"
-import { QuestionSheet } from "./QuestionSheet"
+import { QuestionSheet } from "../page/design/QuestionSheet"
 import type { RoundDraft } from "./roundDraft"
 import { useTypingInSheet } from "./useTypingInSheet"
 

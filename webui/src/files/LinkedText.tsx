@@ -1,6 +1,6 @@
 import { type ReactNode, useMemo } from "react"
-import { BionicText } from "../bionic/BionicText"
-import { FileLink } from "./FileLink"
+import { BionicText } from "../page/bionic/BionicText"
+import { FileLink } from "../page/files/FileLink"
 import { useFileLinksOn, useFoundFile } from "./FileLinkContext"
 import { detectPaths, type PathCandidate } from "./paths"
 

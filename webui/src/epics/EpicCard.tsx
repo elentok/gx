@@ -1,7 +1,7 @@
 import { Box, Link, Spinner, Text } from "@chakra-ui/react"
 import { useEffect, useState, type ReactNode } from "react"
 import type { FetchDefaultHarnesses } from "../agents/newSession"
-import { ClaudeGateNote } from "../claude/ClaudeGateNote"
+import { ClaudeGateNote } from "../page/claude/ClaudeGateNote"
 import { useProjectClaudeGate } from "../claude/useClaudeGate"
 import {
   CardActionAnswer,
@@ -29,20 +29,25 @@ import {
   type SessionInfo,
   type Workspace,
 } from "../generated/server"
-import { BackLinkLine } from "../initiatives/BackLinkLine"
+import { BackLinkLine } from "../page/initiatives/BackLinkLine"
 import { PAGE_ATTR, PAGE_OPEN_ATTR } from "../select/pageKeys"
-import { SelectBox } from "../shell/SidebarSelect"
+import { SelectBox } from "../page/shell/SidebarSelect"
 import { followUpsFocus } from "../workspaces/followUpsBadge"
-import { ItemMenu, itemOfAnyCard, postUnhold, type ItemWriters } from "../workspaces/itemActions"
+import {
+  ItemMenu,
+  itemOfAnyCard,
+  postUnhold,
+  type ItemWriters,
+} from "../page/workspaces/itemActions"
 import { costsHref, designHref, epicHref, followUpsProjectHref, ticketHref } from "../hrefs"
 import { postOpenDesign, type OpenDesign } from "../design/open"
 import { Button } from "../ui/button/Button"
 import { Chip } from "../ui/chip/Chip"
 import { useWrite } from "../useWrite"
-import { launchOrVerdictText } from "../verdict"
+import { launchOrVerdictText } from "../page/verdict/verdict"
 import { ProgressRing } from "../ui/progress-ring/ProgressRing"
 import { MenuSlot } from "../ui/Star"
-import { EpicActionButton } from "./EpicActionButton"
+import { EpicActionButton } from "../page/epics/EpicActionButton"
 import { titleHref } from "./cardLinks"
 import { timeLabel } from "./cardTime"
 import { mergeToast } from "./MergeButton"

@@ -2,7 +2,7 @@ import { Box, Flex, Link, Spinner, Text } from "@chakra-ui/react"
 import type { ReactNode } from "react"
 import { useNavigate, useParams } from "react-router"
 import { useConnectionContext } from "../connection"
-import { Failure } from "../design/SessionControls"
+import { Failure } from "../page/design/SessionControls"
 import type {
   InitiativeAssumption,
   InitiativeDeferred,

@@ -5,7 +5,7 @@ import { useConnectionContext, useConnectionState } from "../connection"
 import { GxMenu, menuGroups } from "../ui/menu/Menu"
 import { StarMark } from "../ui/Star"
 import { MoreActionsButton } from "../ui/menu/MoreActionsButton"
-import { useEntityActions } from "../workspaces/itemActions"
+import { useEntityActions } from "../page/workspaces/itemActions"
 import { useWorkspaces } from "../workspaces/useActiveWorkspace"
 import type { ActionWriters } from "../actions/useActions"
 

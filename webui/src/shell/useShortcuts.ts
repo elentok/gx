@@ -5,7 +5,7 @@ import type { FetchEpicList } from "../epics/list"
 import { useWorkspaces } from "../workspaces/useActiveWorkspace"
 import { createExternalStore } from "./externalStore"
 import { digitOf, isTextTarget } from "./keys"
-import { useSidebarModel } from "./SidebarRows"
+import { useSidebarModel } from "../page/shell/SidebarRows"
 
 // Alt-held lives outside React so only the leaf that reads it (a row's slot) re-renders on Alt; no page component does.
 // A blur drops it, since the keyup goes to another window. Keydown stands down in a text field; keyup never does.

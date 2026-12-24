@@ -2,7 +2,7 @@ import { Box, Text } from "@chakra-ui/react"
 import { useRef, useState } from "react"
 import { useOnChange } from "../hooks"
 import type { TicketDetail } from "../generated/server"
-import { Markdown } from "../markdown/Markdown"
+import { Markdown } from "../page/markdown/Markdown"
 import { Button } from "../ui/button/Button"
 import { OutcomeAdopted, OutcomeQueued, answeredView, type Sent, wasAdopted } from "./answer"
 

@@ -218,6 +218,9 @@ Every `implement` ticket has this map, or `none — <rationale>`. Give:
 - **Prototype** (UI ticket, only with `testutil/gxfixture`): the prototype branch, commit, files and
   components it copies layout and styling from, and the parts the ticket reuses. See
   [mock-parts.md](mock-parts.md#the-prototype-and-the-stored-mock) for what it must not copy.
+- **Reused parts** (a ticket that builds a screen): name the existing shared parts the screen reuses.
+  Find them in the project's catalog of shared UI parts and with `gx ui page <route>`; when the
+  command cannot read the project, read the code. A project with no catalog skips this line.
 - **Fixture only**: a line that only needs a fixture server started names
   `skills/gx-ui-check/FIXTURE.md`, not the whole `gx-ui-check` skill.
 - **Test helpers**: the existing helper or fake for each seam, with its file ("the helper from 12"

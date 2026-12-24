@@ -8,7 +8,7 @@ import { refusalText, useWrite } from "../useWrite"
 import { entryLabel, removeChange, setChange } from "./settingsApi"
 import { descriptorFor, displayValue } from "./controls"
 import { Description } from "./Description"
-import { ChangedDot, Highlight, SaveStatus } from "./parts"
+import { ChangedDot, Highlight, SaveStatus } from "../page/settings/parts"
 
 function valueText(e: SettingsEntry): string {
   if (e.type === "secret") return e.set ? "Set" : "Not set"

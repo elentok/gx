@@ -86,7 +86,7 @@ test("223. Option preview card: previews per pick, 390px layout, note and answer
   await expect(sheet.getByRole("button", { name: "Chat about this" })).toHaveCount(0)
 
   // Several questions (a pick stays on its question, Submit waits for every answer) are in
-  // design/QuestionSheet.test.tsx: "an Option preview card stays on the question, also on one without previews"
+  // page/design/QuestionSheet.test.tsx: "an Option preview card stays on the question, also on one without previews"
   // and "a card is answered only when every question is".
   const submit = page.getByRole("button", { name: "Submit", exact: true })
   const dot = (n: number) => sheet.getByRole("button", { name: new RegExp(`^Question ${n}`) })

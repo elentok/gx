@@ -5,7 +5,7 @@ import { slugOf } from "../slug"
 import { Button } from "../ui/button/Button"
 import type { Refusable } from "../useWrite"
 import { stateToken, type CancelAutoAdvance, type SetAutoAdvance, type SetAutoQueue } from "./open"
-import type { AutoSwitch } from "./ComposerMenu"
+import type { AutoSwitch } from "../page/design/ComposerMenu"
 
 export type RunCall = (call: () => Promise<Refusable>) => Promise<void>
 

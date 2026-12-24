@@ -30,6 +30,7 @@ import (
 	skillscmd "github.com/elentok/gx/cmd/skills"
 	"github.com/elentok/gx/cmd/term"
 	"github.com/elentok/gx/cmd/tui"
+	"github.com/elentok/gx/cmd/ui"
 	"github.com/elentok/gx/cmd/worktreeadd"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
@@ -289,6 +290,7 @@ Run without a command to open the status UI.`,
 		initiatives.New(initiatives.Deps{Env: d.Env}),
 		files.New(files.Deps{Env: d.Env}),
 		mockcmd.New(mockcmd.Deps{Env: d.Env}),
+		ui.New(ui.Deps{Env: d.Env}),
 		gitops.NewMerge(d.gitopsDeps()),
 		gitops.NewCleanup(d.gitopsDeps()),
 		skillscmd.New(d.skillsDeps()),

@@ -14,6 +14,9 @@ React and Chakra app embedded in the gx binary. `make web-dev` serves it with a 
    A helper component file shown through another component gets no entry: add it to the
    `primitiveFiles` filter in `src/gallery/registry.test.tsx` with a comment naming that component.
 5. Write a render test with `renderThemed` from `src/ui/render.tsx`. Cover each tone and each state.
+6. Add a row to `sharedParts` in `src/gallery/catalog.ts` for each component you export from
+   `src/ui` or `src/page`, and name its gallery entry there. A gallery entry for a part outside
+   these folders goes in `featureParts`. `src/gallery/catalog.test.tsx` fails otherwise.
 
 ## Adding a page
 

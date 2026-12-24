@@ -9,7 +9,7 @@ import { modelKeyHarness, useModelNames } from "./aliasNote"
 import { EnvEditor } from "./EnvEditor"
 import { ProjectEnvEditor } from "./ProjectEnvEditor"
 import { entryLabel, numberListHint } from "./settingsApi"
-import { Segmented, TagChip } from "./parts"
+import { Segmented, TagChip } from "../page/settings/parts"
 
 export function displayValue(v: unknown): string {
   if (v === undefined || v === null || v === "") return "—"

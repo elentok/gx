@@ -1,4 +1,4 @@
-import { EpicActionButton } from "./EpicActionButton"
+import { EpicActionButton } from "../page/epics/EpicActionButton"
 import { postQueueAdd } from "./queue"
 
 export function QueueButton({

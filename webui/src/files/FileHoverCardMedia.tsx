@@ -3,7 +3,7 @@ import { useEffect, useState } from "react"
 import { type HostedResolved, HostedKindMermaid } from "../generated/ops"
 import { useFileLinks } from "./FileLinkContext"
 import { useCachedText } from "./FileHoverCardText"
-import { MermaidDiagram } from "./MermaidDiagram"
+import { MermaidDiagram } from "../page/files/MermaidDiagram"
 import { previewCache } from "./previewCache"
 import { rawUrl } from "./rawUrl"
 

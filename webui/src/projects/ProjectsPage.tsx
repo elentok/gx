@@ -1,7 +1,7 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { useNavigate } from "react-router"
-import { SetupDialog } from "../checks/SetupDialog"
+import { SetupDialog } from "../page/checks/SetupDialog"
 import { postSaveChecks, type SaveChecks } from "../checks/setup"
 import { fetchChecksStatus, type FetchChecksStatus, type ProjectChecks } from "../checks/status"
 import { useConnectionContext } from "../connection"

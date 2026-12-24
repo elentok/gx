@@ -15,7 +15,7 @@ import {
 import type { Tone } from "../ui/tone"
 import { Button } from "../ui/button/Button"
 import { Chip } from "../ui/chip/Chip"
-import { Group } from "./parts"
+import { Group } from "../page/settings/parts"
 
 /** The "Claude" settings group. Draws nothing where gx does not watch the Claude login. */
 export function ClaudeGroup({ check }: { check?: SignInApi["check"] }) {

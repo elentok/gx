@@ -5,7 +5,7 @@ import { nextPrev, type NavTarget } from "../workspaces/nextPrev"
 import type { ItemNav } from "./chords"
 import { useShell } from "./ShellContext"
 import { LIST_ATTR, NAV_ATTR, setSidebarStop } from "./SidebarKeys"
-import { useSidebarModel } from "./SidebarRows"
+import { useSidebarModel } from "../page/shell/SidebarRows"
 
 // Outside the `gx.page.` prefix, which pageCache clears.
 const LAST_ROW_KEY = "gx.sidebar.last-row"

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react"
-import type { SelectApi } from "../shell/SidebarSelect"
+import type { SelectApi } from "../page/shell/SidebarSelect"
 import { useLatest } from "../hooks"
 import { isTextTarget } from "../shell/keys"
 import { hasLayer } from "../ui/modal/layers"

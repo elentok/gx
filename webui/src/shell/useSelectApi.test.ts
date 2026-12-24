@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react"
 import { expect, test } from "vitest"
 import type { SelectRow } from "../select/selectModel"
-import { useSelectApi } from "./SidebarSelect"
+import { useSelectApi } from "../page/shell/SidebarSelect"
 
 const row = (key: string): SelectRow => ({ key, kind: "epic", visible: true, selectable: true })
 const names = new Map<string, string>()

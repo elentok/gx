@@ -69,7 +69,7 @@ import {
   LoadingState,
   rowProps,
   SearchBox,
-} from "./parts"
+} from "../page/settings/parts"
 import type { WriteSetting } from "./SettingsRow"
 
 const DAY_MS = 24 * 60 * 60 * 1000

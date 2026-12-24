@@ -7,7 +7,7 @@ import { PROMPT_BOX_SELECTOR } from "../ui/expandable-text/look"
 import { refusalText } from "../useWrite"
 import { useWide } from "../useWide"
 import { postComposerPick, type postHistoryList } from "./api"
-import { HistoryHost } from "./HistoryButton"
+import { HistoryHost } from "../page/history/HistoryButton"
 import { useHistoryOpener } from "./usePickHistory"
 
 export interface HistoryCalls {

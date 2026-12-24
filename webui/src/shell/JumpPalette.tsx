@@ -21,13 +21,13 @@ import {
   type SessionPlacement,
   type Workspace,
 } from "../generated/server"
-import { ItemMenu, itemOfCard, type ItemRef } from "../workspaces/itemActions"
+import { ItemMenu, itemOfCard, type ItemRef } from "../page/workspaces/itemActions"
 import { useConfirmRequest } from "../actions/confirmRequest"
 import { liveSessions } from "../design/view"
 import { useOnChange } from "../hooks"
 import { agentHref, chatDraftHref, currentAddress, draftHref } from "../hrefs"
 import { MenuSlot } from "../ui/Star"
-import { ChatDraftIcon, DraftIcon } from "./SidebarRows"
+import { ChatDraftIcon, DraftIcon } from "../page/shell/SidebarRows"
 import { epicRow, jumpText, Menu, type ListRowData, type ListSection } from "../nav/JumpMenu"
 import { useWide } from "../useWide"
 import { groupStarred } from "./groupStarred"

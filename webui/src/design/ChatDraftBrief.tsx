@@ -4,7 +4,7 @@ import type { FetchCommands, PendingTarget, ProjectTarget } from "../commands/us
 import { useCompletion } from "../commands/useCompletion"
 import type { LineAnchor } from "../commands/useLinePlacement"
 import { readBriefLine } from "./briefLine"
-import type { Trees } from "./ChatDraftSettings"
+import type { Trees } from "../page/design/ChatDraftSettings"
 import type { StartFolder } from "./useChatDraftAutosave"
 import { submitOnCmdEnter } from "../ui/expandable-text/PromptBox"
 import type { CodeEditorHandle, ViMode } from "../ui/expandable-text/types"

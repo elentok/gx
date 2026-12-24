@@ -1,7 +1,7 @@
 import { Box } from "@chakra-ui/react"
 import { type MouseEvent, useCallback, useRef, useState } from "react"
 import { useOnChange } from "../hooks"
-import { Markdown } from "../markdown/Markdown"
+import { Markdown } from "../page/markdown/Markdown"
 import { CodeView } from "./CodeView"
 import { FileLinkProvider } from "./FileLinkContext"
 import { headingSlugs } from "./headingSlug"

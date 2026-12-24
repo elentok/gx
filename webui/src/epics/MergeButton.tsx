@@ -1,6 +1,6 @@
 import { epicHref, ticketHref } from "../hrefs"
 import type { ToastSpec } from "../ui/toaster"
-import { EpicActionButton } from "./EpicActionButton"
+import { EpicActionButton } from "../page/epics/EpicActionButton"
 import { postEpicMerge, postEpicStashMerge, type EpicWriteResult } from "./queue"
 
 /** The merge button's toast: the epic does not change in place, so every accepted merge says what happened. */

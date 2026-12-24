@@ -11,7 +11,7 @@ import {
 import { disabledReason } from "../push/reason"
 import { fetchPushState, removePush, subscribePush, testPush } from "../push/pushApi"
 import { subscriptionBody } from "../pwa/workerCore"
-import { Chevron, rowProps } from "./parts"
+import { Chevron, rowProps } from "../page/settings/parts"
 
 export const SWITCH_LABEL = "Notifications on this device"
 export const SWITCH_OFF_TEXT = "Off. Turning it on asks this browser for permission."

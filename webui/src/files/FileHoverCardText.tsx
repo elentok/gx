@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { type HostedResolved, HostedKindMarkdown } from "../generated/ops"
-import { Markdown } from "../markdown/Markdown"
+import { Markdown } from "../page/markdown/Markdown"
 import { CodeView } from "./CodeView"
 import { NoFileLinks, useFileLinks } from "./FileLinkContext"
 import { previewCache } from "./previewCache"

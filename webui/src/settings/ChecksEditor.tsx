@@ -17,7 +17,7 @@ import {
   type CheckMode,
   type ChecksModel,
 } from "./checks"
-import { ChangedDot, SaveStatus, Segmented, TagChip } from "./parts"
+import { ChangedDot, SaveStatus, Segmented, TagChip } from "../page/settings/parts"
 import { dropSent, type WriteSetting } from "./SettingsRow"
 
 const MODES: { value: CheckMode; label: string }[] = [

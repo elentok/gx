@@ -1,7 +1,7 @@
 import { Box, Heading } from "@chakra-ui/react"
 import { useState, type ReactNode } from "react"
 import { MAIN_HEADING_ATTR } from "../shell/focusMainHeading"
-import { MascotToggle } from "../shell/MascotToggle"
+import { MascotToggle } from "./shell/MascotToggle"
 import { useShell } from "../shell/ShellContext"
 import { useWide } from "../useWide"
 import { useClaimHeader } from "./useClaimHeader"

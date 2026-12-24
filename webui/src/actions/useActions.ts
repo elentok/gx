@@ -30,7 +30,7 @@ import {
   type OpenFlow,
 } from "../design/open"
 import { postPrompt, type PostPrompt } from "../design/prompt"
-import { switchRunning } from "../design/modelSwitch"
+import { switchRunning } from "../page/design/modelSwitch"
 import { promptable } from "../design/view"
 import {
   postEpicCreatePR,

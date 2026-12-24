@@ -27,7 +27,7 @@ import { HeaderButton } from "./HeaderButton"
 import { HeaderTooltip } from "./HeaderTooltip"
 import { JumpPalette } from "./JumpPalette"
 import { setJumpOpen } from "./jumpOpen"
-import { MascotToggle } from "./MascotToggle"
+import { MascotToggle } from "../page/shell/MascotToggle"
 import { NavButtons } from "./NavButtons"
 import { NewItemHost } from "./NewItemHost"
 import { NodeMissingStrip } from "./NodeMissingStrip"
@@ -41,8 +41,13 @@ import { ShellContext, type Shell } from "./ShellContext"
 import { SidebarFooter } from "./SidebarFooter"
 import { LIST_ATTR, useSidebarKeys } from "./SidebarKeys"
 import type { FetchFollowUps } from "../followups/followups"
-import { SidebarRows } from "./SidebarRows"
-import { FooterSlot, HeadSlot, SelectButton, SidebarSelectProvider } from "./SidebarSelect"
+import { SidebarRows } from "../page/shell/SidebarRows"
+import {
+  FooterSlot,
+  HeadSlot,
+  SelectButton,
+  SidebarSelectProvider,
+} from "../page/shell/SidebarSelect"
 import { useActiveWorkspace, useWorkspaces } from "../workspaces/useActiveWorkspace"
 import { ManageWorkspaces } from "./ManageWorkspaces"
 import { useShortcuts } from "./useShortcuts"
