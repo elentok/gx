@@ -11,7 +11,8 @@ spec. Its brief gives the absolute path of [review-rubric.md](review-rubric.md) 
 review with that rubric; you do not read the rubric yourself. Paste the short block of
 [gx-shell-rules.md](../gx-shell-rules.md) into every design-review and claim-check brief. It writes the findings as a
 markdown checklist (`- [ ] …`) to `design-review-1.md` (new) in your scratchpad directory, then pipes that file into
-`gx tickets section <project:epic> "Review findings" -`. Write `- [x] No findings` if there are none. Then set `--design-step review`.
+`gx tickets section <project:epic> "Review findings" -`. Write `- [x] No findings` if there are none.
+You add each extra or harmless rare case that the reply names to the spec's `### Left out`, extras first. Then set `--design-step review`.
 Name its commands in the brief: `gx tickets show <project:epic>` for the map,
 `gx tickets show <project:epic> --section Resolution` for the ticket resolutions and that section
 command. Also name `gx tickets root` for `<root>` and give `<map-slug>` (the map's bare epic slug),

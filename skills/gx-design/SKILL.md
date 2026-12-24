@@ -43,7 +43,9 @@ on the symptom) and a slower fix that is clean and correct (it fixes the cause, 
 where it belongs), pick the correct fix. This applies to every recommended answer in a grilling
 round, every map ticket Resolution, every implementer's choice and self-decided question in the
 spec, and every ticket in the breakdown. Pick the quick fix only when the person asks for it, and
-then record the reason in the spec.
+then record the reason in the spec. [The value test](asking.md#the-value-test) and simplicity decide
+what is built, this rule decides how a needed part is built, and between two clean solutions the one
+with less code wins.
 
 ## Calling other skills
 
@@ -215,7 +217,8 @@ the ticket title during `resolve-tickets`.
        run `gx designs promote <project:epic> --findings - --json < <findings-file>` and read the
        JSON fields.
      - **Narrow this Design.** On this answer, ask for a smaller goal and list the rest as out of
-       scope.
+       scope. The answer on the card names any costly, low-value part as the first thing to cut
+       ([A smaller version](asking.md#a-smaller-version)).
      - **Keep it whole.** On this answer, continue charting.
      - **Refused** (`refused: true`). Show the reason and the message, then ask again with only
        those two answers, Narrow and Keep.
@@ -299,9 +302,13 @@ answers:
   `gx initiatives deferred add <project:initiative> <item> --to <milestone|unplaced> --why <reason>
   --from <this Design>`. Then add one pointer line under the map's `## Out of scope`, "deferred to
   <milestone>, see the Initiative", with `gx tickets section --append <project:epic> "Out of scope" -`.
-  Never write the section without `--append`: that replaces it and erases earlier lines.
+  Never write the section without `--append`: that replaces it and erases earlier lines. The one
+  exception is [the spec step](spec.md#step-4-draft-the-spec)'s move of the "Left out" lines.
 - **Out**, with a reason. It stays on the map's `## Out of scope` only and is never copied to the
   Initiative.
+
+An open deferred item seeded into the first prompt keeps its In, Later or Out answer: never put it
+under "Left out" ([the value test](asking.md#the-value-test)).
 
 Bugs and ideas found after something ships keep going to `follow-ups`, not to the Initiative. A
 plain Design keeps today's wording.
@@ -312,7 +319,10 @@ In a map with `initiative:`, after the spec is written (step 4), and again after
 (steps 6 and 6b) or later map ticket (step 3) that changes an item's answer, set each open
 deferred item for this Milestone with `gx initiatives deferred set <project:initiative> <item>
 --state taken` (the spec put it in), or re-defer it with `--to <milestone|unplaced> --why <new
-reason>`. The item states then match the spec's last version.
+reason>`. A seeded deferred item answered **Out**, by a scope answer or by picking
+[the smaller version](asking.md#a-smaller-version), is set with `--state dropped --why <reason>`.
+A part that was never a deferred item is not copied to the Initiative. The item states then match
+the spec's last version.
 
 ## Researching existing UI behavior
 

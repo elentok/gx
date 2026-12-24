@@ -188,7 +188,7 @@ In both cases no new part repeats the same wording.
 
 - Exactly one small finding (30 changed lines or fewer, at most 2 files): fix it inline, in the order
   below. Name the commit in the table row. A small missing flow or scenario follows the same size
-  rule.
+  rule. Write the fix by [gx-simple-code.md](../gx-simple-code.md).
   1. Edit the code.
   2. Rerun the check that failed. When that was `gx check --auto`, rerun only the failing test, flow
      or guard.

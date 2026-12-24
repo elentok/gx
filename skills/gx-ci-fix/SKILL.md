@@ -29,7 +29,8 @@ See [gx-local-tracker.md](../gx-local-tracker.md) for the ticket and "Skill conv
    anything.
 4. **Load the person's rules.** After reading the failure, read each skill in the ticket's
    `skills.ci-fix` list (by path to its `SKILL.md`) and follow it as the person's own rules.
-5. **Fix it**, then run the same check locally and see it pass.
+5. **Fix it** by [gx-simple-code.md](../gx-simple-code.md), then run the same check locally and see it
+   pass.
 6. **Review before the push.** Run `gx agent model strongest` and start one read-only reviewer
    subagent with that output as the `model` field (the effort rules are in
    [Skill conventions](../gx-local-tracker.md#skill-conventions)). Give it the failure, the diff and your rationale;

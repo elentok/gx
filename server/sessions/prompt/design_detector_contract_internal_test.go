@@ -207,8 +207,16 @@ func TestGxDesignFinalReviewTemplate_IsOneCard(t *testing.T) {
 	if lines := choiceLine.FindAllString(card.Body, -1); len(lines) != 10 {
 		t.Errorf("card body has %d choice lines, want 10:\n%s", len(lines), card.Body)
 	}
-	if len(card.Links) != 2 {
-		t.Errorf("card links = %+v, want the full list and a fixed mock", card.Links)
+	_, afterChoices, _ := strings.Cut(card.Body, "\n10. ")
+	_, leftOut, ok := strings.Cut(afterChoices, "Left out:\n")
+	if !ok || !strings.Contains(leftOut, "- <n> more left-out items are in the spec.") {
+		t.Errorf("card body lacks the Left out block and its count of the rest after the choices:\n%s", card.Body)
+	}
+	if len(card.Links) != 3 {
+		t.Errorf("card links = %+v, want the full list, a fixed mock and the spec", card.Links)
+	}
+	if card.Yes == "" || card.No == "" {
+		t.Errorf("card buttons = %q, %q, want both texts", card.Yes, card.No)
 	}
 }
 

@@ -38,8 +38,15 @@ Review the spec against the map it came from and its own template, not in the ab
 - Does anything creep past the map's `## Out of scope` or the Destination's boundary?
 - The map's `## Forked out` lists topics now owned by other sessions. Each forked topic still in the
   spec (a user story, a decision or a Verification entry) is a finding.
-- What did the spec silently assume that the map never decided?
-- What holes remain, or what question does the spec raise but not answer?
+- Is there a story that fails [the value test](asking.md#the-value-test)? Each one is a finding.
+- What did the spec silently assume that the map never decided? What holes remain, or what question
+  does the spec raise but not answer? Here a gap is a finding only when: a planned story does not
+  work, data is lost, security breaks or accessibility is blocked; the spec leaves out or changes
+  something the person asked for; a feature that runs through or depends on a harness leaves out a
+  harness gx supports ([harness parity](asking.md#harness-parity)); or the spec silently makes a
+  choice that the [asking list](asking.md#when-to-ask) says to ask. An extra or a harmless rare case
+  that belongs on the [Left out list](asking.md#the-left-out-list) is not a finding: name it in your
+  reply, one line each, outside the checklist.
 - Does Further Notes hold an open design question? Each one is a finding: step 4 should have sent
   it back to the map.
 - Does `## Self-decided design questions` hold a choice you disagree with, or one that changes user

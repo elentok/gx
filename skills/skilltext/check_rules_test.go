@@ -38,6 +38,16 @@ func TestCheckRulesAnchors(t *testing.T) {
 		path  string
 		wants []string
 	}{
+		{"coding checklist", "gx-simple-code.md", []string{
+			"Write the least code that works", "1. Code this project already has.", "Never cut:",
+			"say so in one line of the report you already write",
+		}},
+		{"checklist in implement", "gx-implement/SKILL.md", []string{"](../gx-simple-code.md)"}},
+		{"checklist in subagent brief", "gx-subagent-build.md", []string{"Paste the whole of [gx-simple-code.md](gx-simple-code.md)"}},
+		{"checklist in merge fix brief", "gx-merge/SKILL.md", []string{"[gx-simple-code.md](../gx-simple-code.md), pasted whole"}},
+		{"checklist in conflict fixes", "gx-resolving-merge-conflicts/SKILL.md", []string{"](../gx-simple-code.md)"}},
+		{"checklist in CI fixes", "gx-ci-fix/SKILL.md", []string{"](../gx-simple-code.md)"}},
+		{"checklist in final check fix", "gx-verify-epic/collect-and-lone.md", []string{"](../gx-simple-code.md)"}},
 		{"failing tests", "gx-failing-tests.md", []string{
 			"3 times", "git merge-base", "`gx brief <tool> --base <target> ...`", "flake", "pre-existing failure", "branch fault",
 			"30 changed lines or fewer in at most 2 files", "](gx-follow-up/SKILL.md)", "--check-failures",
@@ -650,6 +660,7 @@ func TestCheckRulesAbsences(t *testing.T) {
 		{"implement gx-only rules", "gx-implement/SKILL.md", []string{
 			"Fixture-unrenderable", "CATALOG.md", "sizeguard", "./server", "go run .", "setstate", "-C webui playwright",
 		}},
+		{"implement uses the coding checklist", "gx-implement/SKILL.md", []string{"DRY, KISS & YAGNI"}},
 		{"implement edit rules", "gx-implement/SKILL.md", []string{"each call is a turn", "one failed edit makes the rest of the batch fail"}},
 		{"implement one-call fork", "gx-implement/SKILL.md", []string{"--status open --expected-context-window"}},
 		{"implement no hand-written token count", "gx-implement/SKILL.md", []string{"Tokens used", "from the last budget check"}},

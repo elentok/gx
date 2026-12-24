@@ -18,7 +18,8 @@ Change files with a file edit (Edit) or file write (Write) only, never `sed -i`,
 3. **Resolve each hunk.** Preserve both intents where possible. Where incompatible, pick the one
    matching the merge's stated goal and note the trade-off. Do **not** invent new behaviour. Always
    resolve; never `--abort`. Resolve each hunk with a file edit (Edit) on the marker block, never a scripted
-   splice (python/sed heredocs, `cat >`).
+   splice (python/sed heredocs, `cat >`). Any code you write here, or to fix what the merge broke,
+   follows [gx-simple-code.md](../gx-simple-code.md).
 
    Inside a cherry-pick, `--ours` is HEAD (the branch being built on), and `--theirs` is the
    cherry-picked commit. Never `git checkout --ours <file>` / `--theirs <file>` a whole file: it

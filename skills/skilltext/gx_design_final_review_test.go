@@ -42,7 +42,15 @@ func TestGxDesignFinalReviewRules(t *testing.T) {
 	requirePhrases(t, "final-review.md The card",
 		sectionAfter(t, final, "## The card", "## The reply"),
 		"In design sessions only", "exception to the one decision per card rule",
-		"(../gx-grilling/SKILL.md)")
+		"(../gx-grilling/SKILL.md)",
+		`"Left out" block`, "up to 10 more lines", "extras first, then harmless rare cases",
+		"count of the rest", "link to the spec")
+	requirePhrases(t, "final-review.md When the Final review runs",
+		sectionAfter(t, final, "## When the Final review runs", "## The card"),
+		"left-out item", "there is no card")
+	requirePhrases(t, "final-review.md After a note",
+		sectionAfter(t, final, "## After a note", "### Auto-queue hold"),
+		"names a left-out item", "as a user story")
 
 	after := normalizeSpace(readFile(t, "gx-design/final-review.md"))
 	after = sectionAfter(t, after, "## After a note", "### Auto-queue hold")

@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 Implement a ticket from gx's local markdown tracker (see [gx-local-tracker.md](../gx-local-tracker.md)).
 
-Use DRY, KISS & YAGNI principles.
+Write and repair code by the checklist in [gx-simple-code.md](../gx-simple-code.md).
 
 If given a directory of tickets rather than a single ticket, work the **frontier**: the
 lowest-numbered ticket that is unblocked (every ticket in its `blocked_by` is `done`) and unclaimed.

@@ -97,7 +97,8 @@ func TestGxDesignInitiativeRules(t *testing.T) {
 		states := sectionAfter(t, text, "## Item states", "## Researching")
 		requirePhrases(t, "Item states", states,
 			"after the spec is written (step 4)", "steps 6 and 6b", "gx initiatives deferred set",
-			"--state taken", "re-defer")
+			"--state taken", "re-defer", "--state dropped --why <reason>",
+			"never a deferred item is not copied")
 		rubric := collapseSpace(readFile(t, "gx-design/review-rubric.md"))
 		requirePhrases(t, "rubric", rubric,
 			"every open deferred item for this Milestone appear in the spec as in, later or out",

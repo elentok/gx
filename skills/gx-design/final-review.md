@@ -43,7 +43,7 @@ Fill `## Split details` from the draft.
 At ticket creation: after the mock compare and `gx tickets draft`, before any ticket body is
 written or any writer is started.
 
-With no choice, split or fixed mock there is no card: create the tickets.
+With no choice, split, fixed mock or left-out item there is no card: create the tickets.
 
 ## The card
 
@@ -68,8 +68,13 @@ needs no card of its own.
 
 Leave off claim fixes with no change in behaviour, test plans, ticket splits and internal names.
 
+A "Left out" block follows the choice lines, in up to 10 more lines, one per item of the spec's
+[Left out list](asking.md#the-left-out-list): extras first, then harmless rare cases. When items
+remain, a last line gives the count of the rest. An empty list has no block.
+
 The card says how many more choices and how many unverified claims the full list holds. Its `links:`
-hold the full list and each mock approved with a fix, as `gx files url` links.
+hold the full list, a link to the spec (when the block shows) and each mock approved with a fix, as
+`gx files url` links.
 
 Put no "Decided unless you object" heading and no `---` line above the card's block: gx cuts the
 card there.
@@ -88,6 +93,11 @@ card there.
 9. <choice on an unchecked fact>
 10. <choice against an earlier answer>
 
+Left out:
+- <extra>
+- <harmless rare case>
+- <n> more left-out items are in the spec.
+
 The full list holds <n> more choices and <m> unverified claims.
 
 ➡️ Yes
@@ -100,6 +110,8 @@ no: "The Agent asks what to change."
 links:
   - label: "Full choice list"
     url: https://example.com/choices.md
+  - label: "Spec with the Left out list"
+    url: https://example.com/spec.md
   - label: "Mock approved with a fix"
     url: https://example.com/mock.html
 ```
@@ -133,6 +145,8 @@ not approve the same thing twice.
 Under the saved reply, list the hold, each change and the re-review as `- [ ]` items. Tick each one
 as it is done, so a later run does only the unticked ones. Write "done" only when every item is
 ticked and any changed mock is approved.
+
+A note that names a left-out item takes it off the spec's Left out list and adds it as a user story.
 
 A note can regroup the Slices, keep one Slice with a `no_split_reason`, or fix a wrong `needs` list.
 Edit the plan, run `draft` again, then

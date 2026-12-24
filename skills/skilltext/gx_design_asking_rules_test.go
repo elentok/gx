@@ -203,6 +203,102 @@ func TestGxDesignAskingRules(t *testing.T) {
 			"In either case, never leave it for the implementer")
 	})
 
+	t.Run("ValueTest", func(t *testing.T) {
+		requirePhrases(t, "asking.md The value test",
+			sectionAfter(t, text, "## The value test", "## Harness parity"),
+			"Take the part out", `"Asked for" means`, "data loss", "a security hole",
+			"blocked accessibility", "an unusable feature", "nothing already in the project",
+			"listed, not asked", "Leaving out a part of the request is still a question")
+	})
+
+	t.Run("HarnessParity", func(t *testing.T) {
+		requirePhrases(t, "asking.md Harness parity",
+			sectionAfter(t, text, "## Harness parity", "## The Left out list"),
+			"runs through, or depends on, a harness", "every harness gx supports always stays",
+			"cannot do a feature, ask the Person")
+		step4 := designStep(t, "spec.md", "4")
+		requirePhrases(t, "gx-design spec step 4", step4, "runner coverage the map never states")
+		if strings.Contains(step4, "harness coverage") {
+			t.Error("the known questions must not name harness coverage")
+		}
+	})
+
+	t.Run("LinksToTheValueTest", func(t *testing.T) {
+		requirePhrases(t, "gx-design spec step 4", designStep(t, "spec.md", "4"),
+			"(asking.md#the-value-test)", "what to check, not what to build", "a part of the request")
+		writer := sectionAfter(t, collapseSpace(readFile(t, "gx-to-spec/SKILL.md")),
+			"## Scope and tooling are design questions", "## Process")
+		requirePhrases(t, "gx-to-spec scope and tooling", writer,
+			"(../gx-design/asking.md#the-value-test)", "a part of the request")
+	})
+
+	t.Run("SpecWriterStoriesPassTheValueTest", func(t *testing.T) {
+		stories := sectionAfter(t, collapseSpace(readFile(t, "gx-to-spec/SKILL.md")),
+			"## User Stories", "## Implementation Decisions")
+		for _, gone := range []string{"LONG", "extremely extensive"} {
+			if strings.Contains(stories, gone) {
+				t.Errorf("gx-to-spec User Stories still says %q", gone)
+			}
+		}
+		requirePhrases(t, "gx-to-spec User Stories", stories,
+			"(../gx-design/asking.md#the-value-test)", "does not change gets no story",
+			"inside that story's `## Verification` entry")
+	})
+
+	t.Run("ReviewLimitsGapFindings", func(t *testing.T) {
+		requirePhrases(t, "review-rubric.md", collapseSpace(readFile(t, "gx-design/review-rubric.md")),
+			"What did the spec silently assume", "What holes remain", "a gap is a finding only when",
+			"(asking.md#harness-parity)", "(asking.md#the-left-out-list)",
+			"story that fails [the value test](asking.md#the-value-test)",
+			"is not a finding: name it in your reply, one line each, outside the checklist")
+		requirePhrases(t, "gx-design step 5", designStep(t, "review.md", "5"),
+			"the reply names to the spec's `### Left out`, extras first")
+	})
+
+	t.Run("LessCodeBetweenCleanSolutions", func(t *testing.T) {
+		requirePhrases(t, "gx-design Prefer the correct fix",
+			sectionAfter(t, collapseSpace(readFile(t, "gx-design/SKILL.md")),
+				"## Prefer the correct fix", "## Calling other skills"),
+			"(asking.md#the-value-test)", "the one with less code wins")
+	})
+
+	t.Run("LeftOutList", func(t *testing.T) {
+		requirePhrases(t, "asking.md The Left out list",
+			sectionAfter(t, text, "## The Left out list", "## A smaller version"),
+			"`Left out (extra):`", "`Left out (rare case):`")
+		requirePhrases(t, "gx-to-spec Out of Scope",
+			sectionAfter(t, collapseSpace(readFile(t, "gx-to-spec/SKILL.md")), "## Out of Scope A", "## Further Notes"),
+			"`### Left out`")
+		requirePhrases(t, "gx-design spec step 4", designStep(t, "spec.md", "4"),
+			"one allowed replace", "word for word")
+	})
+
+	t.Run("SeededDeferredItemNeverLeftOut", func(t *testing.T) {
+		design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+		requirePhrases(t, "gx-design Scope answers",
+			sectionAfter(t, design, "## Scope answers", "## Item states"),
+			"deferred item seeded into the first prompt", `never put it under "Left out"`)
+	})
+
+	t.Run("SmallerVersion", func(t *testing.T) {
+		offer := sectionAfter(t, text, "## A smaller version", "## The choice list")
+		requirePhrases(t, "asking.md A smaller version", offer,
+			"Check both in the code first", "main goal still works without the part",
+			"needs something new", "Destination grilling", "at most once",
+			"**Smaller** (recommended)", "**Full**", "no time estimate",
+			"what the smaller version gives", "what the full version adds",
+			"what that addition costs", "what the Person does instead",
+			`only the "too big" card`, "counts as offered",
+			`"the Person chose the smaller version"`, `not under "Left out"`,
+			"not on the Final review card", "(SKILL.md#item-states)", "never copied to the Initiative")
+		big := sectionAfter(t, collapseSpace(readFile(t, "gx-design/SKILL.md")),
+			"**Too big.**", "**Scope questions.**")
+		requirePhrases(t, "gx-design Too big", big,
+			"costly, low-value part as the first thing to cut", "(asking.md#a-smaller-version)")
+		requirePhrases(t, "CHART.md", collapseSpace(readFile(t, "gx-wayfinder/CHART.md")),
+			"(../gx-design/asking.md#a-smaller-version)")
+	})
+
 	// gx-grilling names these two gx-design steps by number as the Destination grillings that always ask.
 	t.Run("DestinationStepNumbersMatchGxGrilling", func(t *testing.T) {
 		requirePhrases(t, "gx-grilling", grilling,

@@ -165,6 +165,7 @@ a person picked in an answer. The sections below say what each fix is. Each fix 
 
 - the failing output
 - the short block of [gx-shell-rules.md](../gx-shell-rules.md), pasted as is
+- [gx-simple-code.md](../gx-simple-code.md), pasted whole
 - the commit subject for its kind, to commit on the rebased branch
 - the "When to ask" rules and "Never weaken, skip or delete an assertion to get green"
 - the text of the section below for its failure kind (Guard failure, Format, lint or typecheck

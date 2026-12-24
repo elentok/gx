@@ -7,7 +7,8 @@ charting, spec questions, review findings and claim fixes.
 
 Ask only when a choice:
 
-- adds or drops a feature, screen, command or setting;
+- adds or drops a feature, screen, command or setting (leaving out what nobody asked for is not
+  such a drop: [The value test](#the-value-test));
 - changes or removes how something works today, beyond what the Person already asked for;
 - sets how something looks, or the words users will read;
 - spends money or usage limit, or can delete or rewrite data or published work;
@@ -23,6 +24,72 @@ their own heading, "Decided by default".
 
 A term or contradiction challenge from
 [gx-domain-modeling](../gx-domain-modeling/SKILL.md) is asked only for a new concept.
+
+## The value test
+
+The plan holds only what the Person cannot do their request without. Take the part out. Can the
+Person still do what they asked for?
+
+- No: it stays.
+- Yes: it is left out and listed in one line.
+
+"Asked for" means the first request plus the Person's later answers and notes.
+
+- An extra or a harmless rare case is listed, not asked. A harmless rare case gets the simple
+  behaviour.
+- Leaving out a part of the request is still a question.
+- These always stay: anything that prevents data loss, a security hole, blocked accessibility or
+  an unusable feature.
+- An internal part (a new package, stored field or setting) stays only when a kept part needs it and
+  nothing already in the project does the job.
+
+## Harness parity
+
+These rules apply only when the planned feature runs through, or depends on, a harness.
+
+- Support for every harness gx supports always stays. Never ask whether to include one, and never
+  list one as left out.
+- When a harness cannot do a feature, ask the Person what to do. A harness fact that needs a real
+  run is a probe, as for any such fact.
+
+## The Left out list
+
+In the spec the list is `### Left out` under `## Out of Scope`. Until the spec exists, each item
+waits in the map's `## Out of scope`: add one line with
+`gx tickets section --append <project:epic> "Out of scope" -`, starting `Left out (extra):` or
+`Left out (rare case):`. [The spec step](spec.md#step-4-draft-the-spec) moves these lines into the
+spec.
+
+## A smaller version
+
+Offer a smaller version of a part of the request that costs much and brings little. Check both in
+the code first, and offer only when both are true:
+
+- the Person's main goal still works without the part;
+- the part needs something new that the project does not have, such as a screen, a stored setting or
+  a background job.
+
+Offer it in the Destination grilling. When the cost shows only later, offer it in that map ticket or
+question round. Offer each part at most once, and keep the Person's pick.
+
+The offer is one card with two answers, **Smaller** (recommended) and **Full**, and no time estimate.
+It shows four short lines:
+
+- what the smaller version gives;
+- what the full version adds;
+- what that addition costs, in plain words;
+- what the Person does instead without it.
+
+A request that is too big gets only the "too big" card
+([SKILL.md](SKILL.md#detecting-the-next-step)). After **Keep it whole**, make no offer, at the start
+or later. After **Narrow this Design**, a part named on that card counts as offered, and a different
+part whose cost shows later still gets its one offer. A map with no "too big" card follows the rules
+above, including one that already has a Destination and a Design in an Initiative.
+
+On **Smaller**, put the dropped part in the map's `## Out of scope` with the reason "the Person chose
+the smaller version". It is not under "Left out" and not on the Final review card. In a Design with
+`initiative:` this is an **Out** answer: a seeded deferred item is set as
+[Item states](SKILL.md#item-states) says, and any other part is never copied to the Initiative.
 
 ## The choice list
 

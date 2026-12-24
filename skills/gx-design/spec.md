@@ -20,13 +20,14 @@ file their probe tickets and end the run with the run-end line, so the next run 
 - the session states against the screens, with images, concurrency, click, empty, live and keyboard
   states.
 
-Decide or ask each open item under the [asking rules](asking.md). Each item you must ask joins the
-known-questions round below, so the pass adds no round kind of its own. Give the spec writer the
+The pass says what to check, not what to build: each open item gets the existing or simplest
+behaviour. Decide or ask each open item under the [asking rules](asking.md). Each item you must ask
+joins the known-questions round below, so the pass adds no round kind of its own. Give the spec writer the
 decided items, to list under `## Self-decided design questions`.
 
 Then list the known questions: the design questions you can already see in the map, meaning
 `## Not yet specified` items, an item in the Destination that no `## Out of scope` line or closed
-ticket settles, runner or harness coverage the map never states, and the items the spec-ready pass
+ticket settles, runner coverage the map never states, and the items the spec-ready pass
 must ask. Print the list, or "none".
 When it has entries that are on the [asking list](asking.md#when-to-ask), grill those in this same session (`gx-grilling`) and record the round as a
 closed `spec-round-` ticket, as the rules below say, before you dispatch. This round counts toward
@@ -54,7 +55,9 @@ every fact the map never decided:
 - **Implementer's choice** (a name, a config key, an internal marker only): the spec says the
   implementer picks it, and moves on.
 - **Design question**: only a choice on the [asking list](asking.md#when-to-ask). That includes each
-  scope exclusion the spec would add that no map decision or closed ticket made. A new command or
+  scope exclusion the spec would add that no map decision or closed ticket made, when it leaves out
+  a part of the request. An extra or a harmless rare case goes under "Left out" with no question
+  ([the value test](asking.md#the-value-test)). A new command or
   setting is a question; test tooling is not (a proof script, a test helper, a fixture). The subagent
   writes no spec and returns the questions, each with a suggested answer.
 - **Every other choice** (how an agreed feature behaves in detail, test tooling, the new e2e flow
@@ -97,6 +100,14 @@ as gx-to-spec's "Save the code areas" and "Save the claim list" steps say. A red
 both. A subagent that returns design questions writes neither the spec nor those sections; the one
 thing it does write is the `Writer notes` section, as gx-to-spec says. It
 plans no ticket list and no sizes, and writes no ticket plan file and no `blocked_by`.
+
+**Move the Left out lines.** You, not the spec subagent, do this once the spec file holds the items
+under `### Left out`. When the map's `## Out of scope` has `Left out (extra):` or
+`Left out (rare case):` lines, read it with `gx tickets section <project:epic> "Out of scope"` and
+write it back with `gx tickets section <project:epic> "Out of scope" -`, without those lines and
+with every other line word for word. With no other line, use
+`gx tickets section --clear <project:epic> "Out of scope"`. This is the one allowed replace of that
+section.
 
 You, not the spec subagent, hand the spec to the person: give its path as a `gx files url <path>` link, and never start an HTTP server.
 

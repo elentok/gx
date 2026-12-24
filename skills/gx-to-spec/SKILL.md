@@ -27,7 +27,7 @@ With no map, write no notes. A continued subagent follows the same rules.
 
 ## Scope and tooling are design questions
 
-In a Design, only a choice on the [asking list](../gx-design/asking.md#when-to-ask) is a design question. That includes a scope exclusion the spec would add that no map decision or closed ticket made, and a new command or setting. Test tooling (a proof script, a test helper, a fixture) is not a question. For design questions, write no spec: return each as a question with a suggested answer, so the review never runs on work the Person may drop. Return all your questions in one reply: check the whole draft for questions before you return. Decide every other choice yourself, from the first draft, and list it under `## Self-decided design questions` in the spec: the question, the choice and the reason.
+In a Design, only a choice on the [asking list](../gx-design/asking.md#when-to-ask) is a design question. That includes a scope exclusion the spec would add that no map decision or closed ticket made, when it leaves out a part of the request, and a new command or setting. List an extra or a harmless rare case under "Left out" and return no question for it ([the value test](../gx-design/asking.md#the-value-test)). Test tooling (a proof script, a test helper, a fixture) is not a question. For design questions, write no spec: return each as a question with a suggested answer, so the review never runs on work the Person may drop. Return all your questions in one reply: check the whole draft for questions before you return. Decide every other choice yourself, from the first draft, and list it under `## Self-decided design questions` in the spec: the question, the choice and the reason.
 
 ## Process
 
@@ -82,7 +82,7 @@ The solution to the problem, from the user's perspective.
 
 ## User Stories
 
-A LONG, numbered list of user stories. Each user story should be in the format of:
+A numbered list of user stories. Each user story should be in the format of:
 
 1. As an <actor>, I want a <feature>, so that <benefit>
 
@@ -90,7 +90,7 @@ A LONG, numbered list of user stories. Each user story should be in the format o
 1. As a mobile bank customer, I want to see balance on my accounts, so that I can make better informed decisions about my spending
 </user-story-example>
 
-This list of user stories should be extremely extensive and cover all aspects of the feature.
+The list covers the whole feature. In a Design, a story stays only when it passes [the value test](../gx-design/asking.md#the-value-test). Behaviour that does not change gets no story: when a story's work touches it, put its check inside that story's `## Verification` entry, because a verify ticket copies entries by story.
 
 Before you write or redraft, check each answer the Person gave in a `spec-round-` ticket against every drafted story and the bounds and rules those stories rest on. Rewrite a story the answer contradicts or makes impossible in the same edit. When the answer itself leaves two readings, return a design question.
 
@@ -203,6 +203,10 @@ list. Missing states go to the person as a small mock update before any ticket e
 ## Out of Scope
 
 A description of the things that are out of scope for this spec.
+
+In a Design, end with a `### Left out` heading: one line per item left out, extras first and then
+harmless rare cases. Take in every `Left out (extra):` and `Left out (rare case):` line of the map's
+`## Out of scope`. A redraft keeps the items the spec already lists.
 
 ## Further Notes
 

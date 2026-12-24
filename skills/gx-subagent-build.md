@@ -7,7 +7,8 @@ follows these steps.
    workspace, and required checks. Start with an empty conversation when the tool supports it.
    Include a short summary of the chat decisions the subagent needs. Let it trace the code and
    keep tool output focused. Paste the short block of [gx-shell-rules.md](gx-shell-rules.md)
-   into the brief. Use an isolated worktree when concurrent edits could overlap. If
+   into the brief. Paste the whole of [gx-simple-code.md](gx-simple-code.md)
+   into it too. Use an isolated worktree when concurrent edits could overlap. If
    delegation is unavailable, report the blocker.
 2. **Implement.** The subagent owns the edit and verification. It runs the smallest checks that
    cover the acceptance criteria and any checks the repo requires. It reports the changed files,
