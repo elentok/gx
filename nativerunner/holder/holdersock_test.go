@@ -491,6 +491,61 @@ func TestHolderClient_TypeTextSendsShortTextAsKeys(t *testing.T) {
 	}
 }
 
+// rawChild turns bracketed paste on, reads n bytes raw and shows the start of
+// them, control bytes visible and line breaks as N.
+const rawChild = `stty raw -echo; printf '\033[?2004hready\r\n'; got=$(head -c %d | head -c 30 | cat -v | tr '\n' N); stty sane; printf 'got:%%s\n' "$got"; cat >/dev/null`
+
+func TestHolderClient_TypeTextTypesTheCommandOfALongPaste(t *testing.T) {
+	args := strings.Repeat("x", 600)
+	const start, end = "\x1b[200~", "\x1b[201~"
+	tests := []struct {
+		name, text string
+		codex      bool
+		person     bool
+		sent       int // bytes past text's own
+		want       string
+	}{
+		{"space after the command", "/cmd " + args, false, false, len(start + end), "got:/cmd ^[[200~xxx"},
+		{"line break after the command", "/cmd\n" + args, false, false, len(start + end), "got:/cmd^[[200~Nxxx"},
+		{"a person's text", "/plug:cmd " + args, false, true, len(start + end), "got:/plug:cmd ^[[200~xxx"},
+		{"a path", "/Users/x/file " + args, false, false, len(start + end), "got:^[[200~/Users/x/file xxx"},
+		{"not claude", "/cmd " + args, true, false, len(start + end), "got:^[[200~/cmd xxx"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			child := fmt.Sprintf(rawChild, len(tt.text)+tt.sent)
+			var c *holder.HolderClient
+			if tt.codex {
+				// A harness with no pid status file, as Codex.
+				var finished chan struct{}
+				c, finished = startTestHolder(t, shortTempDir(t), settableHarness{w: &settableWatcher{}}, []string{"sh", "-c", child})
+				t.Cleanup(func() {
+					_ = c.Stop()
+					<-finished
+				})
+			} else {
+				_, c, _ = startHolder(t, child)
+			}
+			waitForScreen(t, c, "ready")
+			typeText := c.TypeTextBy
+			if tt.person {
+				typeText = c.TypePersonTextBy
+			}
+			if err := typeText(tt.text, false); err != nil {
+				t.Fatal(err)
+			}
+			waitForScreen(t, c, tt.want)
+			want := int64(0)
+			if tt.person {
+				want = 1
+			}
+			if n, _, err := c.PersonInputs(); err != nil || n != want {
+				t.Errorf("PersonInputs = %d, %v; want %d", n, err, want)
+			}
+		})
+	}
+}
+
 func TestHolderClient_TypeTextWithoutPasteOpSendsKeys(t *testing.T) {
 	holder.SetHolderOptionalOps(t, nil)
 	_, c, _ := startHolder(t, echoChild)

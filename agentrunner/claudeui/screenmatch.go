@@ -52,8 +52,8 @@ func InputBoxRows(rows []string) ([]string, bool) {
 }
 
 // PastedLines is the M of claude's "[Pasted text #N +M lines]" chip for a
-// paste of text: its line breaks. The research does not pin how claude counts
-// it, so the fake and the settle read both use this one function.
+// paste of text: its line breaks (claude 2.1.358; no "+M lines" when zero).
+// The fake and the settle read both use this one function.
 func PastedLines(text string) int { return strings.Count(text, "\n") }
 
 // isRule reports whether row is a horizontal border: only ─ and spaces.

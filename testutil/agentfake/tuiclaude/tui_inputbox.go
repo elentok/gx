@@ -17,11 +17,13 @@ import (
 // pasteChipOver is the size above which claude shows a paste as a chip.
 const pasteChipOver = 512
 
-// PastedChip is what claude draws for the nth paste of a draft, whose text
-// holds lines line breaks. The research does not pin how claude counts M, so
-// the table test and deliver-slash-policy read it from here.
+// PastedChip is what claude draws for the nth paste of a draft: M is its line
+// breaks, and a one-line paste has no "+M lines".
 func PastedChip(n int, text string) string {
-	return fmt.Sprintf("[Pasted text #%d +%d lines]", n, PastedLines(text))
+	if lines := PastedLines(text); lines > 0 {
+		return fmt.Sprintf("[Pasted text #%d +%d lines]", n, lines)
+	}
+	return fmt.Sprintf("[Pasted text #%d]", n)
 }
 
 // PastedLines is the M of a paste chip, read from the one function the settle

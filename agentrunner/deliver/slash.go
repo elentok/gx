@@ -127,7 +127,8 @@ func ourPrefix(text string) string {
 	return strings.TrimSpace(dropIgnorable(first))
 }
 
-var pastedChip = regexp.MustCompile(`\[Pasted text[^\]]*\+(\d+) lines?\]`)
+// pastedChip is claude's chip for a paste. A one-line paste has no "+M lines".
+var pastedChip = regexp.MustCompile(`\[Pasted text #\d+(?: \+(\d+) lines?)?\]`)
 
 // boxText is the first box row after the ❯ marker with the leading image
 // chips removed.

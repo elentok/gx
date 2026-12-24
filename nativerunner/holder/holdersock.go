@@ -9,8 +9,10 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -755,7 +757,9 @@ func (c *HolderClient) Paste(text string) error {
 
 // TypeText writes text to the child's input box. Text over typedTextMax goes
 // as a paste when the holder serves it, so the child reads all of it; an
-// older holder gets plain keys.
+// older holder gets plain keys. To claude, a paste that starts with a
+// "/command" has the command typed as keys: claude reads a pasted one as plain
+// text and runs no skill.
 func (c *HolderClient) TypeText(text string) error { return c.TypeTextBy(text, false) }
 
 // TypeTextBy is TypeText, going by paste whatever the length when paste is
@@ -787,6 +791,15 @@ func (c *HolderClient) TypePersonTextBy(text string, paste bool) error {
 
 func (c *HolderClient) typeText(text string, paste bool, keys, pasteText func(string) error) error {
 	if (paste || len(text) > typedTextMax) && c.Supports(OpPaste) {
+		if head := commandHead.FindString(text); head != "" && c.runsClaude() {
+			// A line break typed as a key would submit, so it stays in the paste.
+			head = strings.TrimSuffix(head, "\n")
+			// Plain keys even for a person: the paste counts the one input.
+			if err := c.SendKeys(head); err != nil {
+				return err
+			}
+			text = text[len(head):]
+		}
 		if err := pasteText(text); err != nil {
 			return err
 		}
@@ -794,6 +807,17 @@ func (c *HolderClient) typeText(text string, paste bool, keys, pasteText func(st
 		return nil
 	}
 	return keys(text)
+}
+
+// commandHead is a leading "/command" and the blank after it. A path such as
+// /Users/me/file does not match.
+var commandHead = regexp.MustCompile(`^/[\w:-]+[ \n]`)
+
+// runsClaude reports whether the child is claude: the holder reports a watched
+// status only for a harness with no pid status file, such as Codex.
+func (c *HolderClient) runsClaude() bool {
+	watched, err := c.Watched()
+	return err == nil && watched == nil
 }
 
 // Stop ends the child; the holder then records its exit and exits.
