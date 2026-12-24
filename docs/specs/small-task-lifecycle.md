@@ -120,11 +120,17 @@ gx removes a list because of why a conversation started, never because its id ch
 - A new hook command, `gx agent session-start`, reads the hook payload from standard input and reports
   it to the server. It prints nothing and always exits 0, because a harness may add a hook's output to
   the conversation. It does nothing outside a Chat session.
-- It returns only after the server applied the event, so a removal lands before the new conversation
-  can report a step.
+- It returns after the server applied the event. The harness waits for the hook, so a removal lands
+  before the new conversation can report a step.
+- The hook has a 10 second timeout, and the command gives up on the server after 5 seconds, so a
+  stuck server cannot hold a prompt for long.
+- A late or repeated event is harmless. The list holds the id of the conversation that declared it,
+  taken by `gx agent progress start` from the harness's session variable. A removing event keeps the
+  list when that id equals the event's `session_id`. No other command changes the id, and a list
+  with no id is removed.
 - Claude gets this hook on every Chat session launch and resume.
-- Codex's existing `SessionStart` hook keeps saving the payload file and also reports each event. The
-  saved file alone is not enough: a later `compact` would hide a `clear`.
+- Codex's existing `SessionStart` hook keeps saving the payload file and also reports each event,
+  after the save. The saved file alone is not enough: a later `compact` would hide a `clear`.
 - The "id other than the chat's current one" test uses the id the chat had before this event. The
   file watcher must not be able to update the id first and hide the change.
 - Only the chat's own agent process counts. Claude's `/fork` background copy runs the same hooks and
@@ -306,6 +312,11 @@ New e2e flows: 1
 - **Why are buttons off?** Offline, or their own request is running.
 - **Where does the `/clear` signal enter?** One hook command for both harnesses, so one place applies
   the table.
+- **What if the hook times out and its event lands late?** The list holds the declaring
+  conversation's id, so that conversation's own `clear` cannot remove it. A timeout alone is not
+  enough, because the server can apply a request after the command gave up.
+- **How long may the hook take?** 10 seconds, and 5 for the request. A harness default of 600 seconds
+  is far too long to hold a prompt.
 - **Codex lists skills by name and path without descriptions (Codex 0.177.4 on this machine, seen with
   `codex debug prompt-input` on 2026-12-24). Add more?** No. The name `gx-progress` says what it is,
   and the Person or a skill can point to it. Claude does show the description.
@@ -366,7 +377,14 @@ New e2e flows: 1
   keep it; `startup` with a new id and `clear` remove it.
 - Go tests: Claude and Codex Chat session launches and resumes carry the hook; a `clear` followed by
   `compact` still removes; exit, Restore, model switch and server restart keep the list; a
-  `/gx-fork` chat starts with none; a hook from another agent process changes nothing.
+  `/gx-fork` chat starts with none; a hook from another agent process changes nothing; the launch
+  hook carries the 10 second timeout.
+- Same fixture, a list declared with a conversation id in the harness's session variable: a `clear`
+  with that `session_id` keeps it, and a `clear` with another id removes it. A later `step` from
+  another conversation id does not change this.
+- CLI: against a server that never answers, `gx agent session-start` exits 0 within 5 seconds and
+  prints nothing.
+- Real Codex chat, at implementation: `CODEX_THREAD_ID` in its shell equals the hook's `session_id`.
 
 **10.**
 - Flows: the new flow "Chat progress and links". Mock state `link-list`.
@@ -460,7 +478,8 @@ sample text.
 
 - Extra: removing a Codex chat's step list at once when `/clear` or `/new` is sent from the web page.
 - Rare: with Claude hooks turned off, the list stays after `/clear`. The remove button covers it.
-- Rare: a `/clear` or `/new` while the gx server is down keeps the list. The remove button covers it.
+- Rare: a `/clear` or `/new` while the gx server is down or too slow to answer can keep the list. The
+  remove button covers it.
 - Rare: a chat that was already running before the update keeps its list after `/clear` until it is
   resumed. The remove button covers it.
 - Rare: the `/clear` signal with the Codex App Server pilot on was not probed. If none arrives, the
