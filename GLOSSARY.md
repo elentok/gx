@@ -1631,6 +1631,16 @@ difference.
 
 **Mock review ticket** — the ticket that prepares an epic's **Mock review** and holds it.
 
+## Presentations
+
+**Presentation** — an ordered list of **Slides** that belongs to one **Project** and that a person views
+in the web UI. An Agent makes it when a person asks for one. _Avoid_: deck, slideshow, slides (for the whole).
+
+**Slide** — one screen of a **Presentation**, built only from **Slide components**. _Avoid_: page.
+
+**Slide component** — one of the fixed kinds of content a **Slide** can hold, for example a list or a
+table. gx decides how each looks, so all presentations share one style. _Avoid_: block, widget, element.
+
 ## Checks
 
 **Check** — one kind of verification (format, lint, typecheck or test) gx runs on a project, either
