@@ -26,6 +26,7 @@ type Holds struct {
 	// texts; a hook that asks again for one gets a release at once, and the
 	// screen fallback card skips a dialog showing one of those questions.
 	released map[askKey][]string
+	stopped  bool // StopHolding ran: every ask is released at once
 	// Changed is told the session whose held questions changed, so the pages
 	// read its cards again. It runs outside mu. Nil is a no-op. Set it before
 	// the first call.
@@ -55,7 +56,7 @@ func (a *Holds) holdAsk(ctx context.Context, req ops.AskHookRequest, registered 
 	key := askKey{req.Session, req.ToolUseID}
 	h := &heldAsk{req: req, result: make(chan ops.AskHookResult, 1)}
 	a.mu.Lock()
-	if _, ok := a.released[key]; ok {
+	if _, ok := a.released[key]; ok || a.stopped {
 		a.mu.Unlock()
 		return ops.AskHookResult{Decision: ops.AskHookRelease}
 	}
@@ -87,6 +88,21 @@ func (a *Holds) holdAsk(ctx context.Context, req ops.AskHookRequest, registered 
 	case <-ctx.Done():
 		return ops.AskHookResult{Decision: ops.AskHookRelease}
 	}
+}
+
+// StopHolding releases every held question to Claude's terminal dialog, and
+// each later one at once. A server stop calls it, so no held request blocks it.
+func (a *Holds) StopHolding() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.stopped = true
+	for _, h := range a.held {
+		select {
+		case h.result <- ops.AskHookResult{Decision: ops.AskHookRelease}:
+		default: // already has a result
+		}
+	}
+	clear(a.held)
 }
 
 // HeldAsks lists a session's held questions.

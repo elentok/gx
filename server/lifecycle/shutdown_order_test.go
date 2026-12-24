@@ -13,7 +13,41 @@ import (
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/lifecycle"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/wire/ops"
 )
+
+func TestServe_ShutdownReleasesHeldAsks(t *testing.T) {
+	h := servertest.Start(t)
+	// Bounds the test: a shutdown that waits on the hold ends here, with an error.
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	req := ops.AskHookRequest{Session: "s1", ToolUseID: "t1"}
+	registered := make(chan struct{})
+	var res ops.AskHookResult
+	var askErr error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		res, askErr = h.Client.Sessions.AskHold(ctx, req, func() { close(registered) })
+	}()
+	select {
+	case <-registered:
+	case <-done:
+		t.Fatalf("ask returned before it was held: %+v, %v", res, askErr)
+	}
+
+	if err := h.Stop(); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	<-done
+	if askErr != nil || res.Decision != ops.AskHookRelease {
+		t.Errorf("held ask = %+v, %v, want a release", res, askErr)
+	}
+	req.ToolUseID = "t2"
+	if got := h.Server.Sessions().HoldAsk(ctx, req); got.Decision != ops.AskHookRelease || ctx.Err() != nil {
+		t.Errorf("later ask = %+v, ctx err %v, want a release at once", got, ctx.Err())
+	}
+}
 
 // The recorder is process-wide, so this test must not run in parallel.
 func TestServe_StoppingMarkerLivesDuringShutdown(t *testing.T) {
