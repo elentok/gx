@@ -120,6 +120,8 @@ gx removes a list because of why a conversation started, never because its id ch
 - A new hook command, `gx agent session-start`, reads the hook payload from standard input and reports
   it to the server. It prints nothing and always exits 0, because a harness may add a hook's output to
   the conversation. It does nothing outside a Chat session.
+- It takes the conversation id from the payload. A Codex hook's environment has no
+  `CODEX_THREAD_ID`.
 - It returns after the server applied the event. The harness waits for the hook, so a removal lands
   before the new conversation can report a step.
 - The hook has a 10 second timeout, and the command gives up on the server after 5 seconds, so a
@@ -384,7 +386,6 @@ New e2e flows: 1
   another conversation id does not change this.
 - CLI: against a server that never answers, `gx agent session-start` exits 0 within 5 seconds and
   prints nothing.
-- Real Codex chat, at implementation: `CODEX_THREAD_ID` in its shell equals the hook's `session_id`.
 
 **10.**
 - Flows: the new flow "Chat progress and links". Mock state `link-list`.
