@@ -118,6 +118,16 @@ func Repair(ctx context.Context, b Browser, req RepairRequest, w io.Writer) erro
 		return err
 	}
 	defer os.RemoveAll(shots)
+	// The screenshots need an open session.
+	if b.Session == "" {
+		own, closeSession, err := openOwnSession(b)
+		// A failed close is dropped: an error here would deny a write that happened.
+		defer func() { _ = closeSession() }()
+		if err != nil {
+			return err
+		}
+		b = own
+	}
 	before := filepath.Join(shots, "before")
 	if err := Shoot(b, ShootRequest{File: req.Mock, Out: before, States: []string{req.State}}, io.Discard); err != nil {
 		return fmt.Errorf("state %q before the repair: %w", req.State, err)

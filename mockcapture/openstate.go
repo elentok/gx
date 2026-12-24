@@ -81,10 +81,9 @@ func OpenState(ctx context.Context, b Browser, s StateOpen, result any) (err err
 	if err != nil {
 		return err
 	}
-	b.Session = fmt.Sprintf("gx-state-%d-%d", os.Getpid(), stateSessions.Add(1))
-	closeSession := sync.OnceValue(func() error { return b.command("close") })
+	b, closeSession, err := openOwnSession(b)
 	defer func() { err = errors.Join(err, closeSession()) }()
-	if err := b.command("open", "about:blank"); err != nil {
+	if err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
@@ -113,6 +112,14 @@ func OpenState(ctx context.Context, b Browser, s StateOpen, result any) (err err
 		<-done
 		return errors.Join(ctx.Err(), closeErr)
 	}
+}
+
+// openOwnSession opens a new session on about:blank and returns b in it. The
+// caller calls closeSession, also when the open failed; it closes only once.
+func openOwnSession(b Browser) (own Browser, closeSession func() error, err error) {
+	b.Session = fmt.Sprintf("gx-state-%d-%d", os.Getpid(), stateSessions.Add(1))
+	closeSession = sync.OnceValue(func() error { return b.command("close") })
+	return b, closeSession, b.command("open", "about:blank")
 }
 
 func stateScript(s StateOpen) (string, error) {

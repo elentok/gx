@@ -36,7 +36,10 @@ type repairFixture struct {
 	proof, offMain, noWeb, unbuilt, stored, ofEpic string
 	captureFails                                   bool
 	// captured is the page the browser fake returns for the state.
-	captured string
+	captured  string
+	shotFails bool
+	// open holds the browser fake's open sessions.
+	open map[string]bool
 }
 
 func newRepairFixture(t *testing.T) *repairFixture {
@@ -49,6 +52,7 @@ func newRepairFixture(t *testing.T) *repairFixture {
 	root := cmdtest.ShortTempDir(t)
 	f := &repairFixture{
 		captured: `<b data-mock-part="pill">new</b><i data-mock-part="strip"></i>`,
+		open:     map[string]bool{},
 
 		project: project,
 		mock:    filepath.Join(root, "01.html"),
@@ -94,8 +98,20 @@ func newRepairFixture(t *testing.T) *repairFixture {
 	return f
 }
 
-// browser answers the capture of a state and its render check.
+// browser answers the capture of a state and its render check. Like
+// playwright-cli, it runs code only in a session that was opened.
 func (f *repairFixture) browser(_ string, args ...string) ([]byte, []byte, error) {
+	session, _ := strings.CutPrefix(args[0], "-s=")
+	switch {
+	case slices.Contains(args, "open"):
+		f.open[session] = true
+		return nil, nil, nil
+	case slices.Contains(args, "close"):
+		delete(f.open, session)
+		return nil, nil, nil
+	case !f.open[session]:
+		return []byte("The browser is not open, please run open first"), nil, errors.New("exit status 1")
+	}
 	code := args[len(args)-1]
 	if file, ok := strings.CutPrefix(code, "--filename="); ok {
 		data, err := os.ReadFile(file)
@@ -112,6 +128,9 @@ func (f *repairFixture) browser(_ string, args ...string) ([]byte, []byte, error
 		}
 		result = map[string]any{"value": map[string]any{"doc": f.captured}}
 	case strings.Contains(code, ".screenshot("):
+		if f.shotFails {
+			return nil, nil, errors.New("the screenshot failed")
+		}
 		if err := fakeShot(code); err != nil {
 			return nil, nil, err
 		}
@@ -165,7 +184,11 @@ func (f *repairFixture) repair(t *testing.T, proofs ...string) error {
 	cmd.SetOut(&stdout)
 	cmd.SetErr(&stderr)
 	cmd.SilenceUsage, cmd.SilenceErrors = true, true
-	return cmd.Execute()
+	err := cmd.Execute()
+	if len(f.open) > 0 {
+		t.Errorf("sessions left open: %v", f.open)
+	}
+	return err
 }
 
 func readFile(t *testing.T, path string) string {
@@ -494,6 +517,9 @@ func TestMockRepair_NoFreshResultOrFailedCaptureLeavesTheMockUntouched(t *testin
 			t.Error("the mock changed")
 		}
 	}
+
+	f.shotFails = true
+	check("the screenshot failed")
 
 	f.captureFails = true
 	check("the browser died")
