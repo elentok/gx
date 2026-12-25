@@ -617,7 +617,10 @@ func spawnDetached(env []string, stateDir string) spawnFunc {
 		if err := child.Start(); err != nil {
 			return fmt.Errorf("start server: %w", err)
 		}
-		return child.Process.Release()
+		// A second restart or stop can beat our first handshake. Reap the
+		// child while we're alive so waitForExit never waits on a zombie.
+		go func() { _ = child.Wait() }()
+		return nil
 	}
 }
 

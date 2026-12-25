@@ -123,6 +123,7 @@ func wantTaskEnd(t *testing.T, task wire.SessionTask, outcome string, exit *int,
 // Large: the claude, many, timed-out-shell and codex task rows (durations, exit codes, two Codex versions) have no other flow.
 func TestBgProgress_Shapes(t *testing.T) {
 	t.Parallel()
+	t.Run("codex", checkCodexProgress)
 	exit2 := 2
 	cases := []struct {
 		shape string
@@ -171,32 +172,6 @@ func TestBgProgress_Shapes(t *testing.T) {
 			}
 			wantStart(t, tasks[0], lineTime(t, r.Transcripts["timed-out-shell"], `"id":"`+bgtx.TimedOutUseID+`"`))
 		}},
-		{"codex", func(t *testing.T, r *running, first []wire.SessionTask) {
-			// The first session keeps the item_completed version, the second is 0.145.0.
-			for i, tasks := range [][]wire.SessionTask{first, r.bgChat(t, 1).Tasks} {
-				wantKinds := []string{"shell", "shell", "subagent"}
-				if !slices.Equal(kindsOf(tasks), wantKinds) || countFinished(tasks) != 1 {
-					t.Fatalf("session %d tasks = %+v, want kinds %v with 1 finished", i, tasks, wantKinds)
-				}
-				done, yielded, agent := tasks[0], tasks[1], tasks[2]
-				if !done.Finished || done.Command != "make build" {
-					t.Fatalf("session %d done command = %+v", i, done)
-				}
-				if i == 0 {
-					if done.ExitCode == nil || *done.ExitCode != 0 || done.Outcome != "success" || done.OutputBytes == 0 {
-						t.Fatalf("item_completed command = %+v, want exit 0 with output", done)
-					}
-				} else if done.ExitCode != nil || done.Outcome != "" {
-					t.Fatalf("0.145.0 command = %+v, want no exit code", done)
-				}
-				if yielded.Finished || yielded.Command != "make test-long" {
-					t.Fatalf("session %d yielded command = %+v, want it running", i, yielded)
-				}
-				if agent.Finished || agent.Label != "review" || agent.Model != bgtx.CodexChildModel || agent.Tokens != bgtx.CodexChildTokens {
-					t.Fatalf("session %d subagent = %+v, want the child's model and tokens", i, agent)
-				}
-			}
-		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.shape, func(t *testing.T) {
@@ -204,6 +179,36 @@ func TestBgProgress_Shapes(t *testing.T) {
 			r := startWith(t, "bg-progress", nil, "--shape", tc.shape)
 			tc.check(t, r, r.bgTasks(t))
 		})
+	}
+}
+
+func checkCodexProgress(t *testing.T) {
+	t.Parallel()
+	r := startWith(t, "bg-progress", nil, "--shape", "codex")
+	// The sessions settle in parallel, so their run start times can swap.
+	for _, key := range []string{"codex-items", "codex-cells"} {
+		tasks := r.Chat(t, r.Filers[key].Session).Tasks
+		wantKinds := []string{"shell", "shell", "subagent"}
+		if !slices.Equal(kindsOf(tasks), wantKinds) || countFinished(tasks) != 1 {
+			t.Fatalf("session %s tasks = %+v, want kinds %v with 1 finished", key, tasks, wantKinds)
+		}
+		done, yielded, agent := tasks[0], tasks[1], tasks[2]
+		if !done.Finished || done.Command != "make build" {
+			t.Fatalf("session %s done command = %+v", key, done)
+		}
+		if key == "codex-items" {
+			if done.ExitCode == nil || *done.ExitCode != 0 || done.Outcome != "success" || done.OutputBytes == 0 {
+				t.Fatalf("item_completed command = %+v, want exit 0 with output", done)
+			}
+		} else if done.ExitCode != nil || done.Outcome != "" {
+			t.Fatalf("0.145.0 command = %+v, want no exit code", done)
+		}
+		if yielded.Finished || yielded.Command != "make test-long" {
+			t.Fatalf("session %s yielded command = %+v, want it running", key, yielded)
+		}
+		if agent.Finished || agent.Label != "review" || agent.Model != bgtx.CodexChildModel || agent.Tokens != bgtx.CodexChildTokens {
+			t.Fatalf("session %s subagent = %+v, want the child's model and tokens", key, agent)
+		}
 	}
 }
 

@@ -1,6 +1,7 @@
 package judgeseed
 
 import (
+	"os"
 	"slices"
 	"testing"
 	"time"
@@ -8,6 +9,13 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 )
+
+func TestMain(m *testing.M) {
+	servertest.RunSessionProcesses()
+	code := m.Run()
+	servertest.RemoveFakeCodex()
+	os.Exit(code)
+}
 
 func epicsOf(sc *spec.Scenario, project, name string) []spec.Epic {
 	var out []spec.Epic

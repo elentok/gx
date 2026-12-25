@@ -10,6 +10,13 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 )
 
+func TestMain(m *testing.M) {
+	servertest.RunSessionProcesses()
+	code := m.Run()
+	servertest.RemoveFakeCodex()
+	os.Exit(code)
+}
+
 var archivedOpts = servertest.TicketOpts{
 	Status:      "done",
 	Type:        "grilling",
