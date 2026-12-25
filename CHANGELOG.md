@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.63.0 - 2026-12-25
+
+### Breaking
+
+- gx rejects child implementation tickets estimated above 60,000 tokens, so split larger tasks into smaller tickets.
+- If your branch lacks `webui/src` commits from main in a project with `testutil/gxfixture`, update and rebuild before running `gx mock save`.
+- Use `gx tickets mock check` to record web mock results, as `gx tickets mock add` now accepts only `unchecked` for web mocks.
+
+### Features
+
+- Choose "Rebase on main" from an epic's menu to save work in progress, rebase active ticket branches and follow each step.
+- Mock review groups differences before merge and highlights changed areas on screenshots so you can zoom in and request fixes.
+- Search for a model and adjust effort in the same picker across drafts, running chats and Settings.
+- Filter Follow-ups by title or ticket number.
+- Choose "Already merged" to close a ticket whose changes are already on the feature branch.
+
+### Changes
+
+- Design asks fewer questions in rounds and shows the agent's choices and omitted extras in Final review before creating tickets.
+- You can now switch between mock versions on one approval card.
+- HTML, image and SVG previews now open even when the file exceeds 2 MB.
+
+### Fixes
+
+- Claude Code now runs slash commands at the start of long prompts.
+- Question cards with previews now show a text box when you pick "Other".
+- Mock review now checks the epic's branch and keeps your answers if a screen fails to open.
+- A pending Claude question no longer holds up a server restart.
+- A conflicted merge in the web or terminal UI now rolls back automatically.
+- Stopping a server right after a restart no longer hangs while waiting for the server process to exit.
+- Plus smaller fixes to terminal rendering and subagent status.
+
 ## v0.62.0 - 2026-12-22
 
 ### Features
