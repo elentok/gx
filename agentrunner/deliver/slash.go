@@ -391,6 +391,8 @@ func deliverSlash(t Input, text string, caps SlashCaps, report func(claudeui.Nud
 		visible := rowsHoldOurs(r.rows, text, s.chips)
 		switch {
 		case !visible:
+			logOf(t).Info("slash command: no more Enter, the text is not on screen and no turn start was seen",
+				"input_box", claudeui.InputBox(r.rows), "trusted", r.trusted, "extra_enters", extra)
 			return nil
 		case !r.trusted || extra >= caps.ExtraEnters:
 			return s.undecided(r.polls, visible)

@@ -79,6 +79,7 @@ type Screen struct {
 	// bracketedPaste is whether the child turned on bracketed paste.
 	bracketedPaste bool
 	st             stFilter
+	rep            *repScanner
 	buf            []byte
 	// holding queues SendKey and Paste into held, as closures run under mu.
 	holding bool
@@ -100,7 +101,9 @@ func NewScreenWithReplies(cols, rows int, replies io.Writer) *Screen {
 	}
 	emu := vt.NewEmulator(cols, rows)
 	emu.SetScrollbackSize(scrollbackLines + scrollbackSlack)
-	s := &Screen{emu: emu, replied: make(chan struct{}), cursorVisible: true, mouse: map[ansi.Mode]bool{}}
+	s := &Screen{emu: emu, replied: make(chan struct{}), cursorVisible: true, mouse: map[ansi.Mode]bool{}, rep: newRepScanner()}
+	// Write does REP itself (see repScanner).
+	emu.RegisterCsiHandler('b', func(ansi.Params) bool { return true })
 	emu.SetCallbacks(vt.Callbacks{
 		CursorVisibility: func(visible bool) { s.cursorVisible = visible },
 		AltScreen:        func(bool) { s.allDirty = true },
@@ -125,17 +128,40 @@ func (s *Screen) Write(p []byte) (int, error) {
 		chunk := p[:min(len(p), writeChunk)]
 		s.buf = append(s.buf[:0], chunk...)
 		s.st.filter(s.buf)
-		before := s.emu.ScrollbackLen()
-		m, err := s.emu.Write(s.buf)
+		start := 0
+		for i, b := range s.buf {
+			s.rep.parser.Advance(b)
+			if s.rep.text == "" {
+				continue
+			}
+			// The REP ends here. The emulator ignores it, so write its text.
+			m, err := s.feed(s.buf[start : i+1])
+			n += m
+			if err != nil {
+				return n, err
+			}
+			if _, err := s.feed([]byte(s.rep.text)); err != nil {
+				return n, err
+			}
+			s.rep.text, start = "", i+1
+		}
+		m, err := s.feed(s.buf[start:])
 		n += m
-		s.pushed += max(0, s.emu.ScrollbackLen()-before)
-		s.trimScrollback()
 		if err != nil {
 			return n, err
 		}
 		p = p[len(chunk):]
 	}
 	return n, nil
+}
+
+// feed writes p to the emulator and counts the lines it pushes to scrollback.
+func (s *Screen) feed(p []byte) (int, error) {
+	before := s.emu.ScrollbackLen()
+	n, err := s.emu.Write(p)
+	s.pushed += max(0, s.emu.ScrollbackLen()-before)
+	s.trimScrollback()
+	return n, err
 }
 
 func (s *Screen) trimScrollback() {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/agentrunner/screen"
 )
 
@@ -105,6 +106,46 @@ func TestScreen_ScrollbackTailIsLastN(t *testing.T) {
 	}
 	if got := strings.Join(s.Rows(), ","); got != "d,e" {
 		t.Errorf("Rows() = %q, want d,e", got)
+	}
+}
+
+func TestScreen_REPRepeatsThePrecedingCharacter(t *testing.T) {
+	tests := []struct {
+		name, in, want string
+	}{
+		{"multi-byte after ASCII", "abc\r\n─\x1b[5b", "abc,──────"},
+		{"ASCII", "a\x1b[3b", "aaaa"},
+		{"default count", "é\x1b[b", "éé"},
+		{"wide character", "世\x1b[2b|", "世世世|"},
+		{"fills the line, then wraps", "─\x1b[9bx", "──────────,x"},
+		{"past the line end", "─\x1b[11b", "──────────,──"},
+		{"after a cursor move and styling", "─\r\n\x1b[31m\x1b[2b", "─,──"},
+		{"nothing printed yet", "\x1b[3bz", "z"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			whole, bytewise := screen.NewScreen(10, 3), screen.NewScreen(10, 3)
+			t.Cleanup(func() { _, _ = whole.Close(), bytewise.Close() })
+			_, _ = whole.Write([]byte(tt.in))
+			for _, b := range []byte(tt.in) {
+				_, _ = bytewise.Write([]byte{b})
+			}
+			for how, s := range map[string]*screen.Screen{"one write": whole, "byte by byte": bytewise} {
+				if got := strings.TrimRight(strings.Join(s.Rows(), ","), ","); got != tt.want {
+					t.Errorf("Write(%q) %s: Rows() = %q, want %q", tt.in, how, got, tt.want)
+				}
+			}
+		})
+	}
+}
+
+// Claude Code draws its input box borders as one ─ and a REP.
+func TestScreen_REPDrawsAnInputBoxClaudeuiAccepts(t *testing.T) {
+	s := screen.NewScreen(20, 5)
+	t.Cleanup(func() { _ = s.Close() })
+	_, _ = s.Write([]byte("working\r\n─\x1b[19b\r\n❯\u00a0/clear\r\n─\x1b[19b"))
+	if box, ok := claudeui.InputBoxRows(s.Rows()); !ok || len(box) != 1 {
+		t.Errorf("InputBoxRows(%q) = %q, %v, want the one ❯ row", s.Rows(), box, ok)
 	}
 }
 
