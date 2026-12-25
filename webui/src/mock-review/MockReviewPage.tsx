@@ -3,7 +3,7 @@ import { useState } from "react"
 import { useParams } from "react-router"
 import { useConnectionContext } from "../connection"
 import { NoteBox } from "../design/NoteBox"
-import type { Choice, Group, Picture as WirePicture, Review, Screen } from "../generated/mockreview"
+import type { Choice, Group, Review, Screen } from "../generated/mockreview"
 import { DetailPage } from "../page/DetailPage"
 import { PageHeader } from "../page/PageHeader"
 import { PageIcon } from "../page/PageIcon"
@@ -11,7 +11,7 @@ import { useShell } from "../shell/ShellContext"
 import { Button } from "../ui/button/Button"
 import { Card } from "../ui/card/Card"
 import { Chip } from "../ui/chip/Chip"
-import { Compare, type Picture } from "../ui/compare/Compare"
+import { Compare } from "../ui/compare/Compare"
 import { ProgressRing } from "../ui/progress-ring/ProgressRing"
 import { Choice as AnswerButton } from "../ui/question-sheet/Choice"
 import type { Tone } from "../ui/tone"
@@ -31,6 +31,7 @@ import {
   type SaveMockAnswer,
   type SaveMockMark,
 } from "./fetch"
+import { picture } from "./picture"
 import { SaveFailed } from "./SaveFailed"
 import { Summary } from "./Summary"
 import { UpdateCard } from "./UpdateCard"
@@ -58,20 +59,6 @@ function screenLabels(screens: Screen[]) {
   return names.map((n, i) =>
     names.indexOf(n) === names.lastIndexOf(n) ? n : `${n} ${screens[i].state}`,
   )
-}
-
-function picture(
-  label: string,
-  { url, width, height }: WirePicture,
-  changes: Screen["changes"],
-  box: "mock_box" | "built_box",
-): Picture {
-  const marks = changes
-    .map((c) => c[box])
-    // A part missing on one side has an empty box there.
-    .filter((b) => b.width > 0 && b.height > 0)
-    .map((b): [number, number, number, number] => [b.x, b.y, b.width, b.height])
-  return { label, src: url, w: width, h: height, marks }
 }
 
 function ListRow({
@@ -134,9 +121,19 @@ function GroupDetail({ group, answers }: { group: Group; answers: Answers }) {
         </Box>
         {screen?.mock ? (
           <Compare
-            left={picture("Mock", screen.mock, screen.changes, "mock_box")}
+            left={picture(
+              "Mock",
+              screen.mock,
+              screen.changes.map((c) => c.mock_box),
+            )}
             right={
-              screen.built ? picture("Build", screen.built, screen.changes, "built_box") : null
+              screen.built
+                ? picture(
+                    "Build",
+                    screen.built,
+                    screen.changes.map((c) => c.built_box),
+                  )
+                : null
             }
           />
         ) : (
@@ -147,14 +144,7 @@ function GroupDetail({ group, answers }: { group: Group; answers: Answers }) {
           </Text>
         )}
         {several && (
-          <Box
-            display="flex"
-            flexWrap="wrap"
-            justifyContent="center"
-            alignItems="center"
-            gap="3"
-            data-mock-part="screens"
-          >
+          <Box display="flex" flexWrap="wrap" alignItems="center" gap="3" data-mock-part="screens">
             <Segmented
               label="Screen"
               value={String(draft.screen)}

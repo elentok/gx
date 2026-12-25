@@ -176,6 +176,9 @@ type Repair struct {
 	Proofs []Proof `json:"proofs"`
 	Before Picture `json:"before"`
 	After  Picture `json:"after"`
+	// The boxes are what changed on each picture, to mark.
+	BeforeBoxes []Box `json:"before_boxes"`
+	AfterBoxes  []Box `json:"after_boxes"`
 	// Undone is true when the Person marked the repair Undo.
 	Undone bool `json:"undone"`
 }

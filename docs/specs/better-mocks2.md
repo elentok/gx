@@ -597,7 +597,7 @@ Mock checks finish without a stream of questions.
 
 No product code matches or parses a sample. A fake or a test may print one only as arbitrary text,
 never asserted as the program's real wording. All texts below are samples and not final. The mock is
-`$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`.
+`$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`.
 
 - states `review-list-phone`, `review-open-desktop`, `review-partial-desktop`,
   `review-answered-group-desktop`, `review-mock-update-desktop`, part `group-list`: "The model picker
@@ -873,34 +873,35 @@ Old mocks and proof (stories 67 to 70)
 
 **Mock states**
 
-All lines name the fixture scenario `mock-review` (see Further Notes).
+All lines name the fixture scenario `mock-review` (see Further Notes). The file was saved from the
+local branch `prototype/better-mocks2-review-look` at `b96657d35`.
 
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `sidebar-phone`, 390, `mock-review`, parts: row-demo-bundle-epic
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `epic-page-phone`, 390, `mock-review`, parts: epic-review-card
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `epic-page-desktop`, 1280, `mock-review`, parts: row-demo-bundle-epic, epic-review-card
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-list-phone`, 390, `mock-review`, parts: progress, group-list, finish-row
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-group-phone`, 390, `mock-review`, parts: progress, compare-tools, compare-panes, screens, switch, answers, finish-row
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-open-desktop`, 1280, `mock-review`, parts: progress, group-list, compare-tools, compare-panes, screens, switch, answers, finish-row
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-partial-desktop`, 1280, `mock-review`, parts: progress, group-list, compare-tools, compare-panes, screens, switch, answers, finish-row
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-answered-group-desktop`, 1280, `mock-review`, parts: progress, group-list, compare-tools, compare-panes, screens, switch, answers, note, finish-row
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-mock-update-desktop`, 1280, `mock-review`, parts: progress, group-list, mock-update, compare-tools, compare-panes, finish-row
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-finished-desktop`, 1280, `mock-review`, parts: progress, review-summary, mock-update, compare-tools, compare-panes
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-switch-desktop`, 1280, `mock-review`, parts: group-list, screens, switch, answers
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-screen-group-desktop`, 1280, `mock-review`, parts: group-list, answers
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-failed-screen-desktop`, 1280, `mock-review`, parts: group-list, answers
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-slider-desktop`, 1280, `mock-review`, parts: compare-tools, compare-panes
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-overlay-desktop`, 1280, `mock-review`, parts: compare-tools, compare-panes
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-update-undone-desktop`, 1280, `mock-review`, parts: mock-update
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-second-desktop`, 1280, `mock-review`, parts: progress, group-list, finish-row
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-updates-only-desktop`, 1280, `mock-review`, parts: progress, group-list, mock-update, finish-row
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-save-failed-desktop`, 1280, `mock-review`, parts: answers, finish-row
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-empty-desktop`, 1280, `mock-review`, parts: review-empty
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `remove-part-question-phone`, 390, `mock-review`, parts: question-pictures, answers
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `remove-part-question-desktop`, 1280, `mock-review`, parts: question-pictures, answers
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-open-ipad`, 744, `mock-review`, parts: progress, group-list, compare-tools, compare-panes, screens, switch, answers, finish-row
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-mock-update-phone`, 390, `mock-review`, parts: progress, mock-update, compare-tools, compare-panes, finish-row
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-finished-phone`, 390, `mock-review`, parts: progress, review-summary, mock-update, compare-tools, compare-panes
-- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look.html`, `review-failed-screen-phone`, 390, `mock-review`, parts: answers, finish-row
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `sidebar-phone`, 390, `mock-review`, parts: row-demo-bundle-epic
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `epic-page-phone`, 390, `mock-review`, parts: epic-review-card
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `epic-page-desktop`, 1280, `mock-review`, parts: row-demo-bundle-epic, epic-review-card
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-list-phone`, 390, `mock-review`, parts: progress, group-list, finish-row
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-group-phone`, 390, `mock-review`, parts: progress, compare-tools, compare-panes, screens, switch, answers, finish-row
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-open-desktop`, 1280, `mock-review`, parts: progress, group-list, compare-tools, compare-panes, screens, switch, answers, finish-row
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-partial-desktop`, 1280, `mock-review`, parts: progress, group-list, compare-tools, compare-panes, screens, switch, answers, finish-row
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-answered-group-desktop`, 1280, `mock-review`, parts: progress, group-list, compare-tools, compare-panes, screens, switch, answers, note, finish-row
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-mock-update-desktop`, 1280, `mock-review`, parts: progress, group-list, mock-update, compare-tools, compare-panes, finish-row
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-finished-desktop`, 1280, `mock-review`, parts: progress, review-summary, mock-update, compare-tools, compare-panes
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-switch-desktop`, 1280, `mock-review`, parts: group-list, screens, switch, answers
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-screen-group-desktop`, 1280, `mock-review`, parts: group-list, answers
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-failed-screen-desktop`, 1280, `mock-review`, parts: group-list, answers
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-slider-desktop`, 1280, `mock-review`, parts: compare-tools, compare-panes
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-overlay-desktop`, 1280, `mock-review`, parts: compare-tools, compare-panes
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-update-undone-desktop`, 1280, `mock-review`, parts: mock-update
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-second-desktop`, 1280, `mock-review`, parts: progress, group-list, finish-row
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-updates-only-desktop`, 1280, `mock-review`, parts: progress, group-list, mock-update, finish-row
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-save-failed-desktop`, 1280, `mock-review`, parts: answers, finish-row
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-empty-desktop`, 1280, `mock-review`, parts: review-empty
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `remove-part-question-phone`, 390, `mock-review`, parts: question-pictures, answers
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `remove-part-question-desktop`, 1280, `mock-review`, parts: question-pictures, answers
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-open-ipad`, 744, `mock-review`, parts: progress, group-list, compare-tools, compare-panes, screens, switch, answers, finish-row
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-mock-update-phone`, 390, `mock-review`, parts: progress, mock-update, compare-tools, compare-panes, finish-row
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-finished-phone`, 390, `mock-review`, parts: progress, review-summary, mock-update, compare-tools, compare-panes
+- `$(gx tickets root)/better-mocks2/mocks/07-mock-review-look-v2.html`, `review-failed-screen-phone`, 390, `mock-review`, parts: answers, finish-row
 
 ## Slices
 
@@ -932,19 +933,17 @@ For reading only. gx's `slices:` list is the source.
 ### The stored review mock and its prototype
 
 The stored mock is built from the app's own components at the standard sizes. Its source is the local
-branch `prototype/better-mocks2-review-look` at `956fb7c41`:
+branch `prototype/better-mocks2-review-look` at `b96657d35`:
 
 - `webui/src/prototype/mock-review/`: the review page, the compare viewer and the question pictures.
-  `states.py` there builds the state list with each state's URL and clicks.
-- `testutil/gxfixture/catalog/mockreview.go` and `mockreviewpics/`: the `mock-review` scenario. The
-  first ticket that needs the scenario copies it.
-- `server/prototype_mockreview.go`: throwaway server code that serves the review data. No ticket
+  `states.py` there builds `states.json`, the state list with each state's page and clicks.
+- `testutil/gxfixture/catalog/mockreview.go` and `mockreviewpics/`: the `mock-review` scenario.
+- `testutil/gxfixture/catalog/prototype_mockreview.go`: throwaway data for the prototype. No ticket
   copies it.
 - Small edits to `Choice` (a disabled state), `Question` (pictures and the `answers` part), `Switch`
   (a label), the epic page and the sidebar.
 
-In the prototype, zoom is drawn and does nothing, and a flag in the URL (`?mockreview`) makes the
-sidebar row and badge read "Needs you". The build takes neither.
+In the prototype, zoom is drawn and does nothing. The build does not take that.
 
 The screens are checked in Slice 3, with the new flow. On the epic page only the review card and the
 sidebar row are compared: the mock's epic page shows "Awaiting merge", and in the product an epic

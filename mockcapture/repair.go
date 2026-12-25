@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/tickets/mockmisses"
+	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -41,6 +42,8 @@ type Repaired struct {
 	Time       time.Time
 	// The pictures are files that are gone once Record returns.
 	BeforePicture, AfterPicture string
+	// The boxes are where each part of the state sits on each picture.
+	BeforeBoxes, AfterBoxes map[string]mockreview.Box
 }
 
 // Repair replaces one full state of a stored mock with a capture of the built
@@ -129,7 +132,10 @@ func Repair(ctx context.Context, b Browser, req RepairRequest, w io.Writer) erro
 		b = own
 	}
 	before := filepath.Join(shots, "before")
-	if err := Shoot(b, ShootRequest{File: req.Mock, Out: before, States: []string{req.State}}, io.Discard); err != nil {
+	var beforeBoxes, afterBoxes map[string]mockreview.Box
+	first := ShootRequest{File: req.Mock, Out: before, States: []string{req.State},
+		Boxes: func(_ string, parts map[string]mockreview.Box) { beforeBoxes = parts }}
+	if err := Shoot(b, first, io.Discard); err != nil {
 		return fmt.Errorf("state %q before the repair: %w", req.State, err)
 	}
 	after := filepath.Join(shots, "after")
@@ -137,9 +143,11 @@ func Repair(ctx context.Context, b Browser, req RepairRequest, w io.Writer) erro
 		return replaceState(req, strings.TrimSuffix(saved.sections[0].text, "\n"), Repaired{
 			Width: old.Width, Commit: strings.TrimSpace(commit), Time: now.UTC(),
 			BeforePicture: stateImage(before, req.State), AfterPicture: stateImage(after, req.State),
+			BeforeBoxes: beforeBoxes, AfterBoxes: afterBoxes,
 		})
 	}}
-	return writeChecked(b, save, page, ShootRequest{States: []string{req.State}}, w)
+	return writeChecked(b, save, page, ShootRequest{States: []string{req.State},
+		Boxes: func(_ string, parts map[string]mockreview.Box) { afterBoxes = parts }}, w)
 }
 
 // replaceState puts section in place of the state in the mock as it is now, not

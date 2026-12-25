@@ -175,25 +175,31 @@ function Stage({ children }: { children: ReactNode }) {
   )
 }
 
-/** One picture in the pair's common box, at its top left, so both zoom and pan alike. */
+/**
+ * One picture in the pair's common box, so both zoom and pan alike. It sits at the top left, where
+ * stacked pictures meet, unless it has a pane to itself.
+ */
 function Layer({
   picture,
   span,
   marks,
   opacity,
   view,
+  centred = false,
 }: {
   picture: Picture
   span: Span
   marks: boolean
   opacity?: number
   view: Zoom["view"]
+  centred?: boolean
 }) {
   const scale = view?.scale ?? naturalScale(span)
   return (
     <Box
       data-testid="compare-stack"
       flexShrink="0"
+      {...(centred && center)}
       style={
         view
           ? {
@@ -228,7 +234,7 @@ function Pane({
     <Box {...frame} {...inset} {...gestures(zoom)}>
       <Tag>{picture.label}</Tag>
       <Stage>
-        <Layer picture={picture} span={span} marks={marks} view={zoom.view} />
+        <Layer picture={picture} span={span} marks={marks} view={zoom.view} centred />
       </Stage>
     </Box>
   )
@@ -310,8 +316,9 @@ function Split({ value, onChange }: { value: number; onChange: (value: number) =
       onDoubleClick={(e) => e.stopPropagation()}
       onKeyDown={onKeyDown}
     >
-      <Box position="absolute" top="0" bottom="0" w="2px" bg="white" />
-      <Box position="relative" boxSize="32px" borderRadius="full" bg="white" />
+      <Box position="absolute" top="0" bottom="0" w="2px" bg="white" {...center}>
+        <Box flexShrink="0" boxSize="32px" borderRadius="full" bg="white" />
+      </Box>
     </chakra.div>
   )
 }

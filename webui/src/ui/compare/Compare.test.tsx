@@ -120,6 +120,27 @@ test.each(["Slider", "Overlay"])("%s puts both pictures in boxes of one size", (
   expect(b.style.width).toBe("400px")
 })
 
+test.each([
+  ["Side by side", "center"],
+  ["Blink", "center"],
+  ["Slider", ""],
+  ["Overlay", ""],
+])("%s places each picture in the pair's box", (view, placed) => {
+  open()
+  pick(view)
+  for (const box of screen.getAllByTestId("compare-stack")) {
+    const { alignItems, justifyContent } = getComputedStyle(box)
+    expect([alignItems, justifyContent]).toEqual([placed, placed])
+  }
+})
+
+test("the grip sits on the divider line", () => {
+  open()
+  pick("Slider")
+  expect(slider().children).toHaveLength(1)
+  expect(slider().firstElementChild?.children).toHaveLength(1)
+})
+
 test("change boxes sit on their own picture and Mark changes hides them", () => {
   open({ left: { ...left, marks: [[40, 50, 100, 20]] } })
   const box = screen.getByTestId("change-box")

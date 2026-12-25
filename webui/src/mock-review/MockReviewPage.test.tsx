@@ -65,6 +65,8 @@ const repair: Repair = {
   proofs: [{ part: "message-box", property: "width", proof: "Proof: commit d9994aca8" }],
   before: picture,
   after: picture,
+  before_boxes: [],
+  after_boxes: [],
   undone: false,
 }
 
@@ -246,6 +248,14 @@ test("only the recommended answer is marked", async () => {
   expect(screen.getByRole("button", { name: "Keep the build" }).textContent).toContain("★")
 })
 
+test("the screen picker row starts at the left edge", async () => {
+  open(1280, async () => two())
+  await screen.findByText("why g1")
+
+  const screens = document.querySelector("[data-mock-part=screens]")!
+  expect(getComputedStyle(screens).justifyContent).not.toBe("center")
+})
+
 test("each screen is answered alone, shows Mixed, and switching off clears", async () => {
   const save = saves()
   open(1280, async () => two(), save)
@@ -288,7 +298,8 @@ test("a failed save keeps the pick and note, does not count, and retries", async
   open(1280, async () => two(), save)
   await screen.findByText("why g1")
   press("Keep the build")
-  expect(await screen.findByText("Could not save")).toBeTruthy()
+  const failed = await screen.findByText("Could not save")
+  expect(failed.parentElement?.getAttribute("data-mock-part")).toBe("answers-error")
   expect(view("Keep the build")).toBe("true")
   expect(row(/First group/).textContent).toContain("Not answered")
   expect(screen.getByText("1 left. Answers are kept.")).toBeTruthy()
@@ -401,6 +412,14 @@ test("a repair shows its proof and pictures, and Undo and Keep are saved", async
   await vi.waitFor(() =>
     expect(save.mock.calls).toEqual([[{ ...mark, choice: "undo" }], [{ ...mark, choice: "keep" }]]),
   )
+})
+
+test("a repair marks its changes on both pictures, and skips an empty box", async () => {
+  const box = { x: 0, y: 0, width: 200, height: 100 }
+  const boxed = { ...repair, before_boxes: [box], after_boxes: [box, { ...box, width: 0 }] }
+  open(1280, async () => ({ ...onlyUpdates, repairs: [boxed] }))
+
+  expect(await screen.findAllByTestId("change-box")).toHaveLength(2)
 })
 
 test("a reload shows a saved undo, and a review without repairs has no entry", async () => {

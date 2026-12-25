@@ -157,7 +157,7 @@ The Person approved variant B, the steps panel (stored mock, see Mock states).
 
 Wording in the stored mock is sample text, not final, except the texts the map decided: the step titles "Not rebased: the epic kept the old code", "Not pushed: someone pushed to the branch" and "Restored every branch", the buttons "Try again", "Resume without rebasing" and "Push again", the notification labels "Rebase on main failed" and "Rebase on main: push refused", and the failure reason "Timed out waiting for a ticket merge". Those are final spec wording and tests may assert them. For every other sample, the implementer may adjust it, no product code matches or parses it, and a fake or test may print one only as arbitrary text, never asserted as the product's real wording.
 
-- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again.html`, state `menu-greyed`, part `rebase-item`: "Epic is merging into main". Sample, not final.
+- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again-v2.html`, state `menu-greyed`, part `rebase-item`: "Epic is merging into main". Sample, not final.
 - Same mock, states `b-page-rebasing` and `b-card-rebasing`, part `status`: "Rebasing on main · step 3 of 4". Sample, not final.
 - Same mock, state `b-page-conflict`, part `status`: "Rebasing on main · step 2 of 4". Sample, not final.
 - Same mock, states `b-page-failed` and `b-card-failed`, part `status`: "Rebase on main failed". Sample, not final.
@@ -249,22 +249,24 @@ State, events and notifications (stories 45 to 49)
 - CLI and server checks: `gx tickets show` of the epic shows `rebase_state` only while a rebase runs or has failed; the run log of one full run holds `rebase-started`, `rebase-step` (one per step), `rebase-conflict` (when a conflict agent ran), `rebase-ticket-old-base` (when a ticket stayed), then `rebase-finished`, then `rebase-push-refused` (when the push was refused); no `rebase-*` notification besides the failure one and the refused-push one. The glossary Paused entry and ADR 0042 hold the amendments above, and the notification catalog row "Epic paused" has the widened hint. `rebase_state`, `rebase_reason` and `rebase_push` are in `EpicServerStamped`, and the migration step exists and treats an absent field as no rebase (an old epic file loads with no rebase).
 
 **Mock states**
-- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again.html`, `menu`, 1000 px, scenario `rebase-on-main`, parts: menu, rebase-item. Shape `running`.
-- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again.html`, `menu-greyed`, 1000 px, scenario `rebase-on-main`, parts: menu, rebase-item. Shape `merging`.
-- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again.html`, `confirm`, 1000 px, scenario `rebase-on-main`, parts: dialog. Shape `running`.
-- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again.html`, `confirm-idle`, 1000 px, scenario `rebase-on-main`, parts: dialog. Shape `idle`.
-- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again.html`, `b-page-rebasing`, 1000 px, scenario `rebase-on-main`, parts: status, actions, panel. Shape `running`.
-- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again.html`, `b-page-conflict`, 1000 px, scenario `rebase-on-main`, parts: status, actions, panel. Shape `conflict-feature`.
-- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again.html`, `b-page-failed`, 1000 px, scenario `rebase-on-main`, parts: status, actions, panel. Shape `failed`.
-- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again.html`, `b-page-old-base`, 1000 px, scenario `rebase-on-main`, parts: status, actions, panel. Shape `conflict-ticket`.
-- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again.html`, `b-card-rebasing`, 1000 px, scenario `rebase-on-main`, parts: card. Shape `running`.
-- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again.html`, `b-card-failed`, 1000 px, scenario `rebase-on-main`, parts: card. Shape `failed`.
-- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again.html`, `b-page-resumed`, 1000 px, scenario `rebase-on-main`, parts: status, actions, panel. Shape `failed` after "Resume without rebasing".
-- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again.html`, `b-page-push-refused`, 1000 px, scenario `rebase-on-main`, parts: status, actions, panel. Shape `push-refused`. The panel holds the "Push again" button after the last step.
-- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again.html`, `push-again-confirm`, 1000 px, scenario `rebase-on-main`, parts: dialog. Shape `push-refused`.
-- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again.html`, `b-page-pushed`, 1000 px, scenario `rebase-on-main`, parts: status, actions, panel. Shape `push-refused` after "Push again".
+- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again-v2.html`, `menu`, 1000 px, scenario `rebase-on-main`, parts: menu, rebase-item. Shape `running`.
+- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again-v2.html`, `menu-greyed`, 1000 px, scenario `rebase-on-main`, parts: menu, rebase-item. Shape `merging`.
+- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again-v2.html`, `confirm`, 1000 px, scenario `rebase-on-main`, parts: dialog. Shape `running`.
+- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again-v2.html`, `confirm-idle`, 1000 px, scenario `rebase-on-main`, parts: dialog. Shape `idle`.
+- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again-v2.html`, `b-page-rebasing`, 1000 px, scenario `rebase-on-main`, parts: status, actions, panel. Shape `running`.
+- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again-v2.html`, `b-page-conflict`, 1000 px, scenario `rebase-on-main`, parts: status, actions, panel. Shape `conflict-feature`.
+- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again-v2.html`, `b-page-failed`, 1000 px, scenario `rebase-on-main`, parts: status, actions, panel. Shape `failed`.
+- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again-v2.html`, `b-page-old-base`, 1000 px, scenario `rebase-on-main`, parts: status, actions, panel. Shape `conflict-ticket`.
+- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again-v2.html`, `b-card-rebasing`, 1000 px, scenario `rebase-on-main`, parts: card. Shape `running`.
+- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again-v2.html`, `b-card-failed`, 1000 px, scenario `rebase-on-main`, parts: card. Shape `failed`.
+- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again-v2.html`, `b-page-resumed`, 1000 px, scenario `rebase-on-main`, parts: status, actions, panel. Shape `failed` after "Resume without rebasing".
+- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again-v2.html`, `b-page-push-refused`, 1000 px, scenario `rebase-on-main`, parts: status, actions, panel. Shape `push-refused`. The panel holds the "Push again" button after the last step.
+- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again-v2.html`, `push-again-confirm`, 1000 px, scenario `rebase-on-main`, parts: dialog. Shape `push-refused`.
+- `$(gx tickets root)/rebase-mid-implement/mocks/14-mock-push-again-v2.html`, `b-page-pushed`, 1000 px, scenario `rebase-on-main`, parts: status, actions, panel. Shape `push-refused` after "Push again".
 
 The shape `failed` is defined in "Eligibility and confirm".
+
+The shapes above name the case each state shows. The stored mock was saved from screen epics named `slow-tests` (one per project, `menu-greyed` from the `merging` epic), written on the prototype branch: see `better-mocks2-old-mocks.md`.
 
 The fixture scenario `rebase-on-main` and its shapes do not exist yet. They are new scenarios to write.
 

@@ -131,10 +131,11 @@ func (f *repairFixture) browser(_ string, args ...string) ([]byte, []byte, error
 		if f.shotFails {
 			return nil, nil, errors.New("the screenshot failed")
 		}
-		if err := fakeShot(code); err != nil {
+		box, err := fakeShot(code)
+		if err != nil {
 			return nil, nil, err
 		}
-		result = map[string]any{"hidden": []string{}}
+		result = map[string]any{"hidden": []string{}, "boxes": map[string]any{"pill": box}}
 	}
 	inner, err := json.Marshal(result)
 	if err != nil {
@@ -145,22 +146,23 @@ func (f *repairFixture) browser(_ string, args ...string) ([]byte, []byte, error
 }
 
 // fakeShot writes the state image of a shoot job: "new" if its page is the
-// built one, else "old".
-func fakeShot(code string) error {
+// built one, else "old". The box it returns is wider on the built page.
+func fakeShot(code string) (mockreview.Box, error) {
 	_, rest, _ := strings.Cut(code, "const job = ")
 	var job struct{ File, Image string }
+	box := mockreview.Box{Width: 10, Height: 10}
 	if err := json.NewDecoder(strings.NewReader(rest)).Decode(&job); err != nil {
-		return err
+		return box, err
 	}
 	page, err := os.ReadFile(job.File)
 	if err != nil {
-		return err
+		return box, err
 	}
 	picture := "old"
 	if strings.Contains(string(page), ">new</b>") {
-		picture = "new"
+		picture, box.Width = "new", 20
 	}
-	return os.WriteFile(job.Image, []byte(picture), 0o644)
+	return box, os.WriteFile(job.Image, []byte(picture), 0o644)
 }
 
 func (f *repairFixture) repair(t *testing.T, proofs ...string) error {
@@ -380,6 +382,11 @@ func TestMockRepair_RemovesTheFixedApprovalsAndWritesARecord(t *testing.T) {
 	wantProofs := []mockreview.Proof{{Part: "pill", Property: "border-radius", Proof: "commit " + f.proof}}
 	if !slices.Equal(r.Proofs, wantProofs) {
 		t.Errorf("proofs = %+v, want %+v", r.Proofs, wantProofs)
+	}
+	wantBefore := []mockreview.Box{{Width: 10, Height: 10}}
+	wantAfter := []mockreview.Box{{Width: 20, Height: 10}}
+	if !slices.Equal(r.BeforeBoxes, wantBefore) || !slices.Equal(r.AfterBoxes, wantAfter) {
+		t.Errorf("boxes = %v then %v, want %v then %v", r.BeforeBoxes, r.AfterBoxes, wantBefore, wantAfter)
 	}
 	head := strings.TrimSpace(testutil.GitOutput(t, f.wt, "rev-parse", "HEAD"))
 	if r.Screen != (mockreview.Screen{File: f.mock, State: "down", Width: "390"}) || r.Ticket != "mine:epic/02" || r.Commit != head || r.Time.IsZero() {

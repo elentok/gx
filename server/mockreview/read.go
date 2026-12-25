@@ -149,7 +149,8 @@ func wirePicture(query url.Values, side string, size reviewdata.Size) *wirerevie
 func wireRepair(data reviewdata.Data, r reviewdata.Repair, epicDir, address string) (wirereview.Repair, error) {
 	out := wirereview.Repair{
 		ID: r.ID, Title: r.Title, File: r.Screen.File, State: r.Screen.State, Width: r.Screen.Width,
-		Proofs: []wirereview.Proof{},
+		Proofs:      []wirereview.Proof{},
+		BeforeBoxes: wireBoxes(r.BeforeBoxes), AfterBoxes: wireBoxes(r.AfterBoxes),
 		Undone: slices.Contains(data.Marks, reviewdata.Mark{Repair: r.ID, Choice: reviewdata.UndoRepair}),
 	}
 	for _, p := range r.Proofs {
@@ -164,6 +165,14 @@ func wireRepair(data reviewdata.Data, r reviewdata.Repair, epicDir, address stri
 		*into = *wirePicture(query, side, size)
 	}
 	return out, nil
+}
+
+func wireBoxes(boxes []reviewdata.Box) []wirereview.Box {
+	out := []wirereview.Box{}
+	for _, b := range boxes {
+		out = append(out, wirereview.Box(b))
+	}
+	return out
 }
 
 // pictureSize reads a repair picture's size, which its record does not store.

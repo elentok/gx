@@ -146,9 +146,10 @@ func TestRead_ReturnsEveryPartOfTheLastRound(t *testing.T) {
 		},
 		Repairs: []wirereview.Repair{{
 			ID: "r1", Title: "Wider box", File: "m.html", State: "open", Width: "1280", Undone: true,
-			Proofs: []wirereview.Proof{{Part: "box", Property: "width", Proof: "spec"}},
-			Before: wirereview.Picture{URL: "/v1/mock-review/picture?address=proj%3Aepic&repair=r1&side=before", Width: 50, Height: 60},
-			After:  wirereview.Picture{URL: "/v1/mock-review/picture?address=proj%3Aepic&repair=r1&side=after", Width: 70, Height: 80},
+			Proofs:      []wirereview.Proof{{Part: "box", Property: "width", Proof: "spec"}},
+			Before:      wirereview.Picture{URL: "/v1/mock-review/picture?address=proj%3Aepic&repair=r1&side=before", Width: 50, Height: 60},
+			After:       wirereview.Picture{URL: "/v1/mock-review/picture?address=proj%3Aepic&repair=r1&side=after", Width: 70, Height: 80},
+			BeforeBoxes: []wirereview.Box{}, AfterBoxes: []wirereview.Box{},
 		}},
 	}
 	if !reflect.DeepEqual(got, want) {

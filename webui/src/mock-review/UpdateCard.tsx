@@ -1,18 +1,12 @@
 import { Box, Text } from "@chakra-ui/react"
-import type { Picture as WirePicture, Repair } from "../generated/mockreview"
+import type { Repair } from "../generated/mockreview"
 import { Button } from "../ui/button/Button"
 import { Card } from "../ui/card/Card"
 import { Chip } from "../ui/chip/Chip"
 import { Compare } from "../ui/compare/Compare"
+import { picture } from "./picture"
 import { SaveFailed } from "./SaveFailed"
 import type { Answers } from "./useAnswers"
-
-const picture = (label: string, { url, width, height }: WirePicture) => ({
-  label,
-  src: url,
-  w: width,
-  h: height,
-})
 
 /** The repairs gx made without asking, each with its Undo while answers are taken. */
 export function UpdateCard({ repairs, answers }: { repairs: Repair[]; answers?: Answers }) {
@@ -41,7 +35,10 @@ export function UpdateCard({ repairs, answers }: { repairs: Repair[]; answers?: 
                   </Text>
                 ))}
               </Box>
-              <Compare left={picture("Before", r.before)} right={picture("After", r.after)} />
+              <Compare
+                left={picture("Before", r.before, r.before_boxes)}
+                right={picture("After", r.after, r.after_boxes)}
+              />
               {answers && (
                 <Box>
                   <Button size="sm" emphasis="secondary" onClick={() => answers.mark(r, !undone)}>

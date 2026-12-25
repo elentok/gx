@@ -15,6 +15,8 @@ async page => {
       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
     });
     const root = job.section === null ? page : page.locator('[data-mock-state]').nth(job.section);
+    // Where the shot starts in the page, for the boxes of the parts.
+    let from = { x: 0, y: 0 };
     // Before the parts: a part screenshot scrolls the page.
     if (job.section === null) {
       await page.screenshot({ ...opts, path: job.image });
@@ -30,14 +32,26 @@ async page => {
         return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height };
       });
       await page.screenshot({ ...opts, fullPage: true, clip: box, path: job.image });
+      from = box;
+    }
+    const partOf = part => root.locator('[data-mock-part=' + JSON.stringify(part.name) + ']');
+    const boxes = {};
+    for (const part of job.parts) {
+      const target = partOf(part);
+      if (!await target.isVisible()) continue;
+      const r = await target.evaluate(el => {
+        const b = el.getBoundingClientRect();
+        return { x: b.left + scrollX, y: b.top + scrollY, width: b.width, height: b.height };
+      });
+      boxes[part.name] = { ...r, x: r.x - from.x, y: r.y - from.y };
     }
     const hidden = [];
     for (const part of job.parts) {
-      const target = root.locator('[data-mock-part=' + JSON.stringify(part.name) + ']');
+      const target = partOf(part);
       if (await target.isVisible()) await target.screenshot({ ...opts, path: part.image });
       else hidden.push(part.name);
     }
-    return { hidden };
+    return { hidden, boxes };
   } finally {
     await page.unroute(job.url);
   }

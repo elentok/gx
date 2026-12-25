@@ -208,6 +208,11 @@ export interface Repair {
   before: Picture;
   after: Picture;
   /**
+   * The boxes are what changed on each picture, to mark.
+   */
+  before_boxes: Box[];
+  after_boxes: Box[];
+  /**
    * Undone is true when the Person marked the repair Undo.
    */
   undone: boolean;

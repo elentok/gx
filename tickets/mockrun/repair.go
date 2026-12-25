@@ -147,6 +147,7 @@ func (o RepairOptions) record(epicDir, address, mock string, proofs []mockreview
 		OldSection: done.OldSection, Proofs: proofs,
 		Ticket: address, Time: done.Time, Commit: done.Commit,
 		BeforePicture: id + "-before.png", AfterPicture: id + "-after.png",
+		BeforeBoxes: provenBoxes(proofs, done.BeforeBoxes), AfterBoxes: provenBoxes(proofs, done.AfterBoxes),
 	}
 	pictures := mockreview.PicturesDir(epicDir)
 	if err := os.MkdirAll(pictures, 0o755); err != nil {
@@ -165,6 +166,20 @@ func (o RepairOptions) record(epicDir, address, mock string, proofs []mockreview
 		d.Repairs = append(d.Repairs, r)
 		return nil
 	})
+}
+
+// provenBoxes are the boxes of the parts a proof names, each once. A part that
+// a picture lacks has none.
+func provenBoxes(proofs []mockreview.Proof, parts map[string]mockreview.Box) []mockreview.Box {
+	var out []mockreview.Box
+	seen := map[string]bool{}
+	for _, p := range proofs {
+		if box, ok := parts[p.Part]; ok && !seen[p.Part] {
+			seen[p.Part] = true
+			out = append(out, box)
+		}
+	}
+	return out
 }
 
 // checkLaterParts refuses a state with a part that is not built yet, as the

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/server/web"
+	"github.com/elentok/gx/tickets/mockreview"
 )
 
 // pageHost is made up: the browser's requests to it are answered by a route, so
@@ -30,6 +31,8 @@ type ShootRequest struct {
 	Parts  []string
 	// LeftOut shoots the variants for these parts in place of the full states.
 	LeftOut []string
+	// Boxes, when set, gets where each part of a state sits on the state's image.
+	Boxes func(state string, parts map[string]mockreview.Box)
 }
 
 type shootJob struct {
@@ -166,10 +169,14 @@ func shootState(b Browser, req ShootRequest, s State, parts []string, w io.Write
 		return nil, err
 	}
 	var result struct {
-		Hidden []string `json:"hidden"`
+		Hidden []string                  `json:"hidden"`
+		Boxes  map[string]mockreview.Box `json:"boxes"`
 	}
 	if err := b.RunCode(strings.Replace(shootScript, "__JOB__", string(data), 1), &result); err != nil {
 		return nil, err
+	}
+	if req.Boxes != nil {
+		req.Boxes(s.Name, result.Boxes)
 	}
 
 	fmt.Fprintln(w, job.Image)

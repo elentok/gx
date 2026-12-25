@@ -198,6 +198,8 @@ struct mockreview.Repair
   Commit string json:"commit"
   BeforePicture string json:"before_picture"
   AfterPicture string json:"after_picture"
+  BeforeBoxes []mockreview.Box json:"before_boxes,omitempty"
+  AfterBoxes []mockreview.Box json:"after_boxes,omitempty"
 struct mockreview.Approval
   Screen mockreview.Screen json:"screen"
   Part string json:"part"

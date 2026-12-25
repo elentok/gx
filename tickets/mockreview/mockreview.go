@@ -186,6 +186,9 @@ type Repair struct {
 	// The pictures are file names in PicturesDir.
 	BeforePicture string `json:"before_picture"`
 	AfterPicture  string `json:"after_picture"`
+	// The boxes are where the proven parts sit on each picture.
+	BeforeBoxes []Box `json:"before_boxes,omitempty"`
+	AfterBoxes  []Box `json:"after_boxes,omitempty"`
 }
 
 // Proof is why one difference of a repair was allowed to be fixed.

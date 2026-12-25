@@ -156,6 +156,8 @@ func mockReviews() map[string]mockreview.Data {
 			Ticket: project + ":" + epicName + "/" + ticketID,
 			Time:   time.Date(2026, 2, 10, 12, 0, 0, 0, time.UTC), Commit: "d9994aca8",
 			BeforePicture: repairID + "-before.png", AfterPicture: repairID + "-after.png",
+			BeforeBoxes: []mockreview.Box{{Width: 760, Height: 165}},
+			AfterBoxes:  []mockreview.Box{{Width: 968, Height: 165}},
 		}
 	}
 	round := func(groups ...mockreview.Group) mockreview.Data {
