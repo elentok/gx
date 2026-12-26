@@ -144,6 +144,20 @@ func TestStartDesign_HeldNameCreatesNothing(t *testing.T) {
 	}
 }
 
+func TestStartDesign_ArchivedNameCreatesNothing(t *testing.T) {
+	o := startDesignFixture(t, "open")
+	tickettest.WriteFile(t, filepath.Join(o.ProjectDir, ".archive", o.Map, "ticket.md"), "---\nstatus: done\nkind: map\n---\n\n# theme\n")
+	if _, err := StartDesign(o); err == nil || !strings.Contains(err.Error(), "in the archive") {
+		t.Fatalf("err = %v, want the archived reason", err)
+	}
+	if _, err := os.Stat(filepath.Join(o.ProjectDir, o.Map)); !os.IsNotExist(err) {
+		t.Errorf("map was created: %v", err)
+	}
+	if b := tickets.LoadEpic(o.ProjectDir, "backlog"); len(b.Tickets) != 1 {
+		t.Errorf("backlog tickets = %d, want 1", len(b.Tickets))
+	}
+}
+
 func TestEnsureBacklog_SkipsAHeldName(t *testing.T) {
 	project := t.TempDir()
 	if err := promotecopy.Save(project, promotecopy.Copy{Name: "backlog"}, nil); err != nil {

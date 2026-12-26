@@ -396,6 +396,20 @@ func TestDesignsOpenNew_SecondCallIsRefusedAsEpicExists(t *testing.T) {
 	}
 }
 
+func TestDesignsOpenNew_ArchivedNameIsRefused(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	servertest.WriteTicket(t, store, "proj", ".archive/fresh-idea", "01", "first", "")
+	f := startDesignsIn(t, store)
+	res := f.openNew(t, "fresh-idea", "idea")
+	if !res.Refused || res.Reason != wire.ReasonDesignEpicExists || !strings.Contains(res.Message, "in the archive") || res.EpicCreated {
+		t.Fatalf("open = %+v, want epic-exists naming the archive", res)
+	}
+	if _, err := os.Stat(f.mapPath("fresh-idea")); err == nil {
+		t.Error("map was written")
+	}
+}
+
 func TestDesignsOpenNew_BranchClashLeavesNothingBehind(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()

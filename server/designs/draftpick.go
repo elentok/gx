@@ -4,28 +4,22 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 
 	"github.com/elentok/gx/server/drafthistory"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
-	"github.com/elentok/gx/tickets/promotecopy"
+	"github.com/elentok/gx/tickets/epicname"
 )
 
-// slugTaken: the project has an epic of that name, an unfinished promote holds
-// it, or a Design branch would clash with it (the checks openNewDesign makes).
-// An unknown project takes nothing.
+// slugTaken: epicname.Taken refuses the name, or a Design branch would clash
+// with it (the checks openNewDesign makes). An unknown project takes nothing.
 func (s *Drafts) slugTaken(project, slug string) bool {
 	dir, err := s.projects.Dir(project)
 	if err != nil {
 		return false
 	}
-	if _, err := os.Stat(filepath.Join(dir, slug)); err == nil {
-		return true
-	}
-	// An unreadable copy store counts as taken: Start would fail on it too.
-	if why, err := promotecopy.Held(dir, slug, ""); err != nil || why != "" {
+	// A failed check counts as taken: Start would fail on it too.
+	if why, err := epicname.Taken(dir, project, slug); err != nil || why != "" {
 		return true
 	}
 	return designClash(dir, project, slug) != ""

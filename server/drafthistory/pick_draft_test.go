@@ -228,6 +228,20 @@ func TestPickDraft_TakenSlugIsClearedWithANotice(t *testing.T) {
 	}
 }
 
+func TestPickDraft_ArchivedSlugIsCleared(t *testing.T) {
+	store := t.TempDir()
+	servertest.WriteTicket(t, store, "proj", ".archive/gone", "01", "first", "")
+	f := rigs.StartDesignsIn(t, store)
+	d := designPage(t, f, "proj", "", "page text")
+	entry := seedEntry(t, f, drafthistory.DesignDrafts, drafthistory.Entry{Text: "picked", Project: "proj", Slug: "gone"})
+
+	res := pickDesign(t, f, entry, d)
+
+	if res.Draft == nil || res.Draft.Slug != "" || len(res.Notices) != 1 {
+		t.Fatalf("draft = %+v, notices = %v", res.Draft, res.Notices)
+	}
+}
+
 func TestPickDraft_DeletedImageFileIsSkippedAndCounted(t *testing.T) {
 	f := rigs.StartDesigns(t)
 	d := designPage(t, f, "proj", "", "page text")

@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicname"
 	"github.com/elentok/gx/tickets/epicwrite"
-	"github.com/elentok/gx/tickets/promotecopy"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -125,7 +125,7 @@ func StartDesign(o StartDesignOpts) (string, error) {
 	}
 
 	if existing == nil {
-		if why, err := promotecopy.Held(o.ProjectDir, o.Map, ""); err != nil {
+		if why, err := epicname.Taken(o.ProjectDir, o.Project, o.Map); err != nil {
 			return "", err
 		} else if why != "" {
 			return "", errors.New(why)
