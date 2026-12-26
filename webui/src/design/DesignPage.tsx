@@ -1,5 +1,5 @@
 import { Text } from "@chakra-ui/react"
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
 import { useEpicDetail, type EpicDetail, type FetchEpicDetail } from "../epic/detail"
@@ -55,19 +55,34 @@ export interface DesignDeps {
   reorder?: PostSliceOrder
 }
 
-// The draft page leaves a failed start in the history entry. A live session makes it stale, and it
-// would otherwise return once that session exits.
-function useForgetFailedStart(stale: boolean) {
+const FAILED_START = ["startFailure", "startRefused", "startOptions"]
+const STARTING = ["startingSession"]
+
+// The draft page leaves the start's outcome in the history entry. Once stale it is dropped, or it
+// would return on back, reload or after the session exits.
+function useForgetState(stale: boolean, keys: string[]) {
   const navigate = useNavigate()
   const location = useLocation()
   useEffect(() => {
     if (!stale) return
     const rest = { ...(location.state as Record<string, unknown>) }
-    delete rest.startFailure
-    delete rest.startRefused
-    delete rest.startOptions
+    for (const key of keys) delete rest[key]
     navigate(location, { replace: true, state: rest })
-  }, [stale, location, navigate])
+  }, [stale, keys, location, navigate])
+}
+
+// True from a draft's start until the snapshot lists its session, for 30 seconds at most.
+function useStartingSession(id: string | undefined, sessions: { id: string }[]) {
+  const [expired, setExpired] = useState<string>()
+  const seen = sessions.some((s) => s.id === id)
+  useEffect(() => {
+    if (!id || seen) return
+    const timer = setTimeout(() => setExpired(id), 30_000)
+    return () => clearTimeout(timer)
+  }, [id, seen])
+  const starting = !!id && !seen && expired !== id
+  useForgetState(!!id && !starting, STARTING)
+  return starting
 }
 
 // A promoted Design's address names its Initiative. A page that was open while the promote ran goes
@@ -99,6 +114,7 @@ function DesignBody({
   startFailure,
   startRefused,
   startOptions,
+  startingSession,
 }: {
   address: string
   wide: boolean
@@ -107,6 +123,7 @@ function DesignBody({
   startFailure?: string
   startRefused?: CodexRefusal
   startOptions?: DesignStartOptions
+  startingSession?: string
 }) {
   const conn = useConnectionContext()
   // The card speaks for this page only while its active (first) address is this Design.
@@ -128,7 +145,8 @@ function DesignBody({
   const live = liveSessions(address, sessions)
   // The Design is half removed, so a session started on it would only be lost.
   const unfinished = !!snapshot?.unfinished_promotes?.some((p) => p.address === address)
-  useForgetFailedStart(live.length > 0 && !!(startFailure || startRefused))
+  useForgetState(live.length > 0 && !!(startFailure || startRefused), FAILED_START)
+  const starting = useStartingSession(startingSession, sessions)
   const planning = !!detail && awaitsPlan(detail) && live.length > 0 && !card?.countdown_ends_at
   const model = detail ? designModel(detail, planning) : undefined
   useRefetchOnLive(live, refetch)
@@ -166,6 +184,7 @@ function DesignBody({
       startFailure={startFailure}
       startRefused={startRefused}
       startOptions={startOptions}
+      starting={starting}
       resumable={!live.length && !!current && model?.current?.step === "create-tickets"}
       noSessionStart={unfinished}
       working={(session) => {
@@ -242,6 +261,8 @@ type DesignPageProps = {
   /** That failure as a refusal, when a Codex v1 model caused it. */
   startRefused?: CodexRefusal
   startOptions?: DesignStartOptions
+  /** The id of the session a draft's Start just made. */
+  startingSession?: string
 }
 
 // The body reads `useWide`, so it renders inside DetailPage's page mode. The list loads out here
@@ -261,6 +282,7 @@ function DesignPageBody({
   startFailure,
   startRefused,
   startOptions,
+  startingSession,
   list,
   failed,
 }: DesignPageProps & { list: EpicList | null; failed: boolean }) {
@@ -287,6 +309,7 @@ function DesignPageBody({
           startFailure={startFailure}
           startRefused={startRefused}
           startOptions={startOptions}
+          startingSession={startingSession}
         />
       )}
     </>

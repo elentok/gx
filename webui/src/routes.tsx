@@ -262,7 +262,7 @@ function DesignRoute({ fetchers }: { fetchers: RouteFetchers }) {
   const address = useParams()["*"]
   const state = useLocation().state as Pick<
     ComponentProps<typeof DesignPage>,
-    "startFailure" | "startRefused" | "startOptions"
+    "startFailure" | "startRefused" | "startOptions" | "startingSession"
   > | null
   if (!address) return <Navigate to="/epics" replace />
   return (
@@ -271,6 +271,7 @@ function DesignRoute({ fetchers }: { fetchers: RouteFetchers }) {
       startFailure={state?.startFailure}
       startRefused={state?.startRefused}
       startOptions={state?.startOptions}
+      startingSession={state?.startingSession}
       fetchList={fetchers.epicList}
       deps={{
         fetchDetail: fetchers.epic,

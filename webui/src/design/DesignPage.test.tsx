@@ -381,6 +381,31 @@ test("a Design with no map yet and no session still offers Start design session"
   expect(screen.queryByRole("form", { name: "New Design" })).toBeNull()
 })
 
+const starting = { pathname: "/d/gx:a", state: { startingSession: "s-a" } }
+const startButton = () => screen.queryByRole("button", { name: "Start design session" })
+
+test("a just started session shows a spinner for the Start button until it is listed", async () => {
+  const router = render([map("a")], [], starting)
+  expect(await screen.findByText("Starting design session...")).toBeTruthy()
+  expect(startButton()).toBeNull()
+  router.setSessions([session("a")])
+  await waitFor(() => expect(router.state.location.state).toEqual({}))
+  expect(screen.queryByText("Starting design session...")).toBeNull()
+  // A later exit does not bring the spinner back.
+  router.setSessions([])
+  expect(screen.queryByText("Starting design session...")).toBeNull()
+  expect(startButton()).toBeTruthy()
+})
+
+test("a started session that never shows gives the Start button back after 30s", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  render([map("a")], [], starting)
+  await screen.findByText("Starting design session...")
+  await act(async () => void vi.advanceTimersByTime(30_000))
+  expect(startButton()).toBeTruthy()
+  expect(screen.queryByText("Starting design session...")).toBeNull()
+})
+
 const exited = session("a", { status: { state: "exited" }, auto_advance: false })
 const continueButton = () => screen.queryByRole("button", { name: "Continue" })
 

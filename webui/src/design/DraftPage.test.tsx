@@ -743,6 +743,15 @@ test("a Start that made the map but hit a v1 model hands the refusal to the Desi
   })
 })
 
+test("a good Start hands the new session to the Design page", async () => {
+  const open = vi.fn<OpenDesign>(
+    async () => ({ session: { id: "s1" } }) as Awaited<ReturnType<OpenDesign>>,
+  )
+  await mount(fakeDrafts({ slug: "fresh", idea: "an idea" }), { open })
+  await act(async () => void fireEvent.click(start()))
+  expect(JSON.parse(screen.getByTestId("where").dataset.state!)).toEqual({ startingSession: "s1" })
+})
+
 test("a refused Start keeps the text and the draft saves again", async () => {
   vi.useFakeTimers()
   const fake = fakeDrafts({ slug: "fresh", idea: "an idea" })

@@ -356,6 +356,8 @@ function DraftForm({
               // This answer holds the refusal's text in start_error, not in message.
               startRefused: isCodexV1(res) ? codexRefusal(res, res.start_error) : undefined,
               ...(startOptions && res.start_error && { startOptions }),
+              // The snapshot lags the answer, so the Design page waits for this session.
+              startingSession: res.start_error ? undefined : res.session?.id,
             },
           })
           shell?.closeSliding()

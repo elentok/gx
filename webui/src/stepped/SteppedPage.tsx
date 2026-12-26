@@ -1,4 +1,4 @@
-import { Box, chakra } from "@chakra-ui/react"
+import { Box, chakra, Spinner, Text } from "@chakra-ui/react"
 import { useEffect, useState, type ReactNode } from "react"
 import { currentConfirm, useConfirmRequest } from "../actions/confirmRequest"
 import { useConnectionContext, useConnectionState } from "../connection"
@@ -68,6 +68,8 @@ export interface SteppedPageProps {
   startOptions?: DesignStartOptions
   /** The shown session is over but the flow can go on: the header offers Continue. */
   resumable?: boolean
+  /** A session was just started and is not listed yet: a spinner takes the button's place. */
+  starting?: boolean
   /** Drops every control that starts or resumes a session; `designMenu` gets it for the ⋯ menu's. */
   noSessionStart?: boolean
   /** What the busy row names: the step the agent reported and, for a ticket step, its title. */
@@ -99,6 +101,7 @@ function SessionStrip({
   startOptions,
   startLabel,
   resumable,
+  starting,
 }: Pick<
   SteppedPageProps,
   | "address"
@@ -108,6 +111,7 @@ function SessionStrip({
   | "startOptions"
   | "startLabel"
   | "resumable"
+  | "starting"
 > & {
   session?: SessionInfo
 }) {
@@ -116,15 +120,23 @@ function SessionStrip({
   return (
     <Box display="flex" alignItems="center" justifyContent="flex-end" gap="3">
       <Failure>{reason ?? ""}</Failure>
-      {(!session || resumable) && (
-        <StartDesignButton
-          address={address}
-          open={actions.open}
-          label={resumable ? "Continue" : startLabel}
-          refused={startRefused}
-          startOptions={startOptions}
-        />
-      )}
+      {(!session || resumable) &&
+        (starting ? (
+          <Box role="status" display="flex" alignItems="center" gap="2">
+            <Spinner size="sm" />
+            <Text fontSize="sm" color="text.muted">
+              Starting design session...
+            </Text>
+          </Box>
+        ) : (
+          <StartDesignButton
+            address={address}
+            open={actions.open}
+            label={resumable ? "Continue" : startLabel}
+            refused={startRefused}
+            startOptions={startOptions}
+          />
+        ))}
     </Box>
   )
 }
@@ -160,6 +172,7 @@ export function SteppedPage({
   startRefused,
   startOptions,
   resumable,
+  starting,
   noSessionStart,
   working,
   subtitleSuffix,
@@ -207,6 +220,7 @@ export function SteppedPage({
       startOptions={startOptions}
       startLabel={startLabel}
       resumable={resumable}
+      starting={starting}
     />
   )
   const chatty = hasChat(session?.harness)
