@@ -1507,6 +1507,10 @@ the other meaning. In the web UI the plain-agent-session meaning wins; the notif
 never called Chat there. A chat is a member of a workspace, keyed by its session label.
 _Avoid_: using "chat" for a Design session or a Queue agent
 
+**Closed chat** — a **Chat session** that no longer runs because it was removed or stopped. A removed
+one has left the sidebar; a stopped one is still there as Exited. _Avoid_: archived chat (only an
+epic is archived), deleted chat, old chat.
+
 **Small task** — a change the Person asks for in a **Chat session**, which the Agent delivers to
 trunk (merge or PR) from that one chat, in its own worktree, with no **Design**. It has no spec,
 **Slice** or tracker record. _Avoid_: quick task, mini Design, ad-hoc epic.
