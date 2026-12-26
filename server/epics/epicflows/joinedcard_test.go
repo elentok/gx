@@ -76,9 +76,9 @@ func TestEpicList_JoinedCardPhases(t *testing.T) {
 	}{
 		{"designing", []string{"proj:designing"}, wire.CardKindDesign, "Designing", 37},
 		{"creating", []string{"proj:creating", "proj:creating-impl"}, wire.CardKindDesign, "Designing", 75},
-		{"building", []string{"proj:building-impl", "proj:building"}, wire.CardKindImplementation, "Not started", 33},
-		{"queued-done", []string{"proj:queued-done-impl", "proj:queued-done"}, wire.CardKindImplementation, "Not started", 33},
-		{"orphan-impl", []string{"proj:orphan-impl"}, wire.CardKindImplementation, "Not started", 33},
+		{"building", []string{"proj:building-impl", "proj:building"}, wire.CardKindImplementation, "Ready to queue", 33},
+		{"queued-done", []string{"proj:queued-done-impl", "proj:queued-done"}, wire.CardKindImplementation, "Ready to queue", 33},
+		{"orphan-impl", []string{"proj:orphan-impl"}, wire.CardKindImplementation, "Ready to queue", 33},
 		{"solo", []string{"proj:solo"}, wire.CardKindDesign, "Designing", 37},
 	}
 	for _, c := range cases {

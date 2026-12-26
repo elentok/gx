@@ -11,6 +11,7 @@ import {
   SectionImplementing,
   SectionNeedsYou,
   SectionOnHold,
+  SectionReadyToQueue,
   WorkKindDesign,
   WorkKindImplementation,
   type EpicListRow,
@@ -245,6 +246,17 @@ const place = (
 ): SessionPlacement => ({ session, kind, ...extra })
 
 describe("buildSidebar", () => {
+  it.each([
+    ["queueable", {}, "ready"],
+    ["held", { section: SectionOnHold }, "muted"],
+    ["waiting on an epic", { waiting_on_epic: true }, "muted"],
+    ["still branching", { working: true }, "running"],
+  ])("a ready epic that is %s has the %s tone", (_name, over, tone) => {
+    const r = row("p:r", { state: "ready", section: SectionReadyToQueue, ...over })
+    const s = buildSidebar({ ...base, rows: [r], sessions: [], placements: [] })
+    expect([...s.rows, ...s.held][0].status.tone).toBe(tone)
+  })
+
   it("a Waiting epic reads Waiting, muted, with the blocker title, and sorts as idle", () => {
     const blockers = [{ name: "A" }, { name: "B" }]
     const waiting = row("p:w", {

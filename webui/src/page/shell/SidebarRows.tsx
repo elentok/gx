@@ -1,5 +1,6 @@
 import { Box, chakra } from "@chakra-ui/react"
 import { Fragment, useState, type ReactNode } from "react"
+import { FaRegCirclePlay } from "react-icons/fa6"
 import { useLocation, useNavigate } from "react-router"
 import { useConnectionContext, useConnectionState } from "../../connection"
 import { useEpicList, type FetchEpicList } from "../../epics/list"
@@ -51,8 +52,10 @@ export const rowStyle = {
 /** A status word with its tone; a judge row's Failed adds `paused`, which a card status never has. */
 export type StatusWords = Omit<SidebarStatus, "tone"> & { tone: SidebarStatus["tone"] | "paused" }
 
-const statusColor = (status: StatusWords, dim?: boolean) =>
-  dim || status.tone === "muted" ? "text.faint" : `tone.${status.tone}.fg`
+export const statusColor = (status: StatusWords, dim?: boolean) =>
+  dim || status.tone === "muted"
+    ? "text.faint"
+    : `tone.${status.tone === "ready" ? "running" : status.tone}.fg`
 
 /** A two-line row's link: the minimum height and the padding make the 46px, not the text's line heights. */
 export const twoLineRowStyle = { ...rowStyle, minH: "46px", py: "5px" } as const
@@ -630,14 +633,20 @@ function Row({
               <ChatDraftIcon />
             ) : (
               <Box position="relative" flex="none">
-                <ProgressRing
-                  progress={row.ring ?? 0}
-                  kind={row.kind}
-                  size="sidebar"
-                  tone={row.status.tone}
-                  live={row.status.tone === "running"}
-                  arc={row.arc}
-                />
+                {row.status.tone === "ready" ? (
+                  <Box data-testid="ready-icon" display="grid" color={statusColor(row.status)}>
+                    <FaRegCirclePlay size={20} aria-hidden />
+                  </Box>
+                ) : (
+                  <ProgressRing
+                    progress={row.ring ?? 0}
+                    kind={row.kind}
+                    size="sidebar"
+                    tone={row.status.tone}
+                    live={row.status.tone === "running"}
+                    arc={row.arc}
+                  />
+                )}
                 <Box
                   data-testid="kind-dot"
                   position="absolute"

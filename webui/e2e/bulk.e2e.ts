@@ -49,7 +49,7 @@ test("Bulk actions", async ({ page, start }) => {
   expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(moveTop)
   await menu.getByRole("menuitem", { name: /^bulk/ }).click()
   // The moved rows leave the Default workspace's list.
-  await expect(sidebar.getByRole("link", nav("bulk-done Not started"))).toHaveCount(0)
+  await expect(sidebar.getByRole("link", nav("bulk-done Ready to queue"))).toHaveCount(0)
   await expect(sidebar.getByRole("link", { name: /bulk-draft/ })).toHaveCount(0)
   // The mode ends by itself when nothing is selected any more, without clicking Done.
   await expect(bar).toHaveCount(0)

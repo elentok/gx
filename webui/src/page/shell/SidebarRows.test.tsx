@@ -9,6 +9,7 @@ import {
   CardKindImplementation,
   SectionImplementing,
   SectionOnHold,
+  SectionReadyToQueue,
   WorkKindDesign,
   type ChatDraftRow,
   type DesignDraftRow,
@@ -401,6 +402,24 @@ test("a joined card at Branch draws the Design purple arc; an idle Implementatio
   await body().findByRole("link", { name: /Joined/ })
   expect(ring(/Joined/)?.getAttribute("data-arc")).toBe("kind.design.fg")
   expect(ring(/Blog/)?.getAttribute("data-arc")).toBeNull()
+})
+
+test("a Ready to queue row shows the play icon and the kind dot in place of the ring", async () => {
+  const ready = row("p:ready", {
+    name: "Queueable",
+    state: "ready",
+    section: SectionReadyToQueue,
+    status_words: "Ready to queue",
+  })
+  setup("desktop", "/", [ready])
+  const link = await body().findByRole("link", { name: /Queueable/ })
+  const icon = within(link).getByTestId("ready-icon")
+  expect(getComputedStyle(icon).color).toBe(
+    getComputedStyle(within(link).getByText("Ready to queue")).color,
+  )
+  expect(getComputedStyle(icon).color).toContain("tone-running-fg")
+  expect(within(link).getByTestId("kind-dot")).toBeTruthy()
+  expect(link.querySelector("[data-tone]")).toBeNull()
 })
 
 test("a Fix agent row shows the wrench in its status colour; Queue and plain agent rows have none", async () => {

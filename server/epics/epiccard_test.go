@@ -61,7 +61,7 @@ func TestEpicList_LoopCardFields(t *testing.T) {
 		ring    int
 		actions []wire.CardAction
 	}{
-		"proj:ready":    {wire.SectionReadyToQueue, "Not started", 50, queue},
+		"proj:ready":    {wire.SectionReadyToQueue, "Ready to queue", 50, queue},
 		"proj:queued":   {wire.SectionImplementing, "Queued #1", 0, nil},
 		"proj:awaiting": {wire.SectionNeedsYou, "Implemented", 100, awaiting("proj:awaiting")},
 		"proj:paused":   {wire.SectionNeedsYou, "Implementing...", 0, []wire.CardAction{{Kind: wire.CardActionOpenTicket, Label: "Open ticket", Target: "proj:paused/01"}}},

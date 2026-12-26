@@ -32,15 +32,15 @@ func TestProjectNamesScenario_SeedsTheDefaultWorkspaceCards(t *testing.T) {
 	want := []string{
 		"gx:sidebar-project-name|needs-you|Designing|false",
 		"gx:web-performance-regression-alerts|implementing|Implementing...|false",
-		"gx:ready-follow-ups|ready-to-queue|Not started|false",
-		"blog:ready-follow-ups|ready-to-queue|Not started|false",
-		"dotfiles:ready-follow-ups|ready-to-queue|Not started|false",
-		"gx:ready-follow-ups-2|ready-to-queue|Not started|false",
+		"gx:ready-follow-ups|ready-to-queue|Ready to queue|false",
+		"blog:ready-follow-ups|ready-to-queue|Ready to queue|false",
+		"dotfiles:ready-follow-ups|ready-to-queue|Ready to queue|false",
+		"gx:ready-follow-ups-2|ready-to-queue|Ready to queue|false",
 		"dotfiles:rebase-mid-implement|ready-to-design|Not started|false",
 		"gx:" + long + "|ready-to-design|Not started|false",
-		"gx:" + longEpic + "|ready-to-queue|Not started|false",
-		"a-project-with-a-very-long-name-for-the-sidebar:epic-in-a-long-project|ready-to-queue|Not started|false",
-		"gx:on-hold-epic|on-hold|Not started|false",
+		"gx:" + longEpic + "|ready-to-queue|Ready to queue|false",
+		"a-project-with-a-very-long-name-for-the-sidebar:epic-in-a-long-project|ready-to-queue|Ready to queue|false",
+		"gx:on-hold-epic|on-hold|Ready to queue|false",
 		"blog:unread-epic|needs-you|Implementing...|true",
 	}
 	var got, missing []string

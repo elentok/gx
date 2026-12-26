@@ -1662,7 +1662,7 @@ export const galleryEntries: GalleryEntry[] = [
             row={cardRow({
               state: "ready",
               section: "ready-to-queue",
-              status_words: "Implementing...",
+              status_words: "Ready to queue",
               actions: [{ kind: "queue", label: "Queue" }],
             })}
           />
@@ -1768,6 +1768,7 @@ export const galleryEntries: GalleryEntry[] = [
                 state: "ready",
                 section: "ready-to-queue",
                 name: "with Queue",
+                status_words: "Ready to queue",
                 actions: [{ kind: "queue", label: "Queue" }],
               })}
             />

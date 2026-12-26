@@ -1289,6 +1289,20 @@ test.each(["needs-you", "queued"] as const)(
   },
 )
 
+test("a Ready to queue card reads its status in the running tone", () => {
+  renderThemed(
+    <EpicCard
+      row={row({
+        state: "ready",
+        section: "ready-to-queue",
+        status_words: "Ready to queue",
+        working: false,
+      })}
+    />,
+  )
+  expect(getComputedStyle(statusEl()).color).toContain("tone-running-fg")
+})
+
 test("a failed rebase row reads in the paused tone and offers only its two exits", () => {
   renderThemed(
     <EpicCard

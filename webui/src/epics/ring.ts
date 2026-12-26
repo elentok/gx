@@ -4,11 +4,23 @@ import {
   CardKindImplementation,
   CardKindOneOff,
   EpicListFinished,
+  EpicListReady,
   SectionNeedsYou,
+  SectionReadyToQueue,
   WorkKindDesign,
   type EpicListRow,
 } from "../generated/server"
 import type { Kind, Tone } from "../ui/tone"
+
+/**
+ * A loop epic the person can queue now, drawn blue. A held one is in On hold, one waiting on
+ * another epic says so, and a Design still branching works on the joined card.
+ */
+export const isReadyToQueue = (row: EpicListRow) =>
+  row.state === EpicListReady &&
+  row.section === SectionReadyToQueue &&
+  !row.waiting_on_epic &&
+  !row.working
 
 export const RING_KIND: Record<EpicListRow["card_kind"] & string, Kind> = {
   [CardKindDesign]: "design",

@@ -56,6 +56,8 @@ func loopStatusWords(state wire.EpicListState, position int) string {
 		return "Draft"
 	case wire.EpicListNoOpenTickets:
 		return "No open tickets"
+	case wire.EpicListReady:
+		return "Ready to queue"
 	}
 	return "Not started"
 }

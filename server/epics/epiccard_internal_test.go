@@ -76,7 +76,7 @@ func TestDecorateLoopCard_WorkingFlagAndWords(t *testing.T) {
 
 func TestJoinImplementation_BranchShowsDesignWhileImplIdle(t *testing.T) {
 	t.Parallel()
-	idle := wire.EpicListRow{Address: "p:m-impl", State: wire.EpicListReady, Section: wire.SectionReadyToQueue, StatusWords: "Not started"}
+	idle := wire.EpicListRow{Address: "p:m-impl", State: wire.EpicListReady, Section: wire.SectionReadyToQueue, StatusWords: "Ready to queue"}
 	working := wire.EpicListRow{Address: "p:m-impl", State: wire.EpicListRunning, Section: wire.SectionImplementing,
 		StatusWords: "Implementing...", Working: true, WorkingWord: "Implementing", WorkKind: wire.WorkKindImplementation}
 	cases := []struct {

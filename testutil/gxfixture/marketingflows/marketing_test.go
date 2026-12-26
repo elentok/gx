@@ -167,9 +167,9 @@ func TestMarketingWaitingAndJudging(t *testing.T) {
 			t.Errorf("%s has unexpected blockers: %+v", row.Address, row.Blockers)
 		}
 	}
-	if policy.Project != apiProject || policy.StatusWords != "Not started" || policy.Queued ||
+	if policy.Project != apiProject || policy.StatusWords != "Ready to queue" || policy.Queued ||
 		policy.Kind != wire.EpicKindLoop || policy.Total != 1 || policy.Done != 0 {
-		t.Errorf("rate-limit policy = %+v, want an unqueued loop with one open ticket and status Not started", policy)
+		t.Errorf("rate-limit policy = %+v, want an unqueued loop with one open ticket and status Ready to queue", policy)
 	} else if got := r.ticket(t, policyEpic+"/01").Status; got != string(schema.StatusOpen) {
 		t.Errorf("%s/01 status = %q, want open", policyEpic, got)
 	}

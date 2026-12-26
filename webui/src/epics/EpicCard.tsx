@@ -74,6 +74,7 @@ import {
   hasNoFractionYet,
   isLive,
   isReadyForReview,
+  isReadyToQueue,
   isRemovedDone,
   isStopping,
   followUpsTone,
@@ -505,7 +506,9 @@ export function EpicCard({
                         ? "tone.waiting.fg"
                         : row.pr && !tone
                           ? "kind.design.fg"
-                          : `kind.${kind}.fg`
+                          : isReadyToQueue(row)
+                            ? "tone.running.fg"
+                            : `kind.${kind}.fg`
               }
             >
               {row.stopping?.length ? stoppingStatus(row.stopping) : row.status_words}

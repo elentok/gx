@@ -27,7 +27,7 @@ import { liveSessions } from "../design/view"
 import { useOnChange } from "../hooks"
 import { agentHref, chatDraftHref, currentAddress, draftHref } from "../hrefs"
 import { MenuSlot } from "../ui/Star"
-import { ChatDraftIcon, DraftIcon } from "../page/shell/SidebarRows"
+import { ChatDraftIcon, DraftIcon, statusColor } from "../page/shell/SidebarRows"
 import { epicRow, jumpText, Menu, type ListRowData, type ListSection } from "../nav/JumpMenu"
 import { useWide } from "../useWide"
 import { groupStarred } from "./groupStarred"
@@ -52,12 +52,7 @@ const dot = (
 
 function Words({ status }: { status: SidebarStatus }) {
   return (
-    <Text
-      as="span"
-      fontSize="13px"
-      flex="none"
-      color={status.tone === "muted" ? "text.faint" : `tone.${status.tone}.fg`}
-    >
+    <Text as="span" fontSize="13px" flex="none" color={statusColor(status)}>
       {status.words}
     </Text>
   )

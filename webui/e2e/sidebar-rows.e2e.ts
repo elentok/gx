@@ -533,9 +533,9 @@ test("Sidebar rows", async ({ page, start }) => {
     }
     await sort("project")
     for (const [name, project, status] of [
-      ["row-blog-ready-follow-ups", "blog", "Not started"],
-      ["row-dotfiles-ready-follow-ups", "dotfiles", "Not started"],
-      ["row-gx-ready-follow-ups", "gx", "Not started"],
+      ["row-blog-ready-follow-ups", "blog", "Ready to queue"],
+      ["row-dotfiles-ready-follow-ups", "dotfiles", "Ready to queue"],
+      ["row-gx-ready-follow-ups", "gx", "Ready to queue"],
       ["row-gx-untitled-design", "gx", "Draft"],
       ["row-blog-untitled-chat", "blog", "Draft"],
       ["row-blog-3-follow-ups-waiting-for-rea", "blog", "1 failed·Queued"],
@@ -549,9 +549,9 @@ test("Sidebar rows", async ({ page, start }) => {
     await heights()
     await sort("status")
     for (const [name, project, status] of [
-      ["row-blog-ready-follow-ups", "blog", "Not started"],
-      ["row-dotfiles-ready-follow-ups", "dotfiles", "Not started"],
-      ["row-gx-ready-follow-ups", "gx", "Not started"],
+      ["row-blog-ready-follow-ups", "blog", "Ready to queue"],
+      ["row-dotfiles-ready-follow-ups", "dotfiles", "Ready to queue"],
+      ["row-gx-ready-follow-ups", "gx", "Ready to queue"],
       ["row-gx-web-performance-regression-a", "gx", "Implementing"],
     ] as const) {
       await expect(lineTwo(name)).toHaveText(project)
@@ -569,8 +569,8 @@ test("Sidebar rows", async ({ page, start }) => {
     await expect(lineTwo("row-gx-on-hold-epic")).toHaveText(/\S·gx$/)
     await heights()
     await sort("name")
-    await expect(lineTwo("row-gx-ready-follow-ups")).toHaveText(/Not started·gx$/)
-    await expect(lineTwo("row-blog-ready-follow-ups")).toHaveText("Not started·blog")
+    await expect(lineTwo("row-gx-ready-follow-ups")).toHaveText(/Ready to queue·gx$/)
+    await expect(lineTwo("row-blog-ready-follow-ups")).toHaveText("Ready to queue·blog")
     await expect(header("row-blog-ready-follow-ups")).toHaveCount(0)
     await expect(lineTwo("row-blog-3-follow-ups-waiting-for-rea")).toHaveText(
       "1 failed·Queued·blog",
