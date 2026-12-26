@@ -154,9 +154,9 @@ The flag is `-D`.
   refused a pushed branch: `error: the branch 'd-noup' is not fully merged`. Only 64 of the 197
   candidates have the upstream set.
 - `-d` is **not** a safety check: with a stale upstream ref it deleted a branch that origin no longer
-  had (`Deleted branch d-stale (was c86b724)`, exit 0). An upstream that is a local branch also
-  satisfies it, with nothing on origin.
-- `-D` and `-d` both refuse a branch that a worktree holds: live, folder gone (prunable), folder
+  had (`Deleted branch d-stale (was c86b724)`, exit 0). By the same manual rule, an upstream that is
+  a local branch would satisfy it with nothing on origin (not probed).
+- `-D` refuses a branch that a worktree holds: live, folder gone (prunable), folder
   without `.git`, or mid-rebase with a detached HEAD
   (`error: cannot delete branch 'held' used by worktree at ...`).
 - `git update-ref -d refs/heads/b <old sha>` refuses a branch that moved, but **has no worktree
