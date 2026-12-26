@@ -53,8 +53,8 @@ type Question struct {
 	// Difference names one difference of a mock fail ("state | part | property"),
 	// Unit one listed mock unit ("state" or "state | part"). At most one is set.
 	Difference, Unit string
-	// Fork marks the fork-chain question (`fork: chain`): the Agent's add was
-	// refused for no progress, and the answer decides what is unlocked.
+	// Fork marks the fork-chain question (`fork: chain`). gx refuses a new one;
+	// logged ones still read, and their answers unlock nothing.
 	Fork bool
 	// Detail is the question text after the summary line, without the block.
 	Detail  string

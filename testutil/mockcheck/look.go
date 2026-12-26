@@ -11,9 +11,8 @@ import (
 )
 
 type lookPart struct {
-	childCount bool
-	text       bool
-	absent     bool
+	text   bool
+	absent bool
 }
 
 var unescapeLook = strings.NewReplacer("\\t", "\t", "\\n", "\n", "\\\\", "\\")
@@ -98,8 +97,6 @@ func checkLook(path, state, part string) (viewed, problems []string) {
 		}
 		property, verdict := unescapeLook.Replace(fields[2]), fields[5]
 		switch property {
-		case "child-count":
-			entry.childCount = true
 		case "text":
 			entry.text = true
 		case "part":
@@ -137,9 +134,6 @@ func checkLook(path, state, part string) (viewed, problems []string) {
 			continue
 		}
 		partScope := lookScope(state, name)
-		if !entry.childCount {
-			problems = append(problems, fmt.Sprintf("%s: %s missing child-count row", partScope, path))
-		}
 		if !entry.text {
 			problems = append(problems, fmt.Sprintf("%s: %s missing text row", partScope, path))
 		}

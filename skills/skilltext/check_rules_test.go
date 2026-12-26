@@ -63,7 +63,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"gx tickets verify-parts", "corrected", "](part-body.md#the-verify-part-body)",
 		}},
 		{"to-tickets names fixture start", "gx-to-tickets/writer.md", []string{"`skills/gx-ui-check/FIXTURE.md`"}},
-		{"mock-check web build", "gx-ui-check/MOCK-CHECK.md", []string{"always run `gx brief web-build`"}},
+		{"mock-check web build", "gx-ui-check/MOCK-TERMINAL.md", []string{"always run `gx brief web-build`"}},
 		{"route change in implement", "gx-implement/SKILL.md", []string{
 			"Changing or removing a route or URL pattern", "`rg` the old pattern", "handed to a named later ticket",
 		}},
@@ -120,7 +120,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"resolving-merge-conflicts edit-only", "gx-resolving-merge-conflicts/SKILL.md", editOnlyRule},
 		{"ui-check edit-only", "gx-ui-check/SKILL.md", editOnlyRule},
 		{"mock-check edit-only", "gx-ui-check/MOCK-CHECK.md", []string{"Follow the [Shell rules](../gx-shell-rules.md)", "write a file and pipe it"}},
-		{"mock-check bounded search", "gx-ui-check/MOCK-CHECK.md", []string{"`rg -o '.{0,80}PATTERN.{0,80}' <mock>`"}},
+		{"mock-check bounded search", "gx-ui-check/MOCK-TERMINAL.md", []string{"`rg -o '.{0,80}PATTERN.{0,80}' <mock>`"}},
 		{"follow-up edit-only", "gx-follow-up/SKILL.md", editOnlyRule},
 		{"flake tickets edit-only", "gx-flake-tickets.md", editOnlyRule},
 		{"verify-epic edit-only", verifyEpicMain, editOnlyRule},

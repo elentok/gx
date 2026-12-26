@@ -89,14 +89,16 @@ func TestCompareState_DifferencesBoxesAndPictures(t *testing.T) {
 }
 
 func TestCompareState_Failures(t *testing.T) {
-	req := compareRequest(t, `<div data-mock-part="card">A</div>`, "card")
-	for _, tc := range []struct{ name, reply, kind, message string }{
-		{"state did not open", `{"failure":{"kind":"click","click":"#built","message":"gone"}}`, "click", "gone"},
-		{"wrong page", fmt.Sprintf(`{"value":{"parts":{"card":{"mock":%s,"built":{"status":"missing"}}},"mock_png":%q,"built_png":%q}}`,
+	const closed = `{"failure":{"kind":"click","click":"#built","message":"gone"}}`
+	for _, tc := range []struct{ name, part, reply, kind, message string }{
+		{"state did not open", "card", closed, "click", "gone"},
+		{"state with no part in the mock did not open", "absent", closed, "click", "gone"},
+		{"wrong page", "card", fmt.Sprintf(`{"value":{"parts":{"card":{"mock":%s,"built":{"status":"missing"}}},"mock_png":%q,"built_png":%q}}`,
 			presentReading("red", 1), pngBase64(t, 1, 1), pngBase64(t, 1, 1)),
 			"open", `state "a": wrong page: none of the listed parts is on the built page: card`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			req := compareRequest(t, `<div data-mock-part="card">A</div>`, tc.part)
 			// A state that does not open is followed by a run that pictures the mock.
 			first, second := newFakeCLI(), newFakeCLI()
 			first.reply = tc.reply
@@ -121,13 +123,21 @@ func TestCompareState_Failures(t *testing.T) {
 	}
 }
 
-func TestCompareState_NoValidPartRunsNoBrowser(t *testing.T) {
+func TestCompareState_NoValidPartStillOpensTheState(t *testing.T) {
+	req := compareRequest(t, `<p>x</p>`, "card")
 	f := newFakeCLI()
-	got, err := CompareState(context.Background(), Browser{Run: f.run}, compareRequest(t, `<p>x</p>`, "card"))
+	f.reply = fmt.Sprintf(`{"value":{"mock_png":%q,"built_png":%q}}`, pngBase64(t, 4, 5), pngBase64(t, 6, 7))
+	got, err := CompareState(context.Background(), Browser{Run: f.run}, req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []ComparedPart{{Name: "card", InvalidMock: "missing"}}; !reflect.DeepEqual(got.Parts, want) || len(f.calls) != 0 {
-		t.Errorf("parts = %+v, calls = %q, want %+v and no call", got.Parts, f.calls, want)
+	if want := []ComparedPart{{Name: "card", InvalidMock: "missing"}}; !reflect.DeepEqual(got.Parts, want) {
+		t.Errorf("parts = %+v, want %+v", got.Parts, want)
+	}
+	if got.Mock.Size != (mockreview.Size{Width: 4, Height: 5}) || got.Build.Size != (mockreview.Size{Width: 6, Height: 7}) {
+		t.Errorf("sizes = %v and %v, want both pictures", got.Mock.Size, got.Build.Size)
+	}
+	if !strings.Contains(f.script, `"clicks":["#built"]`) {
+		t.Errorf("the built state was not opened")
 	}
 }

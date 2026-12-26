@@ -71,7 +71,11 @@ func TestServer_AFixThatChangedBehaviourGetsOneVerify(t *testing.T) {
 			t.Fatal(err)
 		}
 		fix := tk.BlockedBy[0]
-		for _, want := range []string{"Verify fix " + fix, "`epic/" + fix + ":`", "running gx"} {
+		for _, want := range []string{
+			"Verify fix " + fix, "`epic/" + fix + ":`", "running gx",
+			"Do not read the spec", "only the spec lines about the changed behaviour",
+			"Judge the fix only", "`gx check --auto`",
+		} {
 			if !strings.Contains(string(raw), want) {
 				t.Errorf("verify of %s lacks %q:\n%s", fix, want, raw)
 			}

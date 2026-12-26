@@ -32,7 +32,13 @@ func TestMockGuideAnchors(t *testing.T) {
 	checkAnchors(t, "gx-mock-review/SKILL.md",
 		"gx tickets mock clicks", "gx tickets mock repair", "gx tickets mock groups",
 		"Never edit product code", "make no commit", "every difference on the state has a proof",
+		"gx tickets mock review <project:epic> --open", `"differences": ["<id>"]`,
+		`gx tickets show <epic> --section "Spec deviations"`,
+		`gx tickets show <epic> --section "Notes for the mock review"`, "Do not open the review data file",
 	)
+	if strings.Contains(readFile(t, "gx-mock-review/SKILL.md"), "Iteration summaries") {
+		t.Error("gx-mock-review/SKILL.md still asks for the iteration summaries")
+	}
 	// Catalog reuse. The page command must come before ## In gx, so every project reads it.
 	head, _, _ := strings.Cut(readFile(t, "gx-prototype/MOCK.md"), "## In gx")
 	if !strings.Contains(head, "gx ui page <route>") {

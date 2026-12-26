@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/elentok/gx/tickets/forkprogress"
 	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/mockresults"
 	"github.com/elentok/gx/tickets/mockreview"
@@ -33,9 +34,11 @@ var (
 var (
 	ErrUnknownDifference = errors.New("the key is not a named difference of the recorded mock fail")
 	ErrUnknownUnit       = errors.New("the unit is not listed in the ticket's ## Mock check, nor a part of a stored state")
-	ErrBothKeys          = errors.New("a question names a difference or a unit, not both")
-	ErrDeclined          = errors.New("the Person already answered no to a question for this key: fix the difference instead")
-	ErrDifferenceWaits   = errors.New("differences wait for the mock review, so leave it recorded and finish")
+	ErrForkQuestion      = errors.New("the fork-chain question is gone: hand the states to the mock review (`" +
+		forkprogress.HandToReviewCommand("<parent>") + "`), then run the same add")
+	ErrBothKeys        = errors.New("a question names a difference or a unit, not both")
+	ErrDeclined        = errors.New("the Person already answered no to a question for this key: fix the difference instead")
+	ErrDifferenceWaits = errors.New("differences wait for the mock review, so leave it recorded and finish")
 )
 
 // FindDifference returns the difference key ("state | part | property") names
@@ -94,12 +97,12 @@ func checkDifference(projectDir, body, key string) error {
 }
 
 // CheckAsk refuses a question key that names nothing the ticket has, a web
-// difference, or a key the Person already declined. A question with no key
-// passes.
+// difference, a key the Person already declined, or a fork-chain question. Any
+// other question with no key passes.
 func CheckAsk(projectDir, body string, q ticketlog.Question, events []ticketlog.LogEvent) error {
 	switch {
 	case q.Fork:
-		return nil
+		return ErrForkQuestion
 	case q.Difference == "" && q.Unit == "":
 		return nil
 	case q.Difference != "" && q.Unit != "":

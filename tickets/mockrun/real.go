@@ -1,6 +1,7 @@
 package mockrun
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -39,13 +40,23 @@ func pnpm(ctx context.Context, env []string, dir string, log io.Writer, args ...
 		return fmt.Errorf("pnpm not found on PATH: %w", err)
 	}
 	cmd := exec.CommandContext(ctx, path, args...)
-	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = dir, env, log, log
+	var output bytes.Buffer
+	both := io.MultiWriter(log, &output)
+	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = dir, env, both, both
 	// pnpm's scripts are its children: stop the whole group.
 	procgroup.Configure(cmd)
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
 	cmd.WaitDelay = 10 * time.Second
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("pnpm %v in %s: %w", args, dir, err)
+		return stepError{fmt.Errorf("pnpm %v in %s: %w", args, dir, err), output.Bytes()}
 	}
 	return nil
 }
+
+// stepError is a failed pnpm step with what that step alone printed.
+type stepError struct {
+	error
+	output []byte
+}
+
+func (e stepError) Unwrap() error { return e.error }

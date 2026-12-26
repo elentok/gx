@@ -63,8 +63,30 @@ async page => {
       for (let node = element; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
       return String(Math.round(opacity * 1000) / 1000);
     };
+    // A text node keeps its written case, so text-transform is applied here.
+    const casedText = (text, style) => ({
+      uppercase: value => value.toUpperCase(),
+      lowercase: value => value.toLowerCase(),
+      capitalize: value => value.replace(/(^|\s)\S/g, first => first.toUpperCase()),
+    }[style.textTransform]?.(text) ?? text);
     const inSample = element => element.closest('[data-mock-sample]') !== null;
-    const itemCount = element => Array.from(element.childNodes).filter(child => {
+    // Every word an element shows, inner elements included. innerText would
+    // keep sample and faded words, and an SVG element has none.
+    const shownWords = element => {
+      const words = [];
+      const collect = node => {
+        const style = getComputedStyle(node);
+        for (const child of node.childNodes) {
+          if (child.nodeType === 3 && style.visibility === 'visible') words.push(casedText(child.textContent, style));
+          if (child.nodeType !== 1 || skipped.has(child.localName) || child.hasAttribute('data-mock-sample')) continue;
+          const own = getComputedStyle(child);
+          if (own.display !== 'none' && own.opacity !== '0') collect(child);
+        }
+      };
+      if (!inSample(element)) collect(element);
+      return words.join(' ').trim().replace(/\s+/g, ' ');
+    };
+    const itemCount = element =>Array.from(element.childNodes).filter(child => {
       if (child.nodeType === 3) return child.textContent.trim() !== '';
       if (child.nodeType !== 1) return false;
       const style = getComputedStyle(child);
@@ -133,8 +155,9 @@ async page => {
           Object.assign(values, some.values);
           moot = some.moot;
         }
-        if (text) values.text = text;
-        out.push({ tag, values, moot, sample: inSample(child), kids: descendants(child, partAt), ...rectOf(box) });
+        if (text) values.text = casedText(text, style);
+        const words = shownWords(child);
+        out.push({ tag, values, words, moot, sample: inSample(child), kids: descendants(child, partAt), ...rectOf(box) });
       }
       return out;
     }
@@ -150,25 +173,10 @@ async page => {
       // Inactive borders and outlines still carry a computed currentColor.
       const border = borderOf(style);
       const outline = style.outlineStyle === 'none' ? 'none' : style.outline;
-      let renderedText = element.innerText ?? (element.matches('text') ? element.textContent :
-        Array.from(element.querySelectorAll('text'), node => node.textContent).join(' '));
-      // innerText keeps wording that an opacity of 0 hides.
-      if (opacityOf(element) !== '0') {
-        for (const child of element.querySelectorAll('*')) {
-          const gone = getComputedStyle(child).opacity === '0' ? (child.innerText ?? '').trim() : '';
-          if (gone) renderedText = renderedText.replace(gone, '');
-        }
-      }
       const at = positionOf(element, box);
       const tree = descendants(element, at);
       const own = ownText(element);
       const some = conditional(element, style, own);
-      // innerText applies text-transform and a text node does not.
-      const cased = {
-        uppercase: text => text.toUpperCase(),
-        lowercase: text => text.toLowerCase(),
-        capitalize: text => text.replace(/(^|\s)\S/g, first => first.toUpperCase()),
-      }[style.textTransform];
       const values = {
         opacity: opacityOf(element),
         box: px(box.width) + ' ' + px(box.height),
@@ -182,8 +190,8 @@ async page => {
         ...some.values,
         fill: style.fill,
         stroke: style.stroke,
-        'child-count': String(tree.filter(node => node.values.opacity !== '0').length),
-        text: renderedText.trim().replace(/\s+/g, ' '),
+        // Inner words are compared on their own element rows.
+        text: casedText(own, style),
       };
       if (!(element instanceof SVGElement)) some.moot.push('fill', 'stroke');
       return {
@@ -192,8 +200,6 @@ async page => {
         moot: some.moot,
         tree,
         sample: inSample(element),
-        holds_sample: element.querySelector('[data-mock-sample]') !== null,
-        own_text: cased ? cased(own) : own,
         ...rectOf(box),
       };
     });

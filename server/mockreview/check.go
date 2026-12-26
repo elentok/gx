@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -37,21 +38,99 @@ type Result struct {
 	Open bool
 }
 
-// Union is every mock state the tickets of e list, each screen once. A state a
-// ticket recorded as terminal has nothing to open in a browser and is left out.
+// Union is every mock state the tickets of e list, each screen once, less what
+// the Person removed. A state a ticket recorded as terminal has nothing to open
+// in a browser and is left out, unless it was handed to the mock review and is
+// not yet checked in the terminal.
 func Union(e tickets.Epic) []mockmisses.Unit {
+	return union(e, removalsOf(e))
+}
+
+func union(e tickets.Epic, removals mockapprovals.Removals) []mockmisses.Unit {
+	units, _ := removals.Standing(listedUnits(e, removals), nil)
+	return units
+}
+
+// removalsOf drops the load error: an unread source removes nothing, so its
+// screens stay listed.
+func removalsOf(e tickets.Epic) mockapprovals.Removals {
+	r, _ := mockapprovals.LoadRemovals(e.Path, e.Tickets)
+	return r
+}
+
+// notYetInMock holds the parts the Person kept as missing while the stored mock
+// still has them: the run must measure them once more, or updateKept has no
+// difference to update the mock from.
+func notYetInMock(data reviewdata.Data) func(reviewdata.Screen, string) bool {
+	return func(screen reviewdata.Screen, part string) bool {
+		return slices.ContainsFunc(data.Measurements, func(m reviewdata.Measurement) bool {
+			return m.Screen == screen && slices.ContainsFunc(m.Differences, func(d reviewdata.Difference) bool {
+				return d.Part == part && partAbsent(d) && mockapprovals.Kept(data, screen, d)
+			})
+		})
+	}
+}
+
+func partAbsent(d reviewdata.Difference) bool {
+	return d.Property == "part" && d.BuiltValue == "absent"
+}
+
+func listedUnits(e tickets.Epic, removals mockapprovals.Removals) []mockmisses.Unit {
 	projectDir := filepath.Dir(e.Path)
 	var units []mockmisses.Unit
-	terminal := map[reviewdata.Screen]bool{}
+	terminal := map[reviewdata.Screen][]mockresults.Result{}
+	handed := map[string]bool{}
 	for _, t := range e.Tickets {
 		units = append(units, mockmisses.Units(projectDir, t.Body)...)
+		maps.Copy(handed, mockresults.HandedToReview(t.Body))
 		for line := range strings.Lines(schema.Section(t.Body, mockresults.Heading)) {
 			if r, ok := mockresults.ParseLine(line); ok && r.Terminal() {
-				terminal[reviewdata.Screen{File: r.File, State: r.State, Width: r.Width}] = true
+				screen := reviewdata.Screen{File: r.File, State: r.State, Width: r.Width}
+				terminal[screen] = append(terminal[screen], r)
 			}
 		}
 	}
-	return slices.DeleteFunc(mockresults.MergeUnits(units), func(u mockmisses.Unit) bool { return terminal[screenOf(u)] })
+	// An unread review approves nothing, so its screens stay listed.
+	data, _ := reviewdata.Load(e.Path)
+	return slices.DeleteFunc(mockresults.MergeUnits(units), func(u mockmisses.Unit) bool {
+		results := terminal[screenOf(u)]
+		if len(results) == 0 {
+			return false
+		}
+		return !handed[u.File+"|"+u.State] || checkedInTerminal(e, data, u, results, removals)
+	})
+}
+
+// checkedInTerminal says whether every listed part of u that was not removed has
+// a result, and each of those results settles it for the review. Unlike at a
+// finish, an unchecked result never does, marked or not: the Person has to see
+// that screen.
+func checkedInTerminal(e tickets.Epic, data reviewdata.Data, u mockmisses.Unit, results []mockresults.Result, removals mockapprovals.Removals) bool {
+	screen := screenOf(u)
+	approve := func(_, _, _ string, d reviewdata.Difference) bool { return approved(e, data, screen, d) }
+	for _, part := range u.Parts {
+		if removals.Part(screen, part) {
+			continue
+		}
+		found := false
+		for _, r := range results {
+			if r.Part != part {
+				continue
+			}
+			status := mockresults.UnitStatus{
+				File: u.File, State: u.State, Freshness: mockresults.Fresh, Terminal: true,
+				Verdict: r.Verdict, Note: r.Note,
+			}
+			if r.Verdict == "unchecked" || !mockresults.PartChecked(status, "", approve) {
+				return false
+			}
+			found = true
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }
 
 func screenOf(u mockmisses.Unit) reviewdata.Screen {
@@ -73,7 +152,12 @@ func check(ctx context.Context, e tickets.Epic, browser mockcapture.Browser, out
 	if i < 0 {
 		return Result{}, errors.New("the epic has no mock review ticket")
 	}
-	units := Union(e)
+	earlier, err := reviewdata.Load(e.Path)
+	if err != nil {
+		return Result{}, err
+	}
+	removals := removalsOf(e)
+	units, _ := removals.Standing(listedUnits(e, removals), notYetInMock(earlier))
 	var report mockrun.Report
 	options := mockrun.Options{
 		TicketPath: e.Tickets[i].FilePath(), ProjectDir: filepath.Dir(e.Path),
@@ -98,9 +182,13 @@ func check(ctx context.Context, e tickets.Epic, browser mockcapture.Browser, out
 	if err != nil {
 		return Result{}, err
 	}
+	ran := measuredScreens(units, report.Skipped, report.Unchecked)
+	if err := approveKeptAbsences(e.Path, &data, ran); err != nil {
+		return Result{}, err
+	}
 	// Judged before the update, which only takes approved differences away.
-	open := len(report.Unchecked) > 0 || hasOpenDifference(e, data, units, report.Skipped)
-	if err := updateKept(ctx, e, data, measuredScreens(units, report.Skipped, report.Unchecked), options, deps); err != nil {
+	open := needsLook(removals, report) || hasOpenDifference(e, data, units, report.Skipped)
+	if err := updateKept(ctx, e, data, ran, options, deps); err != nil {
 		return Result{}, err
 	}
 	unseen := slices.ContainsFunc(data.Repairs, func(r reviewdata.Repair) bool { return !data.Settled(r.ID) })
@@ -111,6 +199,17 @@ func check(ctx context.Context, e tickets.Epic, browser mockcapture.Browser, out
 		return Result{}, err
 	}
 	return Result{Outcome: NeedsReview, Open: open}, nil
+}
+
+// needsLook says whether a screen was not compared for a reason the Person has
+// not answered yet.
+func needsLook(removals mockapprovals.Removals, report mockrun.Report) bool {
+	return slices.ContainsFunc(report.Unchecked, func(u mockmisses.Unit) bool {
+		unshowable := report.Unshowable[screenOf(u)]
+		return len(unshowable) == 0 || slices.ContainsFunc(unshowable, func(part string) bool {
+			return !removals.AnsweredUnshowable(part)
+		})
+	})
 }
 
 // hasOpenDifference looks only at the screens this run measured: a screen that

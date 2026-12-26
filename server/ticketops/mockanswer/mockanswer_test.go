@@ -104,6 +104,21 @@ func TestAskKey_RefusesAWebDifferenceAndWritesNothing(t *testing.T) {
 	}
 }
 
+func TestAskKey_RefusesAForkChainQuestionAndNamesTheHandOver(t *testing.T) {
+	t.Parallel()
+	h, path := fixture(t)
+	res, err := h.Client.Tickets.Ask(context.Background(), addr, keyedAsk("fork: chain\n"))
+	if err != nil || !res.Refused || res.Reason != mockapprove.ReasonAskKey {
+		t.Fatalf("ask = %+v, %v; want refused %s", res, err, mockapprove.ReasonAskKey)
+	}
+	if !strings.Contains(res.Message, "gx tickets mock hand-over") {
+		t.Errorf("refusal lacks the hand-over: %q", res.Message)
+	}
+	if n := len(logOf(t, path)); n != 0 {
+		t.Errorf("log has %d events, want 0", n)
+	}
+}
+
 // answeredKey asks a keyed question on the ticket, answers it yes from source
 // through the server Answer path, and returns the question's seq.
 func answeredKey(t *testing.T, key, source string) (*servertest.Harness, string, int) {

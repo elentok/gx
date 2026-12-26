@@ -192,6 +192,8 @@ The **Mock states** list: one line per approved state in each stored mock. Each 
 - the width
 - the fixture scenario
 - the part names in that state
+- how to reach the state: the clicks, and what the fixture must add (for example holding an action
+  while it runs)
 
 Story entries refer to a Mock states line by its state name. They do not repeat the look check. If a
 line's fixture scenario does not exist yet, also list it under the new flows or scenarios to write.

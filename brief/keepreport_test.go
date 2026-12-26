@@ -76,7 +76,7 @@ func TestSweep_RemovesAgedReports(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	sweep(dir, now)
+	Sweep(dir, now)
 	for name, want := range map[string]bool{"old.log": false, "old.json": false, "new.log": true, "new.json": true} {
 		_, err := os.Stat(filepath.Join(dir, name))
 		if (err == nil) != want {

@@ -31,6 +31,19 @@ type visibleCase struct {
 // look returns the rows outside tolerance as "part property", and the error.
 func (c visibleCase) look(t *testing.T, b Browser) ([]string, error) {
 	t.Helper()
+	rows, err := c.rows(t, b)
+	var differences []string
+	for _, row := range rows {
+		if row.finding.Verdict != "ok" {
+			differences = append(differences, row.finding.Part+" "+row.finding.Property)
+		}
+	}
+	return differences, err
+}
+
+// rows returns every row of look.tsv, and the compare's error.
+func (c visibleCase) rows(t *testing.T, b Browser) ([]shipGateRow, error) {
+	t.Helper()
 	body := visibleStyle + c.mock
 	if c.saved {
 		body = fmt.Sprintf("<iframe srcdoc='%s'></iframe>", strings.ReplaceAll(html.EscapeString(body), "&#39;", "'"))
@@ -43,13 +56,7 @@ func (c visibleCase) look(t *testing.T, b Browser) ([]string, error) {
 	loadShipGatePage(t, b, visibleStyle+c.built, 400, 300, c.then)
 	out := t.TempDir()
 	lookErr := Look(b, LookRequest{ShootRequest: ShootRequest{File: mock, Out: out}, allowTouch: true}, io.Discard)
-	var differences []string
-	for _, row := range readShipGateRows(t, filepath.Join(out, "look.tsv"), "a") {
-		if row.finding.Verdict != "ok" {
-			differences = append(differences, row.finding.Part+" "+row.finding.Property)
-		}
-	}
-	return differences, lookErr
+	return readShipGateRows(t, filepath.Join(out, "look.tsv"), "a"), lookErr
 }
 
 func TestShipGate_VisibleDifferences(t *testing.T) {
@@ -74,12 +81,21 @@ func TestShipGate_VisibleDifferences(t *testing.T) {
 		visibleCase
 		want []string
 	}{
-		{"hover rules defect", visibleCase{saved: true, mock: more("opacity:0"), built: more("")}, []string{"row child-count", "row text", "row button[1] opacity"}},
+		{"hover rules defect", visibleCase{saved: true, mock: more("opacity:0"), built: more("")}, []string{"row button[1] opacity"}},
+		{"changed inner line", visibleCase{mock: card, built: `<div data-mock-part="card"><p>Heading</p></div>`}, []string{"card p[1] text"}},
+		{"changed own line", visibleCase{
+			mock:  `<div data-mock-part="card">Sent<p>Title</p></div>`,
+			built: `<div data-mock-part="card">Queued<p>Title</p></div>`,
+		}, []string{"card text"}},
+		{"inner text in capitals by style", visibleCase{
+			mock:  card,
+			built: `<style>p { text-transform: uppercase; }</style>` + card,
+		}, []string{"card p[1] text"}},
 		{"hover rules fixed", visibleCase{saved: true, mock: more("opacity:0"), built: more("opacity:0")}, nil},
 		{"opacity on an ancestor", visibleCase{
 			mock:  `<div style="opacity:0">` + more("") + `</div>`,
 			built: more(""),
-		}, []string{"row opacity", "row child-count", "row button[1] opacity"}},
+		}, []string{"row opacity", "row button[1] opacity"}},
 		{"unseen extra element", visibleCase{
 			mock:  card,
 			built: `<div data-mock-part="card"><p>Title</p><p style="opacity:0;position:absolute">Tip</p></div>`,
@@ -136,6 +152,18 @@ func TestShipGate_VisibleDifferences(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestShipGate_ElementWords(t *testing.T) {
+	b := openShipGateBrowser(t)
+	const title = `<p>Title</p>`
+	mock := `<div data-mock-part="card">` + title + `<button>Archive <b style="text-transform:uppercase">all <i>old</i></b>` +
+		`<span data-mock-sample>(12)</span><span style="opacity:0">faded</span><span style="display:none">gone</span>` +
+		`<span style="visibility:hidden">unseen</span> <svg width="8" height="8"><title>icon</title></svg></button></div>`
+	rows, _ := visibleCase{mock: mock, built: `<div data-mock-part="card">` + title + `</div>`}.rows(t, b)
+	assertShipGateFindings(t, rows, []shipGateFinding{
+		{Part: "card", Property: "button[1] element", Verdict: "missing", Expected: "Archive ALL OLD", Actual: "absent"},
+	})
 }
 
 // The two sides load at different times, so an animation that is not held

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -85,6 +86,55 @@ func TestBacked_HandWrittenLineHasNoEvent(t *testing.T) {
 	}
 	if got := Backed(body(t, path), nil); len(got) != 0 {
 		t.Errorf("Backed = %+v, want none", got)
+	}
+}
+
+func TestKept(t *testing.T) {
+	screen := func(state, width string) mockreview.Screen {
+		return mockreview.Screen{File: state + ".html", State: state, Width: width}
+	}
+	keptOn, fixedOn, third := screen("a", "390"), screen("b", "1280"), screen("c", "390")
+	diff := mockreview.Difference{Part: "card", Property: "color", MockValue: "grey", BuiltValue: "red"}
+	approval := mockreview.Approval{Screen: keptOn, Part: "card", Property: "color", MockValue: "grey", BuiltValue: "red"}
+	fixRound := func(number int, finished bool) mockreview.Round {
+		return mockreview.Round{
+			Number: number, Finished: finished,
+			Groups:  []mockreview.Group{{ID: "g1", Screens: []mockreview.GroupScreen{{Screen: fixedOn, Differences: []mockreview.Difference{diff}}}}},
+			Answers: []mockreview.Answer{{Group: "g1", Choice: mockreview.FixBuild}},
+		}
+	}
+	other := func(change func(*mockreview.Difference)) mockreview.Difference {
+		d := diff
+		change(&d)
+		return d
+	}
+	kept := mockreview.Data{Approvals: []mockreview.Approval{approval}}
+	both := mockreview.Data{Approvals: kept.Approvals, Rounds: []mockreview.Round{fixRound(1, true)}}
+	later := mockreview.Data{Approvals: kept.Approvals, Rounds: []mockreview.Round{{Number: 1, Finished: true}, fixRound(2, true)}}
+	draft := mockreview.Data{Approvals: kept.Approvals, Rounds: []mockreview.Round{fixRound(1, false)}}
+	element := mockreview.Data{Approvals: []mockreview.Approval{
+		{Screen: keptOn, Part: "card", Property: "b[1]", MockValue: "present", BuiltValue: "absent"},
+	}}
+
+	for name, tc := range map[string]struct {
+		data   mockreview.Data
+		screen mockreview.Screen
+		diff   mockreview.Difference
+		want   bool
+	}{
+		"another state, file and width": {kept, third, diff, true},
+		"another value":                 {kept, third, other(func(d *mockreview.Difference) { d.BuiltValue = "blue" }), false},
+		"another element path":          {kept, third, other(func(d *mockreview.Difference) { d.Property = "b[1] color" }), false},
+		"kept here, fixed elsewhere":    {both, keptOn, diff, true},
+		"fixed here, kept elsewhere":    {both, fixedOn, diff, false},
+		"kept and fixed, third screen":  {both, third, diff, false},
+		"answers in different rounds":   {later, third, diff, false},
+		"a fix not yet finished":        {draft, third, diff, true},
+		"element words":                 {element, keptOn, mockreview.Difference{Part: "card", Property: "b[1]", MockValue: "Archive", BuiltValue: "absent"}, false},
+	} {
+		if got := Kept(tc.data, tc.screen, tc.diff); got != tc.want {
+			t.Errorf("%s: Kept = %v, want %v", name, got, tc.want)
+		}
 	}
 }
 

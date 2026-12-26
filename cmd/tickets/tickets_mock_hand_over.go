@@ -1,33 +1,61 @@
 package tickets
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/mockapprovals"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/forkprogress"
 	"github.com/elentok/gx/tickets/mockhandover"
 	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/mockresults"
+	"github.com/elentok/gx/tickets/schema"
 
 	"github.com/spf13/cobra"
 )
 
 func newTicketsMockHandOverCmd(d Deps) *cobra.Command {
-	var mock, state string
+	var mock, state, note string
 	cmd := &cobra.Command{
-		Use:   "hand-over <from> <to> --mock <file> --state <s>",
-		Short: "move an unreachable mock state to a later open implement ticket",
-		Long: "Moves the whole state (widths, parts, fresh results and approvals) from <from>'s\n" +
+		Use:   "hand-over <from> (<to> --mock <file> --state <s> | mock-review --note <text>)",
+		Short: "move unchecked mock states to a later ticket or to the mock review",
+		Long: "Two forms. A refusal writes nothing.\n\n" +
+			"hand-over <from> <to> --mock <file> --state <s>\n" +
+			"Moves the whole state (widths, parts, fresh results and approvals) from <from>'s\n" +
 			"## Mock check into <to>'s, and marks it \"handed to <to>\" in <from>'s ## Mock results,\n" +
 			"where it counts as settled. <to> must be an open implement ticket of the same epic,\n" +
-			"blocked by <from>, and list at most 4 states. A refusal writes nothing.",
+			"blocked by <from>, and list at most 4 states.\n\n" +
+			"hand-over <from> mock-review --note <text>\n" +
+			"Leaves every unsettled state of <from> to the mock review, where each counts as\n" +
+			"settled. Only for the second follow-on in a row with no checked state: ## Fork progress\n" +
+			"counts a no-progress link and no inherited state is settled. The note says what blocks\n" +
+			"the screen and how to reach it: the fixture scenario, the clicks, and what the fixture\n" +
+			"or the build lacks.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(c *cobra.Command, args []string) error {
-			path, err := runMockHandOver(d, args[0], args[1], mock, state)
+			flags := c.Flags()
+			var path string
+			var err error
+			switch {
+			case args[1] == mockresults.ReviewTarget:
+				if flags.Changed("mock") || flags.Changed("state") {
+					return fmt.Errorf("the %s form takes no --mock and no --state: it hands every unsettled state over", args[1])
+				}
+				path, err = runMockHandToReview(d, args[0], note)
+			case flags.Changed("note"):
+				return fmt.Errorf("--note goes only with the %s form", mockresults.ReviewTarget)
+			case mock == "" || state == "":
+				return fmt.Errorf("the hand-over to a ticket needs --mock and --state")
+			default:
+				path, err = runMockHandOver(d, args[0], args[1], mock, state)
+			}
 			if err != nil {
 				return err
 			}
@@ -36,9 +64,42 @@ func newTicketsMockHandOverCmd(d Deps) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&mock, "mock", "", "the mock file, as the ticket's ## Mock check lists it")
 	cmd.Flags().StringVar(&state, "state", "", "the mock state")
-	_ = cmd.MarkFlagRequired("mock")
-	_ = cmd.MarkFlagRequired("state")
+	cmd.Flags().StringVar(&note, "note", "", "mock-review form: what blocks the screen and how to reach it")
 	return cmd
+}
+
+// runMockHandToReview checks the rules, then leaves every unsettled state of the
+// ticket to the mock review. It returns the ticket's path.
+func runMockHandToReview(d Deps, fromArg, note string) (string, error) {
+	if strings.TrimSpace(note) == "" {
+		return "", errors.New("--note is required: say what blocks the screen and how to reach it")
+	}
+	if slices.ContainsFunc(strings.Split(note, "\n"), func(l string) bool { return strings.HasPrefix(l, "## ") }) {
+		return "", errors.New("--note must hold no line that starts with `## `")
+	}
+	cwd, err := d.Getwd()
+	if err != nil {
+		return "", err
+	}
+	from, err := locateForHandOver(d, cwd, fromArg)
+	if err != nil {
+		return "", err
+	}
+	if from.ticket.Type == string(schema.TypeVerify) {
+		return "", fmt.Errorf("hand-over refused: %s is a verify ticket", from.addr)
+	}
+	unsettled, err := mockapprovals.UnsettledKeys(from.projectDir, cwd, from.addr.String(), from.path, ticketref.LogReader(d.dirs(), cwd))
+	if err != nil {
+		return "", err
+	}
+	if len(unsettled) == 0 {
+		return "", fmt.Errorf("hand-over refused: %s has nothing left to hand over", from.addr)
+	}
+	if !forkprogress.Parse(from.body).MayHandToReview(unsettled) {
+		return "", fmt.Errorf("hand-over refused: only the second follow-on in a row with no checked state may use the %s form. "+
+			"Check the state (`gx tickets mock check %s`) or fork a child ticket", mockresults.ReviewTarget, from.addr)
+	}
+	return from.path, mockapprovals.HandToReview(from.path, unsettled, note, time.Now())
 }
 
 // runMockHandOver checks the rules, then moves the state. It returns the path of

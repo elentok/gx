@@ -111,7 +111,7 @@ func TestCheckUnits_AMockReviewTicketListsTheEpicsUnits(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := CheckUnits(f.ticket, f.project)
+	got, _, err := CheckUnits(f.ticket, f.project)
 	if err != nil {
 		t.Fatal(err)
 	}

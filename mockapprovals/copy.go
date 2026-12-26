@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/mockresults"
@@ -69,12 +70,13 @@ func Copy(ticketPath string, a Approval, src string, seq int) error {
 
 // unsettledStates lists the states of body that still need a check: those with
 // a reachable part that is not checked and that are not handed to another ticket.
-func unsettledStates(projectDir, addr, body string, ids mockresults.IDs, approved []Approval) []mockState {
+func unsettledStates(projectDir, addr, body string, ids mockresults.IDs, approved []Approval, removals Removals) []mockState {
 	handed := mockresults.HandedStates(body)
 	var out []mockState
 	for _, s := range mockresults.Statuses(projectDir, addr, body, ids) {
 		st := mockState{s.File, s.State}
-		if handed[s.File+"|"+s.State] || s.Unreachable || slices.Contains(out, st) {
+		if handed[s.File+"|"+s.State] || s.Unreachable || slices.Contains(out, st) ||
+			removals.Part(mockreview.Screen{File: s.File, State: s.State, Width: s.Width}, s.Part) {
 			continue
 		}
 		if !mockresults.PartChecked(s, body, approverOf(approved)) {
@@ -127,11 +129,11 @@ func OpenDifferenceKeys(projectDir, worktree, addr, path string, read ReadSource
 // the epic's review data covers. A stale fail counts too: nothing says the
 // difference is gone. path is the ticket's file.
 func openStates(path, body string, units []mockmisses.Unit, approved []Approval) ([]mockState, error) {
-	// path is <epic>/issues/<file>.
-	review, err := mockreview.Load(filepath.Dir(filepath.Dir(path)))
+	removals, err := RemovalsFor(path)
 	if err != nil {
 		return nil, err
 	}
+	review := removals.review
 	handed := mockresults.HandedStates(body)
 	var out []mockState
 	for line := range strings.Lines(schema.Section(body, mockresults.Heading)) {
@@ -150,7 +152,7 @@ func openStates(path, body string, units []mockmisses.Unit, approved []Approval)
 		}
 		screen := mockreview.Screen{File: r.File, State: r.State, Width: r.Width}
 		uncovered := func(d mockreview.Difference) bool {
-			return !Kept(review, screen, d) && !slices.ContainsFunc(approved, func(a Approval) bool { return a.Covers(r.File, r.State, d) })
+			return !removals.Part(screen, d.Part) && !Kept(review, screen, d) && !slices.ContainsFunc(approved, func(a Approval) bool { return a.Covers(r.File, r.State, d) })
 		}
 		if slices.ContainsFunc(diffs, uncovered) {
 			out = append(out, st)
@@ -176,6 +178,27 @@ func HandOver(projectDir, worktree, origAddr, origPath, toAddr, toPath, file, st
 		return err
 	}
 	return moveStates(body, units, events, approved, []mockState{{file, state}}, origAddr, origPath, toAddr, toPath)
+}
+
+// HandToReview leaves every state of states, of the ticket at path, to the mock
+// review: each gets its handed line, and note is kept with the time of the call,
+// quoted so that no line of it reads as a heading of the ticket. states are
+// UnsettledKeys of the ticket.
+func HandToReview(path string, states []string, note string, at time.Time) error {
+	var handed, screens []string
+	for _, key := range states {
+		i := strings.LastIndex(key, "|")
+		file, state := key[:i], key[i+1:]
+		handed = append(handed, fmt.Sprintf("%s%s | %s | %s", mockresults.HandedPrefix, mockresults.ReviewTarget, file, state))
+		screens = append(screens, fmt.Sprintf("- %s | %s", file, state))
+	}
+	quoted := "> " + strings.ReplaceAll(strings.TrimSpace(note), "\n", "\n> ")
+	entry := fmt.Sprintf("### %s\n\n%s\n\n%s", at.UTC().Format(time.RFC3339), strings.Join(screens, "\n"), quoted)
+	return schema.UpdateTicketWithBody(path, func(_ *schema.Ticket, b *string) {
+		addLines(b, mockresults.Heading, handed)
+		notes := schema.Section(*b, mockresults.ReviewNotesHeading)
+		*b = schema.SetSection(*b, mockresults.ReviewNotesHeading, strings.TrimSpace(notes+"\n\n"+entry))
+	})
 }
 
 func moveStates(body string, units []mockmisses.Unit, events []ticketlog.LogEvent, approved []Approval, states []mockState, origAddr, origPath, childAddr, childPath string) error {
@@ -251,7 +274,11 @@ func unsettledOf(projectDir, worktree, addr, path string, read ReadSource) (body
 		}
 	}
 	approved = Accepted(body, events, read)
-	states = unsettledStates(projectDir, addr, body, ids, approved)
+	removals, err := RemovalsFor(path)
+	if err != nil {
+		return
+	}
+	states = unsettledStates(projectDir, addr, body, ids, approved, removals)
 	return
 }
 

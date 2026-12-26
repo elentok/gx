@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/elentok/gx/fsutil"
@@ -18,6 +19,10 @@ import (
 )
 
 const fileName = "mock-review.json"
+
+// BehaviourRule tells a fix ticket's agent which `--behaviour-changed` value to
+// report: only behaviour starts a verify ticket.
+const BehaviourRule = "Look (`no`): a change in how the screen looks. A change of words only is look, also when the text follows the state of a step. Behaviour (`yes`): a change in what a button does, when something appears, or what gx saves."
 
 // Data is everything stored for one epic. The zero value is an epic with no
 // review.
@@ -30,7 +35,7 @@ type Data struct {
 	// FixVerifies maps a fix ticket to the verify ticket added for it.
 	FixVerifies map[string]string `json:"fix_verifies,omitempty"`
 	// Measurements are what the screen check last found, one per screen that
-	// differs.
+	// differs or has a part the mock cannot show.
 	Measurements []Measurement `json:"measurements,omitempty"`
 }
 
@@ -48,11 +53,11 @@ type Size struct {
 }
 
 // SetMeasurement replaces the record of m's screen. A screen with no difference
-// has none.
+// and no unshown part has none.
 func (d *Data) SetMeasurement(m Measurement) {
 	i := slices.IndexFunc(d.Measurements, func(old Measurement) bool { return old.Screen == m.Screen })
 	switch {
-	case len(m.Differences) == 0:
+	case len(m.Differences) == 0 && len(m.Unshown) == 0:
 		if i >= 0 {
 			d.Measurements = slices.Delete(d.Measurements, i, i+1)
 		}
@@ -101,6 +106,9 @@ type GroupScreen struct {
 	// them, from the recorded results.
 	NotOpened bool          `json:"not_opened,omitempty"`
 	Unshown   []UnshownPart `json:"unshown,omitempty"`
+	// Note is what the build Agent said when it handed over a screen that then
+	// did not open.
+	Note string `json:"note,omitempty"`
 }
 
 // UnshownPart is a part the mock cannot show. Why is "missing", "hidden" or
@@ -111,7 +119,29 @@ type UnshownPart struct {
 }
 
 // FixOnly says whether there is no build picture of the screen to keep.
-func (s GroupScreen) FixOnly() bool { return s.NotOpened || len(s.Unshown) > 0 }
+func (s GroupScreen) FixOnly() bool { return s.NotOpened }
+
+// Settles reports whether a answers s; a is nil with no answer. A fix of a part
+// the mock cannot show has no difference to go by, so it needs a note.
+func (s GroupScreen) Settles(a *Answer) bool {
+	return a != nil && (a.Choice != FixBuild || len(s.Unshown) == 0 || strings.TrimSpace(a.Note) != "")
+}
+
+// AnswerFor is the answer that holds for one screen of a group: its own, else
+// the group's. It is nil when there is neither.
+func (r Round) AnswerFor(group string, screen Screen) *Answer {
+	var whole *Answer
+	for i, a := range r.Answers {
+		switch {
+		case a.Group != group:
+		case a.Screen == nil:
+			whole = &r.Answers[i]
+		case *a.Screen == screen:
+			return &r.Answers[i]
+		}
+	}
+	return whole
+}
 
 // Screen is a mock file, state and width.
 type Screen struct {
@@ -207,10 +237,13 @@ func (d Data) Unfinished() []Group {
 	return d.Rounds[n-1].Groups
 }
 
-// Holds says whether the unfinished round has differences of screen.
+// Holds says whether the unfinished round has differences or unshown parts of
+// screen.
 func (d Data) Holds(screen Screen) bool {
 	return slices.ContainsFunc(d.Unfinished(), func(g Group) bool {
-		return slices.ContainsFunc(g.Screens, func(s GroupScreen) bool { return s.Screen == screen && len(s.Differences) > 0 })
+		return slices.ContainsFunc(g.Screens, func(s GroupScreen) bool {
+			return s.Screen == screen && (len(s.Differences) > 0 || len(s.Unshown) > 0)
+		})
 	})
 }
 

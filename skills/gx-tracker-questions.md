@@ -15,8 +15,21 @@ In a question, call the one who answers "the Person" and the one who asks "the A
 ## Mock questions
 
 For a web mock, gx refuses a question about a single difference: differences wait for the mock
-review. Still ask about removing an approved part (`unit:` key), a broken or missing mock, a rejected
-premise and a no-progress fork.
+review. Never ask about a part the mock cannot show (it lacks it, hides it or shows it twice).
+
+While building, ask a mock question only about:
+
+- removing an approved part (`unit:` key);
+- a mock file that is missing or has no content;
+- a whole screen that is not in the mock;
+- a terminal difference.
+
+A finish that rests on a rejected premise also still asks. A tool failure you cannot get past is not
+a mock question and keeps its own rule.
+
+A chain of follow-on tickets is not a question. Before you create the second follow-on in a row that
+checked none of the states it inherited, run
+`gx tickets mock hand-over <addr> mock-review --note "<text>"`.
 
 ## The question block
 

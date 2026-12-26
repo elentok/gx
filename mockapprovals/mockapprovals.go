@@ -199,11 +199,41 @@ func approverOf(approved []Approval) mockresults.ApprovedFunc {
 
 // Kept reports whether the Person kept difference d of screen in a mock review:
 // the approvals an epic's review data holds, as against those of its tickets.
+// One answer covers d on every screen, unless the Person also asked to fix it
+// somewhere: then each answer holds only for its own screen.
 func Kept(review mockreview.Data, screen mockreview.Screen, d mockreview.Difference) bool {
-	return slices.ContainsFunc(review.Approvals, func(a mockreview.Approval) bool {
+	elsewhere := false
+	for _, a := range review.Approvals {
 		kept := mockreview.Difference{Part: a.Part, Property: a.Property, MockValue: a.MockValue, BuiltValue: a.BuiltValue}
-		return a.Screen == screen && mockcapture.SameDifference(kept, d)
-	})
+		if !mockcapture.SameDifference(kept, d) {
+			continue
+		}
+		if a.Screen == screen {
+			return true
+		}
+		elsewhere = true
+	}
+	return elsewhere && !askedToFix(review, d)
+}
+
+// askedToFix reports whether a finished round answered "Fix the build" for d on
+// any screen. An unfinished round's answers can still change.
+func askedToFix(review mockreview.Data, d mockreview.Difference) bool {
+	same := func(o mockreview.Difference) bool { return mockcapture.SameDifference(o, d) }
+	for _, round := range review.Rounds {
+		if !round.Finished {
+			continue
+		}
+		for _, g := range round.Groups {
+			for _, s := range g.Screens {
+				a := round.AnswerFor(g.ID, s.Screen)
+				if a != nil && a.Choice == mockreview.FixBuild && slices.ContainsFunc(s.Differences, same) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // Covers reports whether a approves difference d of one mock state.

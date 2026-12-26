@@ -282,6 +282,10 @@ func init() {
 	Default.Register(Step{Name: "mock-repair-boxes", Run: func(e Env) ([]tickets.MigrationChange, error) {
 		return nil, nil
 	}})
+	// Changes no data: a review screen with no note shows none.
+	Default.Register(Step{Name: "mock-review-screen-note", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
 }
 
 // backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project

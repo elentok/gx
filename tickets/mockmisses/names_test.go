@@ -239,7 +239,7 @@ func TestMisses_Names(t *testing.T) {
 				}
 			}
 			body := "## Mock check\n\n" + strings.ReplaceAll(tc.check, "{root}", root)
-			misses := Misses(root, "demo", body)
+			misses := Misses(root, "demo", body, nil)
 			if len(misses) != len(tc.want) {
 				t.Fatalf("misses = %q, want %d", misses, len(tc.want))
 			}

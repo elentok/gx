@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/mockapprovals"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	wirereview "github.com/elentok/gx/server/wire/mockreview"
@@ -214,6 +215,42 @@ func TestSave_PublishesThatTheReviewTicketChanged(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSave_KeepingAnUnshowablePartRemovesItWhereItIsKept(t *testing.T) {
+	t.Parallel()
+	store, u := newStoredUnionEpic(t)
+	u.twoWidths(t)
+	stripHiddenWhenDown := cannotShow("hidden", []string{"strip"}, "down", "wide-down")
+	u.check(t, nil, stripHiddenWhenDown)
+	servertest.WriteTicketWith(t, store, "proj", "epic", "03", "mock-review",
+		servertest.TicketOpts{Type: "mock-review", PauseReason: "mock-review"})
+	h := servertest.StartWithStore(t, store)
+	answer(t, h, "g1", nil, wirereview.ChoiceKeep, "")
+	mustFinish(t, h)
+
+	removals, err := mockapprovals.LoadRemovals(u.epic, u.load().Tickets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	screen := func(state, width string) reviewdata.Screen {
+		return reviewdata.Screen{File: u.mock, State: state, Width: width}
+	}
+	for s, want := range map[reviewdata.Screen]bool{
+		screen("down", "390"):       true,
+		screen("wide-down", "1280"): true,
+		screen("up", "390"):         false,
+	} {
+		if got := removals.Part(s, "strip"); got != want {
+			t.Errorf("%s %s: removed = %t, want %t", s.State, s.Width, got, want)
+		}
+	}
+
+	u.check(t, nil, stripHiddenWhenDown)
+
+	if round := u.round(t); !round.Finished {
+		t.Errorf("asked again in %+v, want no new round", round.Groups)
 	}
 }
 

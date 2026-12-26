@@ -23,8 +23,15 @@ func TestTicketsSet_AFixCannotFinishWithoutTheBehaviourReport(t *testing.T) {
 		return err
 	}
 
-	if err := finish("02"); err == nil || !strings.Contains(err.Error(), "--behaviour-changed yes|no") {
-		t.Errorf("finish of a fix without the report: err = %v, want a refusal naming the flag", err)
+	refusal := finish("02")
+	for _, want := range []string{
+		"--behaviour-changed yes|no",
+		"A change of words only is look, also when the text follows the state of a step.",
+		"a change in what a button does, when something appears, or what gx saves",
+	} {
+		if refusal == nil || !strings.Contains(refusal.Error(), want) {
+			t.Errorf("finish of a fix without the report: err = %v, want a refusal with %q", refusal, want)
+		}
 	}
 	if err := finish("03"); err != nil {
 		t.Errorf("finish of another ticket: %v", err)

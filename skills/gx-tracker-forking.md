@@ -6,7 +6,14 @@ working on it (gx-implement), or open fix tickets under a parent.
 ## Mid-flight forking
 
 A ticket can be forked while work is in progress, when it turns out to be larger than its budget or
-to mix a plumbing/infra concern with a feature-on-top concern. `parent` is the whole protocol:
+to mix a plumbing/infra concern with a feature-on-top concern.
+
+**Before you create a child of a mock ticket.** If it would be the second follow-on in a row that
+checked none of the states it inherited, first run
+`gx tickets mock hand-over <original-addr> mock-review --note "<text>"` (see the progress rule
+below).
+
+`parent` is the whole protocol:
 
 1. Write each child's whole body to a scratchpad file with a file write (see
    [Write a body once](gx-local-tracker.md#reading-writing-and-validating)). The body starts with a
@@ -39,7 +46,8 @@ everything from it.
 **Progress rule.** A link makes progress when it checked at least one inherited mock state. gx refuses the add of a
 first no-progress link unless the fork body has a `## Recovery plan` section (what blocks the states
 and what the child does differently). When the add is refused for a second no-progress link, run
-`gx tickets ask`.
+`gx tickets mock hand-over <parent> mock-review --note "<text>"`, then the same add. The child gets
+no mock states, and its body must not list a handed one.
 
 Nothing downstream needs editing either. A `blocked_by` token naming the original resolves only once
 the original *and its whole fork subtree* are done (see [Frontier](gx-local-tracker.md#frontier)), so a ticket already blocked

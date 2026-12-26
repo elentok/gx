@@ -102,7 +102,7 @@ func (f forkFixture) unsettledOf(t *testing.T, path string, ids mockresults.IDs)
 	t.Helper()
 	body := body(t, path)
 	var out []string
-	for _, s := range unsettledStates(f.project, "x", body, ids, nil) {
+	for _, s := range unsettledStates(f.project, "x", body, ids, nil, Removals{}) {
 		out = append(out, s.State)
 	}
 	slices.Sort(out)
@@ -206,10 +206,12 @@ func TestFork_LeavesAnUnreachableStateBehind(t *testing.T) {
 func TestForkOpen_ADifferenceKeptInTheReviewIsNotOpen(t *testing.T) {
 	for name, tc := range map[string]struct {
 		builtNow string
+		keptOn   string
 		open     bool
 	}{
-		"same built value":    {builtNow: "red"},
-		"another built value": {builtNow: "blue", open: true},
+		"same built value":       {builtNow: "red", keptOn: "down"},
+		"kept on another screen": {builtNow: "red", keptOn: "up"},
+		"another built value":    {builtNow: "blue", keptOn: "down", open: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newForkFixture(t)
@@ -219,7 +221,8 @@ func TestForkOpen_ADifferenceKeptInTheReviewIsNotOpen(t *testing.T) {
 					Screen:      screen,
 					Differences: []mockreview.Difference{{Part: "card", Property: "color", MockValue: "grey", BuiltValue: tc.builtNow}},
 				}})
-				d.Approve(mockreview.Approval{Screen: screen, Part: "card", Property: "color", MockValue: "grey", BuiltValue: "red"})
+				kept := mockreview.Screen{File: f.mock, State: tc.keptOn, Width: "390"}
+				d.Approve(mockreview.Approval{Screen: kept, Part: "card", Property: "color", MockValue: "grey", BuiltValue: "red"})
 				return nil
 			}); err != nil {
 				t.Fatal(err)

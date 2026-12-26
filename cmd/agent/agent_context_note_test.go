@@ -64,6 +64,10 @@ func assertContextNote(t *testing.T, out string) {
 			t.Errorf("note %q lacks %q", got.Hook.Context, want)
 		}
 	}
+	handOver := strings.Index(got.Hook.Context, "mock-review --note")
+	if handOver < 0 || handOver > strings.Index(got.Hook.Context, "fork now") {
+		t.Errorf("note %q does not name the hand-over before the fork step", got.Hook.Context)
+	}
 }
 
 func TestAgentContextNote_BelowThresholdIsSilent(t *testing.T) {

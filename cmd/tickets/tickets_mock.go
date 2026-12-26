@@ -29,7 +29,9 @@ func newTicketsMockAddCmd(d Deps) *cobra.Command {
 			"unchecked here: `gx tickets mock check` records its pass or fail. --terminal marks a\n" +
 			"terminal mock, and the result binds to the whole tree. A terminal pass needs --png\n" +
 			"twice (the mock shot, then the built shot); a fail needs --note with one\n" +
-			"`<part> <property>` line per difference; an unchecked needs --note with the reason.",
+			"`<part> <property>` line per difference; an unchecked needs --note with the reason.\n" +
+			"--unshowable marks a terminal unchecked whose part the mock lacks or shows broken:\n" +
+			"it does not block finished.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			path, err := ticketref.ResolveWriteRef(d.dirs(), d.Getwd, args[0])
@@ -64,5 +66,6 @@ func newTicketsMockAddCmd(d Deps) *cobra.Command {
 	cmd.Flags().StringVar(&o.Note, "note", "", "a fail's differences (one `<part> <property>` per line) or an unchecked's reason")
 	cmd.Flags().StringArrayVar(&o.PNGs, "png", nil, "a pass's PNG: give it twice, the mock shot then the built shot")
 	cmd.Flags().BoolVar(&o.Terminal, "terminal", false, "a terminal mock: skip the web build check, bind to the whole tree")
+	cmd.Flags().BoolVar(&o.Unshowable, "unshowable", false, "with --terminal and unchecked: the mock lacks the part or shows it broken")
 	return cmd
 }

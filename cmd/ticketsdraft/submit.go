@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/cmd/claimlint"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
+	"github.com/elentok/gx/mockapprovals"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/renderdata"
 	"github.com/elentok/gx/tickets/slicelookup"
@@ -161,6 +162,7 @@ func (d Deps) bodyChecker(cwd, epicArg, manifest string, commands *claimlint.Com
 		Env:        ticketspec.NewLintEnv(co.Root, commands.Check).WithArchive(projectDir),
 		ProjectDir: filepath.Clean(projectDir),
 		MapName:    mapName,
+		Removed:    mockapprovals.RemovedIn(filepath.Join(projectDir, existing)),
 		Canon: func(addr string) string {
 			if a, _, err := ticketref.FindWriteTicket(d.Dirs(), cwd, addr); err == nil {
 				return a.String()

@@ -6,14 +6,14 @@ import (
 	reviewdata "github.com/elentok/gx/tickets/mockreview"
 )
 
-// Answered counts the groups of round. A group is answered by a group answer, or
-// when each of its screens has its own. Repairs never count.
+// Answered counts the groups of round. A group is answered when an answer, its
+// own or the group's, settles each of its screens. Repairs never count.
 func Answered(round reviewdata.Round) (answered, total int) {
 	for _, g := range round.Groups {
 		open := slices.ContainsFunc(g.Screens, func(s reviewdata.GroupScreen) bool {
-			return answerOf(round, g.ID, &s.Screen) == nil
+			return !s.Settles(round.AnswerFor(g.ID, s.Screen))
 		})
-		if answerOf(round, g.ID, nil) != nil || (len(g.Screens) > 0 && !open) {
+		if !open && (len(g.Screens) > 0 || answerOf(round, g.ID, nil) != nil) {
 			answered++
 		}
 	}

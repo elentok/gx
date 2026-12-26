@@ -18,7 +18,7 @@ var (
 	backticked = regexp.MustCompile("`([^`]+)`")
 	plainName  = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	// perStateLine is "<mock file>, <state>, <width>, parts: <parts>".
-	perStateLine = regexp.MustCompile("^`?([^`,\\s]+)`?,\\s*`?([^`,\\s]+)`?,\\s*[^,]*,\\s*parts:\\s*(.*)$")
+	perStateLine = regexp.MustCompile("^`?([^`,\\s]+)`?,\\s*`?([^`,\\s]+)`?,\\s*([^,]*),\\s*parts:\\s*(.*)$")
 )
 
 // mockDoc is what one mock file holds: its states in document order, the parts
@@ -83,7 +83,7 @@ type listedState struct{ file, name string }
 // nameMisses reports each state and part name that section gives and that the
 // mock file and state it is written for does not carry. files are the existing
 // mock files the section names, the first being the ticket's own.
-func nameMisses(projectDir, section string, files []string) []string {
+func nameMisses(projectDir, section string, files []string, removed Removed) []string {
 	if len(files) == 0 {
 		return nil
 	}
@@ -126,8 +126,9 @@ func nameMisses(projectDir, section string, files []string) []string {
 				add("state", m[2], file, "")
 				continue
 			}
-			for _, part := range partNames(m[3]) {
-				if !slices.Contains(doc.byState[m[2]], part) {
+			width := NormalizeWidth(strings.Trim(m[3], "` "))
+			for _, part := range partNames(m[4]) {
+				if !slices.Contains(doc.byState[m[2]], part) && !removed(file, m[2], width, part) {
 					add("part", part, file, " in state "+m[2])
 				}
 			}
@@ -146,6 +147,10 @@ func nameMisses(projectDir, section string, files []string) []string {
 	}
 	for _, part := range wantParts {
 		if slices.ContainsFunc(scope, func(s listedState) bool { return slices.Contains(docs[s.file].byState[s.name], part) }) {
+			continue
+		}
+		if slices.ContainsFunc(scope, func(s listedState) bool { return removed(s.file, s.name, "", part) }) ||
+			len(scope) == 0 && removed("", "", "", part) {
 			continue
 		}
 		file, where := all, " in any listed state"

@@ -37,7 +37,7 @@ func newTicketsMockRepairCmd(d Deps) *cobra.Command {
 			"state with a part that a later ticket or epic builds, a state changed since the\n" +
 			"compare, and a new picture that drops a part with no Person's yes to a question\n" +
 			"with `unit: <state> | <part>`. A refusal or a failed capture leaves the mock\n" +
-			"untouched.",
+			"untouched.\n\n" + mockBuildLogHelp,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			path, err := ticketref.ResolveWriteRef(d.dirs(), d.Getwd, args[0])
@@ -59,7 +59,11 @@ func newTicketsMockRepairCmd(d Deps) *cobra.Command {
 				}
 			}
 			env := mockcapture.LaunchEnv(d.Env.Env, cfg, root)
-			deps := mockrun.Real(env, c.ErrOrStderr())
+			dataDir, err := d.dirs().DataDir()
+			if err != nil {
+				return err
+			}
+			deps := mockrun.Logged(env, dataDir, c.OutOrStdout())
 			if d.StartFixture != nil {
 				deps.Start = d.StartFixture
 			}

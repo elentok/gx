@@ -100,6 +100,35 @@ func colorDiffers(state string, parts []string) (mockcapture.Compared, error) {
 	return got, err
 }
 
+// colorDiffersEverywhere fails the pill's colour in every state.
+func colorDiffersEverywhere(_ string, parts []string) (mockcapture.Compared, error) {
+	return colorDiffers("down", parts)
+}
+
+func TestCheck_OneKeepCoversTheDifferenceOnAScreenMeasuredLater(t *testing.T) {
+	t.Parallel()
+	u := newUnionEpic(t)
+	u.check(t, nil, colorDiffers)
+	if err := reviewdata.Update(u.epic, func(d *reviewdata.Data) error {
+		d.Rounds[0].Finished = true
+		d.Approve(reviewdata.Approval{
+			Screen: reviewdata.Screen{File: u.mock, State: "down", Width: "390"},
+			Part:   "pill", Property: "color", MockValue: "red", BuiltValue: "blue",
+		})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	got := u.check(t, func(d *mockrun.Deps) {
+		d.Repair = func(context.Context, mockcapture.Browser, mockcapture.RepairRequest, io.Writer) error { return nil }
+	}, colorDiffersEverywhere)
+
+	if got.Outcome != mockreview.Clean {
+		t.Errorf("result = %+v, want clean", got)
+	}
+}
+
 // reviewResults are the review ticket's results as "state part verdict".
 func (u unionEpic) reviewResults(t *testing.T) []string {
 	t.Helper()
@@ -143,6 +172,97 @@ func TestUnion_LeavesOutAStateRecordedAsTerminal(t *testing.T) {
 	want := []string{"down 390 pill+strip"}
 	if got := unitNames(u.load()); !slices.Equal(got, want) {
 		t.Errorf("union = %q, want %q", got, want)
+	}
+}
+
+func TestUnion_LeavesOutAnUnhandedScreenTheTerminalMockCannotShow(t *testing.T) {
+	t.Parallel()
+	u := newUnionEpic(t)
+	line := mockresults.Result{File: u.mock, State: "up", Width: "390", Part: "pill", Verdict: "unchecked",
+		Binding: "tree:x", Note: mockresults.UnshowableMark + "broken"}.Line()
+	u.writeTicket(t, "04-t", "implement", "## Mock results\n\n"+line+"\n")
+
+	want := []string{"down 390 pill+strip"}
+	if got := unitNames(u.load()); !slices.Equal(got, want) {
+		t.Errorf("union = %q, want %q", got, want)
+	}
+}
+
+func TestUnion_JudgesAHandedTerminalScreenByItsResults(t *testing.T) {
+	t.Parallel()
+	both, pillOnly := []string{"down 390 pill+strip", "up 390 pill"}, []string{"down 390 pill+strip"}
+	cases := []struct {
+		name, to, verdict, note string
+		approve                 bool
+		want                    []string
+	}{
+		{name: "a pass leaves", to: mockresults.ReviewTarget, verdict: "pass", want: pillOnly},
+		{name: "an approved fail leaves", to: mockresults.ReviewTarget, verdict: "fail", note: "pill color", approve: true, want: pillOnly},
+		{name: "an unapproved fail stays", to: mockresults.ReviewTarget, verdict: "fail", note: "pill color", want: both},
+		{name: "an unchecked result stays", to: mockresults.ReviewTarget, verdict: "unchecked", note: "no terminal", want: both},
+		{name: "a marked unchecked result stays", to: mockresults.ReviewTarget, verdict: "unchecked", note: mockresults.UnshowableMark + "hover", want: both},
+		{name: "no result stays", to: mockresults.ReviewTarget, want: both},
+		{name: "handed to a ticket, any result leaves", to: "demo/05", verdict: "fail", note: "pill color", want: pillOnly},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			// An approval's log line holds the mock path, so the subtest's own
+			// temp folder would make it too long.
+			project, err := os.MkdirTemp("", "u")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(project) })
+			u := newUnionEpicIn(t, project, "demo")
+			lines := mockresults.HandedPrefix + c.to + " | " + u.mock + " | up\n"
+			if c.verdict != "" {
+				lines += mockresults.Result{File: u.mock, State: "up", Width: "390", Part: "pill", Verdict: c.verdict, Binding: "tree:x", Note: c.note}.Line() + "\n"
+			}
+			u.writeTicket(t, "04-t", "implement", "## Mock results\n\n"+lines)
+			if c.approve {
+				err := mockapprovals.Write(filepath.Join(u.epic, "issues", "04-t.md"),
+					mockapprovals.Approval{Mock: u.mock, State: "up", Part: "pill", Property: "color", Citation: "question 1"}, "web")
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			if got := unitNames(u.load()); !slices.Equal(got, c.want) {
+				t.Errorf("union = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestUnion_LeavesOutAHandedTerminalScreenWithItsOtherPartRemoved(t *testing.T) {
+	t.Parallel()
+	u := newUnionEpic(t)
+	line := mockresults.Result{File: u.mock, State: "down", Width: "390", Part: "pill", Verdict: "pass", Binding: "tree:x"}.Line()
+	u.writeTicket(t, "04-t", "implement", "## Mock results\n\n"+mockresults.HandedPrefix+mockresults.ReviewTarget+" | "+u.mock+" | down\n"+line+"\n")
+	u.remove(t, "04-t", "down | strip")
+
+	if got, want := unitNames(u.load()), []string{"up 390 pill"}; !slices.Equal(got, want) {
+		t.Errorf("union = %q, want %q", got, want)
+	}
+}
+
+func TestCheck_AHandedTerminalScreenThatMatchesIsRunAndClean(t *testing.T) {
+	t.Parallel()
+	u := newUnionEpic(t)
+	line := mockresults.Result{File: u.mock, State: "up", Width: "390", Part: "pill", Verdict: "unchecked", Binding: "tree:x"}.Line()
+	u.writeTicket(t, "04-t", "implement", "## Mock results\n\n"+mockresults.HandedPrefix+mockresults.ReviewTarget+" | "+u.mock+" | up\n"+line+"\n")
+
+	got := u.check(t, nil, nil)
+
+	if got.Outcome != mockreview.Clean {
+		t.Errorf("result = %+v, want clean", got)
+	}
+	if lines := u.reviewResults(t); !slices.Contains(lines, "up pill pass") {
+		t.Errorf("results = %q, want the up screen run", lines)
+	}
+	if groups := u.round(t).Groups; len(groups) != 0 {
+		t.Errorf("groups = %+v, want none", groups)
 	}
 }
 

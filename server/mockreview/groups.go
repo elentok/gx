@@ -6,22 +6,27 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/elentok/gx/mockapprovals"
 	"github.com/elentok/gx/mockcapture"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/mockresults"
 	reviewdata "github.com/elentok/gx/tickets/mockreview"
-	"github.com/elentok/gx/tickets/mockrun"
 	"github.com/elentok/gx/tickets/schema"
 )
 
 // Regroup stores the groups of the epic's current review round: the given ones,
-// then one per screen for the open differences they leave out, and one per
-// screen that did not open or has a part the mock cannot show. A group that did
-// not change keeps its ID, and so its answers.
-func Regroup(e tickets.Epic, given []reviewdata.Group) error {
-	return regroup(e, func(reviewdata.Data) ([]reviewdata.Group, error) {
-		return given, validate(given)
+// then, for the open differences they leave out, one per difference that screens
+// share and one per screen for the rest, then one per screen that did not open
+// and one per part the mock cannot show. A group that did not
+// change keeps its ID, and so its answers.
+func Regroup(e tickets.Epic, given []GivenGroup) error {
+	return regroup(e, func(data reviewdata.Data, removals mockapprovals.Removals) ([]reviewdata.Group, error) {
+		if err := validate(given); err != nil {
+			return nil, err
+		}
+		return resolve(e, data, removals, given)
 	})
 }
 
@@ -29,23 +34,25 @@ func Regroup(e tickets.Epic, given []reviewdata.Group) error {
 // check runs before the Agent, so a Retry would else lose the Agent's groups and
 // the answers on them.
 func regroupAfterCheck(e tickets.Epic) error {
-	return regroup(e, func(data reviewdata.Data) ([]reviewdata.Group, error) {
-		return standingGroups(e, data), nil
+	return regroup(e, func(data reviewdata.Data, removals mockapprovals.Removals) ([]reviewdata.Group, error) {
+		return standingGroups(e, data, removals), nil
 	})
 }
 
 // regroup is the only writer of groups.
-func regroup(e tickets.Epic, given func(reviewdata.Data) ([]reviewdata.Group, error)) error {
-	fixOnly, err := fixOnlyGroups(e)
-	if err != nil {
-		return err
-	}
+func regroup(e tickets.Epic, given func(reviewdata.Data, mockapprovals.Removals) ([]reviewdata.Group, error)) error {
 	return reviewdata.Update(e.Path, func(data *reviewdata.Data) error {
-		kept, err := given(*data)
+		// Loaded under the lock, so it holds the same review as data.
+		removals := removalsOf(e)
+		fixOnly, err := fixOnlyGroups(e, removals)
 		if err != nil {
 			return err
 		}
-		groups, err := groupsOf(e, *data, kept, fixOnly)
+		kept, err := given(*data, removals)
+		if err != nil {
+			return err
+		}
+		groups, err := groupsOf(e, *data, removals, kept, fixOnly)
 		if err != nil {
 			return err
 		}
@@ -69,9 +76,10 @@ func regroup(e tickets.Epic, given func(reviewdata.Data) ([]reviewdata.Group, er
 	})
 }
 
-// fixOnlyGroups are the groups of the screens whose build cannot be kept, from
-// the review ticket's results: a part the mock cannot show, or no compared part.
-func fixOnlyGroups(e tickets.Epic) ([]reviewdata.Group, error) {
+// fixOnlyGroups are one group per screen without differences to answer, from the
+// review ticket's results: a part the mock cannot show, which byPart regroups, or
+// no compared part, whose build cannot be kept.
+func fixOnlyGroups(e tickets.Epic, removals mockapprovals.Removals) ([]reviewdata.Group, error) {
 	i := slices.IndexFunc(e.Tickets, tickets.Ticket.IsMockReview)
 	if i < 0 {
 		return nil, errors.New("the epic has no mock review ticket")
@@ -91,9 +99,8 @@ func fixOnlyGroups(e tickets.Epic) ([]reviewdata.Group, error) {
 		}
 	}
 	var out []reviewdata.Group
-	for _, u := range Union(e) {
+	for _, u := range union(e, removals) {
 		screen := reviewdata.GroupScreen{Screen: screenOf(u)}
-		var names, sentences []string
 		var reason string
 		compared, unchecked := false, false
 		// A part no ticket lists any more may still have a result.
@@ -104,46 +111,55 @@ func fixOnlyGroups(e tickets.Epic) ([]reviewdata.Group, error) {
 			}
 			if r.Verdict != "unchecked" {
 				compared = true
-			} else if why, invalid := strings.CutPrefix(r.Note, mockrun.InvalidMockReason); invalid {
-				screen.Unshown = append(screen.Unshown, reviewdata.UnshownPart{Part: name, Why: why})
-				names = append(names, name)
-				sentences = append(sentences, fmt.Sprintf("The mock part %s is %s.", name, why))
+			} else if why, invalid := strings.CutPrefix(r.Note, mockresults.InvalidMockReason); invalid {
+				// Asked once for the epic.
+				if !removals.AnsweredUnshowable(name) {
+					screen.Unshown = append(screen.Unshown, reviewdata.UnshownPart{Part: name, Why: why})
+				}
 			} else {
 				unchecked, reason = true, r.Note
 			}
 		}
-		at := fmt.Sprintf("%s at %spx", u.State, u.Width)
-		var title string
 		switch {
 		case len(screen.Unshown) > 0:
-			title = fmt.Sprintf("%s: the mock cannot show %s", at, strings.Join(names, ", "))
-			reason = strings.Join(sentences, " ") + " Save the mock state again, or remove the part with a question."
+			out = append(out, reviewdata.Group{Screens: []reviewdata.GroupScreen{screen}})
 		case unchecked && !compared:
-			title, screen.NotOpened = at+" did not open", true
-		default:
-			continue
+			screen.NotOpened, screen.Note = true, buildNote(e, screen.Screen)
+			out = append(out, reviewdata.Group{
+				Title: fmt.Sprintf("%s at %spx did not open", u.State, u.Width), Reason: reason,
+				Screens: []reviewdata.GroupScreen{screen},
+				// Its build cannot be kept, so fixing is the only answer.
+				Recommendation: string(reviewdata.FixBuild),
+			})
 		}
-		out = append(out, reviewdata.Group{
-			Title: title, Reason: reason, Screens: []reviewdata.GroupScreen{screen},
-			// Its build cannot be kept, so fixing is the only answer.
-			Recommendation: string(reviewdata.FixBuild),
-		})
 	}
 	return out, nil
 }
 
+// buildNote is the note of the newest hand-over of screen to the mock review.
+func buildNote(e tickets.Epic, screen reviewdata.Screen) string {
+	var note string
+	var newest time.Time
+	for _, t := range e.Tickets {
+		if n, at, ok := mockresults.ReviewNote(t.Body, screen.File, screen.State); ok && !at.Before(newest) {
+			note, newest = n, at
+		}
+	}
+	return note
+}
+
 // openDifferences are the measured differences nobody approved, one entry per
 // screen of the union.
-func openDifferences(e tickets.Epic, data reviewdata.Data) []reviewdata.GroupScreen {
+func openDifferences(e tickets.Epic, data reviewdata.Data, removals mockapprovals.Removals) []reviewdata.GroupScreen {
 	var out []reviewdata.GroupScreen
-	for _, u := range Union(e) {
+	for _, u := range union(e, removals) {
 		screen := screenOf(u)
 		for _, m := range data.Measurements {
 			if m.Screen != screen {
 				continue
 			}
 			open := slices.DeleteFunc(slices.Clone(m.Differences), func(d reviewdata.Difference) bool {
-				return approved(e, data, screen, d)
+				return removals.Part(screen, d.Part) || approved(e, data, screen, d)
 			})
 			if len(open) > 0 {
 				out = append(out, reviewdata.GroupScreen{Screen: screen, Differences: open})
@@ -153,50 +169,102 @@ func openDifferences(e tickets.Epic, data reviewdata.Data) []reviewdata.GroupScr
 	return out
 }
 
-// validate refuses a group an Agent may not give.
-func validate(given []reviewdata.Group) error {
-	for _, g := range given {
-		if strings.TrimSpace(g.Title) == "" {
-			return errors.New("a group has no title")
-		}
-		if c := reviewdata.Choice(g.Recommendation); c != reviewdata.FixBuild && c != reviewdata.KeepBuild {
-			return fmt.Errorf("group %q: recommendation is %q, want %q or %q", g.Title, c, reviewdata.FixBuild, reviewdata.KeepBuild)
-		}
-		if len(g.Screens) == 0 {
-			return fmt.Errorf("group %q has no screens", g.Title)
-		}
-		for _, s := range g.Screens {
-			if len(s.Differences) == 0 {
-				return fmt.Errorf("group %q: %s %s has no differences", g.Title, s.Screen.State, s.Screen.Width)
-			}
-		}
-	}
-	return nil
-}
-
 // standingGroups are the groups of the unfinished round whose differences are
 // all still open. A group with no differences comes from fixOnlyGroups again.
-func standingGroups(e tickets.Epic, data reviewdata.Data) []reviewdata.Group {
-	open := openDifferences(e, data)
-	return slices.DeleteFunc(slices.Clone(data.Unfinished()), func(g reviewdata.Group) bool {
+func standingGroups(e tickets.Epic, data reviewdata.Data, removals mockapprovals.Removals) []reviewdata.Group {
+	open := openDifferences(e, data, removals)
+	left := cloneScreens(open)
+	standing := slices.DeleteFunc(slices.Clone(data.Unfinished()), func(g reviewdata.Group) bool {
 		for _, s := range g.Screens {
 			if len(s.Differences) == 0 {
 				return true
 			}
 			for _, d := range s.Differences {
-				if _, ok := take(open, s.Screen, d); !ok {
+				if _, ok := take(left, s.Screen, d); !ok {
 					return true
 				}
 			}
 		}
 		return false
 	})
+	return withoutSplit(open, standing)
 }
 
-func groupsOf(e tickets.Epic, data reviewdata.Data, given, fixOnly []reviewdata.Group) ([]reviewdata.Group, error) {
-	open := openDifferences(e, data)
+// cloneScreens copies screens and their differences, so take on the copy leaves
+// screens as they were.
+func cloneScreens(screens []reviewdata.GroupScreen) []reviewdata.GroupScreen {
+	out := slices.Clone(screens)
+	for i := range out {
+		out[i].Differences = slices.Clone(out[i].Differences)
+	}
+	return out
+}
+
+// withoutSplit drops the groups gx made itself, those with no recommendation,
+// whose difference is now open on a screen they leave out, so that groupsOf
+// puts all the screens of that difference in one group.
+func withoutSplit(open []reviewdata.GroupScreen, standing []reviewdata.Group) []reviewdata.Group {
+	for _, g := range standing {
+		if g.Recommendation == "" {
+			continue
+		}
+		for _, s := range g.Screens {
+			for _, d := range s.Differences {
+				take(open, s.Screen, d)
+			}
+		}
+	}
+	return slices.DeleteFunc(standing, func(g reviewdata.Group) bool {
+		return g.Recommendation == "" && slices.ContainsFunc(open, func(o reviewdata.GroupScreen) bool {
+			return slices.ContainsFunc(o.Differences, func(d reviewdata.Difference) bool {
+				holds := func(s reviewdata.GroupScreen) bool { return hasSame(s, d) }
+				return slices.ContainsFunc(g.Screens, holds) && !slices.ContainsFunc(g.Screens, func(s reviewdata.GroupScreen) bool {
+					return s.Screen == o.Screen && holds(s)
+				})
+			})
+		})
+	})
+}
+
+func hasSame(s reviewdata.GroupScreen, d reviewdata.Difference) bool {
+	return slices.ContainsFunc(s.Differences, func(o reviewdata.Difference) bool { return mockcapture.SameDifference(o, d) })
+}
+
+// ungrouped is the reason of the groups gx makes for what no group covered.
+const ungrouped = "gx added these differences, which no group covered. There is no recommendation."
+
+// sharedGroups takes from open each difference that two or more screens have,
+// and gives one group for it with all of them.
+func sharedGroups(open []reviewdata.GroupScreen) []reviewdata.Group {
+	var out []reviewdata.Group
+	for i := range open {
+		for j := 0; j < len(open[i].Differences); {
+			d := open[i].Differences[j]
+			if !slices.ContainsFunc(open[i+1:], func(s reviewdata.GroupScreen) bool { return hasSame(s, d) }) {
+				j++
+				continue
+			}
+			group := reviewdata.Group{Reason: ungrouped}
+			for _, s := range open[i:] {
+				taken := reviewdata.GroupScreen{Screen: s.Screen}
+				for found, ok := take(open, s.Screen, d); ok; found, ok = take(open, s.Screen, d) {
+					taken.Differences = append(taken.Differences, found)
+				}
+				if len(taken.Differences) > 0 {
+					group.Screens = append(group.Screens, taken)
+				}
+			}
+			group.Title = fmt.Sprintf("%s %s on %d screens", d.Part, d.Property, len(group.Screens))
+			out = append(out, group)
+		}
+	}
+	return out
+}
+
+func groupsOf(e tickets.Epic, data reviewdata.Data, removals mockapprovals.Removals, given, fixOnly []reviewdata.Group) ([]reviewdata.Group, error) {
+	open := openDifferences(e, data, removals)
 	// Before the given groups take their differences from open.
-	fixOnly = keepEarlier(data, open, fixOnly)
+	fixOnly = byPart(data, open, fixOnly, removals)
 	var groups []reviewdata.Group
 	for _, g := range given {
 		var screens []reviewdata.GroupScreen
@@ -216,11 +284,12 @@ func groupsOf(e tickets.Epic, data reviewdata.Data, given, fixOnly []reviewdata.
 		g.Screens = screens
 		groups = append(groups, g)
 	}
+	groups = append(groups, sharedGroups(open)...)
 	for _, s := range open {
 		if len(s.Differences) > 0 {
 			groups = append(groups, reviewdata.Group{
 				Title:   fmt.Sprintf("%s at %spx", s.Screen.State, s.Screen.Width),
-				Reason:  "gx added these differences, which no group covered. There is no recommendation.",
+				Reason:  ungrouped,
 				Screens: []reviewdata.GroupScreen{s},
 			})
 		}
@@ -228,26 +297,69 @@ func groupsOf(e tickets.Epic, data reviewdata.Data, given, fixOnly []reviewdata.
 	return append(groups, fixOnly...), nil
 }
 
-// keepEarlier leaves out the "did not open" group of a screen the unfinished
-// round already has items of: its open differences stay in their groups, and an
-// item about a part the mock cannot show takes the group's place.
-func keepEarlier(data reviewdata.Data, open []reviewdata.GroupScreen, fixOnly []reviewdata.Group) []reviewdata.Group {
+// byPart turns the per-screen groups into one group per part the mock cannot
+// show, so the Person is asked about a part once. A screen that did not open
+// keeps the unshown parts the unfinished round has of it. Else it gets its "did
+// not open" group, unless its open differences already stay in their groups.
+func byPart(data reviewdata.Data, open []reviewdata.GroupScreen, fixOnly []reviewdata.Group, removals mockapprovals.Removals) []reviewdata.Group {
 	var out []reviewdata.Group
 	for _, g := range fixOnly {
-		if s := g.Screens[0]; s.NotOpened {
-			earlier := data.Unfinished()
-			i := slices.IndexFunc(earlier, func(old reviewdata.Group) bool {
-				return old.Screens[0].Screen == s.Screen && len(old.Screens[0].Unshown) > 0
-			})
-			if i >= 0 {
-				g = earlier[i]
-			} else if slices.ContainsFunc(open, func(o reviewdata.GroupScreen) bool { return o.Screen == s.Screen }) {
+		s := g.Screens[0]
+		if s.NotOpened {
+			held := heldUnshown(data, s.Screen, removals)
+			if len(held) == 0 {
+				if !slices.ContainsFunc(open, func(o reviewdata.GroupScreen) bool { return o.Screen == s.Screen }) {
+					out = append(out, g)
+				}
 				continue
 			}
+			s = reviewdata.GroupScreen{Screen: s.Screen, Unshown: held}
 		}
-		out = append(out, g)
+		for _, p := range s.Unshown {
+			out = addUnshown(out, s.Screen, p)
+		}
 	}
 	return out
+}
+
+// heldUnshown are the parts of screen the unfinished round calls unshowable and
+// nobody removed.
+func heldUnshown(data reviewdata.Data, screen reviewdata.Screen, removals mockapprovals.Removals) []reviewdata.UnshownPart {
+	var held []reviewdata.UnshownPart
+	for _, g := range data.Unfinished() {
+		for _, s := range g.Screens {
+			if s.Screen != screen {
+				continue
+			}
+			for _, p := range s.Unshown {
+				if !removals.Part(screen, p.Part) {
+					held = append(held, p)
+				}
+			}
+		}
+	}
+	return held
+}
+
+// addUnshown puts screen into the group of p's part, which it makes if needed.
+func addUnshown(groups []reviewdata.Group, screen reviewdata.Screen, p reviewdata.UnshownPart) []reviewdata.Group {
+	i := slices.IndexFunc(groups, func(g reviewdata.Group) bool {
+		unshown := g.Screens[0].Unshown
+		return len(unshown) > 0 && unshown[0].Part == p.Part
+	})
+	if i < 0 {
+		i = len(groups)
+		groups = append(groups, reviewdata.Group{
+			Title:          "The mock cannot show " + p.Part,
+			Recommendation: string(reviewdata.KeepBuild),
+		})
+	}
+	g := &groups[i]
+	g.Screens = append(g.Screens, reviewdata.GroupScreen{Screen: screen, Unshown: []reviewdata.UnshownPart{p}})
+	if sentence := fmt.Sprintf("The mock part %s is %s.", p.Part, p.Why); !strings.Contains(g.Reason, sentence) {
+		g.Reason = strings.TrimSpace(g.Reason + " " + sentence)
+	}
+	return groups
 }
 
 // take removes from open the difference of screen that is the same as d.

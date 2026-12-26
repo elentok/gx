@@ -163,7 +163,7 @@ func lookValues() map[string]string {
 		"fill": "none", "stroke": "none", "transform": "none",
 		"font-family": "sans-serif", "font-size": "16px", "font-weight": "400",
 		"padding": "0px", "gap": "8px", "radius": "0px",
-		"child-count": "3", "text": "Title",
+		"text": "Title",
 	}
 }
 
@@ -189,17 +189,17 @@ func lookRows(t *testing.T, r shotRun) []string {
 
 func TestLook_BothForms(t *testing.T) {
 	for _, tc := range []struct {
-		name, html, state, part, children string
+		name, html, state, part string
 	}{
-		{"hand-written", handSection, "list", "title", "4"},
+		{"hand-written", handSection, "list", "title"},
 		// look refuses a touch state.
-		{"saved", strings.Replace(savedSection, `"390"`, `"1280"`, 1), "menu", "head", "2"},
+		{"saved", strings.Replace(savedSection, `"390"`, `"1280"`, 1), "menu", "head"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			expected := lookValues()
 			changes := map[string]string{
 				"color": "rgba(200, 0, 0, 1)", "gap": "16px",
-				"text": "Titel", "child-count": tc.children,
+				"text": "Titel",
 			}
 			actual := maps.Clone(expected)
 			maps.Copy(actual, changes)

@@ -12,6 +12,7 @@ import (
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
+	"github.com/elentok/gx/mockapprovals"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
 	"github.com/elentok/gx/tickets/epicstamp"
@@ -89,6 +90,11 @@ func runTicketsAddBody(d Deps, epicPath, parent, slug, body string, flags addFro
 			return fmt.Errorf("--%s cannot be combined with --%s", OpenDifferencesFlag, NoMockCheckFlag)
 		}
 	}
+	if parent != "" {
+		if err := refuseHandedStates(d, epicPath, parent, text); err != nil {
+			return err
+		}
+	}
 	var link *forkLink
 	if parent != "" && !opts.NoMockCheck {
 		if link, err = checkForkProgress(d, epicPath, parent, text, opts.OpenDifferences); err != nil {
@@ -124,7 +130,7 @@ func refuseMissingMocks(epicPath, body string) error {
 	if err != nil {
 		return err
 	}
-	misses := mockmisses.Misses(projectDir, design, body)
+	misses := mockmisses.Misses(projectDir, design, body, mockapprovals.RemovedIn(abs))
 	if len(misses) == 0 {
 		return nil
 	}

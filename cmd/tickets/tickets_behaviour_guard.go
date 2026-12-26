@@ -29,5 +29,5 @@ func checkBehaviourReportGuard(c *cobra.Command, path string) error {
 	if !slices.Contains(data.FixTickets, string(ticket.ID)) {
 		return nil
 	}
-	return fmt.Errorf("%s: this ticket fixes the build after a mock review; report finished with --behaviour-changed yes|no (yes when what the screen does changed, no when only how it looks changed)", ticketref.TicketLabel(path))
+	return fmt.Errorf("%s: this ticket fixes the build after a mock review; report finished with --behaviour-changed yes|no. %s", ticketref.TicketLabel(path), mockreview.BehaviourRule)
 }

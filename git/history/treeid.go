@@ -3,6 +3,7 @@ package history
 import (
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/internal/run"
@@ -29,4 +30,34 @@ func TreeID(dir string) (string, error) {
 	}
 	tree, _, err := run.WithEnv(dir, env, []string{"write-tree"})
 	return tree, err
+}
+
+// TreeIDWithout returns the id of tree with the files that leaveOut accepts
+// removed; leaveOut gets paths relative to tree. It uses a temporary index, as
+// TreeID does.
+func TreeIDWithout(dir, tree string, leaveOut func(path string) bool) (string, error) {
+	tmp, err := os.MkdirTemp("", "gx-treeid-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(tmp)
+	env := append(run.NonInteractiveEnv(), "GIT_INDEX_FILE="+filepath.Join(tmp, "index"))
+	if _, _, err := run.WithEnv(dir, env, []string{"read-tree", tree}); err != nil {
+		return "", err
+	}
+	files, _, err := run.WithEnv(dir, env, []string{"ls-files", "-z"})
+	if err != nil {
+		return "", err
+	}
+	remove := []string{"update-index", "--force-remove", "--"}
+	for path := range strings.SplitSeq(files, "\x00") {
+		if path != "" && leaveOut(path) {
+			remove = append(remove, path)
+		}
+	}
+	if _, _, err := run.WithEnv(dir, env, remove); err != nil {
+		return "", err
+	}
+	id, _, err := run.WithEnv(dir, env, []string{"write-tree"})
+	return id, err
 }

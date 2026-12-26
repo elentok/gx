@@ -87,6 +87,8 @@ func TestApprover_MatchesValues(t *testing.T) {
 		{"position 1px off", "box-x", "10px", "20px", "11px", "19px", true},
 		{"position 2px off", "box-x", "10px", "20px", "10px", "22px", false},
 		{"size 1px off", "width", "10px", "20px", "10px", "21px", false},
+		{"box 1px off", "box", "10px 10px", "20px 10px", "10px 10px", "21px 10px", false},
+		{"inner position 1px off", "div[1] box-x", "10px", "20px", "10px", "21px", false},
 		{"old line without values", "color", "", "", "red", "blue", true},
 	}
 	for _, tt := range tests {

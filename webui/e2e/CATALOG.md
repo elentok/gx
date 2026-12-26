@@ -584,6 +584,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - At 1280 and 390 px: the sidebar's "Needs you" row, then the epic page strip's "Review mocks", reach the review.
   - A group answer, "Answer each screen" (one screen each way, so "Mixed") and "Undo update"; a reload keeps them.
   - "Finish review" shows the summary with three fix tickets, and `gx tickets show` reads the first.
+  - A part the mock cannot show (epic `mock-unshown`) has both pictures and a recommended keep, which counts.
 - **279. Mock review: zoom, pan and scroll** (`mockreview.e2e.ts`; scenario `mock-review`)
   - At 390 and 1280 px with touch: at Fit the wheel and a swipe scroll the page, and a drag leaves the picture.
   - Zoomed: a drag and a swipe pan without scrolling; all four views stay zoomed and keep the pan.

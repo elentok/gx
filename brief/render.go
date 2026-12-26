@@ -674,14 +674,12 @@ func cutLineAt(l string, limit int, log string) string {
 
 var (
 	ansiEscape = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
-	// buildNoise matches vite output that buries the error: asset sizes,
-	// chunk-size warnings and their hints.
+	// buildNoise is vite output that buries the error: asset sizes and warnings.
 	buildNoise = regexp.MustCompile(`^(dist/|\(!\)|- |\s*$)`)
 	errorLine  = regexp.MustCompile(`(?i)\berror\b|\bfailed\b|\bFAIL\b|✘|×|Expected|Received|Test timeout`)
 )
 
-// rawHead prints unparsed output from the first error line on, or its last
-// lines when none looks like an error, after dropping ANSI codes and noise.
+// rawHead prints output from the first error line, else its end, without noise.
 func rawHead(w io.Writer, out []byte, log string) {
 	var lines []string
 	for l := range strings.SplitSeq(ansiEscape.ReplaceAllString(string(out), ""), "\n") {

@@ -1,6 +1,9 @@
 package brief
 
-import "errors"
+import (
+	"errors"
+	"io"
+)
 
 type WebBuild struct{ noRerun }
 
@@ -22,11 +25,19 @@ func (WebBuild) Plan(env []string, dir string, args []string) (Invocation, error
 	return Invocation{Bin: exe, Argv: []string{"web-build"}, Dir: root}, nil
 }
 
-// Parse groups type errors as `brief tsc` does. Any other failure (install,
-// Vite) yields no units, so the report falls back to the raw head of the output.
+// Parse groups type errors as `brief tsc` does; install or Vite errors have none.
 func (WebBuild) Parse(out []byte, exit int) Outcome {
 	if exit == 0 {
 		return Outcome{Units: 1, Summary: "web UI built"}
 	}
 	return Tsc{}.Parse(out, exit)
+}
+
+// Report prints the error lines of a failed step's output; cuts name log.
+func (b WebBuild) Report(w io.Writer, out []byte, log string) {
+	units := b.Parse(out, 1).Failures
+	renderUnitsTrimmed(w, units, renderOpts{maxFull: maxFullUnits, hint: func(Unit) string { return log }})
+	if len(units) == 0 {
+		rawHead(w, out, log)
+	}
 }

@@ -27,6 +27,7 @@ type PartsCheck struct {
 	EpicPath string
 	// Command checks a quoted gx command against gx's command tree.
 	Command func(words, flags []string) []CommandProblem
+	Removed mockmisses.Removed
 }
 
 // CheckParts returns every publish and claim check the parts fail, one line
@@ -57,7 +58,7 @@ func CheckParts(c PartsCheck) []string {
 				add("## " + section + " is missing or empty")
 			}
 		}
-		for _, miss := range mockmisses.Misses(filepath.Clean(projectDir), mapName, p.Body) {
+		for _, miss := range mockmisses.Misses(filepath.Clean(projectDir), mapName, p.Body, c.Removed) {
 			add(miss)
 		}
 

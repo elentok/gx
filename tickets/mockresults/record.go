@@ -12,6 +12,7 @@ import (
 
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
+	"github.com/elentok/gx/testutil/mockcheck"
 	"github.com/elentok/gx/tickets/mockmisses"
 )
 
@@ -67,7 +68,7 @@ func (r Result) Terminal() bool { return strings.HasPrefix(r.Binding, treeKind+"
 
 // IDs are the tree ids a result binds to.
 type IDs struct {
-	Web   string // the webui/src subtree
+	Web   string // the webui/src subtree without its test files
 	Whole string // the whole worktree
 }
 
@@ -84,7 +85,9 @@ func CurrentIDs(dir string) (IDs, error) {
 	}
 	ids := IDs{Whole: whole}
 	if web, err := git.RevParse(root, whole+":webui/src"); err == nil {
-		ids.Web = web
+		if ids.Web, err = history.TreeIDWithout(root, web, mockcheck.IsWebTestFile); err != nil {
+			return IDs{}, err
+		}
 	}
 	return ids, nil
 }

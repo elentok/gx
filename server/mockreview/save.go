@@ -114,11 +114,7 @@ func applyAnswer(_ *reviewdata.Data, round *reviewdata.Round, req wirereview.Ans
 	if choice == reviewdata.KeepBuild {
 		for _, t := range targets {
 			if t.FixOnly() {
-				why := "did not open"
-				if len(t.Unshown) > 0 {
-					why = "has a part the mock cannot show"
-				}
-				return refusef("screen %s %s %s %s, so its build cannot be kept", t.Screen.File, t.Screen.State, t.Screen.Width, why)
+				return refusef("screen %s %s %s did not open, so its build cannot be kept", t.Screen.File, t.Screen.State, t.Screen.Width)
 			}
 		}
 	}

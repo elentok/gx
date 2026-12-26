@@ -81,7 +81,11 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 			return err
 		}
 		logs := ticketref.LogReader(dirs, cwd)
-		if msg := mockresults.Unsettled(filepath.Dir(epicDir), addr.String(), schema.ParseBody(string(raw)), wt, reason, mockapprovals.AcceptedApprover(path, logs)); msg != "" {
+		removals, err := mockapprovals.LoadRemovals(epicDir, tickets.LoadEpicAt(epicDir).Tickets)
+		if err != nil {
+			return err
+		}
+		if msg := mockresults.Unsettled(filepath.Dir(epicDir), addr.String(), schema.ParseBody(string(raw)), wt, reason, mockapprovals.AcceptedApprover(path, logs), removals.Part); msg != "" {
 			return fmt.Errorf("%s: %s", ticketref.TicketLabel(path), msg)
 		}
 	}

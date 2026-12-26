@@ -48,6 +48,29 @@ func TestStaleBuild(t *testing.T) {
 		}
 		return dir
 	}
+	newerFile := func(t *testing.T, rel string) string {
+		dir := setup(t, -time.Hour, true)
+		p := filepath.Join(dir, "src", rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		later := now.Add(time.Hour)
+		if err := os.Chtimes(p, later, later); err != nil {
+			t.Fatal(err)
+		}
+		return StaleBuildReason(dir)
+	}
+	for _, rel := range []string{"a.test.tsx", "deep/b.testutil.ts", "cTestKit.tsx", "test-setup.ts"} {
+		if got := newerFile(t, rel); got != "" {
+			t.Errorf("newer test file %s: got %q, want empty", rel, got)
+		}
+	}
+	if got := newerFile(t, "testutil.ts"); !strings.Contains(got, "testutil.ts") {
+		t.Errorf("newer testutil.ts: got %q, want a stale build", got)
+	}
 	if got := StaleBuild(setup(t, -time.Hour, true)); got != "" {
 		t.Errorf("fresh build: got %q, want empty", got)
 	}
@@ -161,13 +184,14 @@ func TestValidate(t *testing.T) {
 func TestValidateHelper(t *testing.T) {
 	const (
 		header = "# gx-mock-look 2"
-		count  = "down\tp\tchild-count\t1\t1\tok"
+		color  = "down\tp\tcolor\tred\tred\tok"
 		label  = "down\tp\ttext\tLabel\tLabel\tok"
 		other  = "down\tq\tpart\tpresent\tabsent\tmissing"
 		state  = "[data-mock-state=down]"
 	)
-	rows := writeLook(t, header, "\tstate\tdown\tcomplete", count, label, "", "\tstate\tup\tfiltered", "up\tp\tpart\tpresent\tabsent\tmissing")
-	partRows := writeLook(t, "# gx-mock-look 1", count, label, other)
+	rows := writeLook(t, header, "\tstate\tdown\tcomplete", color, label, "", "\tstate\tup\tfiltered", "up\tp\tpart\tpresent\tabsent\tmissing")
+	partRows := writeLook(t, "# gx-mock-look 1", color, label, other)
+	labelOnly := writeLook(t, header, label)
 	citation := "helper " + rows
 	pass := func(evidence, mock, built string) string {
 		return "down: pass " + evidence + " | " + mock + " | " + built
@@ -183,24 +207,23 @@ func TestValidateHelper(t *testing.T) {
 	}{
 		{name: "part ignores other parts", text: pass("helper "+partRows, state+" "+partSel, partSel), wantViewed: "down: " + partRows + " ok (2 rows, 1 parts)"},
 		{name: "whole state ignores other states", text: pass(citation, state, "main"), wantViewed: "down: " + rows + " ok (2 rows, 1 parts)"},
-		{name: "whole state requires coverage", text: pass("helper "+writeLook(t, header, "\tstate\tup\tcomplete", count, label), state, "main"), wantProblems: []string{"no state coverage"}},
-		{name: "old reports lack whole state coverage", text: pass("helper "+writeLook(t, "# gx-mock-look 1", count, label), state, "main"), wantProblems: []string{"no state coverage"}},
+		{name: "whole state requires coverage", text: pass("helper "+writeLook(t, header, "\tstate\tup\tcomplete", color, label), state, "main"), wantProblems: []string{"no state coverage"}},
+		{name: "old reports lack whole state coverage", text: pass("helper "+writeLook(t, "# gx-mock-look 1", color, label), state, "main"), wantProblems: []string{"no state coverage"}},
 		{name: "different parts", text: pass(citation, partSel, "[data-mock-part=q]"), wantProblems: []string{"different parts"}},
 		{name: "empty built selector", text: pass(citation, state, ""), wantProblems: []string{"needs a built selector"}},
 		{name: "mock selector names neither", text: pass(citation, "main", "main"), wantProblems: []string{"names neither"}},
 		{name: "png before helper citation", text: pass("mock.png "+citation, partSel, partSel), wantProblems: []string{"cannot mix PNG paths and a helper citation"}},
 		{name: "png after helper citation", text: pass(citation+" built.png", partSel, partSel), wantProblems: []string{"cannot mix PNG paths and a helper citation"}},
 		{name: "missing file", text: pass("helper "+filepath.Join(t.TempDir(), "absent.tsv"), partSel, partSel), wantProblems: []string{`state "down" part "p"`, "absent.tsv"}},
-		{name: "wrong header", text: pass("helper "+writeLook(t, header+" ", count, label), partSel, partSel), wantProblems: []string{`state "down" part "p"`, "row 1"}},
-		{name: "bad field count", text: withRows(count, "down\tp\ttext\tLabel\tok"), wantProblems: []string{`state "down" part "p"`, "row 3", "fields"}},
-		{name: "unknown verdict", text: withRows(count, label+"ay"), wantProblems: []string{`state "down" part "p"`, "row 3", "unknown verdict"}},
-		{name: "no state rows", text: withRows("up\tp\tchild-count\t1\t1\tok"), wantProblems: []string{`state "down" part "p"`, "no rows for state"}},
+		{name: "wrong header", text: pass("helper "+writeLook(t, header+" ", color, label), partSel, partSel), wantProblems: []string{`state "down" part "p"`, "row 1"}},
+		{name: "bad field count", text: withRows(color, "down\tp\ttext\tLabel\tok"), wantProblems: []string{`state "down" part "p"`, "row 3", "fields"}},
+		{name: "unknown verdict", text: withRows(color, label+"ay"), wantProblems: []string{`state "down" part "p"`, "row 3", "unknown verdict"}},
+		{name: "no state rows", text: withRows("up\tp\tcolor\tred\tred\tok"), wantProblems: []string{`state "down" part "p"`, "no rows for state"}},
 		{name: "no part rows", text: withRows(other), wantProblems: []string{`state "down" part "p"`, "no rows for part"}},
-		{name: "no child count", text: withRows(label), wantProblems: []string{`state "down" part "p"`, "missing child-count row"}},
-		{name: "no text", text: withRows(count), wantProblems: []string{`state "down" part "p"`, "missing text row"}},
-		{name: "property differs", text: withRows(count, label, "down\tp\twidth\t20px\t40px\tdiff"), wantProblems: []string{`state "down" part "p"`, `"width" diff: expected "20px", actual "40px"`}},
-		{name: "child count differs", text: withRows(label, "down\tp\tchild-count\t1\t2\tdiff"), wantProblems: []string{`state "down" part "p"`, `"child-count" diff: expected "1", actual "2"`}},
-		{name: "text differs", text: withRows(count, "down\tp\ttext\tLabel\tOther\tdiff"), wantProblems: []string{`state "down" part "p"`, `"text" diff: expected "Label", actual "Other"`}},
+		{name: "no child count row passes", text: pass("helper "+labelOnly, partSel, partSel), wantViewed: "down: " + labelOnly + " ok (1 rows, 1 parts)"},
+		{name: "no text", text: withRows(color), wantProblems: []string{`state "down" part "p"`, "missing text row"}},
+		{name: "property differs", text: withRows(color, label, "down\tp\twidth\t20px\t40px\tdiff"), wantProblems: []string{`state "down" part "p"`, `"width" diff: expected "20px", actual "40px"`}},
+		{name: "text differs", text: withRows(color, "down\tp\ttext\tLabel\tOther\tdiff"), wantProblems: []string{`state "down" part "p"`, `"text" diff: expected "Label", actual "Other"`}},
 		{name: "part missing", text: withRows("down\tp\tpart\tpresent\tabsent\tmissing"), wantProblems: []string{`state "down" part "p"`, `"part" missing: expected "present", actual "absent"`}},
 	}
 	for _, tc := range cases {
@@ -227,7 +250,6 @@ func TestValidateHelper(t *testing.T) {
 func TestValidateHelperReportsEveryPartProblem(t *testing.T) {
 	path := writeLook(t, "# gx-mock-look 2",
 		"\tstate\tdown\tcomplete",
-		"down\tp\tchild-count\t1\t1\tok",
 		`down	p	text	Line\nLabel	Line\tOther	diff`,
 		"down\tq\tpart\tpresent\tabsent\tmissing",
 	)
@@ -246,9 +268,9 @@ func TestValidateHelperReportsEveryPartProblem(t *testing.T) {
 func TestValidateHelperReportsOtherPartsWithMalformedRow(t *testing.T) {
 	path := writeLook(t, "# gx-mock-look 2",
 		"\tstate\tdown\tcomplete",
-		"down\tp\tchild-count\t1\t1\tok",
+		"down\tp\tcolor\tred\tred\tok",
 		"down\tp\ttext\tLabel\tLabel\tinvalid",
-		"down\tq\tchild-count\t1\t1\tok",
+		"down\tq\tcolor\tred\tred\tok",
 	)
 	problems, viewed := Validate("down: pass helper " + path + " | [data-mock-state=down] | main")
 	if len(problems) != 2 || len(viewed) != 0 {
@@ -312,7 +334,7 @@ func TestValidatePNGPassChecksLookBeside(t *testing.T) {
 
 func TestValidateHelperPassIgnoresLookBeside(t *testing.T) {
 	// A helper pass reads its own rows file only, never a look.tsv by the PNGs.
-	rows := writeLook(t, "# gx-mock-look 2", "down\tp\ttext\ta\ta\tok", "down\tp\tchild-count\t1\t1\tok", "\tstate\tdown\tfiltered")
+	rows := writeLook(t, "# gx-mock-look 2", "down\tp\ttext\ta\ta\tok", "\tstate\tdown\tfiltered")
 	problems, _ := Validate("down: pass helper " + rows + " | " + partSel + " | " + partSel)
 	if len(problems) != 0 {
 		t.Fatalf("Validate = %v, want no problems", problems)

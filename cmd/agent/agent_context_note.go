@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/mockapprovals"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/forkprogress"
 	"github.com/elentok/gx/tickets/mockresults"
 	"github.com/elentok/gx/tickets/ticketgit"
 	"github.com/elentok/gx/transcript"
@@ -24,9 +25,10 @@ const contextNoteTokens = 105_000
 
 var contextNote = fmt.Sprintf("This is an automated note from gx; no person sent it, and it does not stop you. "+
 	"Your total context passed %d tokens. If only finishing steps, or named edits of about 10K of work or less, are left, "+
-	"finish them in this session. Otherwise fork now, as in \"Forking when the ticket outgrows budget\" in the gx-implement skill: "+
+	"finish them in this session. Before a second follow-on in a row that checked none of its inherited mock states, run `%s` first. "+
+	"Otherwise fork now, as in \"Forking when the ticket outgrows budget\" in the gx-implement skill: "+
 	"finish the current thread to green, commit, and move the rest into child tickets. A red part too big to finish is reverted, "+
-	"and its diff goes into the child ticket as a patch. If nothing is left to build, just finish.", contextNoteTokens)
+	"and its diff goes into the child ticket as a patch. If nothing is left to build, just finish.", contextNoteTokens, forkprogress.HandToReviewCommand("<ticket>"))
 
 // safeSessionID is a session id that can be a file name.
 var safeSessionID = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]*$`)
@@ -124,8 +126,11 @@ func unsettledMockLine(d Deps, cwd string) string {
 	if err != nil {
 		return ""
 	}
+	// ticket.Path is <epic>/issues/<file>. An unread source removes nothing.
+	epicDir := filepath.Dir(filepath.Dir(ticket.Path))
+	removals, _ := mockapprovals.LoadRemovals(epicDir, tickets.LoadEpicAt(epicDir).Tickets)
 	n := mockresults.UnsettledCount(root, addr, ticket.Body, repo.Root,
-		mockapprovals.AcceptedApprover(ticket.Path, ticketref.LogReader(d.Dirs(), cwd)))
+		mockapprovals.AcceptedApprover(ticket.Path, ticketref.LogReader(d.Dirs(), cwd)), removals.Part)
 	if n == 0 {
 		return ""
 	}

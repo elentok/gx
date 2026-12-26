@@ -14,6 +14,8 @@ const (
 	IterationSummaryHeading = "Iteration summaries"
 	SpecDeviationsHeading   = "Spec deviations"
 	PersonOnlyChecksHeading = "Person-only checks"
+	// ReviewNotesHeading holds the notes a ticket hands to the mock review.
+	ReviewNotesHeading = "Notes for the mock review"
 
 	historyMarker = " [history]"
 )
@@ -23,6 +25,7 @@ const (
 var optionalSections = []string{
 	IterationSummaryHeading, StoriesHeading,
 	SpecDeviationsHeading, PersonOnlyChecksHeading, ResultsHeading,
+	ReviewNotesHeading,
 }
 
 // IsOptionalSection reports whether heading is on optionalSections.

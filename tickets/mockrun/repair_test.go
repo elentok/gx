@@ -20,6 +20,37 @@ import (
 
 var errProofsAccepted = errors.New("the proofs were accepted")
 
+// The removed part is also listed by a later ticket, and has an old result line
+// on this one.
+func TestRepair_ARemovedPartNeitherWaitsForALaterTicketNorNeedsAFreshResult(t *testing.T) {
+	t.Parallel()
+	p := newProject(t)
+	testutil.WriteFile(t, p.projectDir(), "demo/mocks/01.html", writableMock)
+	check := "# T\n\n## Mock check\n\n- " + p.mock + ", down, 390px, parts: "
+	testutil.WriteFile(t, p.epic, "issues/02-t.md", "---\nid: \"02\"\nstatus: claimed\ntype: implement\n---\n"+check+"pill\n")
+	testutil.WriteFile(t, p.epic, "issues/03-l.md", "---\nid: \"03\"\nstatus: open\ntype: implement\nblocked_by: [\"02\"]\n---\n"+check+"strip\n")
+	p.approveRemoval(t, "down | strip")
+	ids, err := mockresults.CurrentIDs(p.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The check left the later part out, so the pill's hash says so.
+	pill := mockresults.Result{
+		File: p.mock, State: "down", Width: "390", Part: "pill", Verdict: "fail", Note: "pill border-radius",
+		Binding: "web:" + ids.Web, MockHash: mockresults.Hashes{}.Of(p.mock, "down", false, []string{"strip"}),
+	}
+	strip := pill
+	strip.Part, strip.Note, strip.MockHash = "strip", "strip color", "old"
+	raw := read(t, p.ticket)
+	testutil.WriteFile(t, p.epic, "issues/02-t.md", raw+"\n## Mock results\n\n"+strip.Line()+"\n"+pill.Line()+"\n")
+
+	err = p.repair("ticket demo:map/05", tickets.Ticket{Status: "done"})
+
+	if !errors.Is(err, errProofsAccepted) {
+		t.Errorf("repair = %v, want the proofs accepted", err)
+	}
+}
+
 // recordFail gives the ticket a fresh fail of state "down", part "pill".
 func (p project) recordFail(t *testing.T) {
 	t.Helper()

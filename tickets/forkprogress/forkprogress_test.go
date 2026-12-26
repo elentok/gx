@@ -4,8 +4,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/elentok/gx/tickets/ticketlog"
 )
 
 const (
@@ -66,66 +64,49 @@ func TestProgress_ThreeLinkChain(t *testing.T) {
 	second := mustAccept(t, in) // link 1: no progress, plan allows it once
 	second.Inherited, second.Linked = []string{cardFailed}, linked
 	in2 := Input{Parent: second, Unsettled: []string{cardFailed}, Body: plan}
-	mustRefuse(t, in2, "gx tickets ask") // link 2: no progress again
-	in2.Unsettled = nil                  // link 2 settled the state instead
+	// link 2: no progress again
+	in2.Addr = "p:e/02a1"
+	mustRefuse(t, in2, `gx tickets mock hand-over p:e/02a1 mock-review --note "<text>"`)
+	if _, err := Check(in2); strings.Contains(err.Error(), "gx tickets ask") {
+		t.Errorf("refusal still names gx tickets ask: %v", err)
+	}
+	in2.Unsettled = nil // link 2 settled the state instead
 	third := mustAccept(t, in2)
 	if third.NoProgress != 0 {
 		t.Fatalf("NoProgress = %d, want 0 after a settled link", third.NoProgress)
 	}
 }
 
-// forkAnswer is a fork-chain question (seq) and its answer (seq+1).
-func forkAnswer(seq int, choice, source string, at time.Time) []ticketlog.LogEvent {
-	block := "type: options\nfork: chain\noptions:\n- id: approve\n  label: Approve\n- id: reach\n  label: Reach\n"
-	return []ticketlog.LogEvent{
-		{Seq: seq, Type: ticketlog.EventPauseQuestion, Summary: "stuck", Block: block},
-		{Seq: seq + 1, TS: at, Type: ticketlog.EventPauseAnswer, Question: seq, Source: source, Choice: choice},
+func TestMayHandToReview(t *testing.T) {
+	stuckOnce := inheriting()
+	stuckOnce.NoProgress = 1
+	for name, tc := range map[string]struct {
+		marker    Marker
+		unsettled []string
+		want      bool
+	}{
+		"no progress and every inherited state unsettled": {stuckOnce, []string{cardFailed, "a.html|x"}, true},
+		"no marker":                     {Marker{}, []string{cardFailed}, false},
+		"the last link made progress":   {inheriting(), []string{cardFailed}, false},
+		"an inherited state is settled": {stuckOnce, []string{"a.html|x"}, false},
+	} {
+		if got := tc.marker.MayHandToReview(tc.unsettled); got != tc.want {
+			t.Errorf("%s: MayHandToReview = %v, want %v", name, got, tc.want)
+		}
+	}
+	if got, want := HandToReviewCommand("p:e/02a"), `gx tickets mock hand-over p:e/02a mock-review --note "<text>"`; got != want {
+		t.Errorf("HandToReviewCommand = %q, want %q", got, want)
 	}
 }
 
-func stuck(events []ticketlog.LogEvent) Input {
-	p := inheriting()
-	p.NoProgress = 1
-	return Input{Parent: p, Unsettled: []string{cardFailed}, Body: "# fork\n", Events: events}
-}
-
-func TestProgress_AnswersResetOrUnlock(t *testing.T) {
-	later := linked.Add(time.Hour)
-	t.Run("a web approval resets the count", func(t *testing.T) {
-		m := mustAccept(t, stuck(forkAnswer(1, OptionApprove, ticketlog.SourceWeb, later)))
-		if m.NoProgress != 0 || m.Answer != 1 {
-			t.Fatalf("marker = %+v, want count 0 and answer 1", m)
-		}
-	})
-	t.Run("an approval from the tui does not reset", func(t *testing.T) {
-		mustRefuse(t, stuck(forkAnswer(1, OptionApprove, ticketlog.SourceTUI, later)), "gx tickets ask")
-	})
-	t.Run("a reach answer from web unlocks one link", func(t *testing.T) {
-		m := mustAccept(t, stuck(forkAnswer(1, OptionReach, ticketlog.SourceWeb, later)))
-		if m.NoProgress != 2 || m.Answer != 1 {
-			t.Fatalf("marker = %+v, want count 2 and answer 1", m)
-		}
-	})
-	t.Run("a reach answer from the tui unlocks", func(t *testing.T) {
-		mustAccept(t, stuck(forkAnswer(1, OptionReach, ticketlog.SourceTUI, later)))
-	})
-	t.Run("a second add on the same answer is refused", func(t *testing.T) {
-		in := stuck(forkAnswer(1, OptionReach, ticketlog.SourceWeb, later))
-		in.Parent.Answer = 1
-		mustRefuse(t, in, "gx tickets ask")
-	})
-	t.Run("a cli answer unlocks nothing", func(t *testing.T) {
-		mustRefuse(t, stuck(forkAnswer(1, OptionReach, ticketlog.SourceCLI, later)), "gx tickets ask")
-	})
-	t.Run("an answer older than the last link unlocks nothing", func(t *testing.T) {
-		mustRefuse(t, stuck(forkAnswer(1, OptionReach, ticketlog.SourceWeb, linked.Add(-time.Hour))), "gx tickets ask")
-	})
-}
-
 func TestProgress_MarkerRoundTrip(t *testing.T) {
-	m := Marker{Inherited: []string{cardFailed, "a.html|x"}, NoProgress: 2, Answer: 5, Linked: linked, OpenDifferences: true}
-	got := Parse("# t\n\n## Fork progress\n\n" + Section(m))
-	if strings.Join(got.Inherited, ",") != strings.Join(m.Inherited, ",") || got.NoProgress != 2 || got.Answer != 5 || !got.Linked.Equal(linked) || !got.OpenDifferences {
+	m := Marker{Inherited: []string{cardFailed, "a.html|x"}, NoProgress: 2, Linked: linked, OpenDifferences: true}
+	if strings.Contains(Section(m), "answer") {
+		t.Errorf("section still writes an answer line:\n%s", Section(m))
+	}
+	// A marker written before the chain question was removed has an answer line.
+	got := Parse("# t\n\n## Fork progress\n\n" + Section(m) + "- answer: 5\n")
+	if strings.Join(got.Inherited, ",") != strings.Join(m.Inherited, ",") || got.NoProgress != 2 || !got.Linked.Equal(linked) || !got.OpenDifferences {
 		t.Fatalf("got %+v, want %+v", got, m)
 	}
 }

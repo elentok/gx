@@ -23,13 +23,17 @@ func RemovesPart(q ticketlog.Question) (state, part string, ok bool) {
 // RemovalAnswered reports whether the Person approved a question of events that
 // removes part from state. An answer another removal used still counts.
 func RemovalAnswered(events []ticketlog.LogEvent, state, part string) bool {
+	return state != "" && part != "" && unitRemovalAnswered(events, state+" | "+part)
+}
+
+// unitRemovalAnswered is RemovalAnswered for a whole unit key.
+func unitRemovalAnswered(events []ticketlog.LogEvent, unit string) bool {
 	return slices.ContainsFunc(ticketlog.Rounds(events), func(r ticketlog.PauseRound) bool {
 		if r.End == nil || r.End.Type != ticketlog.EventPauseAnswer {
 			return false
 		}
 		q := ticketlog.QuestionOfEvent(r.Question)
-		s, p, ok := RemovesPart(q)
-		return ok && s == state && p == part && approves(q, *r.End) && fromPerson(*r.End)
+		return q.Unit == unit && approves(q, *r.End) && fromPerson(*r.End)
 	})
 }
 

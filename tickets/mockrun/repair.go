@@ -19,7 +19,6 @@ import (
 	"github.com/elentok/gx/tickets/mockresults"
 	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/schema"
-	"github.com/elentok/gx/tickets/ticketlog"
 )
 
 // RepairOptions are one repair of a stored mock state. TicketPath, ProjectDir,
@@ -46,13 +45,13 @@ func Repair(ctx context.Context, o RepairOptions, d Deps) error {
 		return err
 	}
 	compared := stateHash(mock, o.State)
-	differences, measured, err := o.differences(mock)
-	if err != nil {
-		return err
-	}
 	epicDir := filepath.Dir(filepath.Dir(o.TicketPath))
 	epic := tickets.LoadEpicAt(epicDir).Tickets
 	removed, err := o.removedParts(epic, mock)
+	if err != nil {
+		return err
+	}
+	differences, measured, err := o.differences(mock, removed)
 	if err != nil {
 		return err
 	}
@@ -193,50 +192,53 @@ func (o RepairOptions) checkLaterParts(mock string) error {
 }
 
 // laterParts are the parts of the state still to be built, and what builds them.
+// Nothing builds a removed part, whatever still lists it.
 func (o RepairOptions) laterParts(mock string) (builder string, parts []string, err error) {
 	all, ofEpics, err := mocklater.ByBuilder(o.TicketPath)
 	if err != nil {
 		return "", nil, err
 	}
+	removals, err := mockapprovals.RemovalsFor(o.TicketPath)
+	if err != nil {
+		return "", nil, err
+	}
 	key := mocklater.StateKey{File: mock, State: o.State}
-	if parts = ofEpics[key]; len(parts) > 0 {
+	toBuild := func(listed []string) []string {
+		return slices.DeleteFunc(slices.Clone(listed), func(part string) bool {
+			return removals.Part(mockreview.Screen{File: mock, State: o.State}, part)
+		})
+	}
+	if parts = toBuild(ofEpics[key]); len(parts) > 0 {
 		return "a later unfinished epic", parts, nil
 	}
-	return "a later open ticket", all[key], nil
+	return "a later open ticket", toBuild(all[key]), nil
 }
 
 // removedParts says of a part of the state whether a Person's answer removes it:
 // one on a ticket of the epic, or "Keep the build" on the missing part in the
 // mock review.
 func (o RepairOptions) removedParts(epic []tickets.Ticket, mock string) (func(part string) bool, error) {
-	review, err := mockreview.Load(filepath.Dir(filepath.Dir(o.TicketPath)))
+	removals, err := mockapprovals.LoadRemovals(filepath.Dir(filepath.Dir(o.TicketPath)), epic)
 	if err != nil {
 		return nil, err
 	}
-	var logs [][]ticketlog.LogEvent
-	for _, t := range epic {
-		events, err := ticketlog.ReadLog(t.Path)
-		if err != nil {
-			return nil, err
-		}
-		logs = append(logs, events)
-	}
 	return func(part string) bool {
-		kept := slices.ContainsFunc(review.Approvals, func(a mockreview.Approval) bool {
-			return a.Screen.File == mock && a.Screen.State == o.State && a.Part == part &&
-				a.Property == "part" && a.BuiltValue == "absent"
-		})
-		return kept || slices.ContainsFunc(logs, func(events []ticketlog.LogEvent) bool {
-			return mockapprovals.RemovalAnswered(events, o.State, part)
-		})
+		return removals.Part(mockreview.Screen{File: mock, State: o.State}, part)
 	}, nil
 }
 
 // differences are every difference of the state's recorded result, which must be
-// fresh on every line, each as an approval of it names it. measured are the
-// parts with a pass or a fail. It runs after checkLaterParts, so no part is left
-// out of the state's hash.
-func (o RepairOptions) differences(mock string) (found []mockapprovals.Approval, measured []string, err error) {
+// fresh on every line but a removed part's, each as an approval of it names it.
+// measured are the parts with a pass or a fail. It runs after checkLaterParts,
+// so only a removed part can be left out of the state's hash.
+func (o RepairOptions) differences(
+	mock string, removed func(part string) bool,
+) (found []mockapprovals.Approval, measured []string, err error) {
+	later, err := mocklater.ForPath(o.TicketPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	leftOut := later[mocklater.StateKey{File: mock, State: o.State}]
 	raw, err := os.ReadFile(o.TicketPath)
 	if err != nil {
 		return nil, nil, err
@@ -249,13 +251,13 @@ func (o RepairOptions) differences(mock string) (found []mockapprovals.Approval,
 	fresh := false
 	for line := range strings.Lines(schema.Section(schema.ParseBody(string(raw)), mockresults.Heading)) {
 		r, ok := mockresults.ParseLine(line)
-		if !ok || r.Terminal() || r.File != mock || r.State != o.State {
+		if !ok || r.Terminal() || r.File != mock || r.State != o.State || removed(r.Part) {
 			continue
 		}
-		if r.MockHash != hashes.Of(mock, o.State, false, nil) {
+		if r.MockHash != hashes.Of(mock, o.State, false, leftOut) {
 			return nil, nil, fmt.Errorf("repair refused: state %q changed in the stored mock since the compare: run `gx tickets mock check`", o.State)
 		}
-		fresh = r.Fresh(ids, hashes, nil)
+		fresh = r.Fresh(ids, hashes, leftOut)
 		if !fresh {
 			break
 		}

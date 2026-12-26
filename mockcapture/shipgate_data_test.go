@@ -64,9 +64,9 @@ func TestShipGate_37dNamesFontFamilyGap(t *testing.T) {
 			continue
 		}
 		if !slices.ContainsFunc(c.Expect, func(f shipGateFinding) bool {
-			return f.Part == "reason" && f.Property == "child-count"
+			return f.Part == "reason" && f.Property == "code[1] element"
 		}) {
-			t.Error("37d lost its reason/child-count expectation")
+			t.Error("37d lost its reason/code[1] element expectation")
 		}
 		i := slices.IndexFunc(c.KnownGap, func(g shipGateGap) bool {
 			return g.Part == "reason" && g.Property == "font-family"

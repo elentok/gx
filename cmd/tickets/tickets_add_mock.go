@@ -12,8 +12,9 @@ import (
 	"github.com/elentok/gx/mockapprovals"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/forkprogress"
+	"github.com/elentok/gx/tickets/mockmisses"
+	"github.com/elentok/gx/tickets/mockresults"
 	"github.com/elentok/gx/tickets/schema"
-	"github.com/elentok/gx/tickets/ticketlog"
 )
 
 // NoMockCheckFlag is add's flag that keeps a child from taking the original's
@@ -56,6 +57,28 @@ func findForkParent(d Deps, epicPath, parent string) (*forkParent, error) {
 		return nil, err
 	}
 	return &forkParent{filepath.Dir(abs), cwd, addr, matches[0], ticketref.LogReader(config.DirsFrom(d.Env.Env), cwd)}, nil
+}
+
+// refuseHandedStates fails when the fork body lists a mock state its parent
+// handed to the mock review, which would start the chain again. It runs also
+// with --no-mock-check.
+func refuseHandedStates(d Deps, epicPath, parent, body string) error {
+	fp, err := findForkParent(d, epicPath, parent)
+	if err != nil || fp == nil {
+		return err
+	}
+	raw, err := os.ReadFile(fp.path)
+	if err != nil {
+		return err
+	}
+	handed := mockresults.HandedToReview(string(raw))
+	for _, u := range mockmisses.Units(fp.projectDir, body) {
+		if handed[u.File+"|"+u.State] {
+			return fmt.Errorf("the `## Mock check` section lists %s, %s, which ticket %s handed to the mock review: remove that line",
+				u.File, u.State, parent)
+		}
+	}
+	return nil
 }
 
 // forkLink is what a fork add found out before it made the child.
@@ -138,12 +161,8 @@ func checkForkProgress(d Deps, epicPath, parent, body string, openDifferences bo
 	if err != nil {
 		return nil, err
 	}
-	events, err := ticketlog.ReadLog(fp.path)
-	if err != nil {
-		return nil, err
-	}
 	marker, err := forkprogress.Check(forkprogress.Input{
-		Parent: forkprogress.Parse(string(raw)), Unsettled: unsettled, Body: body, Events: events,
+		Addr: fp.addr.String(), Parent: forkprogress.Parse(string(raw)), Unsettled: unsettled, Body: body,
 	})
 	if err != nil {
 		return nil, err

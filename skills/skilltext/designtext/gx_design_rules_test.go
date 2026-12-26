@@ -1,4 +1,4 @@
-package skilltext
+package designtext
 
 import (
 	"io/fs"
@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 )
-
-func collapseSpace(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 func TestStartDesignHoldsActionableFormOnce(t *testing.T) {
 	startDesign := collapseSpace(readFile(t, "gx-start-design/SKILL.md"))
@@ -929,28 +927,6 @@ func TestGxGrillingSpendCard(t *testing.T) {
 		"`gx usage refresh`", "`gx usage summary`", "percent **used**", "100 minus used",
 		"harness that will do the spending",
 		"unknown and why", "there is none", "Do not send the card until")
-}
-
-func sectionAfter(t *testing.T, text, start, end string) string {
-	t.Helper()
-	i := strings.Index(text, collapseSpace(start))
-	if i < 0 {
-		t.Fatalf("no section starting %q", start)
-	}
-	sec := text[i:]
-	if j := strings.Index(sec[len(start):], collapseSpace(end)); j >= 0 {
-		sec = sec[:len(start)+j]
-	}
-	return sec
-}
-
-func requirePhrases(t *testing.T, name, text string, wants ...string) {
-	t.Helper()
-	for _, want := range wants {
-		if !strings.Contains(text, collapseSpace(want)) {
-			t.Errorf("%s lacks %q", name, want)
-		}
-	}
 }
 
 func TestInitiativeSkillText(t *testing.T) {

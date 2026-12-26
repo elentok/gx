@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/server/mockreview"
 	"github.com/elentok/gx/server/servertest"
 	wirereview "github.com/elentok/gx/server/wire/mockreview"
 	"github.com/elentok/gx/tickets/mockresults"
@@ -108,6 +109,47 @@ func read(t *testing.T, h *servertest.Harness) wirereview.Review {
 	return got
 }
 
+func TestRead_ListsTheOpenDifferencesBeforeAnyGroup(t *testing.T) {
+	t.Parallel()
+	screen := reviewdata.Screen{File: "/mocks/m.html", State: "open", Width: "390"}
+	title := reviewdata.Difference{Part: "title", Property: "color", MockValue: "red", BuiltValue: "blue"}
+	approved := reviewdata.Difference{Part: "title", Property: "width", MockValue: "8px", BuiltValue: "9px"}
+	measured := func(box float64) func(*reviewdata.Data) {
+		return func(d *reviewdata.Data) {
+			moved := title
+			moved.MockBox, moved.BuiltPicture = reviewdata.Box{Width: box}, "built.png"
+			d.SetMeasurement(reviewdata.Measurement{GroupScreen: reviewdata.GroupScreen{
+				Screen: screen, Differences: []reviewdata.Difference{moved, approved},
+			}})
+			d.Approvals = []reviewdata.Approval{{
+				Screen: screen, Part: approved.Part, Property: approved.Property,
+				MockValue: approved.MockValue, BuiltValue: approved.BuiltValue,
+			}}
+		}
+	}
+	h, epicDir := reviewEpicAt(t, servertest.TicketOpts{
+		Sections: "## Mock check\n\n- " + screen.File + ", open, 390px, parts: title\n",
+	}, measured(1))
+	want := []wirereview.OpenScreen{{
+		File: screen.File, State: "open", Width: "390",
+		Differences: []wirereview.OpenDifference{{
+			ID: mockreview.DifferenceID(title), Part: "title", Property: "color", MockValue: "red", BuiltValue: "blue",
+		}},
+	}}
+
+	first := read(t, h)
+	if first.State != wirereview.StateNone || !reflect.DeepEqual(first.Open, want) || want[0].Differences[0].ID == "" {
+		t.Errorf("state %q, open = %+v, want none, %+v", first.State, first.Open, want)
+	}
+
+	if err := reviewdata.Update(epicDir, func(d *reviewdata.Data) error { measured(2)(d); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, h).Open; !reflect.DeepEqual(got, want) {
+		t.Errorf("open after the second run = %+v, want %+v", got, want)
+	}
+}
+
 func TestRead_ReturnsEveryPartOfTheLastRound(t *testing.T) {
 	t.Parallel()
 	h := reviewEpic(t, waiting, seedFullReview)
@@ -195,6 +237,58 @@ func TestRead_ShowsTheMockOfAScreenThatDidNotOpen(t *testing.T) {
 	}
 	if cfg, err := png.DecodeConfig(bytes.NewReader(data)); err != nil || cfg.Width != 90 {
 		t.Errorf("width = %d, %v, want 90", cfg.Width, err)
+	}
+}
+
+func TestRead_ReturnsBothPicturesOfAPartTheMockCannotShow(t *testing.T) {
+	t.Parallel()
+	unshown := reviewdata.GroupScreen{Screen: closedScreen, Unshown: []reviewdata.UnshownPart{{Part: "title", Why: "hidden"}}}
+	h, epicDir := reviewEpicAt(t, waiting, func(d *reviewdata.Data) {
+		seedFullReview(d)
+		d.Rounds[1].Groups[1].Screens = []reviewdata.GroupScreen{unshown}
+		d.Measurements = append(d.Measurements, reviewdata.Measurement{
+			GroupScreen: unshown,
+			MockSize:    reviewdata.Size{Width: 90, Height: 10}, BuiltSize: reviewdata.Size{Width: 80, Height: 11},
+		})
+	})
+	mockName, buildName := mockresults.PictureUnit{
+		TicketPath: filepath.Join(epicDir, "issues", "01-mock-review.md"),
+		File:       closedScreen.File, State: closedScreen.State, Width: closedScreen.Width,
+	}.Names()
+	writePicture(t, epicDir, mockName, 90, 10)
+	writePicture(t, epicDir, buildName, 80, 11)
+
+	screen := read(t, h).Groups[1].Screens[0]
+
+	if screen.Failed || screen.Mock == nil || screen.Built == nil {
+		t.Fatalf("screen = %+v, want not failed, with both pictures", screen)
+	}
+	for url, width := range map[string]int{screen.Mock.URL: 90, screen.Built.URL: 80} {
+		data, err := h.Client.Tickets.MockReviewPicture(t.Context(), url)
+		if err != nil {
+			t.Errorf("%s: %v", url, err)
+			continue
+		}
+		if cfg, err := png.DecodeConfig(bytes.NewReader(data)); err != nil || cfg.Width != width {
+			t.Errorf("%s: width = %d, %v, want %d", url, cfg.Width, err, width)
+		}
+	}
+}
+
+func TestRead_ReturnsTheBuildAgentsNote(t *testing.T) {
+	t.Parallel()
+	h := reviewEpic(t, waiting, func(d *reviewdata.Data) {
+		seedFullReview(d)
+		d.Rounds[1].Groups[1].Screens[0].Note = "open the panel first"
+	})
+
+	got := read(t, h).Groups
+
+	if note := got[1].Screens[0].Note; note != "open the panel first" {
+		t.Errorf("note = %q, want the stored one", note)
+	}
+	if note := got[0].Screens[0].Note; note != "" {
+		t.Errorf("note = %q, want none", note)
 	}
 }
 

@@ -25,6 +25,8 @@ type AddOptions struct {
 	Note        string
 	PNGs        []string // a pass: the mock shot, then the built shot
 	Terminal    bool
+	// Unshowable marks an unchecked terminal result as one the mock cannot show.
+	Unshowable bool
 	// Approved reports whether a backed approval covers one difference of a
 	// fail. A verify ticket reads it to settle a row; nil approves nothing.
 	Approved ApprovedFunc
@@ -85,6 +87,9 @@ func (o AddOptions) check(body string, verify bool) (Result, error) {
 	if o.Terminal && mockmisses.HoldsWebStates(r.File) {
 		return r, fmt.Errorf("--terminal is refused: mock %s holds web states, so run `gx tickets mock check`", r.File)
 	}
+	if err := o.checkMark(); err != nil {
+		return r, err
+	}
 	switch o.Verdict {
 	case "pass":
 		if err := o.checkPass(); err != nil {
@@ -114,7 +119,25 @@ func (o AddOptions) check(body string, verify bool) (Result, error) {
 	}
 	leftOut := later[mocklater.StateKey{File: r.File, State: r.State}]
 	r.Binding, r.MockHash, r.Note = binding(o.Terminal, ids), Hashes{}.Of(r.File, r.State, o.Terminal, leftOut), o.Note
+	if o.Unshowable {
+		r.Note = UnshowableMark + strings.TrimSpace(o.Note)
+	}
 	return r, nil
+}
+
+// checkMark keeps the unshowable mark explicit: only the flag writes it.
+func (o AddOptions) checkMark() error {
+	switch {
+	case !o.Unshowable:
+		if strings.HasPrefix(strings.TrimSpace(o.Note), strings.TrimSpace(UnshowableMark)) {
+			return fmt.Errorf("--note starts with %q, which only --unshowable writes", UnshowableMark)
+		}
+	case !o.Terminal:
+		return errors.New("--unshowable needs --terminal: `gx tickets mock check` records this for a web mock")
+	case o.Verdict != "unchecked":
+		return errors.New("--unshowable takes only --verdict unchecked")
+	}
+	return nil
 }
 
 // ListedState keeps the units of one state of a mock file, and refuses a mock or
@@ -132,7 +155,8 @@ func ListedState(units []mockmisses.Unit, file, state string) ([]mockmisses.Unit
 }
 
 // checkListed refuses a unit the ticket's "## Mock check" does not list, or a
-// part the mock's state does not hold.
+// part the mock's state does not hold, unless the result says the mock cannot
+// show it.
 func (o AddOptions) checkListed(body string, r Result) error {
 	units := mockmisses.Units(o.ProjectDir, body)
 	if len(units) == 0 {
@@ -149,11 +173,13 @@ func (o AddOptions) checkListed(body string, r Result) error {
 	if !slices.ContainsFunc(units, func(u mockmisses.Unit) bool { return slices.Contains(u.Parts, r.Part) }) {
 		return fmt.Errorf("## Mock check does not list part %q for state %q at width %s", r.Part, r.State, r.Width)
 	}
+	// The state is looked up even for an unshowable part: a whole state the mock
+	// lacks is a question for the Person.
 	parts, err := mockmisses.StateParts(r.File, r.State)
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(parts, r.Part) {
+	if !o.Unshowable && !slices.Contains(parts, r.Part) {
 		return fmt.Errorf("mock %s does not hold part %q in state %q (parts it holds: %s)", r.File, r.Part, r.State, strings.Join(parts, ", "))
 	}
 	return nil

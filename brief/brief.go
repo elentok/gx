@@ -352,13 +352,13 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 
 	start := time.Now()
 	logDir := filepath.Join(o.DataDir, "brief")
-	logFile, logPath, err := createLog(logDir, start.UTC().Format("20060102T150405.000000000")+"-"+tool.Name())
+	logFile, logPath, err := CreateLog(logDir, start.UTC().Format("20060102T150405.000000000")+"-"+tool.Name())
 	if err != nil {
 		logPath = ""
 		return fail("cannot write log: " + err.Error())
 	}
 	defer logFile.Close()
-	sweep(logDir, start)
+	Sweep(logDir, start)
 
 	branch, _ := git.CurrentBranch(dir)
 	treeID, _ := history.TreeID(dir)
@@ -722,9 +722,8 @@ func CantRun(w io.Writer, msg string) int {
 
 func cantRunLine(msg string) string { return "brief: " + msg }
 
-// createLog never reuses a name: parallel runs can start in the same
-// nanosecond, so a taken name gets a counter.
-func createLog(dir, stem string) (*os.File, string, error) {
+// CreateLog never reuses a name: parallel runs can share a nanosecond.
+func CreateLog(dir, stem string) (*os.File, string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, "", err
 	}

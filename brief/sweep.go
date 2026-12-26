@@ -10,8 +10,7 @@ import (
 
 const Retention = 14 * 24 * time.Hour
 
-// LockFile takes an exclusive lock on the file at path, creating it, until
-// unlock is called.
+// LockFile creates and exclusively locks the file at path until unlock.
 func LockFile(path string) (unlock func(), err error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
@@ -24,9 +23,8 @@ func LockFile(path string) (unlock func(), err error) {
 	return func() { f.Close() }, nil
 }
 
-// sweep removes logs and index files older than Retention. Errors are
-// ignored: a failed sweep must never fail a run.
-func sweep(logDir string, now time.Time) {
+// Sweep removes logs and index files past Retention, ignoring errors.
+func Sweep(logDir string, now time.Time) {
 	cutoff := now.Add(-Retention)
 	entries, err := os.ReadDir(logDir)
 	if err != nil {

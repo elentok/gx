@@ -18,7 +18,7 @@ import (
 )
 
 func newTicketsMockReviewCmd(d Deps) *cobra.Command {
-	var jsonOut bool
+	var jsonOut, open bool
 	cmd := &cobra.Command{
 		Use:   "review <project:epic>",
 		Short: "read an epic's mock review",
@@ -28,11 +28,35 @@ func newTicketsMockReviewCmd(d Deps) *cobra.Command {
 				func(ctx context.Context, cl *apiclient.Client) (mockreview.Review, error) {
 					return cl.Tickets.MockReview(ctx, args[0])
 				},
-				printMockReview)
+				func(w io.Writer, r mockreview.Review) error {
+					if open {
+						return printOpenDifferences(w, r)
+					}
+					return printMockReview(w, r)
+				})
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit structured JSON instead of human-readable text")
+	cmd.Flags().BoolVar(&open, "open", false, "print the open differences per screen, with the ids mock groups takes")
 	return cmd
+}
+
+func printOpenDifferences(w io.Writer, r mockreview.Review) error {
+	if len(r.Open) == 0 {
+		_, err := fmt.Fprintln(w, "no open differences")
+		return err
+	}
+	for _, s := range r.Open {
+		if _, err := fmt.Fprintf(w, "%s  %s  %spx\n", s.File, s.State, s.Width); err != nil {
+			return err
+		}
+		for _, d := range s.Differences {
+			if _, err := fmt.Fprintf(w, "  %s  %s  %s  mock %q  built %q\n", d.ID, d.Part, d.Property, d.MockValue, d.BuiltValue); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func printMockReview(w io.Writer, r mockreview.Review) error {

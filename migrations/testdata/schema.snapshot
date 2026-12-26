@@ -161,6 +161,7 @@ struct mockreview.GroupScreen
   Differences []mockreview.Difference json:"differences,omitempty"
   NotOpened bool json:"not_opened,omitempty"
   Unshown []mockreview.UnshownPart json:"unshown,omitempty"
+  Note string json:"note,omitempty"
 struct mockreview.Screen
   File string json:"file"
   State string json:"state"

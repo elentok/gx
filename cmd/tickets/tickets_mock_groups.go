@@ -9,7 +9,6 @@ import (
 	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/server/mockreview"
 	gxtickets "github.com/elentok/gx/tickets"
-	reviewdata "github.com/elentok/gx/tickets/mockreview"
 
 	"github.com/spf13/cobra"
 )
@@ -22,7 +21,8 @@ func newTicketsMockGroupsCmd(d Deps) *cobra.Command {
 		Long: "Takes the mock review ticket. --groups is a JSON array, each entry one group:\n\n" +
 			`  {"title": "", "reason": "", "recommendation": "fix" or "keep",` + "\n" +
 			`   "screens": [{"screen": {"file": "", "state": "", "width": ""},` + "\n" +
-			`     "differences": [{"part": "", "property": "", "mock_value": "", "built_value": ""}]}]}` + "\n\n" +
+			`     "differences": ["<id>"]}]}` + "\n\n" +
+			"gx tickets mock review <project:epic> --open prints the id of each open difference.\n" +
 			"The groups replace those of the current round. Each open difference they leave\n" +
 			"out goes to a group for its screen. A group with no title, another\n" +
 			"recommendation, no screens, a screen with no differences or a difference that\n" +
@@ -35,7 +35,7 @@ func newTicketsMockGroupsCmd(d Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			var groups []reviewdata.Group
+			var groups []mockreview.GivenGroup
 			if input != "" {
 				if groups, err = readGroups(d, input); err != nil {
 					return fmt.Errorf("--groups: %w", err)
@@ -52,7 +52,7 @@ func newTicketsMockGroupsCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-func readGroups(d Deps, input string) ([]reviewdata.Group, error) {
+func readGroups(d Deps, input string) ([]mockreview.GivenGroup, error) {
 	raw, err := readResolveInput(d.Stdin, input)
 	if err != nil {
 		return nil, err
@@ -60,7 +60,7 @@ func readGroups(d Deps, input string) ([]reviewdata.Group, error) {
 	dec := json.NewDecoder(strings.NewReader(raw))
 	// A misspelled field would otherwise drop what it holds.
 	dec.DisallowUnknownFields()
-	var groups []reviewdata.Group
+	var groups []mockreview.GivenGroup
 	err = dec.Decode(&groups)
 	return groups, err
 }

@@ -207,6 +207,7 @@ var requiredFiles = []string{
 	"gx-playwright-tests/SKILL.md",
 	"gx-ui-check/SKILL.md",
 	"gx-ui-check/MOCK-CHECK.md",
+	"gx-ui-check/MOCK-TERMINAL.md",
 	"gx-ui-check/FIXTURE.md",
 }
 

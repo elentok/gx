@@ -8,6 +8,9 @@ Read this before you plan a ticket that has a `## Mock check`. It adds to the "M
 - The named scenario must render every listed part. Check what the scenario seeds: a model picker
   with a newer-model row, "More models" and an effort stepper needs a scenario with more than one
   model. If it cannot render a part, add the scenario work first, never name a scenario that does not.
+- A Mock states line says how to reach its state. Put that fixture work in a ticket that blocks
+  every ticket that checks the state, and name the clicks there. That ticket sets the click list with
+  `gx tickets mock clicks <addr> --mock <file> --state <s> --clicks '<json list>'` before the check.
 - Tickets that edit one shared component are chained with `blocked_by`, not fanned out.
 - The writer fills `### Styling facts` with numbers read from the mock's CSS ([writer.md](writer.md)).
 

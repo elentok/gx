@@ -122,6 +122,62 @@ func TestFinish_AMixedStateIsUpdatedOnlyAfterTheFixes(t *testing.T) {
 	}
 }
 
+func TestCheck_AStateCoveredByAnotherScreensKeepIsUpdated(t *testing.T) {
+	t.Parallel()
+	u := newUnionEpic(t)
+	if err := reviewdata.Update(u.epic, func(d *reviewdata.Data) error {
+		d.Approve(reviewdata.Approval{
+			Screen: reviewdata.Screen{File: u.mock, State: "up", Width: "390"}, Part: keptColor.Part,
+			Property: keptColor.Property, MockValue: keptColor.MockValue, BuiltValue: keptColor.BuiltValue,
+		})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, updated := u.checkUpdates(t, keptColor, fixWidth); len(updated) != 0 {
+		t.Errorf("updated with a difference still open = %q", updated)
+	}
+	if _, updated := u.checkUpdates(t, keptColor); !slices.Equal(updated, []string{"down"}) {
+		t.Errorf("updated = %q, want down", updated)
+	}
+}
+
+func TestCheck_AKeptMissingPartOnAScreenMeasuredLaterIsUpdated(t *testing.T) {
+	t.Parallel()
+	u := newUnionEpic(t)
+	if err := reviewdata.Update(u.epic, func(d *reviewdata.Data) error {
+		approval := absentPill(u)
+		approval.Screen.State = "up"
+		d.Approve(approval)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dropped := false
+	update := func(d *mockrun.Deps) {
+		d.Repair = func(_ context.Context, _ mockcapture.Browser, req mockcapture.RepairRequest, _ io.Writer) error {
+			dropped = req.MayDrop("pill")
+			return nil
+		}
+	}
+
+	if got := u.check(t, update, pillAbsent); got.Outcome != mockreview.Clean || !dropped {
+		t.Fatalf("check = %+v, dropped pill = %v, want clean without the pill", got, dropped)
+	}
+
+	var compared []string
+	got := u.check(t, update, func(state string, parts []string) (mockcapture.Compared, error) {
+		if state == "down" {
+			compared = parts
+		}
+		return passingParts(state, parts)
+	})
+	if got.Outcome != mockreview.Clean || !slices.Equal(compared, []string{"strip"}) {
+		t.Errorf("check after the update = %+v, compared = %q, want clean with only strip", got, compared)
+	}
+}
+
 func TestFinish_AStateALaterEpicBuildsIsNotUpdated(t *testing.T) {
 	t.Parallel()
 	store, u := newStoredUnionEpic(t)

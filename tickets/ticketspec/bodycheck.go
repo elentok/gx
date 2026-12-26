@@ -24,7 +24,8 @@ type BodyChecker struct {
 	// ProjectDir and MapName place the mock files a body names.
 	ProjectDir, MapName string
 	// Canon maps a follow-up address to its canonical form.
-	Canon func(string) string
+	Canon   func(string) string
+	Removed mockmisses.Removed
 }
 
 // LoadBodies reads the manifest's entries and their bodies. Unlike
@@ -112,7 +113,7 @@ func (c BodyChecker) Check(e ManifestEntry) BodyReport {
 		from = append(from, c.Canon(addr))
 	}
 	r.Group = GroupCriteriaMisses(from, e.Body, c.Canon)
-	r.Mock = mockmisses.Misses(c.ProjectDir, c.MapName, e.Body)
+	r.Mock = mockmisses.Misses(c.ProjectDir, c.MapName, e.Body, c.Removed)
 	return r
 }
 

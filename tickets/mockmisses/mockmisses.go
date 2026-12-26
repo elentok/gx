@@ -29,11 +29,23 @@ var (
 	mockWord     = regexp.MustCompile("[^\\s`'\"(),;\\[\\]*]+")
 )
 
+// Removed reports whether a part that state of the mock file lacks is no miss.
+// width is empty for an old-form line, which gives none.
+type Removed func(file, state, width, part string) bool
+
+// AnyPart lets every missing part by. A claim uses it: the Agent finishes the
+// ticket and leaves such a part to the mock review.
+func AnyPart(_, _, _, _ string) bool { return true }
+
 // Misses reports each mock file that body's "## Mock check" and "## Mock
 // states" sections name and that does not exist, with the path it was expected
-// at. projectDir is that of the ticket holding body, and mapName the map whose
-// mocks its epic builds.
-func Misses(projectDir, mapName, body string) []string {
+// at, and each state and part those files lack. projectDir is that of the ticket
+// holding body, and mapName the map whose mocks its epic builds. A nil removed
+// lets no part by.
+func Misses(projectDir, mapName, body string, removed Removed) []string {
+	if removed == nil {
+		removed = func(_, _, _, _ string) bool { return false }
+	}
 	var misses []string
 	for _, section := range []string{mockCheckSection, mockStatesSection} {
 		var refs []string
@@ -59,7 +71,7 @@ func Misses(projectDir, mapName, body string) []string {
 				section, named, expectedMockPath(projectDir, mapName, ref)))
 		}
 		if section == mockCheckSection {
-			misses = append(misses, nameMisses(projectDir, schema.Section(body, section), files)...)
+			misses = append(misses, nameMisses(projectDir, schema.Section(body, section), files, removed)...)
 		}
 	}
 	return misses

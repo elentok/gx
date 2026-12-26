@@ -96,6 +96,25 @@ type Review struct {
 	Total    int      `json:"total"`
 	Groups   []Group  `json:"groups"`
 	Repairs  []Repair `json:"repairs"`
+	// Open is the differences nobody approved, with or without a round.
+	Open []OpenScreen `json:"open,omitempty"`
+}
+
+// OpenScreen is one screen's open differences.
+type OpenScreen struct {
+	File        string           `json:"file"`
+	State       string           `json:"state"`
+	Width       string           `json:"width"`
+	Differences []OpenDifference `json:"differences"`
+}
+
+// OpenDifference is one open difference, and the ID a group names it by.
+type OpenDifference struct {
+	ID         string `json:"id"`
+	Part       string `json:"part"`
+	Property   string `json:"property"`
+	MockValue  string `json:"mock_value"`
+	BuiltValue string `json:"built_value"`
 }
 
 // Group is the differences the Person answers together.
@@ -121,13 +140,15 @@ type UnshownPart struct {
 	Why  string `json:"why"`
 }
 
-// Screen is one screen of a group. A Failed screen has no Built: it did not
-// open, or it has Unshown parts.
+// Screen is one screen of a group. A Failed screen did not open, and has no
+// Built.
 type Screen struct {
-	File    string        `json:"file"`
-	State   string        `json:"state"`
-	Width   string        `json:"width"`
-	Failed  bool          `json:"failed"`
+	File   string `json:"file"`
+	State  string `json:"state"`
+	Width  string `json:"width"`
+	Failed bool   `json:"failed"`
+	// Note is what the build Agent wrote when handing over a screen that did not open.
+	Note    string        `json:"note,omitempty"`
 	Unshown []UnshownPart `json:"unshown,omitempty"`
 	Answer  *Answer       `json:"answer,omitempty"`
 	Mock    *Picture      `json:"mock,omitempty"`

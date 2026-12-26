@@ -416,7 +416,7 @@ func TestGxUICheckBlocksWorkersByDefault(t *testing.T) {
 		"until [ -s fx.json ]", "Resolve it before you source the fixture env", "`pages`", "`GXF_PAGE_<NAME>`", "`$GXF_PAGE_DRAFT_1`")
 	checkAnchors(t, "gx-ui-check/SKILL.md", "$GXF_WEB_COOKIE", "addCookies", "\"$GXF_PAGE_DRAFT_1\"",
 		"waitFor()", "`--raw`", "gxfixture open <scenario|pid>", "Do not print the fixture JSON just to get the URL")
-	checkAnchors(t, "gx-ui-check/MOCK-CHECK.md", "gxfixture open <scenario|pid>")
+	checkAnchors(t, "gx-ui-check/MOCK-TERMINAL.md", "gxfixture open <scenario|pid>")
 	checkAnchors(t, "gx-playwright-cli/references/running-code.md", "## Run a script file", "`--raw`")
 	checkAnchors(t, "gx-playwright-cli/SKILL.md", "(references/running-code.md#run-a-script-file)", "`require`")
 	checkAnchors(t, "gx-ui-check/SKILL.md", "(../gx-playwright-cli/references/running-code.md#run-a-script-file)", "`require`")

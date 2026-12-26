@@ -148,11 +148,11 @@ func approveMock(o *Ops, req mockapprove.Request) (wire.QueueResult, error) {
 	})
 }
 
-// checkAskKey refuses a question whose difference or unit key names nothing
-// the ticket has, or that the Person already declined. A refusal is typed and
+// checkAskKey refuses a fork-chain question, and one whose difference or unit
+// key names nothing the ticket has or that the Person already declined. A refusal is typed and
 // writes nothing.
 func checkAskKey(ref queue.TicketRef, q ticketlog.Question, events []ticketlog.LogEvent) error {
-	if q.Difference == "" && q.Unit == "" {
+	if q.Difference == "" && q.Unit == "" && !q.Fork {
 		return nil
 	}
 	body, err := os.ReadFile(ref.Ticket.Path)
@@ -170,7 +170,7 @@ func askKeyRefusal(err error) (wire.QueueResult, bool) {
 		return queue.Refusal(mockapprove.ReasonAskDeclined, err.Error()), true
 	case errors.Is(err, mockapprovals.ErrUnknownDifference), errors.Is(err, mockapprovals.ErrDifferenceWaits),
 		errors.Is(err, mockapprovals.ErrUnknownUnit), errors.Is(err, mockapprovals.ErrBothKeys),
-		errors.Is(err, mockapprovals.ErrNoPictures):
+		errors.Is(err, mockapprovals.ErrNoPictures), errors.Is(err, mockapprovals.ErrForkQuestion):
 		return queue.Refusal(mockapprove.ReasonAskKey, err.Error()), true
 	}
 	return wire.QueueResult{}, false

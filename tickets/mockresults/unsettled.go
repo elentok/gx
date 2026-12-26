@@ -3,7 +3,9 @@ package mockresults
 import (
 	"fmt"
 	"strings"
+	"time"
 
+	"github.com/elentok/gx/tickets/forkprogress"
 	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -14,8 +16,8 @@ import (
 // worktree "" means the ticket never got a worktree, so nothing can be fresh.
 // A non-empty premiseRejected sends the Agent to the Person instead of to
 // `mock add`. Only the "## Mock results" lines count, never summary text.
-func Unsettled(projectDir, addr, body, worktree, premiseRejected string, approved ApprovedFunc) string {
-	units, errMsg := unsettledUnits(projectDir, addr, body, worktree, approved)
+func Unsettled(projectDir, addr, body, worktree, premiseRejected string, approved ApprovedFunc, removed RemovedFunc) string {
+	units, errMsg := unsettledUnits(projectDir, addr, body, worktree, approved, removed)
 	if errMsg != "" {
 		return errMsg
 	}
@@ -34,13 +36,21 @@ func Unsettled(projectDir, addr, body, worktree, premiseRejected string, approve
 	if premiseRejected != "" {
 		return msg + "\nthe finish reports a rejected premise: ask the Person in one question with `gx tickets ask`, naming each unit above, that removes the units or names a target ticket"
 	}
+	var states []string
+	for _, u := range units {
+		states = append(states, u.File+"|"+u.State)
+	}
+	if forkprogress.Parse(body).MayHandToReview(states) {
+		msg += "\nevery inherited state is still unchecked, a second follow-on in a row that checked none: hand them to the mock review with `" +
+			forkprogress.HandToReviewCommand(addr) + "` before any fork"
+	}
 	return msg + "\nto finish without running these states here, fork a child ticket and hand them over with `gx tickets mock hand-over <this ticket> <child> --mock <file> --state <state>`"
 }
 
 // UnsettledCount is how many listed states (distinct mock file and state) have
 // an unchecked part, by the rule Unsettled uses. Any failure to judge counts 0.
-func UnsettledCount(projectDir, addr, body, worktree string, approved ApprovedFunc) int {
-	units, errMsg := unsettledUnits(projectDir, addr, body, worktree, approved)
+func UnsettledCount(projectDir, addr, body, worktree string, approved ApprovedFunc, removed RemovedFunc) int {
+	units, errMsg := unsettledUnits(projectDir, addr, body, worktree, approved, removed)
 	if errMsg != "" {
 		return 0
 	}
@@ -58,7 +68,7 @@ type unsettledUnit struct {
 
 // unsettledUnits lists the parts that are not checked; errMsg is set when the
 // tree cannot be read.
-func unsettledUnits(projectDir, addr, body, worktree string, approved ApprovedFunc) (units []unsettledUnit, errMsg string) {
+func unsettledUnits(projectDir, addr, body, worktree string, approved ApprovedFunc, removed RemovedFunc) (units []unsettledUnit, errMsg string) {
 	if exempt, err := NoFixture(projectDir); err == nil && exempt {
 		return nil, ""
 	}
@@ -74,6 +84,9 @@ func unsettledUnits(projectDir, addr, body, worktree string, approved ApprovedFu
 		if handed[s.File+"|"+s.State] || s.Unreachable {
 			continue
 		}
+		if removed != nil && removed(mockreview.Screen{File: s.File, State: s.State, Width: s.Width}, s.Part) {
+			continue
+		}
 		if reason := reasonUnsettled(s, worktree == "", body, approved); reason != "" {
 			units = append(units, unsettledUnit{s, reason})
 		}
@@ -85,12 +98,29 @@ func unsettledUnits(projectDir, addr, body, worktree string, approved ApprovedFu
 // <state>" that marks a state as moved to another ticket, which then owns it.
 const HandedPrefix = "- handed to "
 
-// HandedStates is the set of "<file>|<state>" keys body hands to other tickets.
+// ReviewTarget stands in the place of <addr> on a handed line of a state that
+// waits for the mock review.
+const ReviewTarget = "mock-review"
+
+// ReviewNotesHeading is the section that holds the notes of those hand-overs.
+const ReviewNotesHeading = schema.ReviewNotesHeading
+
+// HandedStates is the set of "<file>|<state>" keys body hands away, to another
+// ticket or to the mock review.
 func HandedStates(body string) map[string]bool {
+	return handedStates(body, func(string) bool { return true })
+}
+
+// HandedToReview is the part of HandedStates that waits for the mock review.
+func HandedToReview(body string) map[string]bool {
+	return handedStates(body, func(to string) bool { return to == ReviewTarget })
+}
+
+func handedStates(body string, keep func(to string) bool) map[string]bool {
 	out := map[string]bool{}
 	for line := range strings.Lines(schema.Section(body, Heading)) {
 		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), HandedPrefix); ok {
-			if f := strings.Split(rest, " | "); len(f) == 3 {
+			if f := strings.Split(rest, " | "); len(f) == 3 && keep(f[0]) {
 				out[f[1]+"|"+strings.TrimSpace(f[2])] = true
 			}
 		}
@@ -98,19 +128,68 @@ func HandedStates(body string) map[string]bool {
 	return out
 }
 
+// ReviewNote is the newest note body holds for a hand-over of (file, state) to
+// the mock review, and the time of that hand-over. ok is false with none.
+func ReviewNote(body, file, state string) (note string, at time.Time, ok bool) {
+	var entryAt time.Time
+	var listed bool
+	var quoted []string
+	endEntry := func() {
+		if listed && !entryAt.Before(at) {
+			note, at, ok = strings.Join(quoted, "\n"), entryAt, true
+		}
+		listed, quoted = false, nil
+	}
+	for line := range strings.Lines(schema.Section(body, ReviewNotesHeading)) {
+		line = strings.TrimRight(line, "\n")
+		if stamp, found := strings.CutPrefix(line, "### "); found {
+			endEntry()
+			// An unreadable time leaves the zero one, so any dated entry beats it.
+			entryAt, _ = time.Parse(time.RFC3339, stamp)
+		} else if q, found := strings.CutPrefix(line, ">"); found {
+			quoted = append(quoted, strings.TrimPrefix(q, " "))
+		} else if line == "- "+file+" | "+state {
+			listed = true
+		}
+	}
+	endEntry()
+	return note, at, ok
+}
+
+// RemovedFunc reports whether the Person removed part from screen, which then
+// needs no result. A nil RemovedFunc removes nothing.
+type RemovedFunc = func(screen mockreview.Screen, part string) bool
+
 // ApprovedFunc reports whether a backed approval covers one difference of a fail.
 type ApprovedFunc = func(body, file, state string, d mockreview.Difference) bool
 
-// PartChecked is the one rule for a checked part: a fresh pass or a fresh fail.
-// A web fail needs no approval, as the mock review shows it. The review leaves
-// terminal states out, so a terminal fail counts only when every difference it
-// names is approved. A nil approved approves nothing.
+// UnshowableMark starts the stored note of a terminal result that
+// `mock add --unshowable` wrote.
+const UnshowableMark = "unshowable: "
+
+// InvalidMockReason starts the reason of a part the mock cannot show.
+const InvalidMockReason = "the mock part is "
+
+// PartChecked is the one rule for a checked part: a fresh pass or a fresh fail,
+// or a fresh unchecked result for a part the mock cannot show, which no Agent
+// can change. The mock review settles a web one. A web fail needs no approval,
+// as the mock review shows it. The review leaves terminal states out, so a
+// terminal fail counts only when every difference it names is approved, and a
+// terminal unshowable part needs UnshowableMark. A nil approved approves
+// nothing.
 func PartChecked(s UnitStatus, body string, approved ApprovedFunc) bool {
 	if s.Freshness != Fresh {
 		return false
 	}
 	if s.Verdict == "fail" && s.Terminal {
 		return allApproved(s, body, approved)
+	}
+	if s.Verdict == "unchecked" {
+		mark := InvalidMockReason
+		if s.Terminal {
+			mark = UnshowableMark
+		}
+		return strings.HasPrefix(s.Note, mark)
 	}
 	return s.Verdict == "pass" || s.Verdict == "fail"
 }

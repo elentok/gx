@@ -131,8 +131,9 @@ Mock checks finish without a stream of questions.
     "finished with no commits" pause, so that a check with nothing to change does not stop the epic.
 25. As a Person, I want to be asked before an approved part is removed, with the mock and the build
     side by side that zoom and pan, so that I can see what I would lose.
-26. As a Person, I want to still be asked about a broken or missing mock, a rejected ticket premise
-    and a chain of forks that makes no progress, so that real dead ends reach me.
+26. As a Person, I want to still be asked about a broken or missing mock and a rejected ticket
+    premise, and to see a screen that no ticket in a chain of forks could check in the mock review,
+    so that real dead ends reach me.
 27. As a Person, I want verify rounds not to block on screen results, so that screens are judged once
     at the end.
 
@@ -346,7 +347,8 @@ Mock checks finish without a stream of questions.
   stopped changing again, then measures. The built page and the mock page are treated the same. A
   `position: fixed` part is measured from the viewport.
 - A saved mock restores its scroll with one fixed script, and mock lint refuses any other script.
-- What counts: everything that can be seen, position included, with 1px tolerance and exact colours.
+- What counts: everything that can be seen, position included, with exact colours. The 1px
+  tolerance applies only to the part's own `box-x`, `box-y` and `scroll[n]`.
   The check compares the effective opacity of each element. Tags, wrappers and properties with no
   visible effect are ignored. Text inside a `data-mock-sample` element is skipped, wording and width;
   its font and colour still count. Data from a fixture scenario is not sample text.
@@ -382,27 +384,41 @@ Mock checks finish without a stream of questions.
 - Pictures of the mock and the build are kept for each state with a difference, in the epic's folder
   in the ticket store. They stay with the epic, also when it is archived. A later check of the same
   state replaces them.
-- A state is **checked** when each listed part has a fresh pass or a fresh fail. The finish check
-  asks for checked states only. A fail no longer blocks a finish. An unchecked or stale state still
-  does. Fork copy, hand-over, the premise-rejected question and the wrong-mock question stay.
+- A state is **checked** when each listed part has a fresh pass, a fresh fail, or a fresh
+  `unchecked` because the mock cannot show it (the stored mock lacks it, hides it or shows it
+  twice). The finish check asks for checked states only. A fail no longer blocks a finish. Any other
+  unchecked result, and a stale one, still does. Fork copy, hand-over, the premise-rejected question
+  and the missing-mock question stay.
+- A part the mock cannot show needs nothing while building: the Agent asks nothing, does not edit
+  or save the stored mock, and the mock review settles it.
 - A state that fails to open measures no part, so it is not checked and blocks the finish. The Agent
-  corrects the clicks or the build, or asks the broken-mock question. Only the end check turns such a
-  state into a group.
+  corrects the clicks or the build. When the mock file is missing or has no content, or the whole
+  screen is not in the mock, the Agent asks. A screen that a chain of forks could not check is handed
+  to the mock review (see "Follow-on tickets and pauses"). Only the end check turns a state that
+  does not open into a group.
 - The 90K context note counts unchecked states.
 
 ### Follow-on tickets and pauses
 
 - A fork that copies unchecked states stays allowed, under the existing progress rule. A link makes
-  progress when it checked at least one state it inherited.
+  progress when it checked at least one state it inherited. The first no-progress link needs a
+  `## Recovery plan` section in the child body.
+- There is no chain question. `gx tickets add --parent` refuses a second no-progress link in a row,
+  and the refusal names `gx tickets mock hand-over <from> mock-review --note "<text>"`. That command
+  hands every unsettled state to the mock review, and then the same add works (see "Hand-over" in
+  [mock-check-gate.md](mock-check-gate.md)). `gx tickets ask` refuses a `fork: chain` block.
 - A follow-on for open differences is asked for explicitly on `gx tickets add --parent` (the
   implementer names the flag). It copies the states with open differences. gx allows one per chain
   and refuses a second, telling the Agent to finish and leave the differences for the review.
 - A follow-on ticket made for open differences is adopted as done when the Agent reports it
   finished, even without the commitless mark. gx still pauses when there are uncommitted changes. A
   plain fork still pauses as before, also when it copied screen states.
-- `gx tickets ask` refuses a question block with a single-difference key, and says that differences
-  wait for the mock review. It still takes: removing an approved part, a broken or missing mock, a
-  rejected premise and a no-progress fork.
+- For a web mock, `gx tickets ask` refuses a question block with a single-difference key, and says
+  that differences wait for the mock review.
+- While building, an Agent asks a mock question only about: removing an approved part (`unit:` key),
+  a mock file that is missing or has no content, a whole screen that is not in the mock, and a
+  terminal difference. A finish that rests on a rejected premise also still asks. It asks nothing
+  about a part the mock cannot show.
 - The "remove an approved part" question card shows the mock and the build side by side, with zoom
   and pan. A repair that removes a part is refused without the Person's approving answer from the web
   or the terminal. The terminal shows the question with a note that the pictures are on the web.
@@ -452,7 +468,9 @@ Mock checks finish without a stream of questions.
   the groups. It never edits product code.
 - One group per shared cause, with a title, a short reason and a recommended answer. gx puts every
   difference the Agent left out into an extra group for its screen, with no recommendation. A screen
-  that still fails to open is its own group.
+  that still fails to open is its own group. A screen handed to the review is opened like any other.
+  The Agent reads its note first and, when the note's clicks are wrong, corrects them with
+  `gx tickets mock clicks` and checks again.
 - With no open differences and no mock repairs the ticket is done, and there is no review.
 - Otherwise the ticket pauses with a new pause reason for the mock review, in the answer class, with
   no question in the log. The epic card and ticket card say "Mock review" and offer "Review mocks".
@@ -489,11 +507,18 @@ Mock checks finish without a stream of questions.
   these three, the review ticket is done and the epic merges.
 - Reviews repeat with the same rules while something of these three remains. The Person can end them
   with "Keep the build", except for a screen that does not open.
-- A difference is the same as an earlier one only when its state, part, property, mock value and
-  built value all match, positions with 1px tolerance. Any other value is a new difference. The next
-  review, the answers kept on Retry and the approvals that "Keep the build" records use this rule, so
-  an approval stores both values. An approval written before the build has no values and matches on
-  state, part and property.
+- A "Keep the build" answer covers the same part, property (the element path), mock value and built
+  value on every screen, mock file and width of the epic. Any other value is a new difference. The
+  1px tolerance applies here only to the part's own `box-x`, `box-y` and `scroll[n]`.
+- In one review round, identical differences that no written group covers go in one group with all
+  their screens, so each is asked once.
+- Split answers: when the same difference has "Keep the build" on one screen and "Fix the build" on
+  another, over all rounds, each answer holds only for its own screen. A screen with no answer is
+  asked.
+- One shared reader of the review's approvals holds this rule, so the next review, the mock update
+  and the fork that copies only open differences follow it. An approval stores both values.
+- A ticket's `## Mock approvals` lines still match on their own mock state. An approval written
+  before the build has no values and matches on state, part and property.
 
 ### Review page
 
@@ -512,7 +537,15 @@ Mock checks finish without a stream of questions.
   answer. The list shows "Mixed" when they differ. Turning the switch off with mixed answers clears
   them.
 - For a screen that failed to open, "Keep the build" is disabled, and its line says that gx cannot
-  picture a screen that does not open.
+  picture a screen that does not open. With a hand-over note, the entry shows "The build Agent's
+  note: <note>" after gx's error.
+- A part the mock cannot show has one entry for all its screens and widths, with the mock and build
+  pictures. It has two answers. "Keep the build" is recommended, and its line says "gx stops checking
+  this part". "Fix the build" needs a note that says what to change: the note box reads "Note
+  (required): what should the build change?", the row shows "Not answered" until the box has text,
+  and the server refuses to finish the review with a blank note. The fix ticket asks for that note to
+  be done. Either answer removes the part from later checks on the screens where the mock cannot show
+  it.
 - Mock repairs are one more list entry, "Mock updates (N)": the proof, before and after pictures
   (always visible) and "Undo update". Undo marks the entry "Undone" with "Keep update" to take it
   back. It applies on "Finish review". A review may hold only mock updates; "Finish review" then works
@@ -635,8 +668,8 @@ never asserted as the program's real wording. All texts below are samples and no
   installing Slice 1, and queuing an epic.
 - The Person queues `gx:rebase-mid-implement-impl-2` first. Slice 4 holds one check ticket and has an
   epic-level `blocked_by` on that epic, because a ticket can wait only for tickets of its own epic.
-  After that epic completes, the check ticket reads its logs. It passes only if: the Agent asked no mock question while building (except before
-  removing an approved part); the Person got one grouped review (smaller later ones are fine); mock
+  After that epic completes, the check ticket reads its logs. It passes only if: the Agent asked no mock question while building (except the
+  cases listed under "Follow-on tickets and pauses"); the Person got one grouped review (smaller later ones are fine); mock
   work caused no "finished with no commits" pause; and a fix that changed only the look started no new
   verify round. If one point fails, the other epics stay unqueued until the cause is fixed. gx does
   not hold them; the Person keeps them unqueued.
@@ -776,8 +809,8 @@ Finishing, forks and questions (stories 21 to 27)
 - Flows: run catalog flows 213, 214 and 215 (question cards and the answer page).
 - CLI and server: `gx tickets set <addr> --iteration-status finished` with every listed state failed
   and unapproved exits 0; with one unchecked or stale state exits 1 and names it. A question block with
-  a single-difference key exits 1 and says it waits for the mock review. A wrong-mock, premise-rejected
-  and no-progress-fork question are accepted. The first follow-on for open differences copies those
+  a single-difference key exits 1 and says it waits for the mock review. A missing-mock and a
+  premise-rejected question are accepted, and a `fork: chain` block exits 1. The first follow-on for open differences copies those
   states; a second in the same chain exits 1. A screen-check follow-on reported finished with no
   commits is done with no pause; with uncommitted changes it pauses. A repair that removes a part is
   refused until the Person answers "yes" from the web or the terminal. A verify ticket with a failed

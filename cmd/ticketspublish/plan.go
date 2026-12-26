@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/cmd/ticketref"
+	"github.com/elentok/gx/mockapprovals"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	designslices "github.com/elentok/gx/tickets/slices"
@@ -308,6 +309,7 @@ func planPublish(epicPath, commit string, ctx *publishContext, opts publishOptio
 		ProjectDir: projectDir,
 		MapName:    scope.Design,
 		Canon:      canon,
+		Removed:    mockapprovals.RemovedIn(epicPath),
 	}
 	var epicIDs []string
 	for _, t := range epic.Tickets {

@@ -36,8 +36,8 @@ type Picture struct {
 	Size mockreview.Size
 }
 
-// Compared is the result of CompareState. The pictures are empty when no listed
-// part is valid in the mock. Beside a *StateFailure only Mock is set.
+// Compared is the result of CompareState. Beside a *StateFailure only Mock is
+// set.
 type Compared struct {
 	Parts       []ComparedPart
 	Mock, Build Picture
@@ -63,7 +63,17 @@ func CompareState(ctx context.Context, b Browser, req CompareRequest) (Compared,
 		}
 		return result, nil
 	}
-	problems, err := lookState(LookRequest{ShootRequest: ShootRequest{Parts: wanted}}, req.State, wanted, &report, read)
+	opened := false
+	problems, err := lookState(LookRequest{ShootRequest: ShootRequest{Parts: wanted}}, req.State, wanted, &report,
+		func(parts []lookPart) (lookResult, error) {
+			opened = true
+			return read(parts)
+		})
+	// A state that does not open must fail even when the mock has no part to
+	// read. Its pictures show the Person what the mock cannot.
+	if err == nil && !opened {
+		_, err = read(namedParts(wanted))
+	}
 	if err != nil {
 		var failure *StateFailure
 		if !errors.As(err, &failure) {
@@ -129,15 +139,19 @@ func openAndRead(ctx context.Context, b Browser, req CompareRequest, parts []loo
 func mockPicture(ctx context.Context, b Browser, req CompareRequest, wanted []string) (Picture, error) {
 	req.URL, req.SignIn = "about:blank", ""
 	req.State.Clicks, req.State.BuildClicks = nil, nil
-	parts := make([]lookPart, len(wanted))
-	for i, name := range wanted {
-		parts[i] = lookPart{Name: name}
-	}
-	result, err := openAndRead(ctx, b, req, parts)
+	result, err := openAndRead(ctx, b, req, namedParts(wanted))
 	if err != nil {
 		return Picture{}, err
 	}
 	return picture(result.MockPNG)
+}
+
+func namedParts(names []string) []lookPart {
+	parts := make([]lookPart, len(names))
+	for i, name := range names {
+		parts[i] = lookPart{Name: name}
+	}
+	return parts
 }
 
 func picture(data []byte) (Picture, error) {

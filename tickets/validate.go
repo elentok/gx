@@ -137,7 +137,7 @@ func collectProjectErrors(projectDir string) ([]ticketError, error) {
 			if claim, ok := slicesIx.DesignOf(epic.Name); ok {
 				mapName = claim.Design
 			}
-			for _, miss := range mockmisses.Misses(projectDir, mapName, t.Body) {
+			for _, miss := range mockmisses.Misses(projectDir, mapName, t.Body, mockmisses.AnyPart) {
 				add(t.Path, "%s", miss)
 			}
 		}

@@ -18,7 +18,8 @@ Do not read the spec. A collect ticket checks nothing itself, except the checks 
 **Lone.** The spec is `docs/specs/<epic-slug>.md`, then `<epic-dir>/spec.md`. Read only its User
 Stories and Verification sections. Read them in full. Never cut the output with `head`, `tail` or a
 line limit, and if the tool says lines were elided, read that range again. If neither file exists,
-the epic's other tickets stand in for the spec.
+the epic's other tickets stand in for the spec. A ticket whose text says not to read the spec (the
+verify of a fix) follows its own text instead.
 
 - Read the other tickets of the epic with `gx tickets show <addr>` to learn what was built. Their
   `## Spec deviations` bullets are deliberate, so do not report them as findings.
@@ -180,7 +181,8 @@ it like a finding, one of two ways, and name the choice in its table row:
   stories only, never for a Mock row.
 
 A state a verify ticket cannot reach gets a fix ticket whose `## Mock check` makes it reachable. A
-missing mock file is a finding with a fix ticket.
+missing mock file is a finding with a fix ticket. A state [handed to the mock review](SKILL.md) is
+neither.
 
 In both cases no new part repeats the same wording.
 

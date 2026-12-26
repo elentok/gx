@@ -15,13 +15,22 @@ import (
 )
 
 // StaleBuild returns a problem line when a pass cannot rest on the web build:
-// the built index.html is missing, or a file under webuiDir/src is strictly
-// newer than it. It returns "" when the build is fresh.
+// the built index.html is missing, or a non-test file under webuiDir/src is
+// strictly newer than it. It returns "" when the build is fresh.
 func StaleBuild(webuiDir string) string {
 	if reason := StaleBuildReason(webuiDir); reason != "" {
 		return reason + ": run `gx brief web-build`, then shoot the built page again"
 	}
 	return ""
+}
+
+// IsWebTestFile reports whether the file at path, under the web source folder, is
+// only for tests. Such a file is not in the built app, so a change to it neither
+// makes the build stale nor unbinds a Mock result.
+func IsWebTestFile(path string) bool {
+	name := filepath.Base(path)
+	return strings.Contains(name, ".test.") || strings.Contains(name, ".testutil.") ||
+		strings.HasSuffix(strings.TrimSuffix(name, filepath.Ext(name)), "TestKit") || name == "test-setup.ts"
 }
 
 // StaleBuildReason is StaleBuild without the advice on what to do next.
@@ -33,7 +42,7 @@ func StaleBuildReason(webuiDir string) string {
 	var newest string
 	var newestTime time.Time
 	_ = filepath.WalkDir(filepath.Join(webuiDir, "src"), func(path string, d fs.DirEntry, err error) error {
-		if err != nil || !d.Type().IsRegular() {
+		if err != nil || !d.Type().IsRegular() || IsWebTestFile(path) {
 			return nil
 		}
 		if info, err := d.Info(); err == nil && info.ModTime().After(newestTime) {

@@ -9,7 +9,7 @@
       "full": "go run . brief -C webui biome"
     },
     "guards": {
-      "full": "gx brief go-test ./sleepguard ./spawnguard ./envguard ./oldwords ./playwrightguard ./budgetguard ./sizeguard ./setstateguard ./adrguard ./skills/skilltext && scripts/webtypes-check.sh",
+      "full": "gx brief go-test ./sleepguard ./spawnguard ./envguard ./oldwords ./playwrightguard ./budgetguard ./sizeguard ./setstateguard ./adrguard ./skills/skilltext ./skills/skilltext/designtext && scripts/webtypes-check.sh",
       "changed": "gx brief go-test -run '^TestNoNewSleeps$' ./sleepguard && gx brief go-test -run '^TestNoNewSpawns$' ./spawnguard",
       "always": [
         { "command": "gx brief go-test -run '^TestNoEnvReads$' ./envguard", "files": ["**/*.go"] },
@@ -27,7 +27,7 @@
           "files": ["server/wire/**", "tygo.yaml", "webui/src/generated/**"]
         },
         {
-          "command": "gx brief go-test ./skills ./skills/skilltext",
+          "command": "gx brief go-test ./skills ./skills/skilltext ./skills/skilltext/designtext",
           "files": [
             "skills/**",
             ".claude/skills/**",

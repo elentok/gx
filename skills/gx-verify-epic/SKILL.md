@@ -90,7 +90,7 @@ A part skips this step: it runs the Verification entries in its ticket.
 
 - Run each selected flow and each CLI or server verb check from the Verification entry.
 - Drive the browser by hand only for a gap no flow covers, with text snapshots. Mock
-  states follow `MOCK-CHECK.md` (below), screenshots allowed.
+  states follow the mock check (below), screenshots allowed.
 - A harness failure (fixture crash, unrelated flow failure, stale selector) is a finding.
 - Before you write a story's line, quote its text, and name the test or check that covers it. Read
   that test or run that check; do not infer it from a file name. A required check you skipped (such
@@ -120,11 +120,13 @@ With none, skip this block: the epic verifies as before.
 
 - Check each line like a story, following
   [gx-ui-check/MOCK-CHECK.md](../gx-ui-check/MOCK-CHECK.md). For a web mock run
-  `gx tickets mock check <addr>`; a terminal mock is compared by hand
+  `gx tickets mock check <addr>`; a terminal mock is compared by hand, as
+  [gx-ui-check/MOCK-TERMINAL.md](../gx-ui-check/MOCK-TERMINAL.md) says
   ([Verified section](#verified-section)). You may repair a state as its "Web mocks" section says.
 - `unchecked` with a reason, `needs human` and a blocked precondition are for stories, not Mock rows.
 - A missing mock file, or a state you cannot reach, is a finding with a fix ticket (its
-  `## Mock check` makes it reachable).
+  `## Mock check` makes it reachable). The one exception: a state the command reports as
+  `handed to the mock review` is no finding and gets no fix ticket.
 - Screen results do not block a round. Never ask to approve a difference. A difference with no
   `## Mock approvals` line that is a build error is a finding with a fix ticket; the rest stay for
   the mock review. A kept difference does not go under `## Spec deviations`.

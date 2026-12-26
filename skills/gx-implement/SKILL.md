@@ -26,6 +26,10 @@ frontmatter (or hand it back) before doing anything else — do not begin implem
 ticket that fails validation. The flag skips the authoring-time file-overlap check, which a claimed
 ticket cannot fix.
 
+When validation fails on a missing mock file or a state that is not in the mock, ask the Person with
+`gx tickets ask` and a `unit: "<state>"` key in the `gx-question` block
+([stuck.md](stuck.md)).
+
 ## Tickets made from follow-ups
 
 A ticket with a `## Follow-ups` section: read [follow-up-tickets.md](follow-up-tickets.md) before you build.

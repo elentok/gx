@@ -2,12 +2,17 @@ package mockreview_test
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/elentok/gx/mockapprovals"
 	"github.com/elentok/gx/mockcapture"
 	"github.com/elentok/gx/server/mockreview"
+	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets/mockresults"
 	reviewdata "github.com/elentok/gx/tickets/mockreview"
 )
 
@@ -56,14 +61,18 @@ func (u unionEpic) round(t *testing.T) reviewdata.Round {
 }
 
 // colorGroup is what an agent gives: the colour difference of the down screen.
-func (u unionEpic) colorGroup() reviewdata.Group {
-	return reviewdata.Group{
+func (u unionEpic) colorGroup() mockreview.GivenGroup {
+	return mockreview.GivenGroup{
 		Title: "Pill colour", Reason: "token", Recommendation: string(reviewdata.FixBuild),
-		Screens: []reviewdata.GroupScreen{{
+		Screens: []mockreview.GivenScreen{{
 			Screen:      reviewdata.Screen{File: u.mock, State: "down", Width: "390"},
-			Differences: []reviewdata.Difference{{Part: "pill", Property: "color", MockValue: "red", BuiltValue: "blue"}},
+			Differences: []string{pillID("color", "red", "blue")},
 		}},
 	}
+}
+
+func pillID(property, mock, built string) string {
+	return mockreview.DifferenceID(reviewdata.Difference{Part: "pill", Property: property, MockValue: mock, BuiltValue: built})
 }
 
 func TestRegroup_TheCheckPutsEveryDifferenceInAScreenGroup(t *testing.T) {
@@ -79,6 +88,32 @@ func TestRegroup_TheCheckPutsEveryDifferenceInAScreenGroup(t *testing.T) {
 	reason := "gx added these differences, which no group covered. There is no recommendation."
 	if got := u.round(t).Groups[0].Reason; got != reason {
 		t.Errorf("reason = %q, want %q", got, reason)
+	}
+}
+
+func TestRegroup_AnUncoveredDifferenceOfTwoScreensIsOneGroup(t *testing.T) {
+	t.Parallel()
+	u := newUnionEpic(t)
+	u.check(t, nil, pillDiffers("14px"))
+
+	u.check(t, nil, func(state string, parts []string) (mockcapture.Compared, error) {
+		if state == "up" {
+			return colorDiffersEverywhere(state, parts)
+		}
+		return pillDiffers("14px")(state, parts)
+	})
+
+	want := []string{"g2 pill color on 2 screens []: down color up color", "g3 down at 390px []: down box-x"}
+	if got := u.groups(t); !slices.Equal(got, want) {
+		t.Fatalf("groups = %q, want %q", got, want)
+	}
+
+	if err := mockreview.Regroup(u.load(), []mockreview.GivenGroup{u.colorGroup()}); err != nil {
+		t.Fatal(err)
+	}
+	want = []string{"g4 Pill colour [fix]: down color", "g3 down at 390px []: down box-x", "g5 up at 390px []: up color"}
+	if got := u.groups(t); !slices.Equal(got, want) {
+		t.Errorf("groups with a written one = %q, want %q", got, want)
 	}
 }
 
@@ -99,6 +134,45 @@ func TestRegroup_AScreenThatFailsToOpenIsItsOwnGroup(t *testing.T) {
 	}
 }
 
+// The older note is on the higher ticket ID, so only the time can pick the newer.
+func TestRegroup_AHandedScreenThatFailsToOpenCarriesTheNewestNote(t *testing.T) {
+	t.Parallel()
+	u := newUnionEpic(t)
+	result := mockresults.Result{File: u.mock, State: "up", Width: "390", Part: "pill", Verdict: "unchecked", Binding: "tree:x"}.Line()
+	u.writeTicket(t, "04-t", "implement", "## Mock results\n\n"+result+"\n")
+	u.writeTicket(t, "05-t", "implement", "")
+	at := time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)
+	for _, h := range []struct {
+		ticket, note string
+		at           time.Time
+	}{
+		{"04-t", "click Open\n\nthen wait", at.Add(time.Hour)},
+		{"05-t", "older", at},
+	} {
+		if err := mockapprovals.HandToReview(filepath.Join(u.epic, "issues", h.ticket+".md"), []string{u.mock + "|up"}, h.note, h.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	u.check(t, nil, func(state string, parts []string) (mockcapture.Compared, error) {
+		if state == "up" {
+			return mockcapture.Compared{}, &mockcapture.StateFailure{Kind: "click", Click: "#go", Message: "gone"}
+		}
+		return passingParts(state, parts)
+	})
+
+	groups := u.round(t).Groups
+	if len(groups) != 1 || len(groups[0].Screens) != 1 {
+		t.Fatalf("groups = %+v, want one for the up screen only", groups)
+	}
+	if got := groups[0]; !strings.Contains(got.Reason, "gone") {
+		t.Errorf("reason = %q, want gx's error", got.Reason)
+	}
+	if got, want := groups[0].Screens[0].Note, "click Open\n\nthen wait"; got != want {
+		t.Errorf("note = %q, want %q", got, want)
+	}
+}
+
 // stripHidden makes the mock unable to show the down state's strip.
 func stripHidden(state string, parts []string) (mockcapture.Compared, error) {
 	got, err := passingParts(state, parts)
@@ -110,17 +184,92 @@ func stripHidden(state string, parts []string) (mockcapture.Compared, error) {
 	return got, err
 }
 
+// cannotShow makes the mock unable to show the named parts of the named states,
+// and passes everything else.
+func cannotShow(why string, parts []string, states ...string) func(string, []string) (mockcapture.Compared, error) {
+	return func(state string, listed []string) (mockcapture.Compared, error) {
+		got, err := passingParts(state, listed)
+		for i := range got.Parts {
+			if slices.Contains(parts, got.Parts[i].Name) && slices.Contains(states, state) {
+				got.Parts[i].InvalidMock = why
+			}
+		}
+		return got, err
+	}
+}
+
+// twoWidths adds a wide state beside down and up, with the strip on all four. A
+// state has one width, so each width needs its own.
+func (u unionEpic) twoWidths(t *testing.T) {
+	t.Helper()
+	var mock, check string
+	for _, s := range [][2]string{{"down", "390"}, {"wide-down", "1280"}, {"up", "390"}, {"wide-up", "1280"}} {
+		mock += fmt.Sprintf(`<section data-mock-state=%q data-mock-width=%q data-mock-scenario="s">`+
+			`<b data-mock-part="pill"></b><i data-mock-part="strip"></i></section>`+"\n", s[0], s[1])
+		check += fmt.Sprintf("- %s, %s, %spx, parts: strip, pill\n", u.mock, s[0], s[1])
+	}
+	testutil.WriteFile(t, u.epic, "mocks/01.html", mock)
+	u.writeTicket(t, "02-b", "implement", "## Mock check\n\n"+check)
+}
+
+// stateWidths are the screens of a group as "state width".
+func stateWidths(g reviewdata.Group) []string {
+	var out []string
+	for _, s := range g.Screens {
+		out = append(out, s.Screen.State+" "+s.Screen.Width)
+	}
+	return out
+}
+
+func TestRegroup_APartTheMockCannotShowIsOneGroupForAllItsScreens(t *testing.T) {
+	t.Parallel()
+	u := newUnionEpic(t)
+	u.twoWidths(t)
+
+	u.check(t, nil, cannotShow("hidden", []string{"strip"}, "down", "wide-down", "up", "wide-up"))
+
+	groups := u.round(t).Groups
+	if len(groups) != 1 {
+		t.Fatalf("groups = %q, want one", u.groups(t))
+	}
+	want := []string{"down 390", "up 390", "wide-down 1280", "wide-up 1280"}
+	if got := stateWidths(groups[0]); !slices.Equal(got, want) {
+		t.Errorf("screens = %q, want %q", got, want)
+	}
+	if got := groups[0].Recommendation; got != string(reviewdata.KeepBuild) {
+		t.Errorf("recommendation = %q, want keep", got)
+	}
+	if got, want := groups[0].Reason, "The mock part strip is hidden."; got != want {
+		t.Errorf("reason = %q, want %q", got, want)
+	}
+}
+
+func TestRegroup_TwoPartsTheMockCannotShowOnOneScreenAreTwoGroups(t *testing.T) {
+	t.Parallel()
+	u := newUnionEpic(t)
+
+	u.check(t, nil, cannotShow("missing", []string{"pill", "strip"}, "down", "up"))
+
+	want := []string{
+		"g1 The mock cannot show pill [keep]: down  up",
+		"g2 The mock cannot show strip [keep]: down",
+	}
+	if got := u.groups(t); !slices.Equal(got, want) {
+		t.Errorf("groups = %q, want %q", got, want)
+	}
+}
+
 func TestRegroup_APartTheMockCannotShowIsItsOwnGroupAgainAfterAFinish(t *testing.T) {
 	t.Parallel()
 	u := newUnionEpic(t)
-	want := []string{"g1 down at 390px: the mock cannot show strip [fix]: down"}
+	want := []string{"g1 The mock cannot show strip [keep]: down"}
 
 	u.check(t, nil, stripHidden)
 
 	if got := u.groups(t); !slices.Equal(got, want) {
 		t.Fatalf("groups = %q, want %q", got, want)
 	}
-	reason := "The mock part strip is hidden. Save the mock state again, or remove the part with a question."
+	reason := "The mock part strip is hidden."
 	if got := u.round(t).Groups[0].Reason; got != reason {
 		t.Errorf("reason = %q, want %q", got, reason)
 	}
@@ -146,7 +295,7 @@ func TestRegroup_LeftOutDifferencesGoToTheirScreenGroup(t *testing.T) {
 	u := newUnionEpic(t)
 	u.check(t, nil, pillDiffers("14px"))
 
-	if err := mockreview.Regroup(u.load(), []reviewdata.Group{u.colorGroup()}); err != nil {
+	if err := mockreview.Regroup(u.load(), []mockreview.GivenGroup{u.colorGroup()}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -166,21 +315,21 @@ func TestRegroup_RefusesABadGroup(t *testing.T) {
 	before := u.groups(t)
 
 	for name, tc := range map[string]struct {
-		change func(*reviewdata.Group)
+		change func(*mockreview.GivenGroup)
 		want   string
 	}{
-		"no title":       {func(g *reviewdata.Group) { g.Title = " " }, "title"},
-		"unknown answer": {func(g *reviewdata.Group) { g.Recommendation = "maybe" }, "recommendation"},
-		"not open":       {func(g *reviewdata.Group) { g.Screens[0].Differences[0].BuiltValue = "green" }, "not open"},
-		"listed twice": {func(g *reviewdata.Group) {
+		"no title":       {func(g *mockreview.GivenGroup) { g.Title = " " }, "title"},
+		"unknown answer": {func(g *mockreview.GivenGroup) { g.Recommendation = "maybe" }, "recommendation"},
+		"not open":       {func(g *mockreview.GivenGroup) { g.Screens[0].Differences[0] = pillID("color", "red", "green") }, "not open"},
+		"listed twice": {func(g *mockreview.GivenGroup) {
 			g.Screens[0].Differences = append(g.Screens[0].Differences, g.Screens[0].Differences[0])
 		}, "not open"},
-		"no screens":     {func(g *reviewdata.Group) { g.Screens = nil }, `"Pill colour" has no screens`},
-		"no differences": {func(g *reviewdata.Group) { g.Screens[0].Differences = nil }, `"Pill colour": down 390 has no differences`},
+		"no screens":     {func(g *mockreview.GivenGroup) { g.Screens = nil }, `"Pill colour" has no screens`},
+		"no differences": {func(g *mockreview.GivenGroup) { g.Screens[0].Differences = nil }, `"Pill colour": down 390 has no differences`},
 	} {
 		group := u.colorGroup()
 		tc.change(&group)
-		err := mockreview.Regroup(u.load(), []reviewdata.Group{group})
+		err := mockreview.Regroup(u.load(), []mockreview.GivenGroup{group})
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want one naming %q", name, err, tc.want)
 		}
@@ -200,8 +349,8 @@ func TestRegroup_ARetryKeepsTheAgentsGroupAndItsAnswerWhileItsDifferencesHold(t 
 		u.check(t, nil, pillDiffers("14px"))
 		group := u.colorGroup()
 		group.Title = "Pill position"
-		group.Screens[0].Differences = []reviewdata.Difference{{Part: "pill", Property: "box-x", MockValue: "10px", BuiltValue: "14px"}}
-		if err := mockreview.Regroup(u.load(), []reviewdata.Group{group}); err != nil {
+		group.Screens[0].Differences = []string{pillID("box-x", "10px", "14px")}
+		if err := mockreview.Regroup(u.load(), []mockreview.GivenGroup{group}); err != nil {
 			t.Fatal(err)
 		}
 		answer := reviewdata.Answer{Group: "g2", Choice: reviewdata.KeepBuild}

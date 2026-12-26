@@ -27,7 +27,7 @@ const (
 
 // behaviourReport goes into every fix ticket: gx refuses its finished report
 // without it.
-const behaviourReport = "When you report this ticket finished, add `--behaviour-changed yes|no` to `gx tickets set`. A change in what the screen does is behaviour (yes); a change in how it looks is not (no)."
+const behaviourReport = "When you report this ticket finished, add `--behaviour-changed yes|no` to `gx tickets set`. " + reviewdata.BehaviourRule
 
 // finishReview does not share save: after a finish the review no longer waits,
 // which would hide that it is already finished.
@@ -107,21 +107,12 @@ func waitOn(e tickets.Epic, ids []string) error {
 	})
 }
 
-// screenAnswer is the answer that holds for one screen of a group: its own, else
-// the group's.
-func screenAnswer(round reviewdata.Round, group string, screen reviewdata.Screen) *reviewdata.Answer {
-	if a := answerOf(round, group, &screen); a != nil {
-		return a
-	}
-	return answerOf(round, group, nil)
-}
-
 // approveKept stores every difference of a "Keep the build" answer as the
 // Person's approval.
 func approveKept(d *reviewdata.Data, round reviewdata.Round) {
 	for _, group := range round.Groups {
 		for _, s := range group.Screens {
-			if a := screenAnswer(round, group.ID, s.Screen); a == nil || a.Choice != reviewdata.KeepBuild {
+			if a := round.AnswerFor(group.ID, s.Screen); a == nil || a.Choice != reviewdata.KeepBuild {
 				continue
 			}
 			for _, diff := range s.Differences {
@@ -151,7 +142,7 @@ type fixState struct {
 // every undone repair, gives their IDs and sets each group's own on round.
 // Tickets that share a state are chained.
 func addFixTickets(e tickets.Epic, round reviewdata.Round, undone []reviewdata.Repair) ([]string, error) {
-	listed := Union(e)
+	listed := withoutUnshown(Union(e), round)
 	last := map[fixState]string{}
 	var ids []string
 	for g, group := range round.Groups {
@@ -159,7 +150,7 @@ func addFixTickets(e tickets.Epic, round reviewdata.Round, undone []reviewdata.R
 		screens := map[fixState][]reviewdata.GroupScreen{}
 		notes := map[reviewdata.Screen]string{}
 		for _, s := range group.Screens {
-			answer := screenAnswer(round, group.ID, s.Screen)
+			answer := round.AnswerFor(group.ID, s.Screen)
 			if answer == nil || answer.Choice != reviewdata.FixBuild {
 				continue
 			}
@@ -217,6 +208,24 @@ func addFixTickets(e tickets.Epic, round reviewdata.Round, undone []reviewdata.R
 	return ids, nil
 }
 
+// withoutUnshown drops from units each part the round says the mock cannot show
+// there, so no fix ticket is checked against it.
+func withoutUnshown(units []mockmisses.Unit, round reviewdata.Round) []mockmisses.Unit {
+	for i, u := range units {
+		for _, group := range round.Groups {
+			for _, s := range group.Screens {
+				if s.Screen != screenOf(u) {
+					continue
+				}
+				units[i].Parts = slices.DeleteFunc(units[i].Parts, func(part string) bool {
+					return slices.ContainsFunc(s.Unshown, func(p reviewdata.UnshownPart) bool { return p.Part == part })
+				})
+			}
+		}
+	}
+	return units
+}
+
 // undoBody is fixBody for an undone repair, which has no measured values.
 func undoBody(id string, r reviewdata.Repair) string {
 	var diffs strings.Builder
@@ -271,11 +280,31 @@ func addFixTicket(e tickets.Epic, blockers []string, body func(id string) string
 // oneLine keeps a stored value from starting a heading in the ticket body.
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-// fixBody lists the Mock check in the form mockmisses.Units reads. A screen that
-// did not open has no difference, so its parts are those listed tickets name.
-func fixBody(id string, group reviewdata.Group, screens []reviewdata.GroupScreen, notes map[reviewdata.Screen]string, listed []mockmisses.Unit) string {
-	var diffs, check, quoted strings.Builder
+// quotedNotes is a block of each distinct note, quoted line by line so that no
+// line of it reads as a heading, or "" with no note.
+func quotedNotes(label string, notes []string) string {
+	var quoted strings.Builder
 	var seen []string
+	for _, note := range notes {
+		if note = strings.TrimSpace(note); note != "" && !slices.Contains(seen, note) {
+			seen = append(seen, note)
+			fmt.Fprintf(&quoted, "\n  > %s\n", strings.ReplaceAll(note, "\n", "\n  > "))
+		}
+	}
+	if len(seen) == 0 {
+		return ""
+	}
+	return "\n" + label + ":\n" + quoted.String()
+}
+
+// fixBody lists the Mock check in the form mockmisses.Units reads. A screen that
+// did not open, or has a part the mock cannot show, has no difference there, so
+// its parts are those listed tickets name. A part the mock cannot show has
+// nothing to measure: the Person's note is what the ticket asks for.
+func fixBody(id string, group reviewdata.Group, screens []reviewdata.GroupScreen, notes map[reviewdata.Screen]string, listed []mockmisses.Unit) string {
+	var diffs, check strings.Builder
+	var persons, builds []string
+	var measured, noted bool
 	for _, s := range screens {
 		at := fmt.Sprintf("%s at %spx", s.Screen.State, s.Screen.Width)
 		var parts []string
@@ -284,14 +313,25 @@ func fixBody(id string, group reviewdata.Group, screens []reviewdata.GroupScreen
 			parts = append(parts, d.Part)
 		}
 		for _, p := range s.Unshown {
-			fmt.Fprintf(&diffs, "- %s: the mock cannot show `%s` (%s). Save the mock state again, or remove the part with a question.\n", at, p.Part, p.Why)
-			parts = append(parts, p.Part)
+			fmt.Fprintf(&diffs, "- `%s`, %s: the mock cannot show `%s` (%s). Do what the Person's note says about it.\n", s.Screen.File, at, p.Part, p.Why)
 		}
 		if s.NotOpened {
-			fmt.Fprintf(&diffs, "- %s: the built screen did not open\n", at)
+			fmt.Fprintf(&diffs, "- %s: the built screen did not open. Make the screen reachable first (fixture, then clicks), then check it.\n", at)
+			builds = append(builds, s.Note)
+		}
+		if s.NotOpened || len(s.Unshown) > 0 {
 			if i := slices.IndexFunc(listed, func(u mockmisses.Unit) bool { return screenOf(u) == s.Screen }); i >= 0 {
-				parts = slices.Clone(listed[i].Parts)
+				parts = append(parts, listed[i].Parts...)
 			}
+		}
+		persons = append(persons, notes[s.Screen])
+		if len(s.Unshown) > 0 {
+			noted = true
+			if len(parts) == 0 {
+				continue
+			}
+		} else {
+			measured = true
 		}
 		slices.Sort(parts)
 		parts = slices.Compact(parts)
@@ -299,15 +339,23 @@ func fixBody(id string, group reviewdata.Group, screens []reviewdata.GroupScreen
 			parts[i] = "`" + parts[i] + "`"
 		}
 		fmt.Fprintf(&check, "- %s, %s, %s, parts: %s\n", s.Screen.File, s.Screen.State, s.Screen.Width, strings.Join(parts, ", "))
-		if note := strings.TrimSpace(notes[s.Screen]); note != "" && !slices.Contains(seen, note) {
-			seen = append(seen, note)
-			fmt.Fprintf(&quoted, "\n  > %s\n", strings.ReplaceAll(note, "\n", "\n  > "))
-		}
 	}
-	note := ""
-	if quoted.Len() > 0 {
-		note = "\nThe Person's note:\n" + quoted.String()
+	note := quotedNotes("The Person's note", persons) + quotedNotes("The build Agent's note", builds)
+	ask, heading, seams := "Make the built screens match the mock, as the Person asked in the mock review.",
+		"Differences to fix", "none — a look fix, proven by the Mock check."
+	var criteria string
+	if measured {
+		criteria = "- [ ] Every listed difference is gone\n"
 	}
-	return fmt.Sprintf("\n# %s — Fix the build: %s\n\n## What to build\n\nMake the built screens match the mock, as the Person asked in the mock review.\n\n%s\n\n%s\n\nDifferences to fix:\n\n%s%s\n## Test seams\n\nnone — a look fix, proven by the Mock check.\n\n## Mock check\n\n%s\n## Acceptance criteria\n\n- [ ] Every listed difference is gone\n- [ ] `gx check` passes\n",
-		id, oneLine(group.Title), oneLine(group.Reason), behaviourReport, diffs.String(), note, check.String())
+	if noted {
+		ask, heading, seams = "Do what the Person's note from the mock review says.",
+			"Parts the mock cannot show", "none — the Person's note says what to change."
+		criteria += "- [ ] The Person's note is done\n"
+	}
+	section := ""
+	if check.Len() > 0 {
+		section = "## Mock check\n\n" + check.String() + "\n"
+	}
+	return fmt.Sprintf("\n# %s — Fix the build: %s\n\n## What to build\n\n%s\n\n%s\n\n%s\n\n%s:\n\n%s%s\n## Test seams\n\n%s\n\n%s## Acceptance criteria\n\n%s- [ ] `gx check` passes\n",
+		id, oneLine(group.Title), ask, oneLine(group.Reason), behaviourReport, heading, diffs.String(), note, seams, section, criteria)
 }

@@ -37,6 +37,10 @@ function draftOf(g: Group): Draft {
 
 export const isMixed = (d: Draft) => new Set(d.choices).size > 1
 
+/** A part the mock cannot show has no difference to go by, so a fix of it needs words. */
+export const needsNote = (g: Group, d: Draft) =>
+  d.choices.some((c, i) => c === "fix" && g.screens[i].unshown?.length)
+
 interface Job {
   key: string
   /** What a failure shows on: a group, or a repair. */

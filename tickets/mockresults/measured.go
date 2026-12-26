@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -128,32 +129,96 @@ func (m Measured) note() (string, error) {
 func CheckFixture(projectDir string) error { return refuseNoFixture(projectDir) }
 
 // CheckUnits lists the units the screen check of this ticket runs: VerifyUnits
-// on a verify or mock review ticket, else the ticket's own, each screen once.
-func CheckUnits(ticketPath, projectDir string) ([]mockmisses.Unit, error) {
+// on a mock review ticket and on a verify ticket, cut to its "Mock states:"
+// lines when it has "## Stories", else the ticket's own, each screen once.
+// unbuilt are the listed states that no implement ticket builds.
+func CheckUnits(ticketPath, projectDir string) (units []mockmisses.Unit, unbuilt []string, err error) {
 	raw, err := os.ReadFile(ticketPath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	t, err := schema.ParseTicketFromRaw(string(raw), ticketPath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if t.Type == schema.TypeVerify || t.Type == schema.TypeMockReview {
-		return VerifyUnits(ticketPath, projectDir)
+		units, err = VerifyUnits(ticketPath, projectDir)
+		body := schema.ParseBody(string(raw))
+		if err != nil || t.Type != schema.TypeVerify || !schema.HasSection(body, schema.StoriesHeading) {
+			return units, nil, err
+		}
+		return listedUnits(units, schema.ParseStories(body))
 	}
-	return MergeUnits(mockmisses.Units(projectDir, schema.ParseBody(string(raw)))), nil
+	return MergeUnits(mockmisses.Units(projectDir, schema.ParseBody(string(raw)))), nil, nil
+}
+
+// listedUnits keeps the units of the states that the "Mock states:" keys name.
+func listedUnits(units []mockmisses.Unit, keys []string) (listed []mockmisses.Unit, unbuilt []string, err error) {
+	prefix := schema.MockStatesKey("")
+	var states []string
+	for _, key := range keys {
+		if state, ok := strings.CutPrefix(key, prefix); ok {
+			states = append(states, state)
+		}
+	}
+	if len(states) == 0 {
+		return nil, nil, errors.New("## Stories lists no Mock states")
+	}
+	for _, state := range states {
+		if !slices.ContainsFunc(units, func(u mockmisses.Unit) bool { return u.State == state }) {
+			unbuilt = append(unbuilt, state)
+		}
+	}
+	listed = slices.DeleteFunc(units, func(u mockmisses.Unit) bool { return !slices.Contains(states, u.State) })
+	return listed, unbuilt, nil
 }
 
 // VerifyUnits lists the units a verify ticket checks: each mock, state and width
 // that an implement ticket of its epic lists in "## Mock check", with the parts
 // of all of them. Another epic's tickets and the verify ticket itself never count.
 func VerifyUnits(ticketPath, projectDir string) ([]mockmisses.Unit, error) {
+	bodies, err := implementBodies(ticketPath)
+	if err != nil {
+		return nil, err
+	}
+	var units []mockmisses.Unit
+	for _, body := range bodies {
+		units = append(units, mockmisses.Units(projectDir, body)...)
+	}
+	return MergeUnits(units), nil
+}
+
+// ReviewHandedForVerify is the set of "<file>|<state>" keys that the screen check
+// of a verify ticket leaves to the mock review. It is empty for any other ticket:
+// the mock review runs those states.
+func ReviewHandedForVerify(ticketPath string) (map[string]bool, error) {
+	raw, err := os.ReadFile(ticketPath)
+	if err != nil {
+		return nil, err
+	}
+	t, err := schema.ParseTicketFromRaw(string(raw), ticketPath)
+	if err != nil || t.Type != schema.TypeVerify {
+		return nil, err
+	}
+	bodies, err := implementBodies(ticketPath)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, body := range bodies {
+		maps.Copy(out, HandedToReview(body))
+	}
+	return out, nil
+}
+
+// implementBodies are the bodies of the implement tickets beside ticketPath.
+func implementBodies(ticketPath string) ([]string, error) {
 	issues := filepath.Dir(ticketPath)
 	entries, err := os.ReadDir(issues)
 	if err != nil {
 		return nil, err
 	}
-	var units []mockmisses.Unit
+	var bodies []string
 	for _, e := range entries {
 		path := filepath.Join(issues, e.Name())
 		if e.IsDir() || filepath.Ext(path) != ".md" || path == ticketPath {
@@ -166,9 +231,9 @@ func VerifyUnits(ticketPath, projectDir string) ([]mockmisses.Unit, error) {
 		if t, err := schema.ParseTicketFromRaw(string(raw), path); err != nil || t.Type != schema.TypeImplement {
 			continue
 		}
-		units = append(units, mockmisses.Units(projectDir, schema.ParseBody(string(raw)))...)
+		bodies = append(bodies, schema.ParseBody(string(raw)))
 	}
-	return MergeUnits(units), nil
+	return bodies, nil
 }
 
 // MergeUnits sorts units and joins the parts of the same screen.

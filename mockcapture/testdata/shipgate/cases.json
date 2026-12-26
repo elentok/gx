@@ -102,11 +102,6 @@
     "expect": [
       {
         "part": "page",
-        "property": "text",
-        "verdict": "diff"
-      },
-      {
-        "part": "page",
         "property": "a[4]/div[1]/span[4] text",
         "verdict": "diff"
       }
@@ -128,13 +123,10 @@
     "expect": [
       {
         "part": "detail",
-        "property": "text",
-        "verdict": "diff"
-      },
-      {
-        "part": "detail",
         "property": "p[4] element",
-        "verdict": "missing"
+        "verdict": "missing",
+        "expected": "The money was spent either way. server/stats/costs.go adds every ticket today.",
+        "actual": "absent"
       }
     ]
   },
@@ -187,7 +179,7 @@
     "expect": [
       {
         "part": "ticket-picker",
-        "property": "text",
+        "property": "button[1]/span[1] text",
         "verdict": "diff"
       }
     ]
@@ -210,8 +202,10 @@
       },
       {
         "part": "spend-row",
-        "property": "child-count",
-        "verdict": "diff"
+        "property": "p[4] element",
+        "verdict": "diff",
+        "expected": "absent",
+        "actual": "Forecast needs 3 days of data"
       }
     ]
   },
@@ -297,10 +291,8 @@
     "expect": [
       {
         "part": "reason",
-        "property": "child-count",
-        "verdict": "diff",
-        "expected": "1",
-        "actual": "0"
+        "property": "code[1] element",
+        "verdict": "missing"
       }
     ],
     "known_gap": [

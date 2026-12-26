@@ -15,8 +15,8 @@ func newTicketsMockClicksCmd(d Deps) *cobra.Command {
 		Use:   "clicks <addr|path>",
 		Short: "replace the build click list of one mock state",
 		Long: "Replaces the clicks that `gx tickets mock check` runs to open one state of the\n" +
-			"ticket's ## Mock check, for example after a button was renamed, without saving\n" +
-			"the mock again. Only that state's results become stale.\n\n" +
+			"ticket, for example after a button was renamed, without saving the mock\n" +
+			"again. Only that state's results become stale.\n\n" + mockStatesHelp + "\n\n" +
 			"--clicks takes the list form of a state list's build_clicks: a JSON list of\n" +
 			"selectors, such as '[\"button.menu\", \"[title=More]\"]', or '[]' for no clicks.",
 		Args: cobra.ExactArgs(1),

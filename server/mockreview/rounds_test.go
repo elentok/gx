@@ -167,11 +167,14 @@ func (r *reviewRounds) finish(t *testing.T, keep string) {
 	err := reviewdata.Update(r.epic, func(d *reviewdata.Data) error {
 		round := &d.Rounds[len(d.Rounds)-1]
 		for _, g := range round.Groups {
-			choice := reviewdata.FixBuild
-			if g.Screens[0].Screen.State == keep {
-				choice = reviewdata.KeepBuild
+			// Screen by screen: one group can hold screens with different answers.
+			for _, s := range g.Screens {
+				choice := reviewdata.FixBuild
+				if s.Screen.State == keep {
+					choice = reviewdata.KeepBuild
+				}
+				round.Answers = append(round.Answers, reviewdata.Answer{Group: g.ID, Screen: &s.Screen, Choice: choice})
 			}
-			round.Answers = append(round.Answers, reviewdata.Answer{Group: g.ID, Choice: choice})
 		}
 		return nil
 	})

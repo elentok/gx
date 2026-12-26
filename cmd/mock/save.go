@@ -21,6 +21,10 @@ the source, and writes a stamp comment (commit, webui/src tree id, time) into th
 mock. "gx mock look" prints that stamp first. A server that serves an older build
 than webui/dist is not detected.
 
+A web test file (a name with .test. or .testutil., ending in TestKit before the
+extension, or test-setup.ts) does not make the build stale, is not in the stamp's
+tree id, and does not bind a mock result.
+
 As a render check it then screenshots every state and part of the mock, like
 "gx mock shot", into --shots (default: a new temp directory). It prints each image
 and then the mock's path. Look at the images.

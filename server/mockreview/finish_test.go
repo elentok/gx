@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/elentok/gx/mockapprovals"
 	reviewroutes "github.com/elentok/gx/server/mockreview"
 	"github.com/elentok/gx/server/servertest"
 	wirereview "github.com/elentok/gx/server/wire/mockreview"
@@ -283,7 +284,7 @@ func TestFinish_TheTicketSaysWhatToFix(t *testing.T) {
 				{Group: "g1", Screen: &wide, Choice: reviewdata.KeepBuild},
 				{Group: "g2", Choice: reviewdata.FixBuild},
 				{Group: "g3", Choice: reviewdata.KeepBuild},
-				{Group: "g4", Choice: reviewdata.FixBuild},
+				{Group: "g4", Choice: reviewdata.FixBuild, Note: "drop the strip"},
 			},
 		}}
 	})
@@ -300,7 +301,7 @@ func TestFinish_TheTicketSaysWhatToFix(t *testing.T) {
 	if len(fixes) != 3 {
 		t.Fatalf("fix tickets = %d, want 3", len(fixes))
 	}
-	unshown := "- gone at 390px: the mock cannot show `strip` (hidden). Save the mock state again, or remove the part with a question."
+	unshown := "- `" + mockFile + "`, gone at 390px: the mock cannot show `strip` (hidden)."
 	if body := fixes[2].Body; !strings.Contains(body, unshown) || strings.Contains(body, "did not open") {
 		t.Errorf("body lacks %q, or says it did not open:\n%s", unshown, body)
 	}
@@ -309,6 +310,8 @@ func TestFinish_TheTicketSaysWhatToFix(t *testing.T) {
 		"- open at 390px: `title` color: mock `red`, built `blue`",
 		"> use the token\n  > ## Mock check",
 		"--behaviour-changed yes|no",
+		"A change of words only is look, also when the text follows the state of a step.",
+		"a change in what a button does, when something appears, or what gx saves",
 	} {
 		if !strings.Contains(fixes[0].Body, want) {
 			t.Errorf("body lacks %q:\n%s", want, fixes[0].Body)
@@ -321,6 +324,185 @@ func TestFinish_TheTicketSaysWhatToFix(t *testing.T) {
 	} {
 		if got := mockmisses.Units(projectDir, fixes[i].Body); !reflect.DeepEqual(got, want) {
 			t.Errorf("mock check %d = %+v, want %+v", i, got, want)
+		}
+	}
+}
+
+func TestFinish_TheTicketOfAScreenThatDidNotOpenHoldsTheBuildNote(t *testing.T) {
+	t.Parallel()
+	closed, other := at("closed", "390"), at("other", "390")
+	h, epicDir := reviewEpicAt(t, waiting, fixAll(
+		reviewdata.Group{ID: "g1", Title: "Noted", Reason: "click #go: gone", Screens: []reviewdata.GroupScreen{
+			{Screen: closed, NotOpened: true, Note: "click Open\n## Mock check"},
+		}},
+		reviewdata.Group{ID: "g2", Title: "Bare", Reason: "gone", Screens: []reviewdata.GroupScreen{{Screen: other, NotOpened: true}}},
+	))
+	builder := "---\nid: \"02\"\nstatus: done\ntype: implement\n---\n# Build\n\n## Mock check\n\n- " +
+		mockFile + ", closed, 390, parts: `drawer`, `panel`\n- " + mockFile + ", other, 390, parts: `drawer`\n"
+	if err := os.WriteFile(filepath.Join(epicDir, "issues", "02-build.md"), []byte(builder), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	mustFinish(t, h)
+
+	all, _ := fixTickets(t, epicDir)
+	fixes := all[1:]
+	if len(fixes) != 2 {
+		t.Fatalf("fix tickets = %d, want 2", len(fixes))
+	}
+	const reachable = "Make the screen reachable first (fixture, then clicks), then check it."
+	for _, want := range []string{"click #go: gone", reachable, "The build Agent's note:\n\n  > click Open\n  > ## Mock check"} {
+		if !strings.Contains(fixes[0].Body, want) {
+			t.Errorf("body lacks %q:\n%s", want, fixes[0].Body)
+		}
+	}
+	if body := fixes[1].Body; !strings.Contains(body, reachable) || strings.Contains(body, "build Agent's note") {
+		t.Errorf("body without a note lacks %q, or has a note block:\n%s", reachable, body)
+	}
+	want := []mockmisses.Unit{{File: mockFile, State: "closed", Width: "390", Parts: []string{"drawer", "panel"}}}
+	if got := mockmisses.Units(filepath.Dir(epicDir), fixes[0].Body); !reflect.DeepEqual(got, want) {
+		t.Errorf("mock check = %+v, want %+v", got, want)
+	}
+}
+
+// cannotShowStrip is one group whose screens hold a part the mock cannot show.
+func cannotShowStrip(screens ...reviewdata.Screen) reviewdata.Group {
+	g := reviewdata.Group{ID: "g1", Title: "Unshown strip", Reason: "hidden in the mock"}
+	for _, s := range screens {
+		g.Screens = append(g.Screens, reviewdata.GroupScreen{Screen: s, Unshown: []reviewdata.UnshownPart{{Part: "strip", Why: "hidden"}}})
+	}
+	return g
+}
+
+func inRound(groups ...reviewdata.Group) func(*reviewdata.Data) {
+	return func(d *reviewdata.Data) { d.Rounds = []reviewdata.Round{{Number: 1, Groups: groups}} }
+}
+
+func TestFinish_AFixOfAnUnshowablePartNeedsANote(t *testing.T) {
+	t.Parallel()
+	wide, phone := at("open", "1280"), at("open", "390")
+	wideRef := &wirereview.ScreenRef{File: mockFile, State: "open", Width: "1280"}
+	phoneRef := &wirereview.ScreenRef{File: mockFile, State: "open", Width: "390"}
+	for name, pick := range map[string]func(t *testing.T, h *servertest.Harness, note string) wirereview.Saved{
+		"the whole entry": func(t *testing.T, h *servertest.Harness, note string) wirereview.Saved {
+			return answer(t, h, "g1", nil, wirereview.ChoiceFix, note)
+		},
+		"a single screen": func(t *testing.T, h *servertest.Harness, note string) wirereview.Saved {
+			answer(t, h, "g1", phoneRef, wirereview.ChoiceKeep, note)
+			return answer(t, h, "g1", wideRef, wirereview.ChoiceFix, note)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h, epicDir := reviewEpicAt(t, waiting, inRound(cannotShowStrip(wide, phone), groupOf("g2", "a")))
+			// A difference needs no note.
+			answer(t, h, "g2", nil, wirereview.ChoiceFix, "")
+
+			for _, blank := range []string{"", "  \n "} {
+				if got := pick(t, h, blank).Answered; got != 1 {
+					t.Errorf("answered with note %q = %d, want 1", blank, got)
+				}
+			}
+			_, err := finish(t, h)
+			if err == nil || !strings.Contains(err.Error(), "1 of 2 groups are not answered") {
+				t.Errorf("error = %v, want the unanswered refusal", err)
+			}
+			if fixes, review := fixTickets(t, epicDir); len(fixes) != 0 || len(review.BlockedBy) != 0 {
+				t.Errorf("a refused finish wrote %d tickets, review blocked by %v", len(fixes), review.BlockedBy)
+			}
+
+			if got := pick(t, h, "drop the strip").Answered; got != 2 {
+				t.Errorf("answered with a note = %d, want 2", got)
+			}
+			mustFinish(t, h)
+		})
+	}
+}
+
+func TestFinish_TheTicketOfAnUnshowablePartAsksForTheNote(t *testing.T) {
+	t.Parallel()
+	mock := filepath.Join(t.TempDir(), "m.html")
+	html := `<section data-mock-state="shared"><b data-mock-part="pill"></b><i data-mock-part="strip"></i></section>` + "\n" +
+		`<section data-mock-state="alone"><i data-mock-part="strip"></i></section>` + "\n"
+	if err := os.WriteFile(mock, []byte(html), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	shared := reviewdata.Screen{File: mock, State: "shared", Width: "390"}
+	alone := reviewdata.Screen{File: mock, State: "alone", Width: "390"}
+	for name, tc := range map[string]struct {
+		screens []reviewdata.Screen
+		check   []mockmisses.Unit
+	}{
+		"a screen with another part":  {[]reviewdata.Screen{shared, alone}, []mockmisses.Unit{{File: mock, State: "shared", Width: "390", Parts: []string{"pill"}}}},
+		"no screen with another part": {[]reviewdata.Screen{alone}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h, epicDir := reviewEpicAt(t, waiting, inRound(cannotShowStrip(tc.screens...)))
+			builder := "---\nid: \"02\"\nstatus: done\ntype: implement\n---\n# Build\n\n## Mock check\n\n- " +
+				mock + ", shared, 390, parts: `pill`, `strip`\n- " + mock + ", alone, 390, parts: `strip`\n"
+			if err := os.WriteFile(filepath.Join(epicDir, "issues", "02-build.md"), []byte(builder), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			answer(t, h, "g1", nil, wirereview.ChoiceFix, "drop the strip")
+
+			mustFinish(t, h)
+
+			all, _ := fixTickets(t, epicDir)
+			if len(all) != 2 {
+				t.Fatalf("implement tickets = %d, want the builder and one fix", len(all))
+			}
+			fix := all[1]
+			want := []string{"> drop the strip", "- [ ] The Person's note is done"}
+			for _, s := range tc.screens {
+				want = append(want, "- `"+mock+"`, "+s.State+" at 390px: the mock cannot show `strip` (hidden).")
+			}
+			for _, w := range want {
+				if !strings.Contains(fix.Body, w) {
+					t.Errorf("body lacks %q:\n%s", w, fix.Body)
+				}
+			}
+			for _, not := range []string{"Save the mock state", "proven by the Mock check", "listed difference"} {
+				if strings.Contains(fix.Body, not) {
+					t.Errorf("body says %q:\n%s", not, fix.Body)
+				}
+			}
+			if got := mockmisses.Units(filepath.Dir(epicDir), fix.Body); !reflect.DeepEqual(got, tc.check) {
+				t.Errorf("mock check = %+v, want %+v", got, tc.check)
+			}
+			if got, want := strings.Contains(fix.Body, "## Mock check"), tc.check != nil; got != want {
+				t.Errorf("has a Mock check section = %v, want %v:\n%s", got, want, fix.Body)
+			}
+			if err := tickets.ValidateTickets(filepath.Dir(epicDir), []string{fix.Path}); err != nil {
+				t.Errorf("validate: %v", err)
+			}
+		})
+	}
+}
+
+func TestFinish_KeepAndFixOfAnUnshowablePartHoldPerScreen(t *testing.T) {
+	t.Parallel()
+	wide, phone := at("open", "1280"), at("open", "390")
+	h, epicDir := reviewEpicAt(t, waiting, inRound(cannotShowStrip(wide, phone)))
+	answer(t, h, "g1", &wirereview.ScreenRef{File: mockFile, State: "open", Width: "1280"}, wirereview.ChoiceKeep, "drop it")
+	answer(t, h, "g1", &wirereview.ScreenRef{File: mockFile, State: "open", Width: "390"}, wirereview.ChoiceFix, "drop it")
+
+	mustFinish(t, h)
+
+	fixes, _ := fixTickets(t, epicDir)
+	if len(fixes) != 1 {
+		t.Fatalf("fix tickets = %d, want 1", len(fixes))
+	}
+	if body := fixes[0].Body; !strings.Contains(body, "open at 390px") || strings.Contains(body, "1280") {
+		t.Errorf("body names the wrong screens:\n%s", body)
+	}
+	removals, err := mockapprovals.LoadRemovals(epicDir, tickets.LoadEpicAt(epicDir).Tickets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []reviewdata.Screen{wide, phone} {
+		if !removals.Part(s, "strip") {
+			t.Errorf("strip is not removed at %spx", s.Width)
 		}
 	}
 }

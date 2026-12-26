@@ -270,7 +270,7 @@ func TestCheckAsk(t *testing.T) {
 		want    error
 	}{
 		{name: "no key", q: ticketlog.Question{}},
-		{name: "fork chain", q: ticketlog.Question{Fork: true}},
+		{name: "fork chain", q: ticketlog.Question{Fork: true}, want: ErrForkQuestion},
 		{name: "unknown difference", q: ticketlog.Question{Difference: "default | badge | size"}, want: ErrUnknownDifference},
 		{name: "unknown unit", q: ticketlog.Question{Unit: "ghost"}, want: ErrUnknownUnit},
 		{name: "both keys", q: ticketlog.Question{Difference: "x", Unit: "empty"}, want: ErrBothKeys},

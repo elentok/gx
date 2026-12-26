@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
@@ -58,6 +60,116 @@ func TestRemovalAnswered(t *testing.T) {
 				t.Errorf("RemovalAnswered = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestLoadRemovals_AnAnsweredPartTheMockCannotShow(t *testing.T) {
+	screen := mockreview.Screen{File: "m.html", State: "down", Width: "390"}
+	for name, tt := range map[string]struct {
+		answer     mockreview.Answer
+		unfinished bool
+		want       bool
+	}{
+		"keep":                     {answer: mockreview.Answer{Choice: mockreview.KeepBuild}, want: true},
+		"fix with a note":          {answer: mockreview.Answer{Choice: mockreview.FixBuild, Note: "drop it"}, want: true},
+		"fix with a blank note":    {answer: mockreview.Answer{Choice: mockreview.FixBuild, Note: " "}},
+		"unfinished fix with note": {answer: mockreview.Answer{Choice: mockreview.FixBuild, Note: "drop it"}, unfinished: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			epicDir := filepath.Dir(filepath.Dir(fixture(t)))
+			tt.answer.Group = "g1"
+			err := mockreview.Update(epicDir, func(d *mockreview.Data) error {
+				d.Rounds = []mockreview.Round{{
+					Number: 1, Finished: !tt.unfinished, Answers: []mockreview.Answer{tt.answer},
+					Groups: []mockreview.Group{{ID: "g1", Screens: []mockreview.GroupScreen{
+						{Screen: screen, Unshown: []mockreview.UnshownPart{{Part: "pill", Why: "hidden"}}},
+					}}},
+				}}
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			removals, err := LoadRemovals(epicDir, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := removals.Part(screen, "pill"); got != tt.want {
+				t.Errorf("Part = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// answerLog logs a question about unit on the ticket at path, and its answer.
+func answerLog(t *testing.T, path, unit, source, choice string) {
+	t.Helper()
+	q, err := ticketlog.AppendLog(path, ticketlog.LogEvent{Type: ticketlog.EventPauseQuestion, By: "agent", Summary: "remove?", Handoff: "h", Block: "type: yes-no\nunit: " + unit + "\n"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = ticketlog.AppendLog(path, ticketlog.LogEvent{Type: ticketlog.EventPauseAnswer, By: source, Summary: "answer", Question: q.Seq, Source: source, Choice: choice})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLoadRemovals_AnswersForTheWholeEpic(t *testing.T) {
+	first := fixture(t)
+	issues := filepath.Dir(first)
+	epicDir := filepath.Dir(issues)
+	second := filepath.Join(issues, "02-second.md")
+	if err := os.WriteFile(second, []byte("---\nid: \"02\"\nstatus: open\ntype: implement\n---\n# Second\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	answerLog(t, first, "down | pill", ticketlog.SourceWeb, "yes")
+	answerLog(t, second, "gone", ticketlog.SourceTUI, "yes")
+	answerLog(t, second, "down | strip", "agent", "yes")
+	answerLog(t, second, "down | badge", ticketlog.SourceWeb, "no")
+	kept := mockreview.Screen{File: "m.html", State: "up", Width: "390"}
+	err := mockreview.Update(epicDir, func(d *mockreview.Data) error {
+		d.Approvals = []mockreview.Approval{
+			{Screen: kept, Part: "dot", Property: "part", MockValue: "present", BuiltValue: "absent"},
+			{Screen: kept, Part: "tag", Property: "color", MockValue: "red", BuiltValue: "absent"},
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	removals, err := LoadRemovals(epicDir, tickets.LoadEpicAt(epicDir).Tickets)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	screen := func(state string) mockreview.Screen {
+		return mockreview.Screen{File: "m.html", State: state, Width: "390"}
+	}
+	wide := kept
+	wide.Width = "1200"
+	for _, tt := range []struct {
+		name   string
+		screen mockreview.Screen
+		part   string
+		want   bool
+	}{
+		{"part answered on another ticket", screen("down"), "pill", true},
+		{"same part on another state", screen("up"), "pill", false},
+		{"part of a removed state", screen("gone"), "pill", true},
+		{"answer not from the Person", screen("down"), "strip", false},
+		{"no answer", screen("down"), "badge", false},
+		{"kept absent part", kept, "dot", true},
+		{"kept absent part on another screen", wide, "dot", false},
+		{"kept difference of another property", kept, "tag", false},
+	} {
+		if got := removals.Part(tt.screen, tt.part); got != tt.want {
+			t.Errorf("%s: Part = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+	if !removals.State("gone") || removals.State("down") {
+		t.Errorf("State(gone) = %v, State(down) = %v, want true, false", removals.State("gone"), removals.State("down"))
 	}
 }
 

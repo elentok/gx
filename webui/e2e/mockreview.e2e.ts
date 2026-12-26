@@ -89,6 +89,16 @@ test("278. Mock review: answer and finish", async ({ page, start }) => {
   const id = (await made.textContent())!.match(/\d+\w*/)![0]
   const ticket = await fixture.cli("tickets", "show", `demo:bundle-epic/${id}`)
   expect(ticket).toContain("Fix the build: The model picker lost")
+
+  await goto(page, "#/e/demo:mock-unshown/mock-review")
+  await expect(page.getByText("0 of 1 groups answered")).toBeVisible()
+  await entry(/^The mock cannot show/).click()
+  await expect(page.getByRole("img", nav("Mock")).first()).toBeVisible()
+  await expect(page.getByRole("img", nav("Build")).first()).toBeVisible()
+  await expect(keep).toContainText("★ recommended")
+  await expect(keep).toContainText("gx stops checking this part")
+  await keep.click()
+  await expect(page.getByText("1 of 1 groups answered")).toBeVisible()
 })
 
 /** Where the first picture of a pane is drawn, measured from the pane so page scroll does not count. */

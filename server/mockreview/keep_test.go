@@ -30,12 +30,12 @@ func differsWithout(closed ...string) func(string, []string) (mockcapture.Compar
 }
 
 // bothColors is what an agent gives: one group over both screens.
-func (u unionEpic) bothColors() []reviewdata.Group {
+func (u unionEpic) bothColors() []mockreview.GivenGroup {
 	group := u.colorGroup()
 	up := group.Screens[0]
 	up.Screen.State = "up"
 	group.Screens = append(group.Screens, up)
-	return []reviewdata.Group{group}
+	return []mockreview.GivenGroup{group}
 }
 
 func (u unionEpic) data(t *testing.T) reviewdata.Data {
@@ -141,27 +141,23 @@ func TestRegroup_OnlyAScreenWithNoEarlierItemGetsADidNotOpenGroup(t *testing.T) 
 func TestRegroup_AScreenThatDidNotOpenKeepsItsPartTheMockCannotShow(t *testing.T) {
 	t.Parallel()
 	u := newUnionEpic(t)
-	u.check(t, nil, func(state string, parts []string) (mockcapture.Compared, error) {
-		got, err := pillDiffers("14px")(state, parts)
-		for i := range got.Parts {
-			if got.Parts[i].Name == "strip" {
-				got.Parts[i].InvalidMock = "hidden"
-			}
-		}
-		return got, err
-	})
+	pillHidden := cannotShow("hidden", []string{"pill"}, "down", "up")
+	u.check(t, nil, pillHidden)
 	u.answerEveryGroup(t)
 	before := u.round(t)
-
-	u.check(t, nil, differsWithout("down"))
-
-	// The up screen differs now, so it is the one new group.
-	after := u.round(t)
-	if len(after.Groups) != 3 {
-		t.Fatalf("groups = %+v, want the two earlier ones and one for up", after.Groups)
+	if len(before.Groups) != 1 {
+		t.Fatalf("groups = %q, want one for both screens", u.groups(t))
 	}
-	kept := []reviewdata.Group{after.Groups[0], after.Groups[2]}
-	if !reflect.DeepEqual(kept, before.Groups) || !reflect.DeepEqual(after.Answers, before.Answers) || !slices.Equal(after.Each, before.Each) {
+
+	u.check(t, nil, func(state string, parts []string) (mockcapture.Compared, error) {
+		if state == "down" {
+			return mockcapture.Compared{}, &mockcapture.StateFailure{Kind: "click", Click: "#go", Message: "gone"}
+		}
+		return pillHidden(state, parts)
+	})
+
+	after := u.round(t)
+	if !reflect.DeepEqual(after.Groups, before.Groups) || !reflect.DeepEqual(after.Answers, before.Answers) || !slices.Equal(after.Each, before.Each) {
 		t.Errorf("round = %+v, want the groups and answers of %+v", after, before)
 	}
 }

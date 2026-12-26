@@ -10,6 +10,11 @@ var (
 	readFile            = ReadFile
 	normalizeSpace      = NormalizeSpace
 	bundleMarkdownFiles = MarkdownFiles
+	collapseSpace       = NormalizeSpace
+	requirePhrases      = RequirePhrases
+	sectionAfter        = SectionAfter
+	designStep          = DesignStep
+	designAll           = DesignAll
 )
 
 // TestMain runs the tests from the bundle directory, so they name skill files

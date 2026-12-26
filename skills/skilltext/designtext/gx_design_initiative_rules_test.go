@@ -1,4 +1,4 @@
-package skilltext
+package designtext
 
 import (
 	"regexp"

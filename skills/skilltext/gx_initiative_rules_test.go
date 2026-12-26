@@ -19,23 +19,7 @@ func requireAll(t *testing.T, text string, wants ...string) {
 	}
 }
 
-// section returns the text from start up to (not including) the next occurrence of end after it.
-func section(t *testing.T, text, start, end string) string {
-	t.Helper()
-	i := strings.Index(text, start)
-	if i < 0 {
-		t.Fatalf("gx-initiative/SKILL.md lacks %q", start)
-	}
-	rest := text[i:]
-	if end == "" {
-		return rest
-	}
-	j := strings.Index(rest[len(start):], end)
-	if j < 0 {
-		t.Fatalf("gx-initiative/SKILL.md lacks %q after %q", end, start)
-	}
-	return rest[:len(start)+j]
-}
+var section = Section
 
 func TestGxInitiativeManualPolicy(t *testing.T) {
 	if !strings.Contains(readFile(t, "gx-initiative/SKILL.md"), "disable-model-invocation: true") {

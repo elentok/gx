@@ -69,6 +69,15 @@ func readReview(e tickets.Epic, address string) (wirereview.Review, error) {
 	}
 	round, state := shownRound(e, data)
 	review.State = state
+	for _, s := range openScreens(e, data) {
+		open := wirereview.OpenScreen{File: s.Screen.File, State: s.Screen.State, Width: s.Screen.Width}
+		for _, d := range s.Differences {
+			open.Differences = append(open.Differences, wirereview.OpenDifference{
+				ID: DifferenceID(d), Part: d.Part, Property: d.Property, MockValue: d.MockValue, BuiltValue: d.BuiltValue,
+			})
+		}
+		review.Open = append(review.Open, open)
+	}
 	if round.Number == 0 {
 		return review, nil
 	}
@@ -102,7 +111,7 @@ func wireGroup(data reviewdata.Data, round reviewdata.Round, g reviewdata.Group,
 	for i, s := range g.Screens {
 		screen := wirereview.Screen{
 			File: s.Screen.File, State: s.Screen.State, Width: s.Screen.Width,
-			Failed: s.FixOnly(), Answer: wireAnswer(answerOf(round, g.ID, &s.Screen)),
+			Failed: s.FixOnly(), Note: s.Note, Answer: wireAnswer(answerOf(round, g.ID, &s.Screen)),
 			Changes: []wirereview.Change{},
 		}
 		for _, p := range s.Unshown {
@@ -196,6 +205,25 @@ func repairFile(r reviewdata.Repair, side string) string {
 	return ""
 }
 
+// unshownPictureFile names a picture of a screen that has no difference to carry
+// the name: the check stored the pair under the review ticket.
+func unshownPictureFile(e tickets.Epic, s reviewdata.Screen, side string) string {
+	i := slices.IndexFunc(e.Tickets, tickets.Ticket.IsMockReview)
+	if i < 0 {
+		return ""
+	}
+	mock, build := mockresults.PictureUnit{
+		TicketPath: e.Tickets[i].FilePath(), File: s.File, State: s.State, Width: s.Width,
+	}.Names()
+	switch side {
+	case sideMock:
+		return mock
+	case sideBuilt:
+		return build
+	}
+	return ""
+}
+
 // pictureFile is the stored file name the picture query asks for, "" when it
 // names none.
 func pictureFile(e tickets.Epic, data reviewdata.Data, query url.Values) string {
@@ -229,6 +257,8 @@ func pictureFile(e tickets.Epic, data reviewdata.Data, query url.Values) string 
 			return mockPictureName(e.Path, round.Groups[i].Screens[n].Screen)
 		}
 		return ""
+	case len(differences) == 0:
+		return unshownPictureFile(e, round.Groups[i].Screens[n].Screen, side)
 	case side == sideMock:
 		return differences[0].MockPicture
 	case side == sideBuilt:

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/elentok/gx/mockapprovals"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
@@ -186,6 +187,7 @@ func checkParts(s submission, result wirejudges.Result) []string {
 	// left out of the shared check's misses.
 	misses := ticketspec.CheckParts(ticketspec.PartsCheck{
 		Parts: parts, Root: s.Checkout, EpicPath: s.epicPath, Command: s.command,
+		Removed: mockapprovals.RemovedIn(s.epicPath),
 	})
 	for _, miss := range misses {
 		if !slices.ContainsFunc(blankBodies, func(name string) bool { return strings.HasPrefix(miss, name) }) {

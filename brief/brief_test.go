@@ -30,12 +30,12 @@ func (shellTool) SplitTestName(string) (string, string) { return "", "" }
 
 func TestCreateLog_SameStemTwiceGetsDistinctFiles(t *testing.T) {
 	dir := t.TempDir()
-	first, firstPath, err := createLog(dir, "20260101T000000.000000000-go-test")
+	first, firstPath, err := CreateLog(dir, "20260101T000000.000000000-go-test")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer first.Close()
-	second, secondPath, err := createLog(dir, "20260101T000000.000000000-go-test")
+	second, secondPath, err := CreateLog(dir, "20260101T000000.000000000-go-test")
 	if err != nil {
 		t.Fatalf("second log with the same stem: %v", err)
 	}

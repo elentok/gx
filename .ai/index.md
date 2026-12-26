@@ -236,7 +236,7 @@ declarations into a new file in the same package (for example `server/sessionsta
 `sizeguard` (a test-only package) fails when a limit is passed; never raise a limit. Run
 `gx check --kind guards` (seconds) after adding lines or waits. It runs the
 size, sleep, env, old-word, Playwright and setstate guards, and the skill text tests (`./skills`,
-`./skills/skilltext`) when a skill or agent doc changes. A per-file or
+`./skills/skilltext`, `./skills/skilltext/designtext`) when a skill or agent doc changes. A per-file or
 per-type breach is fixed by splitting. The package measures count only files directly in the
 directory (a subdirectory is its own total). Source lines: non-test files only; move code to another
 package or delete it. Test lines and `Test` funcs: test files only; trim, merge into table tests, or

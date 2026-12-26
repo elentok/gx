@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets/mockreview"
 )
 
 func TestLook_RefusesTouchStates(t *testing.T) {
@@ -70,8 +71,6 @@ func TestLook_TolerancesAndRows(t *testing.T) {
 		{"equivalent color", "color", "rgb(0, 0, 0)", "rgba(0,0,0,1)", "ok"},
 		{"text spacing", "text", "Open   menu", "  Open menu  ", "ok"},
 		{"changed word", "text", "Open menu", "Close menu", "diff"},
-		{"extra child", "child-count", "3", "4", "diff"},
-		{"fewer children", "child-count", "4", "3", "diff"},
 		{"matrix tolerance", "transform", "matrix(1, 0, 0, 1, 0, 0)", "matrix(1.01, 0, 0, 1, 0, 0)", "ok"},
 		{"matrix difference", "transform", "matrix(1, 0, 0, 1, 0, 0)", "matrix(1.02, 0, 0, 1, 0, 0)", "diff"},
 		{"font fallback", "font-family", "'Open Sans', serif", "\"open sans\", sans-serif", "ok"},
@@ -152,7 +151,7 @@ func lookTestValues() map[string]string {
 		"box-shadow": "none", "fill": "rgb(0, 0, 0)", "stroke": "none",
 		"transform": "none", "font-family": "serif", "font-size": "12px", "font-weight": "400",
 		"padding": "0px", "gap": "8px", "radius": "0px",
-		"child-count": "3", "text": "Open menu",
+		"text": "Open menu",
 	}
 }
 
@@ -194,6 +193,60 @@ func TestPairNodes(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestElementRowValues(t *testing.T) {
+	button := func(words string) lookNode {
+		return lookNode{Tag: "button", Words: words, Values: map[string]string{"box": "40px 20px"}}
+	}
+	sample := button("")
+	sample.Sample = true
+	for _, tc := range []struct {
+		name string
+		node lookNode
+		want string
+	}{
+		{"words", button("Archive all"), "Archive all"},
+		{"no words", button(""), "40px 20px"},
+		{"sample with no words", sample, "20px"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			missing, added := elementRow(t, []lookNode{tc.node}, nil), elementRow(t, nil, []lookNode{tc.node})
+			if missing.MockValue != tc.want || missing.BuiltValue != "absent" {
+				t.Errorf("missing row = %q, %q, want %q, absent", missing.MockValue, missing.BuiltValue, tc.want)
+			}
+			if added.MockValue != "absent" || added.BuiltValue != tc.want {
+				t.Errorf("added row = %q, %q, want absent, %q", added.MockValue, added.BuiltValue, tc.want)
+			}
+		})
+	}
+
+	added := func(words string) mockreview.Difference {
+		return elementRow(t, nil, []lookNode{button(words)})
+	}
+	if SameDifference(added("Archive all"), added("Delete all")) {
+		t.Error("added buttons with different words match")
+	}
+	if !SameDifference(added("Archive all"), added("Archive all")) {
+		t.Error("added buttons with the same words do not match")
+	}
+	stored := added("Archive all")
+	stored.MockValue, stored.BuiltValue = "absent", "present"
+	if SameDifference(stored, added("Archive all")) {
+		t.Error("a stored present/absent approval matches a new element row")
+	}
+}
+
+// elementRow is the one difference that comparing the two lists writes.
+func elementRow(t *testing.T, mock, built []lookNode) mockreview.Difference {
+	t.Helper()
+	report := lookReport{counts: map[string]int{}}
+	report.compareNodes("s", "card", "", mock, built)
+	if len(report.differences) != 1 {
+		t.Fatalf("got %d rows, want 1", len(report.differences))
+	}
+	row := report.differences[0]
+	return mockreview.Difference{Part: row.part, Property: row.property, MockValue: row.expected, BuiltValue: row.actual}
 }
 
 func TestLookOutputCapsRowsPerPart(t *testing.T) {

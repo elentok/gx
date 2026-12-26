@@ -3,6 +3,7 @@ package designflows
 import (
 	"image/png"
 	"net/url"
+	"slices"
 	"testing"
 
 	"github.com/elentok/gx/server/wire/mockreview"
@@ -59,4 +60,18 @@ func TestMockReviewScenario_BundleEpicReadsBack(t *testing.T) {
 	}
 	picture(review.Repairs[0].Before)
 	picture(review.Repairs[0].After)
+
+	var open mockreview.Review
+	web.Get(t, "/v1/mock-review?address="+url.QueryEscape(project+":mock-open"), &open)
+	var got []string
+	for _, s := range open.Open {
+		for _, d := range s.Differences {
+			got = append(got, s.State+" "+s.Width+" "+d.Part+" "+d.Property)
+		}
+	}
+	slices.Sort(got)
+	want := []string{"is-out-card 1280 out-card height", "is-out-card 390 out-card height"}
+	if !slices.Equal(got, want) {
+		t.Errorf("mock-open: open differences = %q, want %q", got, want)
+	}
 }

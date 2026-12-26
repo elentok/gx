@@ -167,7 +167,7 @@ func TestMockHandOver_ForkLinksSettleThenRefuseWithoutProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := link("02a1", "link-b")
-	if err == nil || !strings.Contains(err.Error(), "gx tickets ask") {
-		t.Fatalf("second no-progress link = %v, want the instruction to run gx tickets ask", err)
+	if err == nil || !strings.Contains(err.Error(), "gx tickets mock hand-over mine:epic/02a1 mock-review") {
+		t.Fatalf("second no-progress link = %v, want the hand-over command", err)
 	}
 }

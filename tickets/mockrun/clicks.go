@@ -28,7 +28,7 @@ func SetClicks(o ClicksOptions) error {
 	if err != nil {
 		return fmt.Errorf("--clicks: %w", err)
 	}
-	units, err := mockresults.CheckUnits(o.TicketPath, o.ProjectDir)
+	units, _, err := mockresults.CheckUnits(o.TicketPath, o.ProjectDir)
 	if err != nil {
 		return err
 	}

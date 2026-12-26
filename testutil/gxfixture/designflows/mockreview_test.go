@@ -9,6 +9,7 @@ import (
 
 	"github.com/elentok/gx/mockapprovals"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/mockresults"
 	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
@@ -144,6 +145,25 @@ func TestMockReviewScenario_SeedsEveryReviewState(t *testing.T) {
 		wantGroups(t, data, nil)
 		if got := repairs(data); !slices.Equal(got, []string{widerTitle}) {
 			t.Errorf("repairs = %q", got)
+		}
+	})
+	t.Run("mock-unshown", func(t *testing.T) {
+		data := load(t, "mock-unshown")
+		wantGroups(t, data, []string{"The mock cannot show the model picker's footer: keep"})
+		dir := filepath.Join(projectDir, "mock-unshown")
+		for _, m := range data.Measurements {
+			mock, build := mockresults.PictureUnit{
+				TicketPath: filepath.Join(dir, "issues", "02.md"),
+				File:       m.Screen.File, State: m.Screen.State, Width: m.Screen.Width,
+			}.Names()
+			for _, name := range []string{mock, build} {
+				if _, err := os.Stat(filepath.Join(mockreview.PicturesDir(dir), name)); err != nil {
+					t.Errorf("unshown screen: %v", err)
+				}
+			}
+		}
+		if widths, n := screens(data); len(data.Measurements) != len(widths) || n != 0 {
+			t.Errorf("%d measurements for widths %v with %d differences", len(data.Measurements), widths, n)
 		}
 	})
 	t.Run("mock-save-fails", func(t *testing.T) {

@@ -111,6 +111,29 @@ export interface Review {
   total: number /* int */;
   groups: Group[];
   repairs: Repair[];
+  /**
+   * Open is the differences nobody approved, with or without a round.
+   */
+  open?: OpenScreen[];
+}
+/**
+ * OpenScreen is one screen's open differences.
+ */
+export interface OpenScreen {
+  file: string;
+  state: string;
+  width: string;
+  differences: OpenDifference[];
+}
+/**
+ * OpenDifference is one open difference, and the ID a group names it by.
+ */
+export interface OpenDifference {
+  id: string;
+  part: string;
+  property: string;
+  mock_value: string;
+  built_value: string;
 }
 /**
  * Group is the differences the Person answers together.
@@ -146,14 +169,18 @@ export interface UnshownPart {
   why: string;
 }
 /**
- * Screen is one screen of a group. A Failed screen has no Built: it did not
- * open, or it has Unshown parts.
+ * Screen is one screen of a group. A Failed screen did not open, and has no
+ * Built.
  */
 export interface Screen {
   file: string;
   state: string;
   width: string;
   failed: boolean;
+  /**
+   * Note is what the build Agent wrote when handing over a screen that did not open.
+   */
+  note?: string;
   unshown?: UnshownPart[];
   answer?: Answer;
   mock?: Picture;

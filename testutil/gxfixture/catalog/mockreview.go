@@ -32,6 +32,7 @@ const (
 	askBuildPic = "ask-build-picker.png"
 
 	mockReviewFile = "model-select.html"
+	mockOpenEpic   = "mock-open"
 	phoneWidth     = "390"
 	desktopWidth   = "1280"
 )
@@ -52,10 +53,20 @@ func mockReviewScenario() scenario {
 	}
 	// The base epics share one ticket slice.
 	sc.Epics[0].Tickets = append(slices.Clone(sc.Epics[0].Tickets), review("17"))
-	for _, name := range []string{"mock-screen-group", "mock-failed", "mock-second", "mock-updates", "mock-finished", "mock-save-fails"} {
+	for _, name := range []string{"mock-screen-group", "mock-failed", "mock-second", "mock-updates", "mock-finished", "mock-save-fails", "mock-unshown"} {
 		built := ticket{ID: "01", Slug: "model-picker", Opts: servertest.TicketOpts{Status: "done", DoneAt: "2026-02-10T11:00:00Z"}}
 		sc.Epics = append(sc.Epics, epic{Project: project, Name: name, Tickets: []ticket{built, review("02")}})
 	}
+	// Measured and not grouped yet: its ticket names the mock states, so gx
+	// lists their open differences.
+	line := fmt.Sprintf("- %s/mocks/%s, is-out-card, %%spx, parts: out-card\n", mockOpenEpic, mockReviewFile)
+	sc.Epics = append(sc.Epics, epic{Project: project, Name: mockOpenEpic, Tickets: []ticket{
+		{ID: "01", Slug: "model-picker", Opts: servertest.TicketOpts{
+			Status: "done", DoneAt: "2026-02-10T11:00:00Z",
+			Sections: "## Mock check\n\n" + fmt.Sprintf(line, phoneWidth) + fmt.Sprintf(line, desktopWidth),
+		}},
+		{ID: "02", Slug: "mock-review", Opts: servertest.TicketOpts{Type: string(schema.TypeMockReview)}},
+	}})
 	sc.Epics = append(sc.Epics, epic{Project: project, Name: "one-offs", Tickets: []ticket{
 		{ID: "01", Slug: "remove-footer", Opts: servertest.TicketOpts{PauseReason: string(schema.PauseSelfReported)}},
 	}})
@@ -106,7 +117,11 @@ func mockReviews() map[string]mockreview.Data {
 		Recommendation: string(mockreview.FixBuild),
 		Screens: screens("model-picker", mockPickerPic, buildPickerPic, both,
 			gone("out-card", mockreview.Box{X: 10, Y: 60, Width: 278, Height: 56}),
-			gone("picker-footer", mockreview.Box{Y: 388, Width: 298, Height: 86})),
+			gone("picker-footer", mockreview.Box{Y: 388, Width: 298, Height: 86}),
+			mockreview.Difference{
+				Part: "model-list", Property: "button[1] element", MockValue: "absent", BuiltValue: "Archive all",
+				BuiltBox: mockreview.Box{X: 10, Y: 280, Width: 120, Height: 32},
+			}),
 	}
 	card := mockreview.Group{
 		ID:             "g2",
@@ -143,6 +158,18 @@ func mockReviews() map[string]mockreview.Data {
 		Screens: screens("session-switcher", "", "", []string{desktopWidth}),
 	}
 	failed.Screens[0].NotOpened = true
+	failed.Screens[0].Note = "Open a session first: the model button is only in an open session."
+
+	unshown := mockreview.Group{
+		ID:             "g1",
+		Title:          "The mock cannot show the model picker's footer",
+		Reason:         "The footer is hidden in the mock, so gx has no difference to show.",
+		Recommendation: string(mockreview.KeepBuild),
+		Screens:        screens("model-picker", "", "", both),
+	}
+	for i := range unshown.Screens {
+		unshown.Screens[i].Unshown = []mockreview.UnshownPart{{Part: "picker-footer", Why: "hidden"}}
+	}
 
 	const repairID = "repair-20260210T120000.000000000"
 	wider := func(epicName, ticketID string) mockreview.Repair {
@@ -180,6 +207,11 @@ func mockReviews() map[string]mockreview.Data {
 		}
 		return d
 	}
+	measured := func(g mockreview.Group) []mockreview.Measurement {
+		var d mockreview.Data
+		measure(&d, g)
+		return d.Measurements
+	}
 	return map[string]mockreview.Data{
 		"bundle-epic":       withRepair(round(buttons, card, switcher), wider("bundle-epic", "01")),
 		"mock-screen-group": round(screenGroup),
@@ -190,12 +222,20 @@ func mockReviews() map[string]mockreview.Data {
 		"mock-updates":    withRepair(round(), wider("mock-updates", "01")),
 		"mock-finished":   finished(withRepair(round(buttons, card, switcher), wider("mock-finished", "01"))),
 		"mock-save-fails": round(buttons, card, switcher),
+		"mock-unshown":    round(unshown),
+		mockOpenEpic:      {Measurements: measured(card)},
 	}
 }
 
 func seedMockReviews(storeDir, _ string) error {
 	for name, review := range mockReviews() {
 		dir := filepath.Join(storeDir, project, name)
+		// A "## Mock check" line names a mock by its path, so the screens must too.
+		if name == mockOpenEpic {
+			for i := range review.Measurements {
+				review.Measurements[i].Screen.File = filepath.Join(dir, "mocks", mockReviewFile)
+			}
+		}
 		if err := seedMockPictures(dir, review); err != nil {
 			return err
 		}
@@ -254,16 +294,31 @@ func breakSaves(epicDir string) error {
 // measure stores what the screen check would have found for the group.
 func measure(d *mockreview.Data, g mockreview.Group) {
 	for _, s := range g.Screens {
-		if s.FixOnly() {
+		var mock, built string
+		switch {
+		case len(s.Differences) > 0:
+			mock, built = s.Differences[0].MockPicture, s.Differences[0].BuiltPicture
+		case len(s.Unshown) > 0:
+			mock, built = mockPickerPic, buildPickerPic
+		default:
 			continue
 		}
-		first := s.Differences[0]
 		d.SetMeasurement(mockreview.Measurement{
 			GroupScreen: s,
-			MockSize:    mockPictureSizes[first.MockPicture],
-			BuiltSize:   mockPictureSizes[first.BuiltPicture],
+			MockSize:    mockPictureSizes[mock],
+			BuiltSize:   mockPictureSizes[built],
 		})
 	}
+}
+
+// unshownPictures names the pair of a screen that has no difference to carry the
+// names, as the screen check stores it.
+func unshownPictures(epicDir string, s mockreview.Screen) (mock, built string) {
+	return mockresults.PictureUnit{
+		// Only the epic folder of the ticket path goes into the names.
+		TicketPath: filepath.Join(epicDir, "issues", "review.md"),
+		File:       s.File, State: s.State, Width: s.Width,
+	}.Names()
 }
 
 var mockPictureSizes = map[string]mockreview.Size{
@@ -284,10 +339,19 @@ func seedMockPictures(epicDir string, review mockreview.Data) error {
 					name := mockresults.MockPictureName(epicDir, s.Screen.File, s.Screen.State, s.Screen.Width)
 					pictures[name] = mockPickerPic
 				}
+				if len(s.Unshown) > 0 {
+					mock, built := unshownPictures(epicDir, s.Screen)
+					pictures[mock], pictures[built] = mockPickerPic, buildPickerPic
+				}
 				for _, d := range s.Differences {
 					pictures[d.MockPicture], pictures[d.BuiltPicture] = d.MockPicture, d.BuiltPicture
 				}
 			}
+		}
+	}
+	for _, m := range review.Measurements {
+		for _, d := range m.Differences {
+			pictures[d.MockPicture], pictures[d.BuiltPicture] = d.MockPicture, d.BuiltPicture
 		}
 	}
 	for _, r := range review.Repairs {

@@ -35,7 +35,7 @@ import { picture } from "./picture"
 import { SaveFailed } from "./SaveFailed"
 import { Summary } from "./Summary"
 import { UpdateCard } from "./UpdateCard"
-import { isMixed, useAnswers, type Answers, type Draft } from "./useAnswers"
+import { isMixed, needsNote, useAnswers, type Answers, type Draft } from "./useAnswers"
 import { useFocusOn, useReviewEscape } from "./useReviewKeys"
 
 const ANSWERS: Record<Choice, { words: string; consequence: string }> = {
@@ -44,9 +44,15 @@ const ANSWERS: Record<Choice, { words: string; consequence: string }> = {
 }
 const UPDATES = "updates"
 
-function status(draft: Draft, failed: boolean): [Tone, string] {
+function status(group: Group, draft: Draft, failed: boolean): [Tone, string] {
   const [first] = draft.choices
-  if (failed || draft.choices.length === 0 || draft.choices.includes(undefined))
+  if (
+    failed ||
+    draft.choices.length === 0 ||
+    draft.choices.includes(undefined) ||
+    // The server does not count this either.
+    (needsNote(group, draft) && !draft.note.trim())
+  )
     return ["muted", "Not answered"]
   return ["done", isMixed(draft) ? "Mixed" : ANSWERS[first!].words]
 }
@@ -103,6 +109,9 @@ function GroupDetail({ group, answers }: { group: Group; answers: Answers }) {
   const screen = group.screens[draft.screen]
   const picked = draft.choices[draft.screen]
   const several = group.screens.length > 1
+  const unshowable = group.screens.some((s) => s.unshown?.length)
+  // A pick for the whole group covers every screen, so one that did not open rules out keep.
+  const noKeep = draft.each ? screen?.failed : group.failed
   return (
     <Card>
       <Box display="flex" flexDirection="column" gap="3">
@@ -118,6 +127,16 @@ function GroupDetail({ group, answers }: { group: Group; answers: Answers }) {
             {group.title}
           </Text>
           <Text color="text.muted">{group.reason}</Text>
+          {screen?.note && <Text color="text.muted">The build Agent's note: {screen.note}</Text>}
+          {screen?.changes
+            .filter((c) => c.property.endsWith(" element"))
+            .map((c) => (
+              <Text key={`${c.part} ${c.property}`} fontSize="sm" overflowWrap="anywhere">
+                {c.built_value === "absent"
+                  ? `Missing: ${c.mock_value}`
+                  : `Added: ${c.built_value}`}
+              </Text>
+            ))}
         </Box>
         {screen?.mock ? (
           <Compare
@@ -137,11 +156,7 @@ function GroupDetail({ group, answers }: { group: Group; answers: Answers }) {
             }
           />
         ) : (
-          <Text color="text.muted">
-            {screen?.unshown
-              ? "The mock cannot show a part of this screen, so it has no pictures."
-              : "The screen did not open, so it has no pictures."}
-          </Text>
+          <Text color="text.muted">The screen did not open, so it has no pictures.</Text>
         )}
         {several && (
           <Box display="flex" flexWrap="wrap" alignItems="center" gap="3" data-mock-part="screens">
@@ -169,17 +184,17 @@ function GroupDetail({ group, answers }: { group: Group; answers: Answers }) {
           data-mock-part="answers"
         >
           {(["fix", "keep"] as const).map((choice) => {
-            const unkeepable = group.failed && choice === "keep"
+            const unkeepable = noKeep && choice === "keep"
             return (
               <AnswerButton
                 key={choice}
                 label={ANSWERS[choice].words}
                 consequence={
                   unkeepable
-                    ? group.screens.some((s) => s.unshown)
-                      ? "The mock cannot show a part: save the mock state again, or remove the part with a question"
-                      : "gx cannot picture a screen that does not open"
-                    : ANSWERS[choice].consequence
+                    ? "gx cannot picture a screen that does not open"
+                    : unshowable && choice === "keep"
+                      ? "gx stops checking this part"
+                      : ANSWERS[choice].consequence
                 }
                 on={picked === choice}
                 recommended={group.recommendation === choice}
@@ -197,7 +212,11 @@ function GroupDetail({ group, answers }: { group: Group; answers: Answers }) {
               name="group"
               fieldName="review-note"
               title={`Note on ${group.title}`}
-              placeholder="Note (optional)"
+              placeholder={
+                needsNote(group, draft)
+                  ? "Note (required): what should the build change?"
+                  : "Note (optional)"
+              }
               bg="surface"
               value={draft.note}
               onChange={(note) => answers.setNote(group, note)}
@@ -270,7 +289,7 @@ function Body({
           key={g.id}
           id={g.id}
           title={g.title}
-          chip={status(answers.draft(g), answers.failed(g))}
+          chip={status(g, answers.draft(g), answers.failed(g))}
           open={openId === g.id}
           onClick={() => onOpen(g.id)}
         />
@@ -398,7 +417,7 @@ function AddressedReview({
         review && (
           <Box ref={root} display="flex" flexDirection="column" gap="4" mt="4" pb="6">
             {review.state === "finished" ? (
-              <Summary review={review} answerWords={(g) => status(answers.draft(g), false)[1]} />
+              <Summary review={review} answerWords={(g) => status(g, answers.draft(g), false)[1]} />
             ) : (
               <>
                 <Body

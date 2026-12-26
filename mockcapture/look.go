@@ -59,12 +59,8 @@ type lookReading struct {
 	Tree   []lookNode        `json:"tree"`
 	// Moot names the values that cannot change the screen on this element.
 	Moot []string `json:"moot"`
-	// Sample is a part inside a data-mock-sample element. HoldsSample is one
-	// with sample content in it.
-	Sample      bool `json:"sample"`
-	HoldsSample bool `json:"holds_sample"`
-	// OwnText is the text of the part's own text nodes.
-	OwnText string `json:"own_text"`
+	// Sample is a part inside a data-mock-sample element.
+	Sample bool `json:"sample"`
 	// Rect is where the element is on its side's picture.
 	Rect mockreview.Box `json:"rect"`
 }
@@ -73,10 +69,12 @@ type lookReading struct {
 type lookNode struct {
 	Tag    string            `json:"tag"`
 	Values map[string]string `json:"values"`
-	Sample bool              `json:"sample"`
-	Moot   []string          `json:"moot"`
-	Kids   []lookNode        `json:"kids"`
-	Rect   mockreview.Box    `json:"rect"`
+	// Words is all the text the element shows, sample content left out.
+	Words  string         `json:"words"`
+	Sample bool           `json:"sample"`
+	Moot   []string       `json:"moot"`
+	Kids   []lookNode     `json:"kids"`
+	Rect   mockreview.Box `json:"rect"`
 }
 
 // unseen reports an element that paints nothing: one side may lack it.
@@ -363,11 +361,6 @@ func (r *lookReport) compare(state, part string, pair lookPair) error {
 	case "present":
 		r.matched++
 		sample := pair.Mock.Sample || pair.Built.Sample
-		// The whole text of such a part holds the sample's words. The build may
-		// lack the mark, so they cannot be subtracted from it.
-		if pair.Mock.HoldsSample || pair.Built.HoldsSample {
-			pair.Mock.Values["text"], pair.Built.Values["text"] = pair.Mock.OwnText, pair.Built.OwnText
-		}
 		for _, property := range lookProperties {
 			expected, mockOK := pair.Mock.Values[property.name]
 			actual, builtOK := pair.Built.Values[property.name]
@@ -402,11 +395,11 @@ func (r *lookReport) compareNodes(state, part, prefix string, mock, built []look
 		switch {
 		case pair.built == nil:
 			if !unseen(pair.mock.Values) {
-				r.add(state, part, path+" element", "present", "absent", "missing", lookAt{mock: pair.mock.Rect})
+				r.add(state, part, path+" element", elementValue(pair.mock), "absent", "missing", lookAt{mock: pair.mock.Rect})
 			}
 		case pair.mock == nil:
 			if !unseen(pair.built.Values) {
-				r.add(state, part, path+" element", "absent", "present", "diff", lookAt{built: pair.built.Rect})
+				r.add(state, part, path+" element", "absent", elementValue(pair.built), "diff", lookAt{built: pair.built.Rect})
 			}
 		default:
 			sample := pair.mock.Sample || pair.built.Sample
@@ -422,6 +415,20 @@ func (r *lookReport) compareNodes(state, part, prefix string, mock, built []look
 			r.compareNodes(state, part, path+"/", pair.mock.Kids, pair.built.Kids)
 		}
 	}
+}
+
+// elementValue tells an added or missing element from another one at the same
+// path, so a kept answer for one does not cover the other: its words, or its
+// size when it has none. As in matched elements, a sample's width says nothing.
+func elementValue(node *lookNode) string {
+	if node.Words != "" {
+		return node.Words
+	}
+	size := node.Values["box"]
+	if node.Sample {
+		_, size, _ = strings.Cut(size, " ")
+	}
+	return size
 }
 
 type nodePair struct {
@@ -653,7 +660,6 @@ var lookProperties = []struct {
 	{"padding", lookLengths(1)},
 	{"gap", lookLengths(1)},
 	{"radius", lookLengths(1)},
-	{"child-count", lookNormalized(lookSpace)},
 	{"text", lookNormalized(lookSpace)},
 }
 

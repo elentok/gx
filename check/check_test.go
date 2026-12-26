@@ -252,7 +252,8 @@ func TestRepoChecksGuardSkillText(t *testing.T) {
 	// Whole words, as ./skills is a prefix of ./skills/skilltext.
 	runsBoth := func(e AlwaysEntry) bool {
 		words := strings.Fields(e.Command)
-		return slices.Contains(words, "./skills") && slices.Contains(words, "./skills/skilltext")
+		return slices.Contains(words, "./skills") && slices.Contains(words, "./skills/skilltext") &&
+			slices.Contains(words, "./skills/skilltext/designtext")
 	}
 	for file, want := range map[string]bool{
 		"skills/gx-investigate/gotchas.md":     true,

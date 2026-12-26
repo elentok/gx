@@ -145,6 +145,23 @@ test("narrow shows the list alone, then a group in blink, then the list again", 
   expect(screen.queryByText("why g1")).toBeNull()
 })
 
+test("an added or missing element is named by its words", async () => {
+  const change = (part: string, property: string, mock_value: string, built_value: string) => {
+    const box = { x: 0, y: 0, width: 0, height: 0 }
+    return { part, property, mock_value, built_value, mock_box: box, built_box: box }
+  }
+  const named = group("g1", "First group")
+  named.screens[0].changes = [
+    change("footer", "button[2] element", "absent", "Archive all"),
+    change("footer", "button[1] element", "Delete all", "absent"),
+    change("footer", "color", "red", "blue"),
+  ]
+  open(1280, async () => ({ ...review, groups: [named] }))
+  expect(await screen.findByText("Added: Archive all")).toBeTruthy()
+  expect(screen.getByText("Missing: Delete all")).toBeTruthy()
+  expect(screen.queryByText(/^(Added|Missing): (red|blue)/)).toBeNull()
+})
+
 test("the subtitle and ring show the server's count", async () => {
   open(1280)
   expect(await screen.findByText("bundle · second review · 2 of 5 groups answered")).toBeTruthy()
@@ -201,18 +218,95 @@ test("a pick answers the group, shows the note box and saves the note", async ()
   )
 })
 
-test("a screen with a part the mock cannot show says so", async () => {
+const unshownGroup = (widths: string[]): Group => {
   const g = group("g1", "First group")
   const unshown = [{ part: "strip", why: "hidden" }]
-  const screens = [{ ...g.screens[0], failed: true, unshown, mock: undefined, built: undefined }]
-  const failed = { ...g, failed: true, recommendation: "fix", screens }
-  open(1280, async () => ({ ...review, answered: 0, total: 1, groups: [failed], repairs: [] }))
+  const screens = widths.map((width) => ({ ...g.screens[0], width, unshown }))
+  return { ...g, recommendation: "keep", screens }
+}
+const boxText = () => noteBox()!.getAttribute("placeholder")
+const needed = "Note (required): what should the build change?"
+
+test("a part the mock cannot show can be kept, or fixed with a note", async () => {
+  const groups = [unshownGroup(["390"]), group("g2", "Second group")]
+  open(1280, async () => ({ ...review, answered: 0, total: 2, groups, repairs: [] }))
   await screen.findByText("why g1")
 
-  expect(screen.getByText(/The mock cannot show a part of this screen/)).toBeTruthy()
-  const keep = screen.getByRole("button", { name: "Keep the build" }) as HTMLButtonElement
-  expect(keep.disabled).toBe(true)
-  expect(keep.textContent).toContain("remove the part with a question")
+  expect(screen.getByRole("img", { name: "Mock" })).toBeTruthy()
+  expect(screen.getByRole("img", { name: "Build" })).toBeTruthy()
+  const keep = screen.getByRole("button", { name: /^Keep the build/ }) as HTMLButtonElement
+  expect(keep.disabled).toBe(false)
+  expect(keep.textContent).toContain("gx stops checking this part")
+  expect(keep.textContent).toContain("★ recommended")
+  expect(document.body.textContent).not.toContain("save the mock state again")
+
+  press(/^Keep the build/)
+  expect(row(/First group/).textContent).toContain("Keep the build")
+  expect(boxText()).toBe("Note (optional)")
+
+  press(/^Fix the build/)
+  expect(boxText()).toBe(needed)
+  expect(row(/First group/).textContent).toContain("Not answered")
+  fireEvent.change(noteBox()!, { target: { value: "  " } })
+  expect(row(/First group/).textContent).toContain("Not answered")
+  fireEvent.change(noteBox()!, { target: { value: "show the strip" } })
+  expect(row(/First group/).textContent).toContain("Fix the build")
+
+  press(/Second group/)
+  press(/^Fix the build/)
+  expect(boxText()).toBe("Note (optional)")
+  expect(row(/Second group/).textContent).toContain("Fix the build")
+})
+
+test("answering each screen of an unshowable part needs a note for a fix only", async () => {
+  const groups = [unshownGroup(["390", "1280"])]
+  open(1280, async () => ({ ...review, answered: 0, total: 1, groups, repairs: [] }))
+  await screen.findByText("why g1")
+
+  fireEvent.click(eachSwitch())
+  press(/^Keep the build/)
+  press("Desktop")
+  press(/^Keep the build/)
+  expect(row(/First group/).textContent).toContain("Keep the build")
+  expect(boxText()).toBe("Note (optional)")
+  press(/^Fix the build/)
+  expect(boxText()).toBe(needed)
+  expect(row(/First group/).textContent).toContain("Not answered")
+  fireEvent.change(noteBox()!, { target: { value: "show the strip" } })
+  expect(row(/First group/).textContent).toContain("Mixed")
+})
+
+test("answering each screen, keep is off only on the screen that did not open", async () => {
+  const g = group("g1", "First group")
+  const closed = { ...g.screens[0], failed: true, built: undefined }
+  const screens = [closed, { ...g.screens[0], width: "1280" }]
+  const groups = [{ ...g, failed: true, each: true, screens }]
+  open(1280, async () => ({ ...review, answered: 0, total: 1, groups, repairs: [] }))
+  await screen.findByText("why g1")
+
+  const keep = () => screen.getByRole("button", { name: /^Keep the build/ }) as HTMLButtonElement
+  expect(keep().disabled).toBe(true)
+  press("Desktop")
+  expect(keep().disabled).toBe(false)
+})
+
+test.each([1280, 390])("the build Agent's note follows the error at %i px", async (px) => {
+  const g = group("g1", "First group")
+  const closed = { ...g.screens[0], failed: true, built: undefined }
+  const groups = [
+    { ...g, failed: true, screens: [{ ...closed, note: "open the panel first" }] },
+    { ...group("g2", "Second group"), failed: true, screens: [closed] },
+  ]
+  open(px, async () => ({ ...review, answered: 0, total: 2, groups, repairs: [] }))
+  if (px < 1280) fireEvent.click(await screen.findByRole("button", { name: /First group/ }))
+
+  const error = await screen.findByText("why g1")
+  expect(error.nextElementSibling?.textContent).toBe("The build Agent's note: open the panel first")
+
+  if (px < 1280) fireEvent.click(screen.getByRole("button", { name: /All groups/ }))
+  fireEvent.click(screen.getByRole("button", { name: /Second group/ }))
+  await screen.findByText("why g2")
+  expect(screen.queryByText(/The build Agent's note/)).toBeNull()
 })
 
 test("a screen that did not open can only be fixed", async () => {

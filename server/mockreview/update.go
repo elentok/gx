@@ -50,6 +50,26 @@ func updateKept(
 	return nil
 }
 
+// approveKeptAbsences stores an approval for each measured screen whose missing
+// part another screen's Keep covers: only an approval of the screen itself lets
+// the update drop the part. It reads data again, as it may add to it.
+func approveKeptAbsences(epicDir string, data *reviewdata.Data, ran map[reviewdata.Screen]bool) error {
+	return reviewdata.Update(epicDir, func(d *reviewdata.Data) error {
+		for _, m := range d.Measurements {
+			for _, diff := range m.Differences {
+				if ran[m.Screen] && partAbsent(diff) && mockapprovals.Kept(*d, m.Screen, diff) {
+					d.Approve(reviewdata.Approval{
+						Screen: m.Screen, Part: diff.Part, Property: diff.Property,
+						MockValue: diff.MockValue, BuiltValue: diff.BuiltValue,
+					})
+				}
+			}
+		}
+		*data = *d
+		return nil
+	})
+}
+
 // keptDifferences are the differences of one state, ok only when all of them are
 // approved and the Person kept at least one of them.
 func keptDifferences(
