@@ -17,6 +17,7 @@ import { HistoryNotices } from "../history/HistoryNotices"
 import { useDraftHistory } from "../history/usePickHistory"
 import { postDesignPick, type ListHistory, type PickDesignHistory } from "../history/api"
 import {
+  checkSlugTaken,
   deleteDraft,
   getLastProject,
   pingDraft,
@@ -51,6 +52,7 @@ import { useLaunchDefaults } from "./launchState"
 import { defaultLaunch, hasLaunchOverrides, type Fields } from "./draftFields"
 import { slugProblem } from "./draftSlug"
 import { useDraftAutosave } from "./useDraftAutosave"
+import { useSlugTaken } from "./useSlugTaken"
 import { useDraftLifecycle, useLeaveGone } from "./useDraftLifecycle"
 import { registerDraftPage } from "../shell/draftPageActions"
 
@@ -65,6 +67,7 @@ const realDrafts: DraftsClient = {
   removeIfEmpty: removeDraftIfEmpty,
   getLastProject,
   setLastProject,
+  slugTaken: checkSlugTaken,
   uploadImage: uploadDraftImage,
   removeImage: removeDraftImage,
 }
@@ -73,10 +76,11 @@ const realDrafts: DraftsClient = {
 function startBlocker(
   draft: Fields,
   imgs: DraftImagesState,
+  slugError: string | undefined,
 ): { blocked: boolean; reason?: string } {
   if (!draft.idea.trim() || !draft.slug.trim()) return { blocked: true }
   const reason =
-    slugProblem(draft.slug) ||
+    slugError ||
     (imgs.failed
       ? `Remove the failed ${imgs.failed === 1 ? "image" : "images"} first`
       : imgs.uploading
@@ -316,7 +320,9 @@ function DraftForm({
     { immediate: true },
   )
 
-  const { blocked, reason } = startBlocker(draft, imgs)
+  const takenError = useSlugTaken(draft.project, draft.slug, drafts.slugTaken, autosave.editing())
+  const slugError = slugProblem(draft.slug) || takenError
+  const { blocked, reason } = startBlocker(draft, imgs, slugError)
   const launch = draft.launch ?? defaultLaunch
   const projectHarness = useDefaultHarness(draft.project, fetchDefaults)
   const gate = useClaudeGate(launch.harness || projectHarness)
@@ -365,8 +371,6 @@ function DraftForm({
       },
     )
   }
-
-  const slugError = slugProblem(draft.slug)
 
   return (
     <DetailPage fill title={{ kind: "Design draft", name: label }}>

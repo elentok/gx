@@ -42,6 +42,11 @@ func Routes(get func() *Designs) []wire.Route {
 			Handler: func(w http.ResponseWriter, r *http.Request) { get().Drafts.draftRead(w, r) },
 		},
 		{
+			Pattern: "GET /v1/designs/drafts/slug-taken",
+			Web:     wire.WebRead,
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().Drafts.draftSlugTaken(w, r) },
+		},
+		{
 			Pattern: "POST /v1/designs/drafts/save",
 			Web:     wire.WebWrite,
 			Handler: func(w http.ResponseWriter, r *http.Request) { get().Drafts.draftSave(w, r) },

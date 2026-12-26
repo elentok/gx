@@ -94,6 +94,12 @@ type DesignLastProject struct {
 	Project string `json:"project"`
 }
 
+// DesignDraftSlugTaken answers whether Start would refuse a slug in a project
+// because the name is already used.
+type DesignDraftSlugTaken struct {
+	Taken bool `json:"taken"`
+}
+
 // DesignDraftDeleteRequest deletes one draft.
 type DesignDraftDeleteRequest struct {
 	ID string `json:"id"`

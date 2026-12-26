@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/elentok/gx/server/designs/drafts"
 	"github.com/elentok/gx/server/drafthistory"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
@@ -23,6 +24,15 @@ func (s *Drafts) slugTaken(project, slug string) bool {
 		return true
 	}
 	return designClash(dir, project, slug) != ""
+}
+
+// draftSlugTaken serves GET /v1/designs/drafts/slug-taken?project=&slug=: the
+// form's warning, by the rule Start uses. A blank or invalid slug is not taken.
+func (s *Drafts) draftSlugTaken(w http.ResponseWriter, r *http.Request) {
+	project, slug := r.URL.Query().Get("project"), r.URL.Query().Get("slug")
+	// SlugRe first: the slug goes into file and branch names.
+	taken := drafts.SlugRe.MatchString(slug) && s.slugTaken(project, slug)
+	wire.WriteJSON(w, ops.DesignDraftSlugTaken{Taken: taken})
 }
 
 // draftPickHistory serves POST /v1/designs/drafts/pick-history: it restores a

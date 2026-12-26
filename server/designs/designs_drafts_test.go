@@ -288,6 +288,30 @@ func TestWebDesignDrafts_ListReadSaveDelete(t *testing.T) {
 	}
 }
 
+func TestWebDesignDrafts_SlugTaken(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	servertest.WriteTicket(t, store, "proj", ".archive/gone", "01", "first", "")
+	f := startDesignsIn(t, store)
+
+	for _, tc := range []struct {
+		query string
+		taken bool
+	}{
+		{"project=proj&slug=gone", true},
+		{"project=proj&slug=fresh", false},
+		{"project=proj&slug=", false},
+		{"project=proj&slug=..%2Fgone", false},
+		{"project=nope&slug=gone", false},
+	} {
+		var res ops.DesignDraftSlugTaken
+		f.webGet(t, "/v1/designs/drafts/slug-taken?"+tc.query, &res)
+		if res.Taken != tc.taken {
+			t.Errorf("%s: taken = %v, want %v", tc.query, res.Taken, tc.taken)
+		}
+	}
+}
+
 func TestWebDesignDrafts_LastProject(t *testing.T) {
 	t.Parallel()
 	f := startDesigns(t)

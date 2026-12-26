@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react"
 import { isChat } from "../agents/sessionWrites"
 import type { DesignDraftRow, SessionInfo } from "../generated/server"
-import type { SaveDraftFields } from "../design/drafts"
+import type { CheckSlugTaken, SaveDraftFields } from "../design/drafts"
 import type { MenuEntry } from "../ui/menu/Menu"
 import type { RenameSession } from "../design/open"
 import type { ChatDraftsClient } from "../design/chatDrafts"
@@ -19,6 +19,8 @@ export type RenameRequest =
       draft: DraftIdentity
       /** Overrides the real slug write; tests inject a fake. */
       saveFields?: SaveDraftFields
+      /** Overrides the real taken-name check; tests inject a fake. */
+      checkSlug?: CheckSlugTaken
     }
   | {
       chatDraft: ChatDraftIdentity

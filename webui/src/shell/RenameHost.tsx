@@ -1,7 +1,13 @@
 import { chakra, Text } from "@chakra-ui/react"
 import { useCallback, useState, type FormEvent, type ReactNode } from "react"
 import { slugProblem } from "../design/draftSlug"
-import { saveDraftFields, type SaveDraftFields } from "../design/drafts"
+import {
+  checkSlugTaken,
+  saveDraftFields,
+  type CheckSlugTaken,
+  type SaveDraftFields,
+} from "../design/drafts"
+import { slugTakenText, useSlugTaken } from "../design/useSlugTaken"
 import { postRenameSession, type RenameSession } from "../design/open"
 import type { SessionInfo } from "../generated/server"
 import { Button } from "../ui/button/Button"
@@ -32,6 +38,7 @@ export function RenameHost() {
         key={request.draft.id}
         draft={request.draft}
         saveFields={request.saveFields}
+        checkSlug={request.checkSlug}
       />
     )
   }
@@ -106,14 +113,17 @@ function Alert({ children }: { children: ReactNode }) {
 function DraftRenameForm({
   draft,
   saveFields = saveDraftFields,
+  checkSlug = checkSlugTaken,
 }: {
   draft: DraftIdentity
   saveFields?: SaveDraftFields
+  checkSlug?: CheckSlugTaken
 }) {
   const [text, setText] = useState(draft.slug)
-  const { run, pending, refusal } = useWrite({ toastRefusal: false })
+  const { run, pending, refusal, clear } = useWrite({ toastRefusal: false })
   // The page's slug field uses the same check; an empty slug is allowed and clears it.
   const problem = slugProblem(text)
+  const taken = useSlugTaken(draft.project, text, checkSlug)
   const [tried, setTried] = useState(false)
   const fieldRef = useFirstField()
   const submit = (e: FormEvent) => {
@@ -123,6 +133,9 @@ function DraftRenameForm({
     // The slug write, never the text save, so the revision does not move.
     void run(
       async () => {
+        // Asked again here: Enter can beat the debounced check.
+        if (draft.project && text && (await checkSlug(draft.project, text).catch(() => false)))
+          return { refused: true, message: slugTakenText(draft.project, text) }
         const res = await saveFields({ id: draft.id, slug: text })
         if (res.kind === "gone") return { refused: true, message: "This draft no longer exists." }
         if (res.kind === "conflict")
@@ -145,10 +158,14 @@ function DraftRenameForm({
         onChange={(e) => {
           setText(e.currentTarget.value)
           setTried(false)
+          // A refusal is about the old text.
+          clear()
         }}
       />
       {tried && problem ? (
         <Alert>{problem}</Alert>
+      ) : taken ? (
+        <Alert>{taken}</Alert>
       ) : (
         refusal && <Alert>{refusalText(refusal)}</Alert>
       )}

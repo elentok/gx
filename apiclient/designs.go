@@ -70,6 +70,14 @@ func (s *designs) DesignDraft(ctx context.Context, id string) (ops.DesignDraftSa
 	return res, err
 }
 
+// DesignDraftSlugTaken asks whether Start would refuse slug in project as already used.
+func (s *designs) DesignDraftSlugTaken(ctx context.Context, project, slug string) (ops.DesignDraftSlugTaken, error) {
+	var res ops.DesignDraftSlugTaken
+	q := url.Values{"project": {project}, "slug": {slug}}
+	err := s.t.get(ctx, "/v1/designs/drafts/slug-taken?"+q.Encode(), &res)
+	return res, err
+}
+
 // SaveDesignDraft saves a draft's text fields against req.Revision. A stale
 // revision or a gone draft is a refused result, not an error.
 func (s *designs) SaveDesignDraft(ctx context.Context, req ops.DesignDraftSaveRequest) (ops.DesignDraftSaveResult, error) {

@@ -19,7 +19,7 @@ import (
 // form keeps on the server. It calls the routes the form calls.
 func newDesignsDraftsCmd(d Deps) *cobra.Command {
 	cmd := &cobra.Command{Use: "drafts", Short: "New Design drafts kept by the server", Args: cobra.NoArgs}
-	cmd.AddCommand(newDraftsListCmd(d), newDraftsShowCmd(d), newDraftsSaveCmd(d), newDraftsCreateCmd(d), newDraftsSetCmd(d), newDraftsDeleteCmd(d), newDraftsRemoveIfEmptyCmd(d), newDraftsLeaseCmd(d), newDraftsLastProjectCmd(d), newDraftsImageCmd(d))
+	cmd.AddCommand(newDraftsListCmd(d), newDraftsShowCmd(d), newDraftsSaveCmd(d), newDraftsCreateCmd(d), newDraftsSetCmd(d), newDraftsDeleteCmd(d), newDraftsRemoveIfEmptyCmd(d), newDraftsLeaseCmd(d), newDraftsLastProjectCmd(d), newDraftsSlugTakenCmd(d), newDraftsImageCmd(d))
 	return cmd
 }
 
@@ -396,6 +396,35 @@ func newDraftsLastProjectCmd(d Deps) *cobra.Command {
 				project = args[0]
 			}
 			return runDraftsLastProject(c.Context(), cl, c.OutOrStdout(), jsonOut, project)
+		},
+	}
+	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit the result as JSON")
+	return cmd
+}
+
+func newDraftsSlugTakenCmd(d Deps) *cobra.Command {
+	var jsonOut bool
+	cmd := &cobra.Command{
+		Use:   "slug-taken <project> <slug>",
+		Short: "print whether a slug is already used by an epic of the project",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(c *cobra.Command, args []string) error {
+			cl, err := d.Dial()()
+			if err != nil {
+				return err
+			}
+			res, err := cl.Sessions.DesignDraftSlugTaken(c.Context(), args[0], args[1])
+			if apiclient.IsNotRunning(err) {
+				return fmt.Errorf("refused (%s): no server is running; start it with `gx server start`", wire.ReasonServerNotRunning)
+			}
+			if err != nil {
+				return fmt.Errorf("server call failed: %w", err)
+			}
+			if jsonOut {
+				return writeDraftJSON(c.OutOrStdout(), res)
+			}
+			_, err = fmt.Fprintln(c.OutOrStdout(), res.Taken)
+			return err
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit the result as JSON")

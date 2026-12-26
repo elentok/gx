@@ -130,9 +130,12 @@ describe("a chat draft request", () => {
 describe("a draft request", () => {
   const draft = { id: "d1", project: "p", slug: "old-slug" }
   const slug = () => screen.getByRole("textbox", { name: "Slug" }) as HTMLInputElement
-  const openDraft = (saveFields = vi.fn(async () => ({ kind: "deleted" }) as DraftResult)) => {
+  const openDraft = (
+    saveFields = vi.fn(async () => ({ kind: "deleted" }) as DraftResult),
+    checkSlug = vi.fn(async (_project: string, _slug: string) => false),
+  ) => {
     renderThemed(<RenameHost />)
-    act(() => openRename({ draft, saveFields }))
+    act(() => openRename({ draft, saveFields, checkSlug }))
     return saveFields
   }
   const submit = () => fireEvent.submit(slug().closest("form")!)
@@ -179,6 +182,24 @@ describe("a draft request", () => {
       submit()
       expect(slugProblemSpy).toHaveBeenCalledWith(value)
     }
+  })
+
+  const takenCheck = () => vi.fn(async (_project: string, slug: string) => slug === "used")
+  const TAKEN = '"used" is already used by an epic in p'
+
+  test("a taken slug warns while typing", async () => {
+    openDraft(undefined, takenCheck())
+    fireEvent.change(slug(), { target: { value: "used" } })
+    expect((await screen.findByRole("alert")).textContent).toBe(TAKEN)
+  })
+
+  test("a taken slug submitted before the check ran is not saved", async () => {
+    const save = openDraft(undefined, takenCheck())
+    fireEvent.change(slug(), { target: { value: "used" } })
+    submit()
+    expect((await screen.findByRole("alert")).textContent).toBe(TAKEN)
+    expect(save).not.toHaveBeenCalled()
+    expect(slug().value).toBe("used")
   })
 
   test("a gone draft shows a refusal and stays open", async () => {

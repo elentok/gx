@@ -447,6 +447,8 @@ export function useDraftAutosave({
     adoptTarget,
     /** Whether a gone draft should send the page elsewhere: not once Start or Remove has taken it over. */
     mayRedirect: () => phase.current === "editing" || phase.current === "gone",
+    /** False once Start is in flight or done: the name it takes is then the draft's own. */
+    editing: () => phase.current === "editing",
     remove,
     start,
     flush,

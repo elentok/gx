@@ -72,6 +72,7 @@ function fakeDrafts(over: Partial<DesignDraft> = {}) {
     removeIfEmpty: vi.fn(async () => {}),
     getLastProject: async () => "",
     setLastProject: vi.fn(async () => {}),
+    slugTaken: vi.fn(async () => false),
     uploadImage: vi.fn(async () => "img1"),
     removeImage: vi.fn(async () => ({})),
   }
@@ -268,6 +269,66 @@ test("an empty prompt or slug blocks Start with no reason text; a bad slug names
   expect(startBlocked()).toBe(false)
   expect(startReason()).toBeNull()
   expect(start().getAttribute("disabled")).toBeNull()
+})
+
+const TAKEN = '"old" is already used by an epic in gx'
+const alerted = () => screen.queryByRole("alert")?.textContent ?? null
+
+test("a taken slug warns after a pause, blocks Start and re-checks with the project", async () => {
+  vi.useFakeTimers()
+  const fake = fakeDrafts({ slug: "old", idea: "an idea" })
+  const check = vi.fn(async (project: string, slug: string) => project === "gx" && slug === "old")
+  fake.client.slugTaken = check
+  await mount(fake)
+  await wait(300)
+  expect(alerted()).toBe(TAKEN)
+  expect(startBlocked()).toBe(true)
+  expect(startReason()).toBe(TAKEN)
+  type("Project", "blog")
+  await wait(300)
+  expect(check).toHaveBeenLastCalledWith("blog", "old")
+  expect(alerted()).toBeNull()
+  expect(startBlocked()).toBe(false)
+  type("Epic slug", "Bad Slug")
+  await wait(300)
+  expect(alerted()).toBe(slugProblem("Bad Slug"))
+})
+
+test("a late answer for an earlier slug and a failed check warn of nothing", async () => {
+  vi.useFakeTimers()
+  const fake = fakeDrafts({ slug: "old", idea: "an idea" })
+  let answer: (taken: boolean) => void = () => {}
+  fake.client.slugTaken = () => new Promise<boolean>((resolve) => (answer = resolve))
+  await mount(fake)
+  await wait(300)
+  const stale = answer
+  type("Epic slug", "new")
+  await act(async () => stale(true))
+  expect(alerted()).toBeNull()
+  fake.client.slugTaken = async () => Promise.reject(new Error("offline"))
+  type("Epic slug", "other")
+  await wait(300)
+  expect(alerted()).toBeNull()
+  expect(startBlocked()).toBe(false)
+})
+
+test("Start does not warn about the name it has just taken", async () => {
+  vi.useFakeTimers()
+  const fake = fakeDrafts({ slug: "fresh", idea: "an idea" })
+  let made = false
+  fake.client.slugTaken = async () => made
+  let finish: () => void = () => {}
+  const open: OpenDesign = () => {
+    made = true
+    return new Promise((resolve) => (finish = () => resolve({ refused: false } as never)))
+  }
+  await mount(fake, { open })
+  // Start before the first check has run.
+  await act(async () => void fireEvent.click(start()))
+  await wait(300)
+  expect(alerted()).toBeNull()
+  await act(async () => finish())
+  expect(where()).toContain("fresh")
 })
 
 test("the composer card has no menu, and Start does not wrap", async () => {

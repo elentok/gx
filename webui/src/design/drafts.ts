@@ -6,6 +6,7 @@ import {
   type DesignDraftLeaseRequest,
   type DesignDraftSaveRequest,
   type DesignDraftSaveResult,
+  type DesignDraftSlugTaken,
   type DesignDraftTargetRequest,
   type DesignLastProject,
 } from "../generated/server"
@@ -37,6 +38,8 @@ export type PingDraft = (id: string) => Promise<void>
 export type RemoveDraftIfEmpty = (id: string) => Promise<void>
 export type GetLastProject = () => Promise<string>
 export type SetLastProject = (project: string) => Promise<void>
+/** Whether Start would refuse `slug` in `project` as already used by an epic. */
+export type CheckSlugTaken = (project: string, slug: string) => Promise<boolean>
 
 /** The draft calls the form makes; the prop defaults to the real ones. */
 export interface DraftsClient {
@@ -48,6 +51,7 @@ export interface DraftsClient {
   removeIfEmpty: RemoveDraftIfEmpty
   getLastProject: GetLastProject
   setLastProject: SetLastProject
+  slugTaken: CheckSlugTaken
   uploadImage: UploadDraftImage
   removeImage: RemoveDraftImage
 }
@@ -133,6 +137,11 @@ export const pingDraft: PingDraft = async (id) => {
 /** The server refuses when text arrived meanwhile, which is not an error here. */
 export const removeDraftIfEmpty: RemoveDraftIfEmpty = async (id) => {
   await request(`${BASE}/remove-if-empty`, { id } satisfies DesignDraftLeaseRequest)
+}
+
+export const checkSlugTaken: CheckSlugTaken = async (project, slug) => {
+  const query = new URLSearchParams({ project, slug })
+  return (await json<DesignDraftSlugTaken>(`${BASE}/slug-taken?${query}`)).taken
 }
 
 export const getLastProject: GetLastProject = async () =>

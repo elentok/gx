@@ -408,6 +408,13 @@ export interface DesignLastProject {
   project: string;
 }
 /**
+ * DesignDraftSlugTaken answers whether Start would refuse a slug in a project
+ * because the name is already used.
+ */
+export interface DesignDraftSlugTaken {
+  taken: boolean;
+}
+/**
  * DesignDraftDeleteRequest deletes one draft.
  */
 export interface DesignDraftDeleteRequest {

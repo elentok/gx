@@ -206,6 +206,7 @@ var routeVerbs = map[string]string{
 	"GET /v1/designs/images":                    "designs images list",
 	"GET /v1/designs/images/read":               "designs images get",
 	"GET /v1/designs/drafts/last-project":       "designs drafts last-project",
+	"GET /v1/designs/drafts/slug-taken":         "designs drafts slug-taken",
 	"POST /v1/designs/drafts/last-project":      "designs drafts last-project",
 	"POST /v1/tickets/fix-agent":                "agents fix",
 	"POST /v1/backlog/start-design":             "agents start-design",
