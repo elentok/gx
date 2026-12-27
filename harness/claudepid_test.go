@@ -331,6 +331,7 @@ func TestPidWatcher_ProgramStatusOverPidFile(t *testing.T) {
 		{"done is a finished turn", `,"status":"busy"`, "\x1b]7501;state=working:app=claude\a\x1b]7501;state=done:app=claude\a", Status{State: Idle}},
 		{"done with no shell is Idle", `,"status":"idle"`, "\x1b]7501;state=done:app=claude\a", Status{State: Idle}},
 		{"done with a background shell is Working +bg", `,"status":"shell"`, "\x1b]7501;state=working:app=claude\a\x1b]7501;state=done:app=claude\a", Status{State: Working, Background: true}},
+		{"working with a background shell is Working +bg", `,"status":"shell"`, "\x1b]7501;state=working:app=claude:msg=" + b64([]byte("3 shells still running")) + "\a", Status{State: Working, Background: true}},
 		{"a cancel with a background shell stays a cancel", `,"status":"shell"`, "\x1b]7501;state=idle:app=claude\a", Status{State: Idle, Cancelled: true}},
 		{"idle is a cancel", `,"status":"busy"`, "\x1b]7501;state=idle:app=claude\x1b\\", Status{State: Idle, Cancelled: true}},
 		{"blocked permission", `,"status":"busy"`, "\x1b]7501;state=blocked:app=claude:kind=permission:msg=" + b64([]byte("Allow Bash?")) + "\a", Status{State: Blocked, Blocked: BlockedPermission, Message: "Allow Bash?"}},
@@ -547,6 +548,10 @@ func TestPidWatcher_CleanTranscriptClearsStaleShell(t *testing.T) {
 	w.poll()
 	if got := w.Status(); got.State != Idle || got.Background {
 		t.Fatalf("shell with a clean transcript: Status = %+v, want Idle without +bg", got)
+	}
+	feedOSC7501(w, "\x1b]7501;state=working:app=claude\a")
+	if got := w.Status(); got != (Status{State: Working}) {
+		t.Errorf("OSC working over a stale shell: Status = %+v, want plain Working", got)
 	}
 	// Another poll, a new line, a status flap: still one line.
 	appendLine(t, path, `{"type":"assistant","message":{}}`)

@@ -595,9 +595,11 @@ func (w *PidWatcher) Status() Status {
 		return Status{State: RateLimited, Message: message}
 	}
 	s, ok := programStatus(st.program)
-	// OSC done ends the turn but can't say a background shell outlives it;
-	// only the pid file's shell state does.
-	if !ok || st.last.DialogOpen() || (st.program.State == "done" && st.seen && st.last.Status == ClaudeShell) {
+	// OSC can't say a background shell outlives the turn, only the pid file's
+	// shell state does: claude then reports done, or keeps reporting working.
+	// A stale shell leaves that working as it is.
+	shell := st.seen && st.last.Status == ClaudeShell
+	if !ok || st.last.DialogOpen() || (shell && (st.program.State == "done" || st.program.State == "working" && !st.bgStale)) {
 		s = pidFileStatus(st)
 	}
 	if s.Background && st.bgStale {

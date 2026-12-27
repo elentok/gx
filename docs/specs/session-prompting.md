@@ -299,8 +299,10 @@ Targets, which a person measures by hand once the epic lands (see Measurement):
   match is gone). Codex: the OSC 7501
   idle report.
 - Ready is a separate report from Session status. Session status precedence (OSC 7501 > pid file
-  > transcript > screen rules) does not change. How the holder reports ready to the server is the
-  implementer's choice.
+  > transcript > screen rules) does not change. One exception: with the pid file at `shell`, an
+  OSC 7501 `done` or `working` report reads as Working plus Background (a stale `shell` leaves
+  `working` as plain Working). How the holder reports ready to the server is the implementer's
+  choice.
 - First Idle is a fallback: the first prompt fires on whichever comes first, ready or first Idle.
   So a session that goes Idle with no ready signal is still prompted, and never waits forever.
 - Ready is ignored while the session is Blocked. gx waits as long as the session stays Blocked.
