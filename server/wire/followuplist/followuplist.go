@@ -60,7 +60,8 @@ const (
 )
 
 // FollowUpList is the Follow-ups page. Each open group is oldest first by its
-// rows' Since and never cut; Results are newest first. GET /v1/follow-ups.
+// rows' Since and never cut, and Waiting puts its urgent rows first; Results are
+// newest first. GET /v1/follow-ups.
 type FollowUpList struct {
 	// Asking needs the person's answer.
 	Asking  []FollowUpRow `json:"asking"`
@@ -111,7 +112,20 @@ type FollowUpRow struct {
 	// Judge pace holds: why, and when it stops holding.
 	PaceCause FollowUpPaceCause `json:"pace_cause,omitempty"`
 	NextStart time.Time         `json:"next_start,omitzero"`
+	// Urgent is set on a follow-up marked urgent now. UrgentBy is who marked it
+	// and UrgentReason the agent's one line; a Person's mark has no reason.
+	Urgent       bool             `json:"urgent,omitempty"`
+	UrgentBy     FollowUpUrgentBy `json:"urgent_by,omitempty"`
+	UrgentReason string           `json:"urgent_reason,omitempty"`
 }
+
+// FollowUpUrgentBy is who marked a follow-up urgent.
+type FollowUpUrgentBy string
+
+const (
+	FollowUpUrgentByAgent  FollowUpUrgentBy = "agent"
+	FollowUpUrgentByPerson FollowUpUrgentBy = "person"
+)
 
 // FollowUpPaceCause is the limit or mark of the Judge pace that holds a judge.
 type FollowUpPaceCause string

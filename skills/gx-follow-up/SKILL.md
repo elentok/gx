@@ -3,8 +3,8 @@ name: gx-follow-up
 description: >-
   File a follow-up (a bug or an idea for a person to plan) into a project's `follow-ups` epic:
   choose the project, dedupe against existing follow-ups, fill the sections, file it. Use when the
-  user says "create a follow-up", "file a follow-up" or "add a follow-up", or when another skill
-  hands over a finding to file.
+  user says "create a follow-up", "file a follow-up" or "add a follow-up", asks to mark a follow-up
+  urgent or to remove the urgent mark, or when another skill hands over a finding to file.
 disable-model-invocation: false
 ---
 
@@ -31,6 +31,39 @@ skill passes, in prose:
 - optionally a **category** — `bug` or `idea`.
 
 **Unattended, it never asks.** Each rule below that would ask names its unattended default instead.
+
+## Urgent
+
+A follow-up is urgent or normal. Urgent is a bug that is happening now and:
+
+- stops tickets, merges or Judges;
+- stops the Person from acting in the web UI;
+- loses work or data; or
+- exposes a secret.
+
+Any broken feature with no workaround the agent can use is urgent. A test that always fails on main
+is urgent. A flaky test that passes on rerun is not. Never mark an idea on your own. When it is not
+clear that the rule applies, the follow-up stays normal.
+
+- Every urgent mark carries a one-line reason. There is no numeric limit on marks.
+- You, the filing agent, decide alone and never ask, also when `unattended`. A calling skill passes
+  facts only.
+- Follow a direct request from the Person in either direction, for a bug or an idea.
+- Remove a mark only on the Person's explicit request, never on your own.
+
+**A refusal is a normal outcome.** `gx tickets follow-up urgent` and `not-urgent` refuse when the
+Judge is running (`judging`), the follow-up is closed (`closed`), or the address is outside a
+`follow-ups` epic (`not-follow-up`). `urgent` also refuses after the Person turned the mark off
+(`turned-off-by-person`): tell the Person that only the "Mark urgent" button on the web Follow-ups
+page turns it on again. Report the refusal in your result and go on.
+
+## Request: mark or remove urgent
+
+When the Person asks to mark a follow-up urgent or to remove the urgent mark, skip steps 1 to 3. Run
+one of these on the address the Person names, then report (step 4):
+
+- `gx tickets follow-up urgent <addr> --reason "<one line>"`
+- `gx tickets follow-up not-urgent <addr>`
 
 ## 1. Choose the project
 
@@ -85,6 +118,11 @@ not.
 - **An open or draft ticket** (in `follow-ups` or `test-health`) → file nothing. Append a dated "seen again" entry naming the new source to its
   `## Evidence` with `gx tickets section --append <addr> Evidence -` (entry on stdin; flags come
   first). It keeps the existing text. Empty content is refused.
+  - Then, when the new finding is [urgent](#urgent) and the duplicate in `follow-ups` is not
+    (`gx tickets show` prints `urgent: yes` for an urgent one), run
+    `gx tickets follow-up urgent <addr> --reason "seen again: <why it is urgent>"`. A `test-health`
+    ticket gets no mark, and an already urgent one stays as it is. An archived duplicate gets no mark
+    either.
 - **An archived `fixed` ticket, or a `done` ticket in `test-health`** → file a regression: a new
   follow-up whose `## Source` and `## Evidence` cite that address.
 - **An archived `duplicate` or `obsolete` ticket** → compare the archive date with the dates the
@@ -110,7 +148,8 @@ not.
   file a new flake straight into `test-health` and never invent a different epic.
 - **Several problems** → one follow-up each, each through step 2. A caller's group of findings that
   name the same fix counts as one problem.
-- File each with `gx tickets follow-up add <project>:follow-ups --body -`. Write the body to a
+- File each with `gx tickets follow-up add <project>:follow-ups --body -`. When the
+  [urgent rule](#urgent) applies, add `--urgent --reason "<one line>"`. Write the body to a
   scratchpad file with Write and pipe it in, never a heredoc (see "Write a body once" in
   [gx-local-tracker.md](../gx-local-tracker.md)). The body is shaped as:
 
@@ -133,4 +172,5 @@ not.
 ## 4. Report
 
 Print every address: each new follow-up the verb printed, each ticket that got a "seen again" entry,
-and each archived address a finding was dropped against.
+and each archived address a finding was dropped against. Also print each address marked urgent or
+unmarked, and each refusal with its code.

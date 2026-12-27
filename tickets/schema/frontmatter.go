@@ -69,6 +69,7 @@ type ticketYAML struct {
 	SourceEpics           []string          `yaml:"source_epics,omitempty"`
 	CurrentJudge          string            `yaml:"current_judge,omitempty"`
 	JudgeHarness          string            `yaml:"judge_harness,omitempty"`
+	UrgentMark            UrgentMark        `yaml:"urgent_mark,omitempty"`
 
 	// Children is the retired field, declared here and nowhere else: the wire
 	// struct is the only place that has to recognize it (yaml.v3 silently
@@ -151,6 +152,7 @@ func (w ticketYAML) toTicket() Ticket {
 		SourceEpics:           copyStrings(w.SourceEpics),
 		CurrentJudge:          w.CurrentJudge,
 		JudgeHarness:          w.JudgeHarness,
+		UrgentMark:            w.UrgentMark,
 	}
 	if t.IterationFinishedAt.IsZero() {
 		t.IterationFinishedAt = w.LegacyFinishedAt
@@ -214,6 +216,7 @@ func ticketToYAML(t Ticket) ticketYAML {
 		SourceEpics:           copyStrings(t.SourceEpics),
 		CurrentJudge:          t.CurrentJudge,
 		JudgeHarness:          t.JudgeHarness,
+		UrgentMark:            t.UrgentMark,
 		SkipJudgePace:         t.SkipJudgePace,
 	}
 	if t.Parent != nil {

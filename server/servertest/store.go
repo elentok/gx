@@ -115,9 +115,9 @@ type TicketOpts struct {
 	SourceEpics []string
 	// Title is the H1 of the body; the slug is used when empty.
 	Title string
-	// CurrentJudge, JudgeState and JudgeResult are the follow-up judge fields
-	// (current_judge, judge_state, judge_result), omitted when empty.
-	CurrentJudge, JudgeState, JudgeResult string
+	// CurrentJudge, JudgeState and JudgeResult are the follow-up judge fields;
+	// UrgentMark is urgent_mark as a YAML flow mapping. All omitted when empty.
+	CurrentJudge, JudgeState, JudgeResult, UrgentMark string
 	// Sections is raw markdown appended to the body, for sections such as Resolution.
 	Sections string
 }
@@ -280,7 +280,7 @@ func TicketFrontMatter(id string, opts TicketOpts) string {
 				s.ClaimedAt.Format(time.RFC3339), s.TotalMs, s.WorktreeMs, s.DepsMs, s.AgentMs, s.PromptMs)
 		}
 	}
-	for _, f := range [][2]string{{"current_judge", opts.CurrentJudge}, {"judge_state", opts.JudgeState}, {"judge_result", opts.JudgeResult}} {
+	for _, f := range [][2]string{{"current_judge", opts.CurrentJudge}, {"judge_state", opts.JudgeState}, {"judge_result", opts.JudgeResult}, {"urgent_mark", opts.UrgentMark}} {
 		if f[1] != "" {
 			fm += f[0] + ": " + f[1] + "\n"
 		}

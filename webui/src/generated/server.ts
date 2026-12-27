@@ -2398,8 +2398,7 @@ export interface QueueRequest {
    */
   decision?: string;
   /**
-   * RequestID names the permission request a decision answers; empty answers
-   * whatever is open (the TUI and CLI).
+   * RequestID names the permission request a decision answers; empty answers whatever is open (the TUI and CLI).
    */
   request_id?: string;
   /**
@@ -2424,6 +2423,7 @@ export interface QueueRequest {
    * Huh answers with the fixed Huh? message instead of a choice or text.
    */
   huh?: boolean;
+  urgent?: boolean;
   state?: string;
   source?: string;
   /**

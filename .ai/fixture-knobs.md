@@ -171,8 +171,8 @@ Each entry says what a shape seeds and where it is defined.
   - A fake `claude` started with `--input-format` and a session flag logs a launch and runs headless
   - Defined in: `spec/envvars.go`, `catalog/envvars.go`, `envvarsseed/`, `agentfake/envlog.go`
 - `judge`
-  - Seeds: the Follow-ups page (2 asking, 1 failed, 2 judging, 3 waiting, 5 results), judge One-offs held
-    or queued, a Ready epic of 6 follow-ups
+  - Seeds: the Follow-ups page (2 asking, 1 failed, 2 judging, 5 waiting with urgent marks, 5 results),
+    judge One-offs held or queued, a Ready epic of 6 follow-ups
   - Shapes: `board` (default), `empty`, `queued`, `run`, `batch`, `source`, `upgrade`, below
   - Projects: `gx` and `dotfiles`
   - Codex judges need the setup in `skills/gx-ui-check/FIXTURE.md` ("Judge manual setups")
@@ -183,6 +183,8 @@ Each entry says what a shape seeds and where it is defined.
     `spec/judgeseed/upgrade.go`
 - `judge` shape `board`
   - The default shape
+  - Urgent follow-ups in `gx`: `1053` to `1055` and, in Waiting, `1057`, `1059`, `1060` (`1056` and
+    `1058` stay normal; Results have no mark)
 - `judge` shape `empty`
 - `judge` shape `queued`
   - Ready epic queued behind two running judges, `execution-queue.max-agents=2`
@@ -206,7 +208,8 @@ Each entry says what a shape seeds and where it is defined.
   - Project `demo`, an old store: four follow-ups (1002 claimed), a version 2 Triage record
   - Two stopped Triage sessions (`filers` `triage-old`, `triage-older`, set through `SessionSpec.Flow`)
   - Triage ledger rows (`Scenario.Ledger`) and the open epic `triage-ready`
-  - The `follow-up-judge-fields` step pending (`PendingMigrations`)
+  - The `follow-up-judge-fields`, `judge-skip-pace-field` and `follow-up-urgent-mark` steps pending
+    (`PendingMigrations`); the oldest follow-up `1001` is already urgent
   - Held judges (`Scenario.Files` writes the hook and the record; remove `hold_file` to release)
 - `stats-page`
   - Seeds: data on every Stats page card (`StoreSeed` writes friction and rest records), projects `demo`

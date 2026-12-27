@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // Routes lists the Judge endpoints. The /v1/judges ones are for the gx tools of a
@@ -19,7 +20,19 @@ func Routes(get func() *Judges) []wire.Route {
 	closeIt := func(req wire.QueueRequest) (wire.QueueResult, error) { return get().FollowUps.closeFollowUp(req) }
 	readyCloseIt := func(req wire.QueueRequest) (wire.QueueResult, error) { return get().FollowUps.readyClose(req) }
 	readyMoveIt := func(req wire.QueueRequest) (wire.QueueResult, error) { return get().FollowUps.readyMove(req) }
+	urgent := func(req wire.QueueRequest) (wire.QueueResult, error) {
+		return get().FollowUps.setUrgent(schema.UrgentByPerson, req)
+	}
+	agentUrgent := func(req wire.QueueRequest) (wire.QueueResult, error) {
+		return get().FollowUps.setUrgent(schema.UrgentByAgent, req)
+	}
 	return []wire.Route{
+		{Pattern: "POST /v1/follow-ups/agent-urgent", Web: wire.WebNone, Handler: queue.Handler(agentUrgent)},
+		// The request names the wanted mark, so the web sends no state.
+		{
+			Pattern: "POST /v1/follow-ups/urgent", Web: wire.WebWrite,
+			Handler: queue.Handler(urgent), WebHandler: queue.HandlerWebStateless(urgent),
+		},
 		{
 			Pattern: "POST /v1/follow-ups/ready-close", Web: wire.WebWrite,
 			Handler: queue.Handler(readyCloseIt), WebHandler: queue.HandlerWebStateless(readyCloseIt),

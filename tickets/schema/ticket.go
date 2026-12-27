@@ -410,6 +410,9 @@ type Ticket struct {
 	// CurrentJudge is the address of the follow-up's current judge ticket.
 	CurrentJudge string
 	JudgeHarness string
+	// UrgentMark is gx-written like the judge fields, and held by a follow-up
+	// only. Closing and reopening the follow-up keeps it.
+	UrgentMark UrgentMark
 }
 
 // JudgeState is what a follow-up itself holds about its judge. Waiting and
@@ -573,6 +576,9 @@ func Validate(t Ticket) error {
 	}
 	if !t.Category.Valid() {
 		errs = append(errs, fmt.Errorf("category: invalid category %q, want bug or idea", t.Category))
+	}
+	if !t.UrgentMark.State.Valid() || !t.UrgentMark.By.Valid() {
+		errs = append(errs, fmt.Errorf("urgent_mark: invalid state %q or setter %q", t.UrgentMark.State, t.UrgentMark.By))
 	}
 	if t.Type == TypeEvolve && t.Parent != nil {
 		errs = append(errs, fmt.Errorf("parent: an evolve ticket is top-level only, got parent %q", *t.Parent))

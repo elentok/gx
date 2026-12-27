@@ -71,8 +71,7 @@ type QueueRequest struct {
 	Verb string `json:"verb,omitempty"`
 	// Decision is allow or deny, for answering a blocked permission request.
 	Decision string `json:"decision,omitempty"`
-	// RequestID names the permission request a decision answers; empty answers
-	// whatever is open (the TUI and CLI).
+	// RequestID names the permission request a decision answers; empty answers whatever is open (the TUI and CLI).
 	RequestID string `json:"request_id,omitempty"`
 	// Choice, Note, State and Source are an answer's choice (an option id, yes or
 	// no), its note, the state token of the question it answers and where it
@@ -88,6 +87,7 @@ type QueueRequest struct {
 	Backlog string `json:"backlog,omitempty"`
 	// Huh answers with the fixed Huh? message instead of a choice or text.
 	Huh    bool   `json:"huh,omitempty"`
+	Urgent *bool  `json:"urgent,omitempty"`
 	State  string `json:"state,omitempty"`
 	Source string `json:"source,omitempty"`
 	// On is the address of the ticket a block report names as the blocker.

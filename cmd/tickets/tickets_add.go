@@ -155,7 +155,8 @@ type addFrontmatter struct {
 	set map[string]bool
 }
 
-// AddOptions change how a ticket is added. Only SourceEpics is written to it.
+// AddOptions change how a ticket is added. Only SourceEpics and UrgentMark are
+// written to it.
 type AddOptions struct {
 	// AllowFileOverlap is --allow-file-overlap.
 	AllowFileOverlap bool
@@ -163,6 +164,8 @@ type AddOptions struct {
 	AllowClaimMisses bool
 	// SourceEpics is the project:epic list a follow-up was filed from.
 	SourceEpics []string
+	// UrgentMark is the mark a follow-up is filed with.
+	UrgentMark schema.UrgentMark
 	// NoMockCheck is --no-mock-check.
 	NoMockCheck bool
 	// OpenDifferences is --open-differences.
@@ -366,6 +369,7 @@ func CreateTicket(epicPath, parent, slug string, body *string, fm addFrontmatter
 		t.Commitless = fm.Commitless
 		t.Category = schema.Category(fm.Category)
 		t.SourceEpics = opts.SourceEpics
+		t.UrgentMark = opts.UrgentMark
 		if text, err = carryVerifyTable(*epic, t, text); err != nil {
 			return "", err
 		}

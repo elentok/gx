@@ -32,6 +32,18 @@ func (j *Judges) RetryFollowUp(ctx context.Context, address string) (wire.QueueR
 	return j.t.queueWriteTo(ctx, "/v1/follow-ups/retry", wire.QueueRequest{Address: address})
 }
 
+// SetFollowUpUrgent turns the Person's urgent mark of the follow-up at address
+// on or off.
+func (j *Judges) SetFollowUpUrgent(ctx context.Context, address string, urgent bool) (wire.QueueResult, error) {
+	return j.t.queueWriteTo(ctx, "/v1/follow-ups/urgent", wire.QueueRequest{Address: address, Urgent: &urgent})
+}
+
+// SetFollowUpUrgentAsAgent is SetFollowUpUrgent for an agent. A mark needs the
+// reason, and turning it off records the Person's off.
+func (j *Judges) SetFollowUpUrgentAsAgent(ctx context.Context, address string, urgent bool, reason string) (wire.QueueResult, error) {
+	return j.t.queueWriteTo(ctx, "/v1/follow-ups/agent-urgent", wire.QueueRequest{Address: address, Urgent: &urgent, Note: reason})
+}
+
 // AnswerFollowUp answers the question of the asking follow-up at address with
 // one of its options and an optional note.
 func (j *Judges) AnswerFollowUp(ctx context.Context, address, choice, note string) (wire.QueueResult, error) {

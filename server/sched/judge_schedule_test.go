@@ -2,6 +2,7 @@ package sched_test
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/runnerfake"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // judgeFixture is one ticket of a judge scheduling test. An empty created makes
@@ -211,4 +213,164 @@ func TestJudgeSchedule_UsageLimitHoldsJudges(t *testing.T) {
 	})
 	fake.SetState(label, "done", "")
 	waitRuns(t, h, judge1, judge2)
+}
+
+// judgedFollowUp points the judge at addr to a follow-up of its own that carries
+// mark, and returns the follow-up's file.
+func judgedFollowUp(t *testing.T, h *servertest.Harness, addr string, mark schema.UrgentMark) string {
+	t.Helper()
+	judge, err := tickets.ParseAddress(addr, tickets.AddressContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	followUp := tickets.Address{Project: judge.Project, Epic: tickets.FollowUpsEpic, ID: judge.ID}
+	servertest.WriteTicket(t, h.TicketStore, followUp.Project, followUp.Epic, followUp.ID, "f"+followUp.ID, "")
+	path := filepath.Join(h.TicketStore, followUp.Project, followUp.Epic, "issues", followUp.ID+"-f"+followUp.ID+".md")
+	setMark(t, path, mark)
+	// A follow-up without a current judge would get one of its own.
+	if err := schema.UpdateTicket(path, func(tk *schema.Ticket) { tk.CurrentJudge = addr }); err != nil {
+		t.Fatal(err)
+	}
+	if err := judges.New(judges.Deps{StateDir: h.StateDir}).Create(judge, followUp, ""); err != nil {
+		t.Fatal(err)
+	}
+	h.Server.Rescan()
+	return path
+}
+
+func setMark(t *testing.T, path string, mark schema.UrgentMark) {
+	t.Helper()
+	if err := schema.UpdateTicket(path, func(tk *schema.Ticket) { tk.UrgentMark = mark }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func judgeCap(judgeLimit int) func(*server.Config) {
+	return func(c *server.Config) { c.MaxAgents, c.MaxJudges = 10, judgeLimit }
+}
+
+func raiseJudgeCap(h *servertest.Harness, n int) {
+	changeSettings(h, func(s *server.Settings) { s.MaxJudges = n })
+}
+
+var noVCS = map[string]string{"proj": `,"vcs":"none"`, "other": `,"vcs":"none"`}
+
+// Large: a unit test cannot see the claim order of several projects under the judge cap.
+func TestJudgeSchedule_UrgentFirstAcrossProjectsOldestFirstInEachClass(t *testing.T) {
+	t.Parallel()
+	const newerUrgent = "other:one-offs/03"
+	const olderUrgent = "proj:one-offs/04"
+	h, _, ctx := judgeHarness(t, []judgeFixture{
+		{judge1, "2026-01-01T00:00:00Z"},
+		{judge2, "2026-01-02T00:00:00Z"},
+		{olderUrgent, "2026-01-03T00:00:00Z"},
+		{newerUrgent, "2026-01-04T00:00:00Z"},
+	}, noVCS, judgeCap(1))
+	judgedFollowUp(t, h, olderUrgent, schema.PersonUrgentMark())
+	judgedFollowUp(t, h, newerUrgent, schema.AgentUrgentMark("the build is red"))
+
+	resumeQueue(t, h, ctx)
+	waitRuns(t, h, olderUrgent)
+	settled(t, h, olderUrgent)
+	raiseJudgeCap(h, 2)
+	waitRuns(t, h, newerUrgent, olderUrgent)
+	settled(t, h, newerUrgent, olderUrgent)
+	raiseJudgeCap(h, 3)
+	waitRuns(t, h, newerUrgent, judge1, olderUrgent)
+	settled(t, h, newerUrgent, judge1, olderUrgent)
+}
+
+func TestJudgeSchedule_AJudgeWithoutAnUrgentFollowUpCountsAsNormal(t *testing.T) {
+	t.Parallel()
+	const urgent = "proj:one-offs/04"
+	// judge1's record names a follow-up that does not exist.
+	h, _, ctx := judgeHarness(t, oneOffJudges("01", "02", "03", "04"), noVCS, judgeCap(1))
+	judgedFollowUp(t, h, judge2, schema.UrgentMark{})
+	judgedFollowUp(t, h, judge3, schema.PersonOffMark())
+	judgedFollowUp(t, h, urgent, schema.PersonUrgentMark())
+
+	resumeQueue(t, h, ctx)
+	waitRuns(t, h, urgent)
+	raiseJudgeCap(h, 2)
+	waitRuns(t, h, judge1, urgent)
+	settled(t, h, judge1, urgent)
+	raiseJudgeCap(h, 3)
+	waitRuns(t, h, judge1, judge2, urgent)
+	settled(t, h, judge1, judge2, urgent)
+}
+
+// Large: a unit test cannot see a mark that changes while the scheduler holds a judge.
+func TestJudgeSchedule_UrgentMarkOfAHeldJudgeAppliesAtTheNextClaim(t *testing.T) {
+	t.Parallel()
+	const judge4 = "proj:one-offs/04"
+	h, _, ctx := judgeHarness(t, oneOffJudges("01", "02", "03", "04"), noVCS, judgeCap(1))
+	second := judgedFollowUp(t, h, judge2, schema.PersonUrgentMark())
+	third := judgedFollowUp(t, h, judge3, schema.UrgentMark{})
+
+	resumeQueue(t, h, ctx)
+	waitRuns(t, h, judge2)
+	setMark(t, third, schema.PersonUrgentMark())
+	// The running judge is not stopped for a newer urgent one.
+	settled(t, h, judge2)
+	raiseJudgeCap(h, 2)
+	waitRuns(t, h, judge2, judge3)
+	settled(t, h, judge2, judge3)
+
+	fourth := judgedFollowUp(t, h, judge4, schema.PersonUrgentMark())
+	setMark(t, fourth, schema.PersonOffMark())
+	setMark(t, second, schema.PersonOffMark())
+	raiseJudgeCap(h, 3)
+	waitRuns(t, h, judge1, judge2, judge3)
+	settled(t, h, judge1, judge2, judge3)
+}
+
+func TestJudgeSchedule_ProjectCapHoldsAnUrgentJudgeAndNotTheNext(t *testing.T) {
+	t.Parallel()
+	const (
+		capped1 = "capped:one-offs/01"
+		capped2 = "capped:one-offs/02"
+		capped4 = "capped:one-offs/04"
+	)
+	h, _, ctx := judgeHarness(t, []judgeFixture{
+		{capped1, "2026-01-01T00:00:00Z"},
+		{capped2, "2026-01-02T00:00:00Z"},
+		{capped4, "2026-01-03T00:00:00Z"},
+		{judge3, "2026-01-04T00:00:00Z"},
+	}, map[string]string{"capped": `,"vcs":"none","max-agents":1`, "proj": `,"vcs":"none"`}, judgeCap(10))
+	judgedFollowUp(t, h, capped2, schema.PersonUrgentMark())
+	judgedFollowUp(t, h, capped4, schema.PersonUrgentMark())
+
+	resumeQueue(t, h, ctx)
+	waitRuns(t, h, capped2, judge3)
+	settled(t, h, capped2, judge3)
+}
+
+func TestJudgePace_HoldsAnUrgentJudge(t *testing.T) {
+	t.Parallel()
+	clock := servertest.NewRestClock(paceStart)
+	h, _, ctx := judgeHarness(t, oneOffJudges("01", "02", "03"), noVCS, paceConfig(clock, 1))
+	judgedFollowUp(t, h, judge2, schema.PersonUrgentMark())
+	judgedFollowUp(t, h, judge3, schema.PersonUrgentMark())
+
+	resumeQueue(t, h, ctx)
+	waitRuns(t, h, judge2)
+	wantPaced(t, h, ctx, judge3, paceStart.Add(time.Hour))
+	settled(t, h, judge2)
+}
+
+// Large: a unit test cannot see a judge added to a running scheduler overtake a waiting one.
+func TestJudgeSchedule_ALaterJudgeOfAnUrgentFollowUpStartsFirst(t *testing.T) {
+	t.Parallel()
+	const later = "proj:one-offs/03"
+	h, _, ctx := judgeHarness(t, oneOffJudges("01", "02"), noVCS, judgeCap(1))
+	resumeQueue(t, h, ctx)
+	waitRuns(t, h, judge1)
+
+	servertest.WriteTicketWith(t, h.TicketStore, "proj", tickets.OneOffsEpic, "03", "t03",
+		servertest.TicketOpts{Type: "judge", CreatedAt: "2026-01-03T00:00:00Z"})
+	judgedFollowUp(t, h, later, schema.PersonUrgentMark())
+	queueRoots(t, h, ctx, later)
+	raiseJudgeCap(h, 2)
+	waitRuns(t, h, judge1, later)
+	settled(t, h, judge1, later)
 }

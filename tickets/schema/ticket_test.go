@@ -138,7 +138,7 @@ func TestBehaviourChanged(t *testing.T) {
 
 var judgeKeys = []string{
 	"judge_state", "judge_result", "judge_commit", "plain_estimate", "converted_size",
-	"files", "source_epics", "current_judge", "judge_harness",
+	"files", "source_epics", "current_judge", "judge_harness", "urgent_mark",
 }
 
 func TestMarshalTicket_JudgeFields(t *testing.T) {
@@ -159,7 +159,15 @@ func TestMarshalTicket_JudgeFields(t *testing.T) {
 		Files:         []string{"a/b.go"},
 		JudgeHarness:  "codex",
 	}
-	for name, want := range map[string]Ticket{"follow-up": followUp, "made ticket": made} {
+	marked := func(mark UrgentMark) Ticket {
+		return Ticket{ID: "03", Status: StatusOpen, Type: TypeGrilling, UrgentMark: mark}
+	}
+	for name, want := range map[string]Ticket{
+		"follow-up": followUp, "made ticket": made,
+		"agent mark":  marked(AgentUrgentMark("blocks the release")),
+		"person mark": marked(PersonUrgentMark()),
+		"person off":  marked(PersonOffMark()),
+	} {
 		t.Run(name, func(t *testing.T) {
 			raw, err := MarshalTicket(want, "body\n")
 			if err != nil {
@@ -185,6 +193,49 @@ func TestMarshalTicket_JudgeFields(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestTicket_UrgentAccessors(t *testing.T) {
+	tests := []struct {
+		name   string
+		mark   UrgentMark
+		urgent bool
+		off    bool
+		setBy  UrgentSetter
+		reason string
+	}{
+		{name: "never marked"},
+		{name: "agent mark", mark: AgentUrgentMark("blocks the release"), urgent: true, setBy: UrgentByAgent, reason: "blocks the release"},
+		{name: "person mark", mark: PersonUrgentMark(), urgent: true, setBy: UrgentByPerson},
+		{name: "person off", mark: PersonOffMark(), off: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tk := Ticket{UrgentMark: tt.mark}
+			if got := tk.Urgent(); got != tt.urgent {
+				t.Errorf("Urgent() = %v, want %v", got, tt.urgent)
+			}
+			if got := tk.UrgentOffByPerson(); got != tt.off {
+				t.Errorf("UrgentOffByPerson() = %v, want %v", got, tt.off)
+			}
+			if got := tk.UrgentSetBy(); got != tt.setBy {
+				t.Errorf("UrgentSetBy() = %q, want %q", got, tt.setBy)
+			}
+			if got := tk.UrgentReason(); got != tt.reason {
+				t.Errorf("UrgentReason() = %q, want %q", got, tt.reason)
+			}
+		})
+	}
+}
+
+func TestValidate_UrgentMark(t *testing.T) {
+	for _, mark := range []UrgentMark{{State: "maybe"}, {State: UrgentStateUrgent, By: "robot"}} {
+		tk := validTicket()
+		tk.UrgentMark = mark
+		if err := Validate(tk); err == nil {
+			t.Errorf("Validate(%+v) = nil, want an urgent_mark error", mark)
+		}
+	}
 }
 
 func TestReportedFinished(t *testing.T) {

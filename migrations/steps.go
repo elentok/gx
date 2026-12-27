@@ -183,6 +183,11 @@ func init() {
 	Default.Register(Step{Name: "judge-skip-pace-field", Run: func(e Env) ([]tickets.MigrationChange, error) {
 		return nil, nil
 	}})
+	// follow-up-urgent-mark: the urgent_mark ticket field is new and optional;
+	// absent means never marked. Never rename this step.
+	Default.Register(Step{Name: "follow-up-urgent-mark", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
 	// slice-list: fills the slices: list of every kind: map Design that has an
 	// impl epic. Never rename this step.
 	Default.Register(Step{Name: "slice-list", Run: func(e Env) ([]tickets.MigrationChange, error) {

@@ -29,6 +29,27 @@ func (r *running) followUps(t *testing.T) followuplist.FollowUpList {
 	return list
 }
 
+// urgentMarks reads the stored marks of a project's follow-ups, open and
+// archived, by ticket id. Unmarked follow-ups are left out.
+func (r *running) urgentMarks(t *testing.T, project string) map[string]schema.UrgentMark {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(r.Root(), "data", "gx", "tickets", project, "follow-ups*", "issues", "*.md"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no follow-up files in %s: %v", project, err)
+	}
+	marks := map[string]schema.UrgentMark{}
+	for _, path := range paths {
+		ticket, err := schema.ParseTicket(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ticket.UrgentMark != (schema.UrgentMark{}) {
+			marks[string(ticket.ID)] = ticket.UrgentMark
+		}
+	}
+	return marks
+}
+
 type judgeCounts struct{ asking, failed, judging, waiting, results, ready int }
 
 func (r *running) judgeCounts(t *testing.T) judgeCounts {
@@ -46,8 +67,20 @@ func TestJudgeScenario_BoardHoldsEveryState(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "judge", nil)
 
-	want := judgeCounts{asking: 2, failed: 1, judging: 2, waiting: 3, results: 5, ready: 6}
+	want := judgeCounts{asking: 2, failed: 1, judging: 2, waiting: 5, results: 5, ready: 6}
 	testutil.WaitFor(t, 30*time.Second, "the seeded board", func() bool { return r.judgeCounts(t) == want })
+
+	wantMarks := map[string]schema.UrgentMark{
+		"1053": schema.AgentUrgentMark("Every Waiting epic hides its blocker, so the Person cannot tell what to unblock."),
+		"1054": schema.PersonUrgentMark(),
+		"1055": schema.AgentUrgentMark("A typed note is lost, and nothing else keeps a copy of it."),
+		"1057": schema.AgentUrgentMark("A failed Schedule run cannot be started again in any other way."),
+		"1059": schema.PersonUrgentMark(),
+		"1060": schema.AgentUrgentMark("Every new search starts with old text that must be deleted first."),
+	}
+	if got := r.urgentMarks(t, judgeseed.Project); !maps.Equal(got, wantMarks) {
+		t.Errorf("urgent marks = %v, want %v", got, wantMarks)
+	}
 
 	meta, err := os.ReadFile(filepath.Join(r.Root(), "data", "gx", "tickets", judgeseed.Project, judgeseed.ReadyEpic, "ticket.md"))
 	if err != nil {
@@ -69,6 +102,7 @@ func TestJudgeScenario_BoardHoldsEveryState(t *testing.T) {
 		"gx:one-offs/01": oneofflist.OneOffListStatusDone, "gx:one-offs/02": oneofflist.OneOffListStatusNeedsYou,
 		"gx:one-offs/03": oneofflist.OneOffListStatusNeedsYou, "gx:one-offs/04": oneofflist.OneOffListStatusNeedsYou,
 		"gx:one-offs/05": oneofflist.OneOffListStatusRunning, "gx:one-offs/07": oneofflist.OneOffListStatusQueued,
+		"gx:one-offs/08": oneofflist.OneOffListStatusQueued, "gx:one-offs/09": oneofflist.OneOffListStatusQueued,
 		"dotfiles:one-offs/01": oneofflist.OneOffListStatusRunning,
 	}
 	if !maps.Equal(statuses, wantStatuses) {

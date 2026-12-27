@@ -5,15 +5,16 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/ralphloop/agent"
 	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/index"
+	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/merge"
 	"github.com/elentok/gx/server/queue"
+	"github.com/elentok/gx/server/sched/judgeorder"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
@@ -153,17 +154,14 @@ func (s *Scheduler) owedEnded(owed string, addr tickets.Address) bool {
 	return false
 }
 
-// queuedJudge is an open judge and the queue entry that keeps its root queued.
-type queuedJudge struct {
-	item   wire.QueueItem
-	ticket tickets.Ticket
-	addr   string
-}
-
-// claimJudges starts the open judges of the queued roots, oldest first, and
-// returns the new running count. A held judge stays open and does not hold up
-// the next one.
+// claimJudges starts the open judges of the queued roots in the order of
+// queuedJudges, and returns the new running count. A held judge stays open and
+// does not hold up the next one.
 func (s *Scheduler) claimJudges(items []wire.QueueItem, running, limit int) int {
+	// No free slot: collect and order nothing, as this runs on every tick.
+	if running >= limit || s.Registry.CountJudges() >= s.JudgeLimit() {
+		return running
+	}
 	judges := s.queuedJudges(items)
 	if len(judges) == 0 {
 		return running
@@ -176,7 +174,7 @@ func (s *Scheduler) claimJudges(items []wire.QueueItem, running, limit int) int 
 		}
 		launched, err := s.claimAfterAdoption(func() (*pendingClaim, error) { return s.claimJudge(j, resolve, memo) })
 		if err != nil {
-			s.Log.Warn("claim judge", "ticket", j.addr, "err", err)
+			s.Log.Warn("claim judge", "ticket", j.Address.String(), "err", err)
 		}
 		if launched {
 			running++
@@ -185,9 +183,10 @@ func (s *Scheduler) claimJudges(items []wire.QueueItem, running, limit int) int 
 	return running
 }
 
-// queuedJudges is the claimable judges of every queued root, oldest first.
-func (s *Scheduler) queuedJudges(items []wire.QueueItem) []queuedJudge {
-	var out []queuedJudge
+// queuedJudges is the claimable judges of every queued root, in the order of
+// judgeorder.Sort.
+func (s *Scheduler) queuedJudges(items []wire.QueueItem) []judgeorder.Judge {
+	var out []judgeorder.Judge
 	seen := map[string]bool{}
 	for _, item := range items {
 		addr, err := tickets.ParseQueuedAddress(item.Address)
@@ -207,16 +206,18 @@ func (s *Scheduler) queuedJudges(items []wire.QueueItem) []queuedJudge {
 				continue
 			}
 			for _, t := range s.frontierOf(gen, e) {
-				ticketAddr := tickets.Address{Project: addr.Project, Epic: addr.Epic, ID: t.Identifier}.String()
-				if isJudge(t) && !s.Registry.Has(ticketAddr) {
-					out = append(out, queuedJudge{item, t, ticketAddr})
+				address := tickets.Address{Project: addr.Project, Epic: addr.Epic, ID: t.Identifier}
+				if isJudge(t) && !s.Registry.Has(address.String()) {
+					out = append(out, judgeorder.Judge{Item: item, Ticket: t, Address: address})
 				}
 			}
 		}
 	}
-	slices.SortFunc(out, func(a, b queuedJudge) int {
-		return cmp.Or(a.ticket.CreatedAt.Compare(b.ticket.CreatedAt), cmp.Compare(a.addr, b.addr))
-	})
+	var from *judges.Judges
+	if s.Launcher != nil {
+		from = s.Launcher.Judges
+	}
+	judgeorder.Sort(out, from)
 	return out
 }
 
@@ -463,15 +464,15 @@ func (s *Scheduler) claimRoot(item wire.QueueItem) (*pendingClaim, error) {
 
 // claimJudge claims j, unless the frontier no longer offers it. No root cap
 // applies to a judge.
-func (s *Scheduler) claimJudge(j queuedJudge, resolve func(tickets.Address, tickets.Ticket) harnesschoice.TicketHarness, memo *harnesschoice.PathMemo) (*pendingClaim, error) {
-	addr, err := tickets.ParseQueuedAddress(j.item.Address)
+func (s *Scheduler) claimJudge(j judgeorder.Judge, resolve func(tickets.Address, tickets.Ticket) harnesschoice.TicketHarness, memo *harnesschoice.PathMemo) (*pendingClaim, error) {
+	addr, err := tickets.ParseQueuedAddress(j.Item.Address)
 	if err != nil {
 		return nil, err
 	}
 	gen := s.generation()
 	return s.claimInRoot(addr, resolve, memo, func(_, _ string, e tickets.Epic, _ []tickets.Epic) (tickets.Ticket, bool) {
 		for _, t := range s.frontierOf(gen, e) {
-			if t.Identifier == j.ticket.Identifier && isJudge(t) && !s.Registry.Has(j.addr) {
+			if t.Identifier == j.Ticket.Identifier && isJudge(t) && !s.Registry.Has(j.Address.String()) {
 				return t, true
 			}
 		}

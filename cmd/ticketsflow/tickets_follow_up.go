@@ -9,6 +9,7 @@ import (
 
 	"github.com/elentok/gx/cmd/ticketref"
 	ticketscmd "github.com/elentok/gx/cmd/tickets"
+	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"gopkg.in/yaml.v3"
@@ -18,6 +19,9 @@ import (
 type followUpAddOptions struct {
 	Force bool
 	JSON  bool
+	// Urgent asks to file it urgent, which needs Reason.
+	Urgent bool
+	Reason string
 }
 
 // runTicketsFollowUpAdd files one follow-up into the follow-ups epic at
@@ -77,6 +81,15 @@ func runTicketsFollowUpAdd(d Deps, epicPath, body, category string, opts followU
 		return &tickets.AddressError{Code: tickets.CodeSectionRequired, Msg: "a follow-up needs a non-empty " + strings.Join(missing, ", ") + " section"}
 	}
 
+	var mark schema.UrgentMark
+	if opts.Urgent {
+		reason := strings.TrimSpace(opts.Reason)
+		if reason == "" {
+			return &tickets.AddressError{Code: string(judges.UrgentRefusedNoReason), Msg: "an urgent follow-up needs --reason"}
+		}
+		mark = schema.AgentUrgentMark(reason)
+	}
+
 	if !opts.Force {
 		if dup, err := openFollowUpWithTitle(epicPath, tickets.BodyTitle(text, "")); err != nil {
 			return err
@@ -87,7 +100,7 @@ func runTicketsFollowUpAdd(d Deps, epicPath, body, category string, opts followU
 
 	fm.Status = string(schema.StatusDraft)
 	fm.Type = string(schema.TypeResearch)
-	path, err := ticketscmd.CreateTicket(epicPath, "", followUpSlug(text), &text, fm, ticketscmd.AddOptions{SourceEpics: callerSourceEpics(d)})
+	path, err := ticketscmd.CreateTicket(epicPath, "", followUpSlug(text), &text, fm, ticketscmd.AddOptions{SourceEpics: callerSourceEpics(d), UrgentMark: mark})
 	if err != nil {
 		return err
 	}

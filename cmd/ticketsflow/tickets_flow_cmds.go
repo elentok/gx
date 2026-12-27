@@ -45,7 +45,8 @@ func newTicketsFollowUpCmd(d Deps) *cobra.Command {
 	var followUpBody string
 	var followUpJSON bool
 	var followUpCategory string
-	var followUpForce bool
+	var followUpForce, followUpUrgent bool
+	var followUpReason string
 	followUpAddCmd := &cobra.Command{
 		Use:   "add <project:epic>",
 		Short: "file one follow-up (draft, research) into a follow-ups epic, enforcing the follow-up format",
@@ -63,14 +64,17 @@ func newTicketsFollowUpCmd(d Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runTicketsFollowUpAdd(d, epicPath, body, followUpCategory, followUpAddOptions{Force: followUpForce, JSON: followUpJSON}, c.OutOrStdout())
+			return runTicketsFollowUpAdd(d, epicPath, body, followUpCategory, followUpAddOptions{Force: followUpForce, JSON: followUpJSON, Urgent: followUpUrgent, Reason: followUpReason}, c.OutOrStdout())
 		},
 	}
 	followUpAddCmd.Flags().StringVar(&followUpBody, "body", "-", "follow-up body, or - to read it from stdin")
 	followUpAddCmd.Flags().StringVar(&followUpCategory, "category", "", "bug or idea (alternative to category: in the body frontmatter)")
 	followUpAddCmd.Flags().BoolVar(&followUpForce, "force", false, "file it even when an open follow-up has the same title")
 	followUpAddCmd.Flags().BoolVar(&followUpJSON, "json", false, "emit {address, path} JSON")
+	followUpAddCmd.Flags().BoolVar(&followUpUrgent, "urgent", false, "file it urgent (needs --reason)")
+	followUpAddCmd.Flags().StringVar(&followUpReason, "reason", "", "one line on why it is urgent, with --urgent")
 	followUpCmd.AddCommand(followUpAddCmd)
+	followUpCmd.AddCommand(newTicketsFollowUpUrgentCmds(d)...)
 	var followUpProject string
 	var followUpSearchAll bool
 	var followUpQueries []string

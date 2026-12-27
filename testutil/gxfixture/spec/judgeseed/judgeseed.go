@@ -103,6 +103,8 @@ func Scenario(shape string) (spec.Scenario, bool) {
 		judgeTicket("04", "1054", servertest.TicketOpts{PauseReason: "retry-exhausted", CreatedAt: stamp(ago(25 * time.Minute))}),
 		openJudge("05", "1055", ago(10*time.Minute)),
 		openJudge("07", "1056", ago(5*time.Minute)),
+		openJudge("08", "1059", ago(90*time.Second)),
+		openJudge("09", "1060", ago(30*time.Second)),
 	}
 	sc.Judges = []spec.JudgeSeed{
 		{Judge: gxJudge("02"), FollowUp: Project + ":" + followUps + "/1052"},
@@ -110,6 +112,8 @@ func Scenario(shape string) (spec.Scenario, bool) {
 		{Judge: gxJudge("04"), FollowUp: Project + ":" + followUps + "/1054"},
 		{Judge: gxJudge("05"), FollowUp: Project + ":" + followUps + "/1055"},
 		{Judge: gxJudge("07"), FollowUp: Project + ":" + followUps + "/1056"},
+		{Judge: gxJudge("08"), FollowUp: Project + ":" + followUps + "/1059"},
+		{Judge: gxJudge("09"), FollowUp: Project + ":" + followUps + "/1060"},
 		{Judge: OtherProject + ":" + oneOffs + "/01", FollowUp: OtherProject + ":" + followUps + "/2001"},
 	}
 	record := func(name string) string { return spec.RootToken + "/judge-" + name + ".jsonl" }
@@ -146,11 +150,14 @@ func Scenario(shape string) (spec.Scenario, bool) {
 		waiting("1056", "Sidebar swipe fights the diff page scroll", "On a phone, a swipe on the diff page opens the sidebar instead of scrolling.", 4*time.Minute),
 		waiting("1057", "Retry on a Schedule run does nothing", "The Retry button of a failed Schedule run has no effect.", 2*time.Minute, Project+":"+WebPerf),
 		waiting("1058", "Disk strip stays after cleanup frees space", "The disk strip keeps showing after a cleanup freed space.", time.Minute, Project+":"+WebPerf),
+		waiting("1059", "Log view drops the last line of a finished run", "The last line of a finished run is missing from its log view.", 90*time.Second),
+		waiting("1060", "Search box opens with the last query still in it", "Opening search again shows the old query instead of an empty box.", 30*time.Second),
 	}
 	// The failed judge ticket is paused, so the follow-up reads as failed; the
 	// queued judge's follow-up has no current judge yet, so it waits.
 	var gxTickets []spec.Ticket
 	for _, f := range gxUps {
+		f.opts.UrgentMark = storedMark(urgentMarks[f.id])
 		gxTickets = append(gxTickets, f.ticket())
 	}
 	ask(gxJudge("02"), "1052", ago(6*time.Minute), "Should the Stats totals count cancelled tickets?")

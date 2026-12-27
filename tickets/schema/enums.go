@@ -11,14 +11,16 @@ import (
 // needs a new migration step (see the migrations package).
 func Enums() map[string][]string {
 	out := map[string][]string{
-		"status":           keys(validStatuses),
-		"type":             keys(validTypes),
-		"iteration_status": keys(validIterationStatuses),
-		"category":         {string(CategoryBug), string(CategoryIdea)},
-		"pause_reason":     keys(pauseClasses),
-		"pause_kind":       events.KindNames(),
-		"judge_state":      keys(validJudgeStates),
-		"judge_result":     keys(validJudgeResults),
+		"status":            keys(validStatuses),
+		"type":              keys(validTypes),
+		"iteration_status":  keys(validIterationStatuses),
+		"category":          {string(CategoryBug), string(CategoryIdea)},
+		"pause_reason":      keys(pauseClasses),
+		"pause_kind":        events.KindNames(),
+		"judge_state":       keys(validJudgeStates),
+		"judge_result":      keys(validJudgeResults),
+		"urgent_mark.state": keys(validUrgentStates),
+		"urgent_mark.by":    keys(validUrgentSetters),
 	}
 	return out
 }
@@ -30,4 +32,85 @@ func keys[K ~string, V any](m map[K]V) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// UrgentState is what a follow-up's urgent mark says. The empty value is
+// "never marked". Off reads as normal for ordering like never marked, but an
+// agent may not turn the mark on again.
+type UrgentState string
+
+const (
+	UrgentStateUrgent UrgentState = "urgent"
+	// UrgentStateOff is the Person's turned-off mark. Only the Person records
+	// it, so it holds no setter or reason.
+	UrgentStateOff UrgentState = "off"
+)
+
+var validUrgentStates = map[UrgentState]bool{
+	UrgentStateUrgent: true,
+	UrgentStateOff:    true,
+}
+
+// Valid accepts the empty state, which is never marked.
+func (s UrgentState) Valid() bool { return s == "" || validUrgentStates[s] }
+
+// UrgentSetter is who set an urgent mark.
+type UrgentSetter string
+
+const (
+	UrgentByAgent  UrgentSetter = "agent"
+	UrgentByPerson UrgentSetter = "person"
+)
+
+var validUrgentSetters = map[UrgentSetter]bool{
+	UrgentByAgent:  true,
+	UrgentByPerson: true,
+}
+
+// Valid accepts the empty setter, which a state other than urgent holds.
+func (s UrgentSetter) Valid() bool { return s == "" || validUrgentSetters[s] }
+
+// UrgentMark is a follow-up's whole urgent mark; the zero value is never
+// marked. Replace it with one of the constructors, never field by field, so no
+// earlier agent reason stays behind.
+type UrgentMark struct {
+	State  UrgentState  `yaml:"state,omitempty"`
+	By     UrgentSetter `yaml:"by,omitempty"`
+	Reason string       `yaml:"reason,omitempty"`
+}
+
+// AgentUrgentMark is an agent's mark, with its one-line reason.
+func AgentUrgentMark(reason string) UrgentMark {
+	return UrgentMark{State: UrgentStateUrgent, By: UrgentByAgent, Reason: reason}
+}
+
+// PersonUrgentMark is the Person's mark.
+func PersonUrgentMark() UrgentMark {
+	return UrgentMark{State: UrgentStateUrgent, By: UrgentByPerson}
+}
+
+// PersonOffMark is the mark the Person turned off.
+func PersonOffMark() UrgentMark { return UrgentMark{State: UrgentStateOff} }
+
+// Urgent reports whether the follow-up is marked urgent now.
+func (t Ticket) Urgent() bool { return t.UrgentMark.State == UrgentStateUrgent }
+
+// UrgentOffByPerson reports whether the Person turned the mark off.
+func (t Ticket) UrgentOffByPerson() bool { return t.UrgentMark.State == UrgentStateOff }
+
+// UrgentSetBy is who set the current urgent mark, empty when not urgent.
+func (t Ticket) UrgentSetBy() UrgentSetter {
+	if !t.Urgent() {
+		return ""
+	}
+	return t.UrgentMark.By
+}
+
+// UrgentReason is the agent's reason for the current urgent mark, empty when
+// there is none.
+func (t Ticket) UrgentReason() string {
+	if !t.Urgent() {
+		return ""
+	}
+	return t.UrgentMark.Reason
 }

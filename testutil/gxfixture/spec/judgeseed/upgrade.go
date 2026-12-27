@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/testutil/agentfake/judgeplay"
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
+	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 	"github.com/elentok/gx/tokenledger"
 )
@@ -18,6 +19,8 @@ const (
 	JudgeStep = "follow-up-judge-fields"
 	// SkipPaceStep is the pending step of the skip_judge_pace field.
 	SkipPaceStep = "judge-skip-pace-field"
+	// UrgentStep is the pending step of the urgent_mark field.
+	UrgentStep = "follow-up-urgent-mark"
 	// OldReadyEpic is the ready epic an old Triage made: an ordinary open epic
 	// with no Ready epic mark.
 	OldReadyEpic = "triage-ready"
@@ -73,7 +76,7 @@ func upgradeScenario() spec.Scenario {
 		EpicMeta:          map[string]string{Demo + ":" + OldReadyEpic: "status: open\nkind: loop\n"},
 		EpicBody:          map[string]string{},
 		TicketLogs:        map[string][]ticketlog.LogEvent{},
-		PendingMigrations: []string{JudgeStep, SkipPaceStep},
+		PendingMigrations: []string{JudgeStep, SkipPaceStep, UrgentStep},
 		Judge: &judgeplay.Config{Text: &judgeplay.TextScripts{
 			RecordDir: spec.RootToken + "/" + RecordDirName, HookFile: spec.RootToken + "/" + HookFileName,
 		}},
@@ -86,6 +89,9 @@ func upgradeScenario() spec.Scenario {
 			opts.Status, opts.ClaimedAt = "claimed", ago(time.Hour)
 		} else {
 			hook += Demo + ":" + followUps + "/" + id + " hold\n"
+		}
+		if i == 0 {
+			opts.UrgentMark = storedMark(schema.AgentUrgentMark("The old gx cannot close this one, so only a Judge can."))
 		}
 		ups = append(ups, followUp{id, "Old follow-up " + id, "The old gx left this one open.\n\njudge: close fixed", opts}.ticket())
 	}

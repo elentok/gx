@@ -201,6 +201,21 @@ func TestLoad_MirrorsJudgeResult(t *testing.T) {
 	}
 }
 
+func TestLoad_MirrorsUrgentMark(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "my-epic", "issues", "01-ticket.md"),
+		"---\nid: \"01\"\nstatus: open\ntype: implement\nurgent_mark:\n  state: urgent\n  by: agent\n  reason: blocks the release\n---\nBody.\n")
+
+	epics, err := Load(dir)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	want := schema.AgentUrgentMark("blocks the release")
+	if got := epics[0].Tickets[0].UrgentMark; got != want {
+		t.Errorf("UrgentMark = %+v, want %+v", got, want)
+	}
+}
+
 func TestLoad_StrayMapMdIsNotAMapEpic(t *testing.T) {
 	dir := t.TempDir()
 	epicPath := filepath.Join(dir, "old-shape-epic")

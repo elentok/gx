@@ -540,3 +540,133 @@ func TestList_ReadyEpicCounts(t *testing.T) {
 		t.Errorf("filtered: %v", only.ReadyEpics)
 	}
 }
+
+const (
+	agentMark  = "urgent_mark: {state: urgent, by: agent, reason: it loses data}\n"
+	personMark = "urgent_mark: {state: urgent, by: person}\n"
+	offMark    = "urgent_mark: {state: \"off\"}\n"
+)
+
+// waiting writes a follow-up with no judge, filed on the given day of January.
+func waiting(t *testing.T, store, project, id string, day int, front string) {
+	t.Helper()
+	front = fmt.Sprintf("status: open\ntype: implement\ncreated_at: 2026-01-%02dT00:00:00Z\n", day) + front
+	put(t, store, project, tickets.FollowUpsEpic, "", id, front, "")
+}
+
+func urgency(r wirelist.FollowUpRow) string {
+	return fmt.Sprintf("%t/%s/%s", r.Urgent, r.UrgentBy, r.UrgentReason)
+}
+
+func TestList_RowSaysWhoMarkedItUrgentAndWhy(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	waiting(t, store, "p", "01", 1, agentMark)
+	waiting(t, store, "p", "02", 2, personMark)
+	waiting(t, store, "p", "03", 3, offMark)
+	waiting(t, store, "p", "04", 4, "")
+
+	want := map[string]string{
+		"p:follow-ups/01": "true/agent/it loses data",
+		"p:follow-ups/02": "true/person/",
+		"p:follow-ups/03": "false//",
+		"p:follow-ups/04": "false//",
+	}
+	rows := list(t, store, fakeJudges{}, wirelist.FollowUpQuery{}).Waiting
+	if len(rows) != len(want) {
+		t.Fatalf("waiting = %v, want %d rows", addresses(rows), len(want))
+	}
+	for _, r := range rows {
+		if got := urgency(r); got != want[r.Address] {
+			t.Errorf("%s urgency = %s, want %s", r.Address, got, want[r.Address])
+		}
+		raw, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !r.Urgent && strings.Contains(string(raw), `"urgent`) {
+			t.Errorf("row = %s, want no urgent keys", raw)
+		}
+	}
+}
+
+func TestList_WaitingIsUrgentFirstAcrossProjects(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	waiting(t, store, "a", "01", 5, "")
+	waiting(t, store, "b", "01", 1, "")
+	waiting(t, store, "a", "02", 9, agentMark)
+	waiting(t, store, "b", "02", 3, personMark)
+	waiting(t, store, "a", "03", 2, offMark)
+	waiting(t, store, "b", "03", 1, "")
+	// Held back by a source epic, and the oldest of the urgent rows.
+	waiting(t, store, "a", "04", 2, personMark+"source_epics: [a:big]\n")
+
+	got := list(t, store, fakeJudges{waiting: map[string][]string{"a:big": {"a:big"}}}, wirelist.FollowUpQuery{}).Waiting
+
+	want := []string{
+		"a:follow-ups/04", "b:follow-ups/02", "a:follow-ups/02",
+		"b:follow-ups/01", "b:follow-ups/03", "a:follow-ups/03", "a:follow-ups/01",
+	}
+	if !slices.Equal(addresses(got), want) {
+		t.Fatalf("waiting = %v, want %v", addresses(got), want)
+	}
+	if !slices.Equal(got[0].WaitingOn, []string{"a:big"}) {
+		t.Errorf("held row waits on %v, want a:big", got[0].WaitingOn)
+	}
+}
+
+func TestList_OtherGroupsCarryTheMarkAndKeepTheirOrder(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	// In each group the newer row is the urgent one.
+	asking := func(id, mark string, state schema.UrgentMark) {
+		judgestest.WriteAskingFollowUp(t, store, "p", id, "p:one-offs/"+mark, "which way?")
+		matches, err := filepath.Glob(filepath.Join(store, "p", tickets.FollowUpsEpic, "issues", id+"-*.md"))
+		if err != nil || len(matches) != 1 {
+			t.Fatalf("follow-up %s: files %v, err %v", id, matches, err)
+		}
+		if err := schema.UpdateTicket(matches[0], func(tk *schema.Ticket) { tk.UrgentMark = state }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asking("01", "10", schema.UrgentMark{})
+	asking("02", "11", schema.PersonUrgentMark())
+	failed := map[string]string{}
+	judged := func(id, judge string, day int, front string) {
+		judgeOneOff(t, store, judge, fmt.Sprintf("2026-01-%02dT00:00:00Z", day))
+		put(t, store, "p", tickets.FollowUpsEpic, "", id, "status: open\ntype: implement\ncurrent_judge: p:one-offs/"+judge+"\n"+front, "")
+	}
+	judged("03", "12", 1, "")
+	judged("04", "13", 2, agentMark)
+	failed["p:one-offs/12"], failed["p:one-offs/13"] = "boom", "boom"
+	judged("05", "14", 1, "")
+	judged("06", "15", 2, agentMark)
+	put(t, store, "p", tickets.ArchivedFollowUpsEpic, "", "07", "status: done\ntype: implement\njudge_state: result\njudge_result: closed-fixed\n"+agentMark, resolution("fixed", "n"))
+
+	got := list(t, store, fakeJudges{failed: failed}, wirelist.FollowUpQuery{})
+
+	for name, g := range map[string]struct {
+		rows []wirelist.FollowUpRow
+		want []string
+	}{
+		"asking":  {got.Asking, []string{"p:follow-ups/01 false//", "p:follow-ups/02 true/person/"}},
+		"failed":  {got.Failed, []string{"p:follow-ups/03 false//", "p:follow-ups/04 true/agent/it loses data"}},
+		"judging": {got.Judging, []string{"p:follow-ups/05 false//", "p:follow-ups/06 true/agent/it loses data"}},
+	} {
+		var rows []string
+		for _, r := range g.rows {
+			rows = append(rows, r.Address+" "+urgency(r))
+		}
+		if !slices.Equal(rows, g.want) {
+			t.Errorf("%s = %q, want %q", name, rows, g.want)
+		}
+	}
+	raw, err := json.Marshal(got.Results)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Results) != 1 || strings.Contains(string(raw), `"urgent`) {
+		t.Errorf("results = %s, want one with no urgent keys", raw)
+	}
+}

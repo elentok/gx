@@ -686,7 +686,10 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     `gx tickets show demo:follow-ups-archived/<NN>` holds the close reason;
   - pace pass on a second `judge` `run` fixture with 1 Judge start per hour: the first follow-up gets its result, the
     second's Waiting row and detail card show the hourly limit and the next start time (the row has no "filed ... ago");
-    raising "Judge starts per hour" to 2 on the Settings page gets it a result with no restart.
+    raising "Judge starts per hour" to 2 on the Settings page gets it a result with no restart;
+  - urgent start order on a third `run` fixture with judge limit 1. A held filler Judge fills the slot; follow-ups
+    A (`demo`), B (`side`) and C (`demo`) are filed and C is marked urgent. None of the three starts until `release`,
+    then the Judges start in the order C, A, B (read from the record files' modified time).
 - **234. Judge journey: ready, Backlog and restart**
   - scenario `judge`, shape `run`, judge limit 8, one reload at the end. `ready estimate=6000` links "Open ticket
     demo:ready-follow-ups/NN", says "decided by agent", the ticket has the four sections and validates, and the
@@ -695,7 +698,9 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - `backlog grilling` shows "In a backlog" and `demo:ideas/NN`; two design results in `side` give one
     `side:backlog` with 2 open; a ready result in plain folder `notes` has no "Judged commit";
   - a follow-up filed while the server is killed gets its judge after the restart; a judge hooked with `hold`
-    stays one judge across a restart, and `release` lets it close the follow-up.
+    stays one judge across a restart, and `release` lets it close the follow-up;
+  - on a second `run` fixture with judge limit 1, the urgent start order of the "closes" test with C's mark removed
+    before the release: the Judges start in the order A, B, C.
 
 ### `judge-question.e2e.ts`
 
@@ -723,7 +728,17 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 ### `judge-board.e2e.ts`
 
 - **273. Judge board: sidebar, Epics and One-offs**
-  - shape `board`. The sidebar judge rows in order (failed, judging, the
+  - shape `board` (5 waiting follow-ups in `gx`, two of them with queued judges; urgent marks on rows in
+    each open group). The sidebar judge rows carry no urgent mark;
+  - Follow-ups page: the header line has no urgent mark, urgent rows show "Urgent" before the project and lead
+    Waiting (the `gx:web-perf` one first, still waiting), Results rows have no tag, Judging and Results details
+    no button;
+  - "Remove urgent" drops the agent's mark, reason and top place; "Mark urgent" on a normal Waiting row shows
+    "Marked urgent by you" with no reason and moves it to the top; remove and mark again does the same;
+  - the Needs you button sits under the answer box before "Open follow-up", the Failed one after "Retry";
+  - at 390 px an urgent row has the tag, its detail the tag, mark line and button, and "‹ All follow-ups" returns;
+  - a reopened result waits in Waiting (both Judge slots held) with "Mark urgent";
+  - sidebar and Epics: the sidebar judge rows in order (failed, judging, the
     waiting row); the Epics page card says "2 questions · 1 failed" with a "Follow-ups" button and shows no judge,
     and the expanded "Finished" list holds the research one-off and no judge; the sidebar Queued row and the
     Epics card both open the project's Follow-ups page, where the questions appear under "Needs you";

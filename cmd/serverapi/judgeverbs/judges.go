@@ -22,7 +22,7 @@ import (
 // NewCmd builds `gx server judges` and its children.
 func NewCmd(d cmdbase.Env) *cobra.Command {
 	c := &cobra.Command{Use: "judges", Short: "Make a Judge's calls, or retry a failed Judge"}
-	c.AddCommand(newAssignment(d), newTicket(d), newHistory(d), newTools(d), newReady(d), newSubmit(d), newRetry(d), newAnswer(d), newReopen(d), newClose(d), newKept(d), newReadyClose(d), newReadyMove(d), newBacklogs(d))
+	c.AddCommand(newAssignment(d), newTicket(d), newHistory(d), newTools(d), newReady(d), newSubmit(d), newRetry(d), newAnswer(d), newReopen(d), newClose(d), newKept(d), newReadyClose(d), newReadyMove(d), newBacklogs(d), newUrgent(d))
 	return c
 }
 
@@ -155,6 +155,23 @@ func newAnswer(d cmdbase.Env) *cobra.Command {
 		},
 	}
 	c.Flags().StringVar(&note, "note", "", "a note for the new Judge")
+	c.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
+	return c
+}
+
+func newUrgent(d cmdbase.Env) *cobra.Command {
+	var jsonOut, off bool
+	c := &cobra.Command{
+		Use:   "urgent <follow-up>",
+		Short: "Mark a follow-up urgent as the Person, or turn the mark off",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			return cmdbase.ServerQueueWrite(d.Dial(), c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.QueueResult, error) {
+				return cl.Judges.SetFollowUpUrgent(ctx, args[0], !off)
+			})
+		},
+	}
+	c.Flags().BoolVar(&off, "off", false, "turn the urgent mark off")
 	c.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
 	return c
 }

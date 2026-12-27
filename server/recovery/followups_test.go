@@ -146,8 +146,8 @@ func TestFileFollowUp_CatalogEntryFilesADraftResearchTicketAndCreatesTheEpicDraf
 				t.Fatalf("follow-ups epic = %+v, want a draft epic with one ticket", got)
 			}
 			tk := got.Tickets[0]
-			if tk.Type != string(schema.TypeResearch) || tk.Status != string(schema.StatusDraft) {
-				t.Errorf("ticket = %s/%s, want draft research", tk.Status, tk.Type)
+			if tk.Type != string(schema.TypeResearch) || tk.Status != string(schema.StatusDraft) || tk.UrgentMark != (schema.UrgentMark{}) {
+				t.Errorf("ticket = %s/%s %+v, want draft research, never marked", tk.Status, tk.Type, tk.UrgentMark)
 			}
 			if _, err := os.Stat(epicPath); err != nil {
 				t.Error(err)

@@ -7,9 +7,16 @@ import { ConnectionContext, type Connection, type ConnectionState } from "../con
 import type { FollowUpList, FollowUpResult, FollowUpRow } from "../generated/followuplist"
 import { renderThemed } from "../ui/render"
 import type { QueueResult } from "../generated/server"
+import { DeviceContext, WideContext, type Device } from "../useWide"
 import type { FollowUpWrites } from "./followUpWrites"
 import { FollowUpsPage } from "./FollowUpsPage"
 import { headerLine, secondLine, type FetchFollowUps } from "./followups"
+
+const toast = vi.hoisted(() => vi.fn())
+vi.mock("../ui/toaster", async (load) => ({
+  ...(await load<typeof import("../ui/toaster")>()),
+  showToast: toast,
+}))
 
 const NOW = new Date(2026, 10, 28, 21, 8)
 const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString()
@@ -95,14 +102,19 @@ function renderPage(
   url = "/follow-ups",
   writes: FollowUpWrites = {},
   heard: Array<() => void> = [],
+  device?: Device,
 ) {
   renderThemed(
-    <MemoryRouter initialEntries={[url]}>
-      <ConnectionContext.Provider value={fakeConnection(heard)}>
-        <FollowUpsPage fetchList={fetchList} writes={writes} />
-        <UrlProbe />
-      </ConnectionContext.Provider>
-    </MemoryRouter>,
+    <DeviceContext.Provider value={device}>
+      <WideContext.Provider value={device ? device !== "phone" : undefined}>
+        <MemoryRouter initialEntries={[url]}>
+          <ConnectionContext.Provider value={fakeConnection(heard)}>
+            <FollowUpsPage fetchList={fetchList} writes={writes} />
+            <UrlProbe />
+          </ConnectionContext.Provider>
+        </MemoryRouter>
+      </WideContext.Provider>
+    </DeviceContext.Provider>,
   )
 }
 
@@ -149,6 +161,128 @@ test("each row's second line reads its state", async () => {
   expect(within(rowOf("Follow-up 4")).getByText("gx · filed 4m ago")).toBeTruthy()
   expect(within(rowOf("Follow-up 5")).getByText("other · waits for other:big-epic")).toBeTruthy()
   expect(within(rowOf("Result 6")).getByText("Ready · gx · 12m ago")).toBeTruthy()
+})
+
+const byAgent = { urgent: true, urgent_by: "agent", urgent_reason: "It loses data" } as const
+const byPerson = { urgent: true, urgent_by: "person" } as const
+
+const urgentBoard = (): FollowUpList =>
+  list({
+    asking: [{ ...asking, ...byAgent }],
+    failed: [{ ...failed, ...byPerson }],
+    judging: [{ ...judging, ...byAgent }],
+    waiting: [{ ...waiting, ...byPerson }, waitsForEpic],
+    results: [result(6, { ticket: "gx:issues/12" })],
+  })
+
+const part = (name: string, within: ParentNode = document) =>
+  within.querySelector<HTMLElement>(`[data-mock-part='${name}']`)
+const follows = (a: Node, b: Node) =>
+  !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+test("an urgent open row starts its second line with the Urgent tag", async () => {
+  renderPage(async () => urgentBoard())
+  await advance(0)
+
+  const lines = [
+    ["Follow-up 1", "gx · asked 6m ago"],
+    ["Follow-up 2", "gx · failed 18m ago"],
+    ["Follow-up 3", "gx · 3m"],
+    ["Follow-up 4", "gx · filed 4m ago"],
+  ]
+  lines.forEach(([title, text], i) => {
+    const r = within(rowOf(title))
+    const tag = r.getByText("Urgent")
+    expect(tag.getAttribute("data-tone")).toBe("paused")
+    expect(tag.getAttribute("data-mock-part")).toBe(`row-urgent-tag-${i + 1}`)
+    // Plain text, as in the mock: an element of its own is an extra part to the mock check.
+    const after = tag.parentElement!.nextSibling!
+    expect([after.nodeType, after.textContent]).toEqual([Node.TEXT_NODE, text])
+  })
+  expect(within(rowOf("Follow-up 5")).queryByText("Urgent")).toBeNull()
+  expect(within(rowOf("Result 6")).queryByText("Urgent")).toBeNull()
+})
+
+test("each follow-up row is named after its title", async () => {
+  const long = "Retry on a Schedule run does nothing at all, ever"
+  renderPage(async () => list({ waiting: [row(9, { title: long })], results: [result(6)] }))
+  await advance(0)
+
+  expect(rowOf(long).getAttribute("data-mock-part")).toBe(
+    "row-retry-on-a-schedule-run-does-nothing-at-",
+  )
+  expect(rowOf("Result 6").getAttribute("data-mock-part")).toBe("row-result-6")
+  expect(part("row")).toBeNull()
+})
+
+const agentLines = ["Marked urgent by the filing agent", "It loses data"]
+const personLines = ["Marked urgent by you"]
+
+test.each([
+  ["Follow-up 1", "Needs you", agentLines],
+  ["Follow-up 2", "Failed", personLines],
+  ["Follow-up 3", "Judging", agentLines],
+  ["Follow-up 4", "Waiting", personLines],
+])("the urgent detail of %s shows the tag and who marked it", async (title, chip, lines) => {
+  renderPage(async () => urgentBoard())
+  await advance(0)
+  fireEvent.click(rowOf(title))
+  await advance(0)
+
+  const tag = part("detail-urgent-tag")!
+  expect(tag.textContent).toBe("Urgent")
+  expect(tag.getAttribute("data-tone")).toBe("paused")
+  expect(tag.previousElementSibling?.textContent).toBe(chip)
+  const mark = part("mark-line")!
+  expect([...mark.children].map((c) => c.textContent)).toEqual(lines)
+})
+
+test.each(["Follow-up 5", "Result 6"])("the detail of %s has no urgent mark", async (title) => {
+  renderPage(async () => urgentBoard())
+  await advance(0)
+  expect(part("mark-line")).toBeTruthy()
+  fireEvent.click(rowOf(title))
+  await advance(0)
+
+  expect(within(detail()).getByText(title)).toBeTruthy()
+  expect(part("detail-urgent-tag")).toBeNull()
+  expect(part("mark-line")).toBeNull()
+})
+
+test("the mark line follows the problem text", async () => {
+  renderPage(async () => list({ asking: [{ ...asking, ...byAgent, problem: "Totals differ." }] }))
+  await advance(0)
+
+  expect(part("mark-line")!.previousElementSibling).toBe(screen.getByText("Totals differ."))
+  expect(follows(part("mark-line")!, screen.getByText("Q1 - Fix it now?"))).toBe(true)
+})
+
+test("urgent rows leave the header counts as they are", async () => {
+  renderPage(async () => urgentBoard())
+  await advance(0)
+
+  expect(within(rowOf("Follow-up 1")).getByText("Urgent")).toBeTruthy()
+  expect(screen.getByText(headerLine(everything()))).toBeTruthy()
+  expect(part("header")!.textContent).not.toContain("Urgent")
+})
+
+test("on a phone the list and the picked detail show the urgent mark", async () => {
+  renderPage(async () => urgentBoard(), "/follow-ups", {}, [], "phone")
+  await advance(0)
+  expect(part("detail")).toBeNull()
+  expect(within(rowOf("Follow-up 1")).getByText("Urgent")).toBeTruthy()
+
+  fireEvent.click(rowOf("Follow-up 1"))
+  await advance(0)
+
+  expect(part("list")).toBeNull()
+  expect(part("detail-urgent-tag")!.previousElementSibling?.textContent).toBe("Needs you")
+  expect(part("mark-line")!.textContent).toContain("Marked urgent by the filing agent")
+  const button = part("urgent-button", detail())!
+  expect(follows(part("mark-line")!, button)).toBe(true)
+  expect(button.nextElementSibling).toBe(
+    within(detail()).getByRole("link", { name: "Open follow-up" }),
+  )
 })
 
 test("a waiting row that waits on a source epic says which one", () => {
@@ -586,3 +720,169 @@ test("a refused Reopen shows the reason in the dialog and keeps it open", async 
   fireEvent.click(dialog.getByRole("button", { name: "Cancel" }))
   expect(screen.queryByRole("dialog")).toBeNull()
 })
+
+const urgentButton = () => part("urgent-button", detail())
+
+const openRows: Array<[string, "asking" | "failed" | "waiting", FollowUpRow]> = [
+  ["Needs you", "asking", asking],
+  ["Failed", "failed", failed],
+  ["Waiting", "waiting", waiting],
+]
+
+test.each(openRows)("a %s detail offers to mark or unmark urgent", async (_, group, base) => {
+  for (const [extra, label] of [
+    [{}, "Mark urgent"],
+    [byPerson, "Remove urgent"],
+  ] as const) {
+    renderPage(async () => list({ [group]: [{ ...base, ...extra }] }))
+    await advance(0)
+    expect(urgentButton()?.textContent).toBe(label)
+    cleanup()
+  }
+})
+
+test("Judging and Results details have no urgent button", async () => {
+  renderPage(async () => urgentBoard())
+  await advance(0)
+  expect(urgentButton()).toBeTruthy()
+
+  for (const title of ["Follow-up 3", "Result 6"]) {
+    fireEvent.click(rowOf(title))
+    await advance(0)
+    expect(within(detail()).getByText(title)).toBeTruthy()
+    expect(urgentButton()).toBeNull()
+  }
+})
+
+test("the urgent button sits in the action row of each group", async () => {
+  renderPage(async () => everything())
+  await advance(0)
+  const open = () => within(detail()).getByRole("link", { name: "Open follow-up" })
+  const send = within(detail()).getByRole("button", { name: "Send answer" })
+  expect(urgentButton()).toBeTruthy()
+  expect(follows(send, urgentButton()!)).toBe(true)
+  expect(urgentButton()!.nextElementSibling).toBe(open())
+
+  fireEvent.click(rowOf("Follow-up 2"))
+  await advance(0)
+  const retry = within(detail()).getByRole("button", { name: "Retry" })
+  expect(retry.nextElementSibling).toBe(urgentButton())
+
+  fireEvent.click(rowOf("Follow-up 4"))
+  await advance(0)
+  expect(urgentButton()!.nextElementSibling).toBe(open())
+})
+
+test.each([
+  ["Mark urgent", {}, true],
+  ["Remove urgent", byPerson, false],
+] as const)("%s writes once without a dialog and refetches", async (label, extra, on) => {
+  const urgent = vi.fn<NonNullable<FollowUpWrites["urgent"]>>(async () => ({}))
+  const fetchList = vi.fn(async () => list({ waiting: [{ ...waiting, ...extra }] }))
+  renderPage(fetchList, "/follow-ups", { urgent })
+  await advance(0)
+  const loads = fetchList.mock.calls.length
+
+  fireEvent.click(within(detail()).getByRole("button", { name: label }))
+  await advance(0)
+
+  expect(urgent.mock.calls).toEqual([[{ address: "gx:follow-ups/4", urgent: on }]])
+  expect(fetchList.mock.calls.length).toBe(loads + 1)
+  expect(screen.queryByRole("dialog")).toBeNull()
+  expect(within(detail()).queryByRole("textbox")).toBeNull()
+})
+
+test("the urgent write posts to the server's route", async () => {
+  const fetched = vi.fn(async () => new Response("{}"))
+  vi.stubGlobal("fetch", fetched)
+  renderPage(async () => list({ waiting: [waiting] }))
+  await advance(0)
+
+  fireEvent.click(within(detail()).getByRole("button", { name: "Mark urgent" }))
+  await advance(0)
+  vi.unstubAllGlobals()
+
+  expect(fetched).toHaveBeenCalledWith("/v1/follow-ups/urgent", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ address: "gx:follow-ups/4", urgent: true }),
+  })
+})
+
+test.each([
+  ["judging", "This follow-up's Judge is already running. Reload the page."],
+  ["closed", "This follow-up is closed. Reload the page."],
+])("a %s refusal shows inline after the button", async (reason, message) => {
+  const urgent = async () => ({ refused: true, reason, message })
+  renderPage(async () => list({ waiting: [waiting] }), "/follow-ups", { urgent })
+  await advance(0)
+  toast.mockClear()
+
+  fireEvent.click(within(detail()).getByRole("button", { name: "Mark urgent" }))
+  await advance(0)
+
+  const alert = within(detail()).getByRole("alert")
+  expect(alert.textContent).toBe(message)
+  expect(urgentButton()!.nextElementSibling).toBe(alert)
+  expect(urgentButton()!.textContent).toBe("Mark urgent")
+  expect((urgentButton() as HTMLButtonElement).disabled).toBe(false)
+  expect(toast).not.toHaveBeenCalled()
+})
+
+test.each([
+  ["Mark urgent", waiting, "waiting"],
+  ["Retry", failed, "failed"],
+] as const)("on a phone a %s refusal takes its own line", async (label, base, group) => {
+  const refuse = async () => ({ refused: true, message: "This follow-up is closed." })
+  renderPage(
+    async () => list({ [group]: [base] }),
+    "/follow-ups",
+    { urgent: refuse, retry: refuse },
+    [],
+    "phone",
+  )
+  await advance(0)
+  fireEvent.click(rowOf(base.title))
+  await advance(0)
+  fireEvent.click(within(detail()).getByRole("button", { name: label }))
+  await advance(0)
+
+  const alert = within(detail()).getByRole("alert")
+  const style = getComputedStyle(alert)
+  expect([style.order, style.width]).toEqual(["1", "100%"])
+  expect(getComputedStyle(alert.parentElement!).flexWrap).toBe("wrap")
+})
+
+// Retry, the urgent button and the link are wider than a 390px phone with the usual padding.
+test("on a phone the failed detail narrows the link so the action row fits", async () => {
+  renderPage(async () => list({ failed: [failed] }), "/follow-ups", {}, [], "phone")
+  await advance(0)
+  fireEvent.click(rowOf(failed.title))
+  await advance(0)
+
+  const link = within(detail()).getByRole("link", { name: "Open follow-up" })
+  expect(getComputedStyle(link).paddingInline).toBe("var(--chakra-spacing-2)")
+})
+
+test.each(["waiting", "asking"] as const)(
+  "a refusal stays on its own %s follow-up",
+  async (group) => {
+    const urgent = async () => ({ refused: true, message: "This follow-up is closed." })
+    const base = group === "asking" ? asking : waiting
+    renderPage(
+      async () =>
+        list({ [group]: [base, { ...base, address: "gx:follow-ups/8", title: "Other" }] }),
+      "/follow-ups",
+      { urgent },
+    )
+    await advance(0)
+    fireEvent.click(within(detail()).getByRole("button", { name: "Mark urgent" }))
+    await advance(0)
+    expect(within(detail()).getByRole("alert")).toBeTruthy()
+
+    fireEvent.click(rowOf("Other"))
+    await advance(0)
+
+    expect(within(detail()).queryByRole("alert")).toBeNull()
+  },
+)

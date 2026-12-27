@@ -738,6 +738,14 @@ at or above its **stop mark** (one for the 5-hour window, a higher one for the w
 person's action starts (Retry, an answer, Reopen) skips it. _Avoid_: judge throttle, rate limit
 (that is the provider's own limit).
 
+**Urgent follow-up** — a follow-up whose Judge starts before the Judge of every non-urgent one that
+waits for a slot. The agent that files a bug decides and gives a reason. The person can turn the
+mark on or off on a follow-up whose Judge can still start, and an agent never turns on a mark the
+person turned off. An agent removes a mark only on the person's request, and that counts as the
+person's choice. A follow-up the gx server files starts as normal. The mark changes only the order:
+the Judge pace and the Judge cap still apply. A follow-up is urgent or normal, nothing in between. _Avoid_: priority,
+high-priority follow-up.
+
 **Fix batch** — one ready ticket that holds related follow-ups, built by one implementer. It has a
 limit on their number and on their total size estimate. It waits in the **Ready epic**. _Avoid_:
 group.

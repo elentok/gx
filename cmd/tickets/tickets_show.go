@@ -342,6 +342,14 @@ func printTicket(a tickets.Address, t tickets.Ticket, jsonOut bool, w io.Writer)
 	if len(t.SourceEpics) > 0 {
 		fmt.Fprintf(w, "source_epics: %s\n", strings.Join(t.SourceEpics, ", "))
 	}
+	switch m := t.UrgentMark; {
+	case m.State == schema.UrgentStateOff:
+		fmt.Fprintln(w, "urgent: off (turned off by the Person)")
+	case m.State == schema.UrgentStateUrgent && m.Reason != "":
+		fmt.Fprintf(w, "urgent: yes (set by %s: %s)\n", m.By, m.Reason)
+	case m.State == schema.UrgentStateUrgent:
+		fmt.Fprintf(w, "urgent: yes (set by %s)\n", m.By)
+	}
 	fmt.Fprintf(w, "path: %s\n%s", t.Path, t.Body)
 	if !strings.HasSuffix(t.Body, "\n") {
 		fmt.Fprintln(w)

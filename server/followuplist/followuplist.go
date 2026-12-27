@@ -112,11 +112,13 @@ func (l *Lister) build(q wirelist.FollowUpQuery, withResults bool) (wirelist.Fol
 		out.ReadyEpics = append(out.ReadyEpics, readyCounts(project, epics)...)
 	}
 	slices.Sort(out.Projects)
-	for _, g := range [][]wirelist.FollowUpRow{out.Asking, out.Failed, out.Judging, out.Waiting} {
-		slices.SortFunc(g, func(a, b wirelist.FollowUpRow) int {
-			return cmp.Or(a.Since.Compare(b.Since), cmp.Compare(a.Address, b.Address))
-		})
+	for _, g := range [][]wirelist.FollowUpRow{out.Asking, out.Failed, out.Judging} {
+		slices.SortFunc(g, oldestFirst)
 	}
+	// Waiting is the order Judges start in, so the urgent ones lead it.
+	slices.SortFunc(out.Waiting, func(a, b wirelist.FollowUpRow) int {
+		return cmp.Or(urgentFirst(a, b), oldestFirst(a, b))
+	})
 	slices.SortFunc(results, func(a, b pendingResult) int {
 		return cmp.Or(b.At.Compare(a.At), cmp.Compare(a.Address, b.Address))
 	})
@@ -126,6 +128,20 @@ func (l *Lister) build(q wirelist.FollowUpQuery, withResults bool) (wirelist.Fol
 		out.Results = append(out.Results, p.fill())
 	}
 	return out, nil
+}
+
+func oldestFirst(a, b wirelist.FollowUpRow) int {
+	return cmp.Or(a.Since.Compare(b.Since), cmp.Compare(a.Address, b.Address))
+}
+
+func urgentFirst(a, b wirelist.FollowUpRow) int {
+	switch {
+	case a.Urgent == b.Urgent:
+		return 0
+	case a.Urgent:
+		return -1
+	}
+	return 1
 }
 
 // matchesText reports whether the title or the follow-up number, the last
@@ -173,6 +189,7 @@ func (l *Lister) openRow(addr tickets.Address, t tickets.Ticket, epics []tickets
 		return wirelist.FollowUpRow{}, false
 	}
 	row := wirelist.FollowUpRow{Address: addr.String(), Project: addr.Project, Title: t.Title, Problem: firstParagraph(schema.Section(t.Body, "Problem")), Judge: tk.CurrentJudge}
+	row.Urgent, row.UrgentBy, row.UrgentReason = tk.Urgent(), wirelist.FollowUpUrgentBy(tk.UrgentSetBy()), tk.UrgentReason()
 	switch {
 	case tk.CurrentJudge != "" && tk.JudgeState == schema.JudgeStateAsking && tk.JudgeResult == schema.JudgeResultQuestion:
 		events, err := ticketlog.ReadLog(t.FilePath())

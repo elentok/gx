@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
 import {
   FollowUpDefaultLimit,
+  FollowUpUrgentByAgent,
   type FollowUpList,
   type FollowUpResult,
   type FollowUpRow,
@@ -29,6 +30,7 @@ import {
   postAnswerFollowUp,
   postReopenFollowUp,
   postRetryFollowUp,
+  postUrgentFollowUp,
   type FollowUpWrites,
 } from "./followUpWrites"
 import { ReadyEpicButton } from "./ReadyEpicButton"
@@ -53,10 +55,11 @@ const TEXT = "text"
 // The URL name of the selected item's address.
 const SELECTED = "item"
 
-function Tag({ tone, children }: { tone: Tone; children: string }) {
+function Tag({ tone, children, part }: { tone: Tone; children: string; part?: string }) {
   return (
     <Box
       as="span"
+      data-mock-part={part}
       data-tone={tone}
       display="inline-block"
       px="2"
@@ -78,17 +81,24 @@ function Row({
   selected,
   now,
   onSelect,
+  urgentNth,
 }: {
   item: Item
   selected: boolean
   now: number
   onSelect: () => void
+  /** The row's place among the urgent rows in list order, from 1. */
+  urgentNth?: number
 }) {
   const title = (item.group === "results" ? item.result : item.row).title
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 40)
   return (
     <chakra.button
       type="button"
-      data-mock-part="row"
+      data-mock-part={`row-${slug}`}
       aria-current={selected}
       onClick={onSelect}
       display="flex"
@@ -110,6 +120,13 @@ function Row({
       <Box minW="0" flex="1">
         <Text fontSize="sm">{title}</Text>
         <Text fontSize="12px" color="text.muted">
+          {urgentNth && (
+            <Box as="span" mr="2">
+              <Tag tone="paused" part={`row-urgent-tag-${urgentNth}`}>
+                Urgent
+              </Tag>
+            </Box>
+          )}
           {secondLine(item, now)}
         </Text>
       </Box>
@@ -217,34 +234,73 @@ function AskingDetail({ row, head, ctx }: { row: FollowUpRow; head: ReactNode; c
         </Button>
       </Box>
       <Actions>
+        <UrgentFollowUp row={row} ctx={ctx} />
         <OpenFollowUp address={row.address} />
       </Actions>
     </>
   )
 }
 
-const Actions = ({ children }: { children: ReactNode }) => (
-  <Box display="flex" alignItems="center" gap="2">
-    {children}
+const MarkLine = ({ row }: { row: FollowUpRow }) => (
+  <Box data-mock-part="mark-line" borderLeftWidth="3px" borderLeftColor="tone.paused.fg" pl="3">
+    <Text fontSize="sm" fontWeight="600" color="tone.paused.fg">
+      {row.urgent_by === FollowUpUrgentByAgent
+        ? "Marked urgent by the filing agent"
+        : "Marked urgent by you"}
+    </Text>
+    {row.urgent_reason && (
+      <Text fontSize="sm" color="text.muted" overflowWrap="anywhere">
+        {row.urgent_reason}
+      </Text>
+    )}
   </Box>
 )
 
-const OpenFollowUp = ({ address }: { address: string }) => (
-  <chakra.a
-    href={ticketHref(address)}
-    display="inline-flex"
-    alignItems="center"
-    h="32px"
-    px="3"
-    borderRadius="control"
-    fontSize="sm"
-    fontWeight="600"
-    color="text.muted"
-    _hover={{ bg: "tone.muted.bg" }}
-  >
-    Open follow-up
-  </chakra.a>
-)
+const Actions = ({ children }: { children: ReactNode }) => {
+  const wide = useWide()
+  return (
+    <Box display="flex" flexWrap={wide ? undefined : "wrap"} alignItems="center" gap="2">
+      {children}
+    </Box>
+  )
+}
+
+// A phone has no room for it between the buttons, so it takes a line under them.
+const Refusal = ({ children }: { children: string }) => {
+  const wide = useWide()
+  return (
+    <Text
+      role="alert"
+      fontSize="sm"
+      color="tone.paused.fg"
+      order={wide ? undefined : 1}
+      w={wide ? undefined : "100%"}
+    >
+      {children}
+    </Text>
+  )
+}
+
+const OpenFollowUp = ({ address, besideRetry }: { address: string; besideRetry?: boolean }) => {
+  const wide = useWide()
+  return (
+    <chakra.a
+      href={ticketHref(address)}
+      display="inline-flex"
+      alignItems="center"
+      h="32px"
+      // Three actions overrun a 390px phone by a few pixels with the usual padding.
+      px={besideRetry && !wide ? "2" : "3"}
+      borderRadius="control"
+      fontSize="sm"
+      fontWeight="600"
+      color="text.muted"
+      _hover={{ bg: "tone.muted.bg" }}
+    >
+      Open follow-up
+    </chakra.a>
+  )
+}
 
 function RetryFollowUp({ address, ctx }: { address: string; ctx: Ctx }) {
   const { run, pending, refusal, error } = useWrite({ toastRefusal: false })
@@ -263,11 +319,36 @@ function RetryFollowUp({ address, ctx }: { address: string; ctx: Ctx }) {
       >
         Retry
       </Button>
-      {failure && (
-        <Text role="alert" fontSize="sm" color="tone.paused.fg">
-          {failure}
-        </Text>
-      )}
+      {failure && <Refusal>{failure}</Refusal>}
+    </>
+  )
+}
+
+// The caller keys its detail by the address, so a refusal stays with its own follow-up.
+function UrgentFollowUp({ row, ctx }: { row: FollowUpRow; ctx: Ctx }) {
+  const { run, pending, refusal, error } = useWrite({ toastRefusal: false })
+  const failure = refusal ? refusalText(refusal) : error
+  return (
+    <>
+      <Button
+        data-mock-part="urgent-button"
+        emphasis="secondary"
+        size="sm"
+        disabled={pending}
+        onClick={() =>
+          void run(
+            () =>
+              (ctx.writes.urgent ?? postUrgentFollowUp)({
+                address: row.address,
+                urgent: !row.urgent,
+              }),
+            { onDone: ctx.refetch },
+          )
+        }
+      >
+        {row.urgent ? "Remove urgent" : "Mark urgent"}
+      </Button>
+      {failure && <Refusal>{failure}</Refusal>}
     </>
   )
 }
@@ -357,7 +438,8 @@ function Body({ item, now, head, ctx }: { item: Item; now: number; head: ReactNo
         {item.group === "failed" && (
           <RetryFollowUp key={row.address} address={row.address} ctx={ctx} />
         )}
-        <OpenFollowUp address={row.address} />
+        {item.group !== "judging" && <UrgentFollowUp row={row} ctx={ctx} />}
+        <OpenFollowUp address={row.address} besideRetry={item.group === "failed"} />
       </Actions>
     </DetailScroll>
   )
@@ -367,10 +449,16 @@ function Detail({ item, now, ctx }: { item: Item; now: number; ctx: Ctx }) {
   const chip = chipOf(item)
   const title = (item.group === "results" ? item.result : item.row).title
   const wide = useWide()
+  const urgentRow = item.group !== "results" && item.row.urgent ? item.row : undefined
   const head = (
     <>
       <Box display="flex" alignItems="center" gap="2" flexWrap="wrap">
         <Tag tone={chip.tone}>{chip.label}</Tag>
+        {urgentRow && (
+          <Tag tone="paused" part="detail-urgent-tag">
+            Urgent
+          </Tag>
+        )}
         <Text fontSize="sm" color="text.muted">
           {metaLine(item, now)}
         </Text>
@@ -381,6 +469,7 @@ function Detail({ item, now, ctx }: { item: Item; now: number; ctx: Ctx }) {
       {item.group !== "results" && item.row.problem && (
         <Text color="text.muted">{item.row.problem}</Text>
       )}
+      {urgentRow && <MarkLine row={urgentRow} />}
     </>
   )
   return (
@@ -457,6 +546,7 @@ export function FollowUpsPage({
   const list = shown?.data
   const groups = list ? groupsOf(list) : []
   const items = groups.flatMap((g) => g.items)
+  const urgentItems = items.filter((i) => i.group !== "results" && i.row.urgent)
   useFetchedReady({ failed, source }, items.length === 0)
   const now = Date.now()
 
@@ -600,6 +690,7 @@ export function FollowUpsPage({
                       selected={item === selected}
                       now={now}
                       onSelect={() => select(itemAddress(item))}
+                      urgentNth={urgentItems.indexOf(item) + 1 || undefined}
                     />
                   ))}
                   {g.key === "results" && list.results.length < list.result_total && (

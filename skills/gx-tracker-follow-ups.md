@@ -28,6 +28,16 @@ here rather than restating it. The filing procedure lives in the
   frontmatter carries `category: bug|idea`. The verb refuses, with nothing written and a code
   naming the gap, when `category` or a required section is missing, when the body asks for a
   status or type other than `draft`/`research`, or when the target is not a follow-ups epic.
+- **Urgent mark**: the rule for when to use it lives in the
+  [gx-follow-up](gx-follow-up/SKILL.md) skill.
+  - `gx tickets follow-up add <project:epic> --urgent --reason "<one line>"` files it urgent.
+  - `gx tickets follow-up urgent <addr> --reason "<one line>"` marks an existing one. An already
+    urgent follow-up keeps its first mark.
+  - `gx tickets follow-up not-urgent <addr>` removes the mark, only at the Person's request.
+  - An urgent mark with no reason is refused (`reason-required`). `urgent` is also refused after the
+    Person turned the mark off (`turned-off-by-person`). `urgent` and `not-urgent` are refused for a
+    follow-up that is closed (`closed`), has a running Judge (`judging`) or is outside a
+    `follow-ups` epic (`not-follow-up`).
 - **Seen again**: never file a duplicate; see the dedupe step of
   [gx-follow-up](gx-follow-up/SKILL.md).
 - **Server recovery follow-ups** (filed from investigate reports) use the same format:

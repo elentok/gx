@@ -89,6 +89,7 @@ type Ticket struct {
 	// PlainEstimate and JudgeHarness mirror schema.Ticket's fields of the same name.
 	PlainEstimate int
 	JudgeHarness  string
+	UrgentMark    schema.UrgentMark // mirrors schema.Ticket.UrgentMark
 	TotalTokens   *int64
 	HadCodex      bool
 	Friction      *schema.FrictionSummary

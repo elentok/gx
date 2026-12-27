@@ -1,6 +1,8 @@
 import { expect, test } from "./fixture"
+import type { Fixture } from "./fixture"
 import type { Page } from "@playwright/test"
-import { writeFile } from "node:fs/promises"
+import { stat, writeFile } from "node:fs/promises"
+import { dirname, join } from "node:path"
 import { detail, file, judges, openFollowUps, results } from "./judgeHelpers"
 import { goto } from "./sidebarKit"
 
@@ -20,6 +22,71 @@ const openedTickets = async (page: Page, pattern: RegExp) => {
   await expect(links.first()).toBeVisible()
   const hrefs = await links.evaluateAll((els) => els.map((e) => e.getAttribute("href") ?? ""))
   return hrefs.map((h) => pattern.exec(decodeURIComponent(h))?.[0] ?? h)
+}
+
+/** When the Judge of `tag` last wrote its record file, or 0 while it has not started. */
+const recordedAt = async (fixture: Fixture, tag: string) => {
+  const list = JSON.parse(await fixture.cli("server", "one-offs", "--type", "judge", "--json")) as {
+    one_offs: Array<{ address: string; title: string }>
+  }
+  const addresses = list.one_offs.filter((o) => o.title.toLowerCase().includes(tag))
+  expect(addresses).toHaveLength(1)
+  const name = `${addresses[0].address.replace(/[^A-Za-z0-9_-]/g, "_")}.jsonl`
+  return stat(join(dirname(fixture.judgeHook), "judge-records", name)).then(
+    (s) => s.mtimeMs,
+    () => 0,
+  )
+}
+
+/** Files a follow-up and waits until its Judge is listed, so the Judges are as old as the filing order. */
+const fileListed = async (fixture: Fixture, project: string, tag: string) => {
+  const address = await file(fixture, project, tag, "close fixed")
+  await expect
+    .poll(async () => (await judges(fixture)).filter((t) => t.toLowerCase().includes(tag)).length)
+    .toBe(1)
+  return address
+}
+
+/** A `run` fixture with one Judge slot, and a pace that holds none of the Judges. */
+const oneSlot = {
+  shape: "run",
+  config: {
+    "execution-queue.max-judges": "1",
+    "execution-queue.judge-starts-per-hour": "100",
+  },
+}
+
+/**
+ * Proves on a fixture with one Judge slot that an urgent follow-up's Judge starts first. With
+ * `removed`, the mark is taken off while the Judges wait.
+ */
+const urgentStartOrder = async (fixture: Fixture, removed: boolean) => {
+  // The hook must name the filler before it is filed. An archived follow-up takes a number too, so
+  // it names the few numbers after an earlier one. The release frees every held Judge.
+  const warm = await fileListed(fixture, "demo", "warm")
+  const hooks = [1, 2, 3, 4].map((i) => warm.replace(/\d+$/, (n) => `${Number(n) + i} hold`))
+  await writeFile(fixture.judgeHook, hooks.join("\n"))
+  await fileListed(fixture, "demo", "filler")
+  await expect.poll(() => recordedAt(fixture, "filler")).toBeGreaterThan(0)
+
+  const alpha = await fileListed(fixture, "demo", "alpha")
+  const bravo = await fileListed(fixture, "side", "bravo")
+  const charlie = await fileListed(fixture, "demo", "charlie")
+  await fixture.cli("tickets", "follow-up", "urgent", charlie, "--reason", "it blocks work")
+  if (removed) await fixture.cli("tickets", "follow-up", "not-urgent", charlie)
+  const order = removed ? ["alpha", "bravo", "charlie"] : ["charlie", "alpha", "bravo"]
+  for (const tag of order) expect(await recordedAt(fixture, tag)).toBe(0)
+
+  await fixture.release()
+  for (const address of [alpha, bravo, charlie])
+    await expect
+      .poll(() => fixture.cli("tickets", "show", address), { timeout: 30_000 })
+      .toContain("reason: fixed")
+  // With one slot the Judges run one after the other, so finish order is start order.
+  const [first, second, third] = await Promise.all(order.map((tag) => recordedAt(fixture, tag)))
+  expect(first).toBeGreaterThan(0)
+  expect(second, order.join()).toBeGreaterThan(first)
+  expect(third, order.join()).toBeGreaterThan(second)
 }
 
 test("234. Judge journey: ready, Backlog and restart", async ({ page, start }) => {
@@ -127,6 +194,9 @@ test("234. Judge journey: ready, Backlog and restart", async ({ page, start }) =
   await page.reload()
   await openResult(page, "november")
   await expect(detail(page)).toContainText("Closed as fixed")
+
+  // A mark removed before the next claim no longer counts.
+  await urgentStartOrder(await start("judge", oneSlot), true)
 })
 
 test("234. Judge journey: closes", async ({ page, start }) => {
@@ -137,7 +207,7 @@ test("234. Judge journey: closes", async ({ page, start }) => {
   await openFollowUps(page)
 
   // A filed follow-up gets a judge with no reload, and it lists one judge per follow-up.
-  await file(fixture, "demo", "alpha", "close fixed")
+  const alpha = await file(fixture, "demo", "alpha", "close fixed")
   await expect(results(page).getByRole("button")).toHaveCount(1)
   await openResult(page, "alpha")
   await expect(detail(page)).toContainText("Closed as fixed")
@@ -147,9 +217,9 @@ test("234. Judge journey: closes", async ({ page, start }) => {
   // The seeded asking follow-up's judge is the other one.
   expect(titles).toHaveLength(2)
 
+  await file(fixture, "demo", "bravo", "close obsolete")
+  const charlie = await file(fixture, "demo", "charlie", "close duplicate follow-up")
   for (const [tag, directive] of [
-    ["bravo", "close obsolete"],
-    ["charlie", "close duplicate follow-up"],
     ["delta", "close duplicate unbuilt"],
     ["echo", "close duplicate backlog"],
   ])
@@ -166,12 +236,8 @@ test("234. Judge journey: closes", async ({ page, start }) => {
   for (const kept of ["demo:follow-ups/1001", "demo:fixes/01", "demo:ideas/01"])
     expect(await fixture.cli("tickets", "show", kept)).toMatch(/Seen again in demo:follow-ups\/\d+/)
   // The archived follow-ups keep the close reason.
-  expect(await fixture.cli("tickets", "show", "demo:follow-ups-archived/01")).toContain(
-    "reason: fixed",
-  )
-  expect(await fixture.cli("tickets", "show", "demo:follow-ups-archived/03")).toContain(
-    "reason: duplicate",
-  )
+  expect(await fixture.cli("tickets", "show", alpha)).toContain("reason: fixed")
+  expect(await fixture.cli("tickets", "show", charlie)).toContain("reason: duplicate")
 
   // The pace holds the second Judge until the limit goes up. A fresh server has no earlier starts.
   const paced = await start("judge", {
@@ -198,4 +264,7 @@ test("234. Judge journey: closes", async ({ page, start }) => {
   await goto(page, "#/follow-ups")
   await expect(results(page).getByRole("button")).toHaveCount(2, { timeout: 30_000 })
   await expect(results(page).getByRole("button", { name: /^golf export/i })).toBeVisible()
+
+  // An urgent follow-up's Judge starts first.
+  await urgentStartOrder(await start("judge", oneSlot), false)
 })

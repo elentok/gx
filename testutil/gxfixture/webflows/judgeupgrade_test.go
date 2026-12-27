@@ -1,6 +1,7 @@
 package webflows
 
 import (
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/wire/oneofflist"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // Large: the start order and old records only show across a real server upgrade.
@@ -49,18 +51,32 @@ func TestJudgeUpgrade_HeldJudgesStartOldestFirstAndTheOldRecordsSurvive(t *testi
 
 	// The migration commit changes only the applied list.
 	store := r.Root() + "/data/gx/tickets"
-	out, err := exec.Command("git", "-C", store, "show", "--name-only", "--format=%s", "HEAD").CombinedOutput()
+	out, err := exec.Command("git", "-C", store, "show", "--format=", "--patch", "HEAD").CombinedOutput()
 	if err != nil {
 		t.Fatalf("git show: %v\n%s", err, out)
 	}
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n")[1:] {
-		if line != "" && strings.HasPrefix(line, judgeseed.Demo+"/") && line != judgeseed.Demo+"/applied-migrations.txt" {
-			t.Errorf("the migration commit changed %s, want only the applied list", line)
+	for line := range strings.SplitSeq(string(out), "\n") {
+		paths, ok := strings.CutPrefix(line, "diff --git a/")
+		path, _, _ := strings.Cut(paths, " b/")
+		if ok && strings.HasPrefix(path, judgeseed.Demo+"/") && path != judgeseed.Demo+"/applied-migrations.txt" {
+			t.Errorf("the migration commit changed %s, want only the applied list", path)
 		}
 	}
+	// The step was pending, so this commit is the one that lists it.
+	if !strings.Contains(string(out), "\n+"+judgeseed.UrgentStep) {
+		t.Errorf("the migration commit does not add %s:\n%s", judgeseed.UrgentStep, out)
+	}
 	applied, err := os.ReadFile(store + "/" + judgeseed.Demo + "/applied-migrations.txt")
-	if err != nil || !strings.Contains(string(applied), judgeseed.JudgeStep) {
-		t.Errorf("applied list lacks %s: %v\n%s", judgeseed.JudgeStep, err, applied)
+	for _, step := range []string{judgeseed.JudgeStep, judgeseed.UrgentStep} {
+		if err != nil || !strings.Contains(string(applied), step) {
+			t.Errorf("applied list lacks %s: %v\n%s", step, err, applied)
+		}
+	}
+
+	// Only the oldest follow-up is marked, and the migration run kept its mark.
+	wantMarks := map[string]schema.UrgentMark{"1001": schema.AgentUrgentMark("The old gx cannot close this one, so only a Judge can.")}
+	if got := r.urgentMarks(t, judgeseed.Demo); !maps.Equal(got, wantMarks) {
+		t.Errorf("urgent marks = %v, want %v", got, wantMarks)
 	}
 
 	// The old sessions list and open, and the old cost shows under Triage.
