@@ -3,6 +3,7 @@ package settings
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -50,7 +51,7 @@ type Options struct {
 }
 
 // Holder is the live settings and what changes them: the reload, its status,
-// the config watcher and the store commit loop that follows the settings. The
+// the config watcher and the store commit loops that follow the settings. The
 // zero value holds empty settings and cannot reload.
 type Holder struct {
 	cur  atomic.Pointer[Settings]
@@ -60,10 +61,8 @@ type Holder struct {
 	mu       sync.Mutex
 	appliers Appliers
 	history  history
-	// commits is nil until the store commit loop starts; stored under mu so a
-	// reload racing the start is never lost. Atomic so the store watch can
-	// touch it without waiting for a reload.
-	commits atomic.Pointer[storecommit.Loop]
+	// commits is the ticket store's loop, docsCommits the docs folder's.
+	commits, docsCommits commitLoop
 	// watch runs the config watcher; guarded by mu, so a reload toggling
 	// server.watch-config only ever cancels a context.
 	watch watch
@@ -84,7 +83,11 @@ func (h *Holder) ownWrite(data []byte) bool {
 }
 
 // Init gives the holder its wiring; call it once, before the server serves.
-func (h *Holder) Init(opts Options) { h.opts = opts }
+func (h *Holder) Init(opts Options) {
+	h.opts = opts
+	h.commits.pushRemote = func(s Settings) string { return s.StorePushRemote }
+	h.docsCommits.pushRemote = func(s Settings) string { return s.DocsPushRemote }
+}
 
 // SetAppliers registers what a reload applies outside this package.
 func (h *Holder) SetAppliers(a Appliers) { h.appliers = a }
@@ -127,52 +130,72 @@ func (h *Holder) HardStopAt() time.Time { return h.Status().HardStopAt }
 // LiveDiskSpace is the disk-space settings the server currently runs on.
 func (h *Holder) LiveDiskSpace() config.DiskSpaceConfig { return h.Load().DiskSpace }
 
-// StartStoreCommits makes the server the store's committer and commits edits
-// made while it was down.
-func (h *Holder) StartStoreCommits() (stop func(), err error) {
-	if h.opts.Startup.TicketStore == "" {
-		return func() {}, nil
-	}
+// StartStoreCommits makes the server the committer of the ticket store and the
+// docs folder, and commits edits made while it was down. A loop that fails to
+// start is logged and does not stop the other one.
+func (h *Holder) StartStoreCommits() (stop func()) {
 	h.mu.Lock()
 	set := h.Load()
-	loop, err := storecommit.StartWith(h.opts.Startup.TicketStore, storecommit.Options{
-		Debounce:   set.storeCommitDebounce(),
-		PushRemote: set.StorePushRemote,
-		OnError:    func(err error) { h.opts.Log.Warn("store push failed", "err", err) },
-		Env:        h.opts.Env,
-	})
-	h.commits.Store(loop)
+	type started struct {
+		loop *storecommit.Loop
+		dir  string
+	}
+	var loops []started
+	start := func(c *commitLoop, dir string) {
+		if loop := c.start(dir, *set, h.opts); loop != nil {
+			loops = append(loops, started{loop, dir})
+		}
+	}
+	if store := h.opts.Startup.TicketStore; store != "" {
+		start(&h.commits, store)
+	}
+	if data, err := config.DirsFrom(h.opts.Env).DataDir(); err != nil {
+		h.opts.Log.Error("docs commit loop failed to start", "err", err)
+	} else {
+		start(&h.docsCommits, config.DocsDir(data))
+	}
 	h.mu.Unlock()
-	if err != nil {
-		return nil, err
+	for _, s := range loops {
+		if err := s.loop.Flush(); err != nil {
+			h.opts.Log.Warn("committing down-time store edits failed", "dir", s.dir, "err", err)
+		}
 	}
-	if err := loop.Flush(); err != nil {
-		h.opts.Log.Warn("committing down-time store edits failed", "err", err)
+	return func() {
+		for _, s := range loops {
+			s.loop.Stop()
+		}
 	}
-	return loop.Stop, nil
 }
 
 // TouchStoreCommits tells the commit loop the store changed.
 func (h *Holder) TouchStoreCommits() {
-	if loop := h.commits.Load(); loop != nil {
+	if loop := h.commits.loop.Load(); loop != nil {
 		loop.Touch()
 	}
 }
 
-// CheckStoreCommits asks the commit loop to look for unreported changes. It
-// is the poll counterpart of TouchStoreCommits: it only restarts the quiet
-// period when the files changed.
-func (h *Holder) CheckStoreCommits() {
-	if loop := h.commits.Load(); loop != nil {
-		loop.Check()
+// FlushDocsCommits commits the docs folder now, without the quiet period.
+func (h *Holder) FlushDocsCommits() error {
+	loop := h.docsCommits.loop.Load()
+	if loop == nil {
+		return errors.New("the docs commit loop is not running")
 	}
+	return loop.Flush()
 }
 
-// ApplyStoreCommits is the reload step that retunes the running commit loop.
+// CheckStoreCommits asks the commit loops to look for unreported changes. It
+// is the poll counterpart of TouchStoreCommits: it only restarts the quiet
+// period when the files changed. It is all the docs loop gets: nothing watches
+// that folder.
+func (h *Holder) CheckStoreCommits() {
+	h.commits.check()
+	h.docsCommits.check()
+}
+
+// ApplyStoreCommits is the reload step that retunes the running commit loops.
 func (h *Holder) ApplyStoreCommits(old, next Settings) func() {
-	if loop := h.commits.Load(); loop != nil && (next.StoreCommitDebounce != old.StoreCommitDebounce || next.StorePushRemote != old.StorePushRemote) {
-		loop.SetSettings(next.storeCommitDebounce(), next.StorePushRemote)
-	}
+	h.commits.apply(old, next)
+	h.docsCommits.apply(old, next)
 	return nil
 }
 

@@ -53,6 +53,7 @@ type Config struct {
 	Agents       AgentsConfig       `json:"agents"`
 	Subscription SubscriptionConfig `json:"subscription"`
 	TicketStore  TicketStoreConfig  `json:"ticket-store"`
+	DocsStore    DocsStoreConfig    `json:"docs-store"`
 	Server       ServerConfig       `json:"server"`
 	Recovery     RecoveryConfig     `json:"recovery"`
 	CPUWatchdog  CPUWatchdogConfig  `json:"cpu-watchdog"`
@@ -450,6 +451,9 @@ func parseWith(data []byte, dataDir func() (string, error)) (Config, error) {
 	}
 	if raw.TicketStore != nil && raw.TicketStore.PushRemote != nil {
 		cfg.TicketStore.PushRemote = *raw.TicketStore.PushRemote
+	}
+	if raw.DocsStore != nil && raw.DocsStore.PushRemote != nil {
+		cfg.DocsStore.PushRemote = *raw.DocsStore.PushRemote
 	}
 	if raw.Server != nil && raw.Server.WatchConfig != nil {
 		cfg.Server.WatchConfig = *raw.Server.WatchConfig

@@ -29,6 +29,8 @@ A command package exports `New...` and a `Deps` of test hooks (some have `Defaul
 - `cmd/term`: `gx term`
 - `cmd/mock`: `gx mock save|shot|look`
 - `cmd/schedules`: `gx schedules list|show`
+- `cmd/presentations`: `gx presentations create|save|show|list|add-image`
+  (writes the docs folder, pings the server after a write)
 - `cmd/limits`: `gx budget|usage|afk|vimode` (`gx server status` calls `BudgetLine`)
 - `cmd/agent`: `gx agent`, `gx agents`, `gx designs`, hidden `agent-holder`
 - `cmd/gitops`: `gx push`, `merge`, `cleanup`, `bump`, `stashify`, hidden `run`,
@@ -77,6 +79,11 @@ A command package exports `New...` and a `Deps` of test hooks (some have `Defaul
 - `cmd/ticketref`: ticket, epic and project resolution: addresses, paths, bare epic names
   (`FindTicket`, `ProjectRoot`, `ResolveEpicArg`, `TicketLabel`, `NewEpicScopedCmd`,
   `ResolveAddTarget`, `CompleteEpicNames`, `SplitProjectEpic`, `PingServer`, `PingLabels`)
+
+## `presentations/`
+
+- `presentations/`: the `slides.json` format, the checks a write runs (`Parse`) and its path in
+  the docs folder (`File`, `Create`, `Save`, `Read`, `AddImage`, `List`, `Revision`)
 
 ## `cmdrules/`
 
@@ -237,6 +244,7 @@ New knob or scenario: `.ai/fixture-knobs.md`.
   and scenarios needing nothing from the program (`spec/epicdiff`, `spec/slicepages`)
 - `limitstimed` wires the `limits-timed` scenario (reading fakes, seed, interval env)
 - `storeseed` seeds records before server start; `holderdiag` describes a session that did not start
+- `presentationsseed`: the `presentations*` scenarios and the files they put on disk
 - `stableroot` claims the fixture's root dir (`--stable-root`: one locked fixed dir, leftovers reaped)
 - `testutil/gxfixture/catalog`: scenario registry (`catalog.Scenarios`, `catalog.Names()`; data only)
 - `hostfileseed`: `host-files` repo files and second origin (layout and chat lines in `main`'s `hostfiles.go`)

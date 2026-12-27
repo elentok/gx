@@ -40,6 +40,7 @@ func TestAgentsEntries(t *testing.T) {
 		{key: Key("ticket-store", "path"), typ: TypeString, section: ts, restart: true, risky: true},
 		{key: Key("ticket-store", "commit-debounce"), typ: TypeNumber, section: ts},
 		{key: Key("ticket-store", "push-remote"), typ: TypeString, section: ts},
+		{key: Key("docs-store", "push-remote"), typ: TypeString, section: SectionDocsStore},
 	}
 	for _, agent := range []string{"claude", "codex"} {
 		for _, tier := range [][]string{nil, {"light"}, {"strongest"}, {"judge"}} {

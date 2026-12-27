@@ -205,6 +205,7 @@ func changedKeys(old, next Settings) []string {
 		{"notification-channels.push.kinds", old.NotifyChannels.Push.Kinds, next.NotifyChannels.Push.Kinds},
 		{"ticket-store.commit-debounce", old.StoreCommitDebounce, next.StoreCommitDebounce},
 		{"ticket-store.push-remote", old.StorePushRemote, next.StorePushRemote},
+		{"docs-store.push-remote", old.DocsPushRemote, next.DocsPushRemote},
 		{"agents.restore-sessions-on-start", old.AgentsResumeOnStart, next.AgentsResumeOnStart},
 		{"agents.banners.enabled", old.AgentsBanners, next.AgentsBanners},
 		{"agents.sounds", old.AgentsSounds, next.AgentsSounds},

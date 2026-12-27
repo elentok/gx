@@ -111,8 +111,10 @@ func agentsEntries() []Entry {
 		ConfirmText: "Your existing tickets are not moved. gx will look for tickets at the new path and you will see an empty store until you move the old data yourself.",
 		Description: "The directory that holds your tickets."})
 	add(store("Git sync"), Entry{Key: Key("ticket-store", "commit-debounce"), Type: TypeNumber, Min: minOf(1), Integer: true,
-		Description: "Seconds the ticket store waits after a change before it commits."})
+		Description: "Seconds the ticket store and the docs folder wait after a change before they commit."})
 	add(store("Git sync"), Entry{Key: Key("ticket-store", "push-remote"), Type: TypeString,
 		Description: "A git remote the ticket store is pushed to after each commit. Empty means no push."})
+	add(Place{CategorySystem, SectionDocsStore, "Git sync"}, Entry{Key: Key("docs-store", "push-remote"), Type: TypeString,
+		Description: "A git remote the docs repo is pushed to after each commit. Empty means no push."})
 	return out
 }

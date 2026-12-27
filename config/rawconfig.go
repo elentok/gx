@@ -95,6 +95,9 @@ type rawConfig struct {
 		CommitDebounce *int    `json:"commit-debounce"`
 		PushRemote     *string `json:"push-remote"`
 	} `json:"ticket-store"`
+	DocsStore *struct {
+		PushRemote *string `json:"push-remote"`
+	} `json:"docs-store"`
 	Server *struct {
 		LogRetention *string `json:"log-retention"`
 		WatchConfig  *bool   `json:"watch-config"`

@@ -19,6 +19,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/coreseed"
 	"github.com/elentok/gx/testutil/gxfixture/historyseed"
 	"github.com/elentok/gx/testutil/gxfixture/imageseed"
+	"github.com/elentok/gx/testutil/gxfixture/presentationsseed"
 	"github.com/elentok/gx/testutil/gxfixture/storeseed"
 )
 
@@ -94,6 +95,9 @@ func (f *fixture) seed(sc scenario, now time.Time) error {
 		}
 	}
 	if err := imageseed.Drafts(f.stateD, sc.Drafts); err != nil {
+		return err
+	}
+	if err := presentationsseed.Seed(f.env, sc, now); err != nil {
 		return err
 	}
 	if err := historyseed.Seed(f.stateD, sc.History, imageseed.PNGBase64); err != nil {

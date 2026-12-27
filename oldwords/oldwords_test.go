@@ -66,6 +66,7 @@ var allowed = map[string]allowance{
 	"tickets/schema/pause.go":                allow("read shim", "park", "needsanswer", "needsrepair"),
 	"tickets/schema/frontmatter.go":          allow("read shim", "park", "needsanswer", "needsrepair"),
 	"events/legacy.go":                       allow("read shim", "park", "needsanswer", "needsrepair", "land", "reset"),
+	"presentations/pele.global.js":           allow("third-party bundle, copied as it is", "reset"),
 	// Hidden aliases.
 	"config/rawconfig.go":                     allow("resume-on-start alias", "resumeonstart"),
 	"config/registry/exclusions.go":           allow("lists the resume-on-start alias as excluded", "resumeonstart"),

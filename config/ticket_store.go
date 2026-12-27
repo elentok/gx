@@ -23,6 +23,14 @@ type TicketStoreConfig struct {
 	PushRemote string `json:"push-remote"`
 }
 
+// DocsStoreConfig configures the git repo of the docs folder. Its path is
+// DocsDir, which has no setting, and it commits on the ticket store's debounce.
+type DocsStoreConfig struct {
+	// PushRemote is a git remote of the docs repo pushed to after each commit,
+	// best effort. Empty means no push.
+	PushRemote string `json:"push-remote"`
+}
+
 // DefaultCommitDebounceSeconds is ticket-store.commit-debounce's default.
 const DefaultCommitDebounceSeconds = 60
 

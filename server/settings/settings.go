@@ -71,6 +71,8 @@ type Settings struct {
 	// A zero debounce means 60s.
 	StoreCommitDebounce time.Duration
 	StorePushRemote     string
+	// DocsPushRemote is the push remote of the docs folder's commit loop.
+	DocsPushRemote string
 
 	// MaxAgents caps live agents across all projects (config
 	// execution-queue.max-agents); zero means the config default.
@@ -223,6 +225,7 @@ func FromConfig(cfg config.Config) Settings {
 		RecoverySettings:      cfg.Recovery,
 		StoreCommitDebounce:   time.Duration(cfg.TicketStore.CommitDebounce) * time.Second,
 		StorePushRemote:       cfg.TicketStore.PushRemote,
+		DocsPushRemote:        cfg.DocsStore.PushRemote,
 		MaxAgents:             cfg.ExecutionQueue.MaxAgents,
 		MaxAgentsPerRoot:      cfg.ExecutionQueue.MaxConcurrentTicketsPerEpic,
 		MaxOneOffAgents:       cfg.ExecutionQueue.MaxOneOffAgents,

@@ -12,12 +12,14 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/ralphloop"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/agent/agentargs"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/server/broker"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/runs"
+	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/runnerfake"
@@ -34,6 +36,38 @@ func TestAgentEnv_SetsTheRunsAgent(t *testing.T) {
 		if !slices.Contains(env, "A=1") {
 			t.Errorf("agentEnv for %s = %v, lost the tab env", agent, env)
 		}
+	}
+}
+
+func TestLoopSpec_OnlyCodexGetsTheDocsFolder(t *testing.T) {
+	t.Parallel()
+	for kind, want := range map[agent.AgentKind]bool{agent.AgentCodex: true, agent.AgentClaude: false} {
+		t.Run(string(kind), func(t *testing.T) {
+			t.Parallel()
+			store, home := t.TempDir(), t.TempDir()
+			set := &settings.Holder{}
+			set.Store(&settings.Settings{})
+			l := NewLauncher(LauncherDeps{Projects: projects.NewRegistry(func() projects.Env {
+				return projects.Env{TicketStore: store, Env: []string{"HOME=" + home, "XDG_DATA_HOME=" + home, "XDG_STATE_HOME=" + home}}
+			}, nil, nil, set, nil, nil, nil)})
+			if err := os.MkdirAll(filepath.Join(store, "proj"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(store, "proj", "project.json"), []byte("{}"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			spec, _, err := l.loopSpec(deps.Deps{}, tickets.Address{Project: "proj", Epic: "e", ID: "01"},
+				ralphloop.OneIteration{Agent: kind}, t.TempDir(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			docs := filepath.Join(home, "gx", "docs")
+			if got := strings.Contains(strings.Join(spec.Args, "\n"), docs); got != want {
+				t.Errorf("args %q name %s = %v, want %v", spec.Args, docs, got, want)
+			}
+		})
 	}
 }
 

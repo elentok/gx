@@ -267,8 +267,9 @@ func TestEnvVarsReachSessions(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			data := t.TempDir()
 			h := servertest.StartWithStore(t, store, servertest.WithTestHolder(), servertest.WithConfigFile(cfgPath),
-				servertest.WithEnv(agentfake.EnvLogEnv+"="+envLog, "HOME="+home, "CLAUDE_CONFIG_DIR="+filepath.Join(home, ".claude"),
+				servertest.WithEnv(agentfake.EnvLogEnv+"="+envLog, "HOME="+home, "XDG_DATA_HOME="+data, "CLAUDE_CONFIG_DIR="+filepath.Join(home, ".claude"),
 					"CODEX_HOME="+codexHome, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH")))
 			servertest.Reload(t, h)
 			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -297,6 +298,10 @@ func TestEnvVarsReachSessions(t *testing.T) {
 				}
 				if harness == "codex" && !strings.Contains(strings.Join(l.Args, "\n"), cache) {
 					t.Errorf("codex args %q do not name the GOCACHE folder %q", l.Args, cache)
+				}
+				docs := filepath.Join(data, "gx", "docs")
+				if got := strings.Contains(strings.Join(l.Args, "\n"), docs); got != (harness == "codex") {
+					t.Errorf("%s args %q name the docs folder %q = %v", harness, l.Args, docs, got)
 				}
 			}
 

@@ -32,8 +32,8 @@ func In(t testing.TB, root string) Dirs {
 	if err := os.MkdirAll(xdgState, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// The ticket store is the one repo product code creates in a server test;
-	// without this its commits start detached auto maintenance.
+	// Product code creates two repos in a server test, the ticket store and the
+	// docs folder; without this their commits start detached auto maintenance.
 	inherited := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "CODEX_HOME=") })
 	env := git.WithMaintenanceOff(inherited)
 	env = append(env, claudeenv.In(filepath.Join(root, "claude-home"))...)

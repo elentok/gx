@@ -31,6 +31,7 @@ import (
 	"github.com/elentok/gx/server/socketpath"
 
 	"github.com/elentok/gx/config"
+	cfgregistry "github.com/elentok/gx/config/registry"
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/osnotify"
 	"github.com/elentok/gx/ralphloop/notify"
@@ -422,7 +423,8 @@ func New(cfg Config) (*Server, error) {
 	webToast.s = s
 	s.restarter = s.newRestarter()
 	s.initProjects()
-	s.settingsWriter = newSettingsWriter(cfg.ConfigPath, s.projects, s.idx.ProjectCache())
+	// A project write drops the project cache's snapshot.
+	s.settingsWriter = &settingsapi.Writer{Registry: cfgregistry.Default(), GlobalPath: cfg.ConfigPath, ProjectDir: s.projects.Dir, ProjectWritten: s.idx.ProjectCache().Invalidate}
 	s.startup = lifecycle.NewStartup(startupHost{s}, log)
 	s.harness = harnesschoice.New(harnesschoice.Deps{
 		Config: harnesschoice.Config{
@@ -791,12 +793,7 @@ func (s *Server) Serve(ctx context.Context) error {
 		go func() { errc <- s.web.Serve() }()
 	}
 	go s.migrator.MigrateAll(ctx)
-	stopCommits := func() {}
-	if stop, err := s.settings.StartStoreCommits(); err != nil {
-		s.log.Error("store commit loop failed to start", "err", err)
-	} else {
-		stopCommits = stop
-	}
+	stopCommits := s.settings.StartStoreCommits()
 	watchArmed := make(chan struct{})
 	startupDone := make(chan struct{})
 	go func() { defer close(startupDone); s.startup.Run(freshCtx, watchArmed) }()

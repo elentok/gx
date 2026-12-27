@@ -81,6 +81,9 @@ func (d Dirs) DataDir() (string, error) {
 	return filepath.Join(base, "gx"), nil
 }
 
+// DocsDir is the docs folder under gx's data dir. The server keeps it in git.
+func DocsDir(dataDir string) string { return filepath.Join(dataDir, "docs") }
+
 // StateDir is gx's runtime-state directory (~/.local/state/gx, honoring
 // XDG_STATE_HOME).
 func (d Dirs) StateDir() (string, error) {

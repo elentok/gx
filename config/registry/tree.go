@@ -39,6 +39,7 @@ const (
 	SectionDisplayDev     Section = "Display and development"
 	SectionServer         Section = "Server"
 	SectionTicketStore    Section = "Ticket store"
+	SectionDocsStore      Section = "Docs store"
 	SectionDiskSpace      Section = "Disk space"
 	SectionWatchdogs      Section = "Watchdogs"
 	SectionChecks         Section = "Checks"
@@ -135,6 +136,7 @@ var tree = []CategoryDef{
 	{CategorySystem, []SectionDef{
 		{SectionServer, groups("Runtime", "Logs")},
 		{SectionTicketStore, groups("Location", "Git sync")},
+		{SectionDocsStore, groups("Git sync")},
 		{SectionDiskSpace, groups("Thresholds", "Cleanup")},
 		{SectionWatchdogs, groups("CPU", "Process")},
 	}},

@@ -47,7 +47,7 @@ func startCommands(t *testing.T, cfg agentfake.ProbeConfig, opts ...func(*server
 			t.Fatal(err)
 		}
 	}
-	opts = append([]func(*server.Config){servertest.WithEnv("PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "HOME="+home, "CLAUDE_CONFIG_DIR="+config)}, opts...)
+	opts = append([]func(*server.Config){servertest.WithEnv("PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "HOME="+home, "CLAUDE_CONFIG_DIR="+config, "XDG_DATA_HOME="+t.TempDir())}, opts...)
 	return commandsFixture{designsFixture: startDesigns(t, opts...), counter: counter, home: home, config: config}
 }
 

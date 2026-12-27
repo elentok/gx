@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
 	"github.com/elentok/gx/testutil/gxfixture/perfdata"
+	"github.com/elentok/gx/testutil/gxfixture/presentationsseed"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	initiativespec "github.com/elentok/gx/testutil/gxfixture/spec/initiative"
 	"github.com/elentok/gx/testutil/gxfixture/spec/spendpage"
@@ -104,6 +105,11 @@ var Scenarios = map[string]scenario{
 	"spend-page": spendpage.Scenario(),
 	// spend-page-codex: the fill shape with a held Codex Queue agent and a Codex chat.
 	"spend-page-codex": spendpage.CodexScenario(),
+	// presentations*: presentations on disk (presentations spec, "Mock states").
+	"presentations":         presentationsseed.Five(),
+	"presentations-damaged": presentationsseed.Damaged(),
+	"presentations-tour":    presentationsseed.Tour(),
+	"presentations-many":    presentationsseed.Many(),
 	// ready: an epic that is not queued yet.
 	"ready": {
 		Epics: []epic{{Project: project, Name: "ready-epic", Tickets: []ticket{

@@ -17,8 +17,9 @@ import (
 // its own: the project lock dir, which this creates, and the follow-ups epic of
 // every project, so an agent can file one anywhere. An epic that does not exist
 // yet is listed too, so the first follow-up can create it. Agents also get the
-// Go caches and the check and brief data directories. A dir that does not
-// resolve is left out; the verb then fails with its own error.
+// Go caches, the check and brief data directories and the docs folder, which
+// this creates too. A dir that does not resolve is left out; the verb then
+// fails with its own error.
 func (p *Registry) CodexRoots(fromProject string, envOverrides ...string) []string {
 	var roots []string
 	if stateDir, err := p.LockStateDir(); err == nil {
@@ -44,6 +45,11 @@ func (p *Registry) CodexRoots(fromProject string, envOverrides ...string) []stri
 	roots = append(roots, goCacheRoots(dirs)...)
 	if dataDir, err := dirs.DataDir(); err == nil {
 		roots = append(roots, harness.VerificationWritableRoots(dataDir)...)
+		// Not the docs repo's .git: only the server commits.
+		docs := config.DocsDir(dataDir)
+		if err := os.MkdirAll(docs, 0o700); err == nil {
+			roots = append(roots, docs)
+		}
 	}
 	if dirs, err := p.cache().Dirs(); err == nil {
 		for _, dir := range dirs {

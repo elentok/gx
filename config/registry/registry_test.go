@@ -306,6 +306,7 @@ func TestPlacementPinsTable(t *testing.T) {
 	pin("System/Server/Logs", "server.log-retention")
 	pin("System/Ticket store/Location", "ticket-store.path")
 	pin("System/Ticket store/Git sync", "ticket-store.commit-debounce", "ticket-store.push-remote")
+	pin("System/Docs store/Git sync", "docs-store.push-remote")
 	pin("System/Disk space/Thresholds", "disk-space.warn-below", "disk-space.clean-below")
 	pin("System/Disk space/Cleanup", "disk-space.cleanup-command")
 	pin("System/Watchdogs/CPU", "cpu-watchdog.enabled", "cpu-watchdog.threshold-percent", "cpu-watchdog.sustain", "cpu-watchdog.cooldown")

@@ -40,7 +40,7 @@ agents.claude.judge.model agents.claude.judge.effort agents.codex.judge.model ag
 agents.restore-sessions-on-start agents.banners.enabled agents.sounds.enabled
 agents.sounds.done agents.sounds.attention agents.claude-args agents.fix-agent-remote-control
 evolve recovery.enabled recovery.disabled recovery.follow-ups recovery.notify-hold
-ticket-store.commit-debounce ticket-store.push-remote
+ticket-store.commit-debounce ticket-store.push-remote docs-store.push-remote
 skills.ci-fix skills.pr-text
 pr.ci-fix-attempts-per-check pr.ci-fix-attempts-per-pr pr.no-checks-grace
 `)

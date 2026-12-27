@@ -27,6 +27,7 @@ import (
 	"github.com/elentok/gx/server/merge"
 	"github.com/elentok/gx/server/mockreview"
 	"github.com/elentok/gx/server/oneofflist"
+	"github.com/elentok/gx/server/presentationlist"
 	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/queue"
@@ -115,6 +116,7 @@ var assembleRoutes = func(s *Server) []wire.Route {
 		oneofflist.Routes(func() *oneofflist.Lister {
 			return &oneofflist.Lister{ProjectCache: s.idx.ProjectCache(), Projects: s.projects, Prompts: s.epics, Log: s.log}
 		}),
+		presentationlist.Routes(func() error { return s.settings.FlushDocsCommits() }),
 		followuplist.Routes(func() *followuplist.Lister { return followUpLister(s) }),
 		designs.Routes(func() *designs.Designs { return s.designs }),
 		chatdrafts.Routes(func() *chatdrafts.ChatDrafts { return s.chatDrafts }),

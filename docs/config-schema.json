@@ -330,6 +330,17 @@
       },
       "type": "object"
     },
+    "docs-store": {
+      "additionalProperties": false,
+      "properties": {
+        "push-remote": {
+          "default": "",
+          "description": "A git remote the docs repo is pushed to after each commit. Empty means no push.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "evolve": {
       "default": "off",
       "description": "What gx does when an epic completes: off, maintainer or contributor.",
@@ -1073,7 +1084,7 @@
       "properties": {
         "commit-debounce": {
           "default": 60,
-          "description": "Seconds the ticket store waits after a change before it commits.",
+          "description": "Seconds the ticket store and the docs folder wait after a change before they commit.",
           "minimum": 1,
           "type": "integer"
         },

@@ -41,6 +41,8 @@ type Client struct {
 	Schedules *Schedules
 	Rest      *Rest
 	Judges    *Judges
+
+	Presentations *Presentations
 }
 
 // AsTUI marks the client's writes as coming from the TUI; an unmarked client
@@ -128,7 +130,7 @@ func New(socketPath string) *Client {
 			return d.DialContext(ctx, "unix", socketPath)
 		},
 	}}}
-	return &Client{transport: t, Sessions: &Sessions{designs: designs{t: t}, t: t}, Web: &Web{t: t}, Tickets: &Tickets{t: t}, Queue: &Queue{t: t}, Reads: &Reads{t: t}, Admin: &Admin{t: t}, Schedules: &Schedules{t: t}, Rest: &Rest{t: t}, Judges: &Judges{t: t}}
+	return &Client{transport: t, Sessions: &Sessions{designs: designs{t: t}, t: t}, Web: &Web{t: t}, Tickets: &Tickets{t: t}, Queue: &Queue{t: t}, Reads: &Reads{t: t}, Admin: &Admin{t: t}, Schedules: &Schedules{t: t}, Rest: &Rest{t: t}, Judges: &Judges{t: t}, Presentations: &Presentations{t: t}}
 }
 
 // Handshake returns the server's API version and build id.

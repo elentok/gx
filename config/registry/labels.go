@@ -56,6 +56,7 @@ var labels = map[string]string{
 	"recovery.notify-hold":                      "Notify hold",
 	"ticket-store.commit-debounce":              "Commit debounce (seconds)",
 	"ticket-store.push-remote":                  "Push remote",
+	"docs-store.push-remote":                    "Push remote",
 }
 
 // agentLabel names an agents.<claude|codex>[.light|.strongest].<model|effort> row.

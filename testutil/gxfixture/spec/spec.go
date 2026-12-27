@@ -117,7 +117,8 @@ type Scenario struct {
 	// without text there makes the fake agent panic.
 	DesignTextByMap map[string]string
 	// EpicImages is how many saved images each map, by address, holds in its images/ folder.
-	EpicImages map[string]int
+	EpicImages    map[string]int
+	Presentations func(dataDir string, now time.Time) error // run before the server starts
 	// Drafts are the New Design drafts seeded into the server's draft store.
 	Drafts []Draft
 	// ChatDrafts are chat drafts seeded once the server is up, through the create route.
@@ -126,8 +127,7 @@ type Scenario struct {
 	History []HistoryEntry
 	// Queue lists the epics put on the queue once the server is up.
 	Queue []string
-	// QueueAgents is the agent a queued address runs under (`queue add --agent`);
-	// an address missing here is queued with no agent, so it follows the default.
+	// QueueAgents maps a queued address to its `queue add --agent`; others follow the default.
 	QueueAgents map[string]string
 	// RanOnClaude lists tickets that get a real Claude run before the queue loop:
 	// the fake asks, the ticket is sent back to waiting, and it keeps its recorded
