@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.63.1 - 2026-12-27
+
+### Breaking
+
+- A Design can no longer be named or renamed to a name used by another epic, even an archived one, or an existing branch.
+- `gx tickets ask` now refuses `fork: chain`, so use `gx tickets mock hand-over` and re-answer tickets already paused on that question.
+- Choosing "Fix the build" for a part the mock cannot show now needs a note before the review can finish.
+- `gx tickets mock groups` now takes difference ids instead of four fields, so update any scripts that call it.
+- `gx tickets add --parent` now refuses a child ticket listing a screen its parent already handed to mock review.
+- The mock check now fails for a verify ticket that has `## Stories` but no `Mock states:` line.
+
+### Features
+
+- You can now mark follow-ups urgent so their Judges get free slots first, and agents flag serious bugs with a reason.
+- The stats page has a new Questions per epic card, showing the average and p95 over a rolling 7 days.
+
+### Changes
+
+- The mock flow asks fewer repeat questions, and one "Keep the build" answer covers the same difference on every screen.
+- Epics ready to be queued now show a blue "Ready to queue" label with a play icon.
+- Merged sidebar rows now show a green check.
+
+### Fixes
+
+- A part the mock cannot show no longer blocks the check or the finish.
+- Wording-only mock fixes no longer start a verify round, and editing web test files no longer makes mock results stale.
+- Starting a design session from a draft now shows a spinner instead of leaving the Start button in place.
+- Plus smaller fixes to mock checks and ticket claiming.
+
 ## v0.63.0 - 2026-12-25
 
 ### Breaking
