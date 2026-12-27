@@ -256,11 +256,11 @@ function grillingCards(stats: Stats, axis: DayAxis): ChartCard[] {
       title: "Questions per epic",
       axis,
       chart: "line",
-      headline: `avg ${overRange(g.range_epic_avg)} · p95 ${overRange(g.range_epic_p95)}`,
+      headline: `avg ${overRange(g.range_epic_avg)} · max ${overRange(g.range_epic_max)}`,
       small: "lines cover the 7 days ending each day",
       series: [
         { key: "avg", label: "Average", color: "blue", values: amounts(g.epic_avg) },
-        { key: "p95", label: "p95", color: "purple", values: amounts(g.epic_p95) },
+        { key: "max", label: "Max", color: "purple", values: amounts(g.epic_max) },
       ],
     },
   ]

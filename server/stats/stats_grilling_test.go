@@ -2,6 +2,7 @@ package stats_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"net/http"
 	"reflect"
@@ -197,25 +198,47 @@ func TestStats_GrillingQuestionsPerEpic(t *testing.T) {
 	s := get("?range=30&project=proj")
 	for _, tc := range []struct {
 		day      int
-		avg, p95 float64
+		avg, max float64
 		noData   bool
 	}{
-		{day: 29, avg: 9, p95: 9},  // looks back before the range
+		{day: 29, avg: 9, max: 9},  // looks back before the range
 		{day: 25, noData: true},    // day 32 has left the window
-		{day: 8, avg: 2, p95: 2},   // a is not yet on day 40
-		{day: 2, avg: 3.5, p95: 5}, // a and b, 6 days apart
-		{day: 1, avg: 5, p95: 5},   // b has left the window
+		{day: 8, avg: 2, max: 2},   // a is not yet on day 40
+		{day: 2, avg: 3.5, max: 5}, // a and b, 6 days apart
+		{day: 1, avg: 5, max: 5},   // b has left the window
 	} {
-		avg, p95 := amountAt(t, s, s.Grilling.EpicAvg, tc.day), amountAt(t, s, s.Grilling.EpicP95, tc.day)
+		avg, most := amountAt(t, s, s.Grilling.EpicAvg, tc.day), amountAt(t, s, s.Grilling.EpicMax, tc.day)
 		wantAvg := wire.StatsAmount{Value: tc.avg, NoData: tc.noData}
-		wantP95 := wire.StatsAmount{Value: tc.p95, NoData: tc.noData}
-		if avg != wantAvg || p95 != wantP95 {
-			t.Errorf("day %d = %+v / %+v, want %+v / %+v", tc.day, avg, p95, wantAvg, wantP95)
+		wantMax := wire.StatsAmount{Value: tc.max, NoData: tc.noData}
+		if avg != wantAvg || most != wantMax {
+			t.Errorf("day %d = %+v / %+v, want %+v / %+v", tc.day, avg, most, wantAvg, wantMax)
 		}
 	}
 	// The range holds a and b, not old.
 	g := s.Grilling
-	if g.RangeEpicAvg == nil || g.RangeEpicP95 == nil || *g.RangeEpicAvg != 3.5 || *g.RangeEpicP95 != 5 {
-		t.Errorf("range avg / p95 = %v / %v, want 3.5 / 5", g.RangeEpicAvg, g.RangeEpicP95)
+	if g.RangeEpicAvg == nil || g.RangeEpicMax == nil || *g.RangeEpicAvg != 3.5 || *g.RangeEpicMax != 5 {
+		t.Errorf("range avg / max = %v / %v, want 3.5 / 5", g.RangeEpicAvg, g.RangeEpicMax)
+	}
+}
+
+// With 20 epics, nearest-rank p95 would skip the biggest one.
+func TestStats_GrillingMaxKeepsTheBiggestOfTwentyEpics(t *testing.T) {
+	t.Parallel()
+	var recs []conversations.Record
+	for i := range 20 {
+		id := fmt.Sprintf("e%d", i)
+		questions := 1
+		if i == 0 {
+			questions = 100
+		}
+		recs = append(recs, conversations.Record{ID: id, Ticket: "proj:" + id, Design: true,
+			Grilling: []conversations.GrillingItem{grillItem(id, statsNoon(2), questions, 1)}})
+	}
+	s := grillingStats(t, recs)("?range=30")
+	if got := amountAt(t, s, s.Grilling.EpicMax, 2); got.Value != 100 {
+		t.Errorf("day max = %+v, want 100", got)
+	}
+	if got := s.Grilling.RangeEpicMax; got == nil || *got != 100 {
+		t.Errorf("range max = %v, want 100", got)
 	}
 }

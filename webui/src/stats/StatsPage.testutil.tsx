@@ -60,7 +60,7 @@ export const statsOf = (
   cost: { groups: [], sources: [], partial: false },
   friction: { pause_reasons: [], pauses_by_reason: [], run_events: [], pause_endings: [] },
   launch: { count: 0, target_ms: 15000, days: [], step_median_ms: {} },
-  grilling: { words: [], questions: [], epic_avg: [], epic_p95: [] },
+  grilling: { words: [], questions: [], epic_avg: [], epic_max: [] },
   designs: {
     rows: [],
     medians: { spec: {}, claim_check: {}, review: {}, ticket_writing: {}, faults: {}, quality: {} },

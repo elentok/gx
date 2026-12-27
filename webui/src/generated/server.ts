@@ -4149,18 +4149,18 @@ export interface StatsWebPerfRoute {
  * StatsGrilling is the Grilling section: words and questions per day of the
  * counted Design conversations. Days before the first counted item are
  * no_data.
- * EpicAvg and EpicP95 are the average and p95 (nearest rank) of questions per
+ * EpicAvg and EpicMax are the average and maximum of questions per
  * epic. A day covers the epics whose last question is in the 7 days ending that
- * day, and is no_data when there is none. RangeEpicAvg and RangeEpicP95 cover
+ * day, and is no_data when there is none. RangeEpicAvg and RangeEpicMax cover
  * the epics whose last question is in the range.
  */
 export interface StatsGrilling {
   words: StatsAmount[];
   questions: StatsAmount[];
   epic_avg: StatsAmount[];
-  epic_p95: StatsAmount[];
+  epic_max: StatsAmount[];
   range_epic_avg?: number /* float64 */;
-  range_epic_p95?: number /* float64 */;
+  range_epic_max?: number /* float64 */;
 }
 /**
  * StatsQuotaReading is an observed percentage at a fractional day index in Stats.Days.

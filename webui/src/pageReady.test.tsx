@@ -155,7 +155,7 @@ const statsAnswer = {
   tokens_spend: { days: [], groups: [] },
   friction: { pause_reasons: [], pauses_by_reason: [], run_events: [], pause_endings: [] },
   launch: { count: 0, target_ms: 15000, days: [], step_median_ms: {} },
-  grilling: { words: [], questions: [], epic_avg: [], epic_p95: [] },
+  grilling: { words: [], questions: [], epic_avg: [], epic_max: [] },
   designs: { rows: [], before_change: { designs: 0 } },
   mental_health: { break_starts: [0], break_unlocks: [0], bedtime_unlocks: [0] },
   claude_spend: { has_samples: false, currency: "", days: [], sum: 0, average: 0 },

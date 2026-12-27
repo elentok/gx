@@ -8,7 +8,6 @@ import (
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets/oneoff"
-	"github.com/elentok/gx/webperf"
 )
 
 // epicWindowDays is how many days, ending on a day, that day's per-epic values cover.
@@ -22,7 +21,7 @@ type epicQuestions struct {
 func newStatsGrilling(n int) wire.StatsGrilling {
 	return wire.StatsGrilling{
 		Words: make([]wire.StatsAmount, n), Questions: make([]wire.StatsAmount, n),
-		EpicAvg: make([]wire.StatsAmount, n), EpicP95: make([]wire.StatsAmount, n),
+		EpicAvg: make([]wire.StatsAmount, n), EpicMax: make([]wire.StatsAmount, n),
 	}
 }
 
@@ -67,13 +66,13 @@ func buildGrilling(recs []conversations.Record, isDesign func(ticket string) boo
 		}
 		// time.Date, not Add, counts calendar days across a DST change.
 		from := time.Date(day.Year(), day.Month(), day.Day()-(epicWindowDays-1), 0, 0, 0, 0, time.Local)
-		avg, p95, ok := questionsPerEpic(epics, from, day)
+		avg, most, ok := questionsPerEpic(epics, from, day)
 		out.EpicAvg[i] = wire.StatsAmount{Value: avg, NoData: !ok}
-		out.EpicP95[i] = wire.StatsAmount{Value: p95, NoData: !ok}
+		out.EpicMax[i] = wire.StatsAmount{Value: most, NoData: !ok}
 	}
 	if n := len(win.Days); n > 0 {
-		if avg, p95, ok := questionsPerEpic(epics, win.Days[0], win.Days[n-1]); ok {
-			out.RangeEpicAvg, out.RangeEpicP95 = &avg, &p95
+		if avg, most, ok := questionsPerEpic(epics, win.Days[0], win.Days[n-1]); ok {
+			out.RangeEpicAvg, out.RangeEpicMax = &avg, &most
 		}
 	}
 	return out
@@ -81,20 +80,20 @@ func buildGrilling(recs []conversations.Record, isDesign func(ticket string) boo
 
 // questionsPerEpic covers the epics whose last question is on a day from
 // `from` to `to`, both local midnights. It reports false when there are none.
-func questionsPerEpic(epics map[string]epicQuestions, from, to time.Time) (avg, p95 float64, ok bool) {
-	var totals []float64
+func questionsPerEpic(epics map[string]epicQuestions, from, to time.Time) (avg, most float64, ok bool) {
+	var count int
 	var sum float64
 	for _, e := range epics {
 		if day := localMidnight(e.last); !day.Before(from) && !day.After(to) {
-			totals = append(totals, float64(e.total))
+			count++
 			sum += float64(e.total)
+			most = max(most, float64(e.total))
 		}
 	}
-	p95, ok = webperf.Percentile(totals, 95)
-	if !ok {
+	if count == 0 {
 		return 0, 0, false
 	}
-	return sum / float64(len(totals)), p95, true
+	return sum / float64(count), most, true
 }
 
 func localMidnight(t time.Time) time.Time {

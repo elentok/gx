@@ -243,17 +243,17 @@ type StatsWebPerfRoute struct {
 // counted Design conversations. Days before the first counted item are
 // no_data.
 //
-// EpicAvg and EpicP95 are the average and p95 (nearest rank) of questions per
+// EpicAvg and EpicMax are the average and maximum of questions per
 // epic. A day covers the epics whose last question is in the 7 days ending that
-// day, and is no_data when there is none. RangeEpicAvg and RangeEpicP95 cover
+// day, and is no_data when there is none. RangeEpicAvg and RangeEpicMax cover
 // the epics whose last question is in the range.
 type StatsGrilling struct {
 	Words        []StatsAmount `json:"words"`
 	Questions    []StatsAmount `json:"questions"`
 	EpicAvg      []StatsAmount `json:"epic_avg"`
-	EpicP95      []StatsAmount `json:"epic_p95"`
+	EpicMax      []StatsAmount `json:"epic_max"`
 	RangeEpicAvg *float64      `json:"range_epic_avg,omitempty"`
-	RangeEpicP95 *float64      `json:"range_epic_p95,omitempty"`
+	RangeEpicMax *float64      `json:"range_epic_max,omitempty"`
 }
 
 // StatsQuotaReading is an observed percentage at a fractional day index in Stats.Days.

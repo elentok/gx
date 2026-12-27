@@ -370,7 +370,7 @@ test("the Grilling cards skip no-data days in the total and average and mark the
     words: [amount(1000), amount(0, true), amount(2500)],
     questions: [amount(4), amount(0, true), amount(6)],
     epic_avg: [],
-    epic_p95: [],
+    epic_max: [],
   }
   renderStats(async () => statsOf({}, { grilling }), "/stats/grilling")
   const words = await cardText("Words read")
@@ -388,20 +388,21 @@ test("the Grilling cards skip no-data days in the total and average and mark the
   expect((await cardEl("Questions asked")).querySelectorAll("[data-nodata]")).toHaveLength(1)
 })
 
-test("Questions per epic draws avg and p95 lines with gaps and headlines the range", async () => {
+test("Questions per epic draws avg and max lines with gaps and headlines the range", async () => {
   const series = (a: number, b: number) => [amount(a), amount(b), amount(0, true)]
   const grilling = {
     words: [],
     questions: [],
     epic_avg: series(3, 4),
-    epic_p95: series(5, 8),
+    epic_max: series(5, 8),
     range_epic_avg: 4.25,
-    range_epic_p95: 12,
+    range_epic_max: 12,
   }
   renderStats(async () => statsOf({}, { grilling }), "/stats/grilling")
-  expect(await cardText("Questions per epic")).toContain("avg 4.3 · p95 12")
+  expect(await cardText("Questions per epic")).toContain("avg 4.3 · max 12")
   const card = await cardEl("Questions per epic")
-  for (const line of ["avg", "p95"]) {
+  expect(card.textContent).toContain("Max")
+  for (const line of ["avg", "max"]) {
     const drawn = card.querySelector(`g[data-series='${line}']`)!
     expect(drawn.querySelectorAll("[data-point]")).toHaveLength(2)
     expect(drawn.querySelectorAll("[data-segment]")).toHaveLength(1)
