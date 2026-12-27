@@ -42,7 +42,7 @@ func (w *Writer) Read(t Target, pendingRestart []string) (ops.SettingsReadRespon
 		if targetDoc, err = readDoc(filepath.Join(dir, config.ProjectFileName)); err != nil {
 			return resp, err
 		}
-		if resp.Project, err = projectInfo(t.Project, targetDoc); err != nil {
+		if resp.Project, err = projectInfo(w.Registry, t.Project, targetDoc); err != nil {
 			return resp, err
 		}
 		// The project view's order is the sidebar's: Project, the overridable sections, Checks.
@@ -227,7 +227,7 @@ func globalValue(e registry.Entry, globalDoc []byte) (string, json.RawMessage) {
 	return key.String(), nil
 }
 
-func projectInfo(name string, doc []byte) (*ops.SettingsProject, error) {
+func projectInfo(reg *registry.Registry, name string, doc []byte) (*ops.SettingsProject, error) {
 	pf, err := config.ParseProjectFile(doc)
 	if err != nil {
 		return nil, err
@@ -244,6 +244,11 @@ func projectInfo(name string, doc []byte) (*ops.SettingsProject, error) {
 		info.Repo = *pf.Repo
 		if info.RepoChecksFile, _, err = check.RepoChecks(info.Repo); err != nil {
 			return nil, err
+		}
+	}
+	for _, k := range reg.Retired() {
+		if _, ok := lookup(doc, k.Key); ok {
+			info.RetiredKeys = append(info.RetiredKeys, k.Key.String())
 		}
 	}
 	return info, nil
@@ -281,6 +286,7 @@ var typeNames = map[registry.ValueType]string{
 	registry.TypeSize: "size", registry.TypeEnum: "enum", registry.TypeString: "string",
 	registry.TypeStringList: "string-list", registry.TypeNumberList: "number-list",
 	registry.TypeSecret: "secret", registry.TypeChecks: "checks", registry.TypeEnvList: "env-list",
+	registry.TypeText: "text",
 }
 
 func typeName(t registry.ValueType) string { return typeNames[t] }

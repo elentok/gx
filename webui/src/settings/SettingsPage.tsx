@@ -71,6 +71,7 @@ import {
   SearchBox,
 } from "../page/settings/parts"
 import type { WriteSetting } from "./SettingsRow"
+import { RetiredKeysNotice } from "./RetiredKeysNotice"
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const LOGINS_HREF = `${SETTINGS_HREF}/logins`
@@ -87,7 +88,7 @@ function LinkRow({
   part?: string
 }) {
   return (
-    <chakra.a href={href} data-mock-part={part} {...rowProps}>
+    <chakra.a href={href} data-mock-part={part} data-setting-control {...rowProps}>
       <Box flex="1" fontWeight="600">
         {label}
       </Box>
@@ -549,17 +550,20 @@ function SectionPage({
   section,
   settings,
   onWrite,
+  notice,
 }: {
   project?: string
   section: string
   settings: Settings
   onWrite: WriteSetting
+  notice?: ReactNode
 }) {
   const category = settings.data
     ? treeSections(settings.data.categories).find((s) => s.name === section)?.category
     : undefined
   return (
     <DetailPage title={{ kind: "Settings", name: section }}>
+      {notice}
       {settings.data ? (
         <Frame>
           <Box data-mock-part="page">
@@ -616,6 +620,7 @@ function ShellPage({
   onWrite,
   auth,
   signOut = signOutThisDevice,
+  notice,
 }: {
   project?: string
   slug?: string
@@ -625,10 +630,12 @@ function ShellPage({
   onWrite: WriteSetting
   auth?: AuthState | null
   signOut?: () => void | Promise<void>
+  notice?: ReactNode
 }) {
   const navigate = useNavigate()
   return (
     <DetailPage title={{ kind: "Settings", name: section }}>
+      {notice}
       {auth && settings.data ? (
         <SettingsShellView
           entries={settings.data.entries}
@@ -728,12 +735,30 @@ function ProjectPage({
       </DetailPage>
     )
   }
+  const pullRequests =
+    settings.data && treeSections(settings.data.categories).find((s) => s.name === "Pull requests")
+  const notice = pullRequests && (
+    <RetiredKeysNotice
+      keys={settings.data?.project?.retired_keys ?? []}
+      href={sectionHref(pullRequests.slug, project)}
+      onWrite={onWrite}
+    />
+  )
   if (!wide && section) {
-    return <SectionPage project={project} section={section} settings={settings} onWrite={onWrite} />
+    return (
+      <SectionPage
+        project={project}
+        section={section}
+        settings={settings}
+        onWrite={onWrite}
+        notice={notice}
+      />
+    )
   }
   if (!wide) {
     return (
       <DetailPage title={{ kind: "Settings", name: project }}>
+        {notice}
         {settings.data ? (
           <SettingsHomeView
             project={project}
@@ -758,6 +783,7 @@ function ProjectPage({
       onWrite={onWrite}
       auth={auth.data}
       signOut={signOut}
+      notice={notice}
     />
   )
 }

@@ -10,7 +10,8 @@ import (
 )
 
 // projectKeys is the whitelist of project.json keys, derived from the registry's
-// project paths plus the exclusions still accepted in project.json. A nested
+// project paths, the exclusions still accepted in project.json and the retired
+// keys. A nested
 // map whitelists the sub-keys of an object key; nil means the key is a leaf or
 // free-form below.
 var projectKeys = deriveProjectKeys(registry.Default())
@@ -38,6 +39,9 @@ func deriveProjectKeys(r *registry.Registry) map[string]map[string]bool {
 		if x.Project {
 			add(x.Key)
 		}
+	}
+	for _, k := range registry.RetiredKeys() {
+		add(k.Key)
 	}
 	return keys
 }
@@ -112,7 +116,10 @@ func (c Config) WithProject(pf ProjectFile) Config {
 		if s.CIFix != nil {
 			c.Skills.CIFix = s.CIFix
 		}
-		c.Skills.PRText = firstNonEmpty(s.PRText, c.Skills.PRText)
+	}
+	// A present key wins even when empty, unlike the strings above.
+	if n := pf.PromptNotes; n != nil && n.PRText != nil {
+		c.PromptNotes.PRText = *n.PRText
 	}
 	if n := pf.Notifications; n != nil {
 		// Replaces the whole block: a destination is transport + target, so

@@ -23,6 +23,8 @@ type guardInput struct {
 	Web        reflect.Type
 	Entries    []registry.Entry
 	Exclusions []registry.Exclusion
+	// Retired keys need neither an entry nor a struct field.
+	Retired []registry.RetiredKey
 }
 
 type guardNode struct {
@@ -120,6 +122,7 @@ var typeNames = map[registry.ValueType]string{
 	registry.TypeSize: "size", registry.TypeEnum: "enum", registry.TypeString: "string",
 	registry.TypeStringList: "string list", registry.TypeNumberList: "number list",
 	registry.TypeSecret: "secret", registry.TypeChecks: "checks", registry.TypeEnvList: "env list",
+	registry.TypeText: "text",
 }
 
 func typeName(v registry.ValueType) string { return typeNames[v] }
@@ -137,7 +140,7 @@ func allowedTypes(t reflect.Type, path registry.KeyPath, loaded map[string]regis
 		if k, ok := loaded[normalizeKey(path)]; ok {
 			return []registry.ValueType{k}
 		}
-		return []registry.ValueType{registry.TypeString, registry.TypeEnum, registry.TypeSecret}
+		return []registry.ValueType{registry.TypeString, registry.TypeEnum, registry.TypeSecret, registry.TypeText}
 	case t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.String:
 		return []registry.ValueType{registry.TypeStringList, registry.TypeEnvList}
 	case t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Float64:
@@ -149,10 +152,10 @@ func allowedTypes(t reflect.Type, path registry.KeyPath, loaded map[string]regis
 // checkSide compares one file's struct keys with the entries and exclusions
 // that address that file.
 func checkSide(file string, t reflect.Type, entries map[string]registry.Entry, entryPath func(registry.Entry) registry.KeyPath,
-	excl map[string]bool, loaded map[string]registry.ValueType) []string {
+	excl, retired map[string]bool, loaded map[string]registry.ValueType) []string {
 	covered := func(p registry.KeyPath) bool {
 		_, ok := entries[p.String()]
-		return ok || excl[p.String()]
+		return ok || excl[p.String()] || retired[p.String()]
 	}
 	nodes := walkKeys(t, func(p registry.KeyPath) bool { return covered(p) })
 	seen := map[string]guardNode{}
@@ -263,9 +266,13 @@ func settingsGuardProblems(in guardInput) []string {
 			exclGlobal[x.Key.String()] = true
 		}
 	}
+	retired := map[string]bool{}
+	for _, k := range in.Retired {
+		retired[k.Key.String()] = true
+	}
 	loaded := loadedKinds(in.Config)
-	out := checkSide("config.json", in.Raw, global, func(e registry.Entry) registry.KeyPath { return e.Key }, exclGlobal, loaded)
-	out = append(out, checkSide("project.json", in.Project, project, registry.Entry.ProjectPath, exclProject, loaded)...)
+	out := checkSide("config.json", in.Raw, global, func(e registry.Entry) registry.KeyPath { return e.Key }, exclGlobal, retired, loaded)
+	out = append(out, checkSide("project.json", in.Project, project, registry.Entry.ProjectPath, exclProject, retired, loaded)...)
 
 	want := secretKeys(in.Notifications, registry.Key("notifications"))
 	if in.Web != nil {
@@ -296,6 +303,7 @@ func realGuardInput() guardInput {
 		Raw: reflect.TypeOf(rawConfig{}), Project: reflect.TypeOf(ProjectFile{}),
 		Config: reflect.TypeOf(Config{}), Notifications: reflect.TypeOf(NotificationsConfig{}),
 		Web: reflect.TypeOf(WebConfig{}), Entries: registry.Default().All(), Exclusions: registry.Exclusions(),
+		Retired: registry.RetiredKeys(),
 	}
 }
 
@@ -399,6 +407,14 @@ func TestSettingsGuard_InMemory(t *testing.T) {
 		in := guardBase()
 		in.Entries = append(in.Entries, registry.Entry{Key: registry.Key("gone"), Type: registry.TypeBool})
 		guardHas(t, in, `"gone"`, "no longer a key")
+	})
+	t.Run("retired key with and without a struct field", func(t *testing.T) {
+		in := guardBase()
+		in.Entries = in.Entries[1:]
+		in.Retired = []registry.RetiredKey{{Key: registry.Key("name")}, {Key: registry.Key("gone")}}
+		if got := settingsGuardProblems(in); len(got) > 0 {
+			t.Errorf("problems: %v", got)
+		}
 	})
 	t.Run("vanished exclusion", func(t *testing.T) {
 		in := guardBase()

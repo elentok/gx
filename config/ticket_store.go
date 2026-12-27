@@ -60,14 +60,19 @@ type ProjectFile struct {
 
 	// The rest are the whitelisted overrides layered over config.json; see
 	// project_overrides.go.
-	Trunk         *string              `json:"trunk,omitempty"`
-	Landing       *string              `json:"landing,omitempty"`
-	AutoFFMerge   *bool                `json:"auto-ff-merge,omitempty"`
-	Delivery      *string              `json:"delivery,omitempty"`
-	AutoPR        *bool                `json:"auto-pr,omitempty"`
-	MaxAgents     *int                 `json:"max-agents,omitempty"`
-	Agents        *AgentsConfig        `json:"agents,omitempty"`
-	Skills        *SkillsConfig        `json:"skills,omitempty"`
+	Trunk       *string       `json:"trunk,omitempty"`
+	Landing     *string       `json:"landing,omitempty"`
+	AutoFFMerge *bool         `json:"auto-ff-merge,omitempty"`
+	Delivery    *string       `json:"delivery,omitempty"`
+	AutoPR      *bool         `json:"auto-pr,omitempty"`
+	MaxAgents   *int          `json:"max-agents,omitempty"`
+	Agents      *AgentsConfig `json:"agents,omitempty"`
+	Skills      *SkillsConfig `json:"skills,omitempty"`
+	// PromptNotes holds pointers: an empty note is "no notes for this project",
+	// which differs from an absent key (keep the global notes).
+	PromptNotes *struct {
+		PRText *string `json:"pr-text,omitempty"`
+	} `json:"prompt-notes,omitempty"`
 	Notifications *NotificationsConfig `json:"notifications,omitempty"`
 	// Evolve false opts the project out of evolve; absent or true follows the
 	// global mode.

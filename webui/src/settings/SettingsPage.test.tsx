@@ -201,6 +201,134 @@ describe("SettingsPage project scope", () => {
   })
 })
 
+describe("retired-key notice", () => {
+  const auth = async () => ({ totp_on: false, setup_code_required: false }) as never
+  const conn = {
+    getState: () => "open",
+    subscribe: () => () => {},
+    onEvent: () => () => {},
+  } as unknown as Connection
+  const entry = (key: string) => ({
+    key,
+    path: [key],
+    type: "string",
+    section: "Pull requests",
+    category: "Ralph loop",
+    group: "",
+    description: `${key} text.`,
+    set: true,
+    value: key,
+  })
+  const settingsOf = (retired: string[]) => {
+    const entries = [entry("pr.first"), entry("pr.second")]
+    return {
+      project: { name: "gx", retired_keys: retired },
+      entries,
+      categories: treeFromEntries(entries),
+      redirects: {},
+      notification_kinds: [],
+      notification_channels: [],
+    } as never
+  }
+  const setup = (
+    path: string,
+    { device = "desktop" as "desktop" | "phone", retired = true } = {},
+  ) => {
+    let keys = retired ? ["skills.pr-text"] : []
+    const write = deferred<{ refused?: boolean; message?: string }>()
+    const postChanges = vi.fn(async () => {
+      const res = await write.promise
+      if (!res.refused) keys = []
+      return res as never
+    })
+    const view = renderThemed(
+      <ConnectionContext.Provider value={conn}>
+        <DeviceContext.Provider value={device}>
+          <MemoryRouter initialEntries={[path]}>
+            <Routes>
+              {[
+                "/settings/s/:section",
+                "/settings/p/:project",
+                "/settings/p/:project/s/:section",
+              ].map((p) => (
+                <Route
+                  key={p}
+                  path={p}
+                  element={
+                    <SettingsPage
+                      fetchAuth={auth}
+                      fetchSettings={async () => settingsOf(keys)}
+                      postChanges={postChanges}
+                    />
+                  }
+                />
+              ))}
+            </Routes>
+          </MemoryRouter>
+        </DeviceContext.Provider>
+      </ConnectionContext.Provider>,
+    )
+    const remove = () => view.findByRole("button", { name: "Remove the old setting" })
+    return { ...view, write, postChanges, remove }
+  }
+  const SECTION = "/settings/p/gx/s/pull-requests"
+
+  it.each([
+    ["a section page", SECTION, "desktop"],
+    ["a phone section page", SECTION, "phone"],
+    ["a phone project home", "/settings/p/gx", "phone"],
+  ] as const)("shows on %s with a link to Pull requests", async (_name, path, device) => {
+    const { findByRole } = setup(path, { device })
+    const link = await findByRole("link", {
+      name: "skills.pr-text was removed. Use PR text notes instead.",
+    })
+    expect(link.getAttribute("href")).toBe("#/settings/p/gx/s/pull-requests")
+    expect(link.closest("[data-testid=retired-key-notice]")?.textContent).not.toContain("gx ")
+  })
+
+  it("is absent on the global page and in a project without a retired key", async () => {
+    const shown = setup(SECTION)
+    await shown.remove()
+    shown.unmount()
+    for (const render of [
+      () => setup("/settings/s/pull-requests"),
+      () => setup(SECTION, { retired: false }),
+    ]) {
+      const view = render()
+      expect(await view.findByText("pr.first text.")).toBeTruthy()
+      expect(view.queryByTestId("retired-key-notice")).toBeNull()
+      view.unmount()
+    }
+  })
+
+  it("removes the key, stays disabled while saving, then focuses the first row's control", async () => {
+    const { remove, write, postChanges, queryByTestId, getByDisplayValue } = setup(SECTION)
+    const button = (await remove()) as HTMLButtonElement
+    fireEvent.click(button)
+    expect(postChanges).toHaveBeenCalledWith("gx", [{ key: "skills.pr-text", remove: true }])
+    await waitFor(() => expect(button.disabled).toBe(true))
+    await act(async () => write.resolve({}))
+    await waitFor(() => expect(queryByTestId("retired-key-notice")).toBeNull())
+    expect(document.activeElement).toBe(getByDisplayValue("pr.first"))
+  })
+
+  it("on a phone project home focuses the first section row", async () => {
+    const { remove, write, findByRole } = setup("/settings/p/gx", { device: "phone" })
+    fireEvent.click(await remove())
+    await act(async () => write.resolve({}))
+    const row = await findByRole("link", { name: /^Pull requests/ })
+    await waitFor(() => expect(document.activeElement).toBe(row))
+  })
+
+  it("toasts a refusal and keeps the notice", async () => {
+    const { remove, write, findByText, getByTestId } = setup(SECTION)
+    fireEvent.click(await remove())
+    await act(async () => write.resolve({ refused: true, message: "The file is locked." }))
+    expect(await findByText("The file is locked.")).toBeTruthy()
+    expect(getByTestId("retired-key-notice")).toBeTruthy()
+  })
+})
+
 describe("SettingsPage on a phone", () => {
   const auth = async () => ({ totp_on: false, setup_code_required: false }) as never
   const conn = {

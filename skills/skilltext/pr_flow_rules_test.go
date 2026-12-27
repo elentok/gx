@@ -20,5 +20,5 @@ func TestPRFlowSkillRules(t *testing.T) {
 		"waiting on its pull request",
 		"`pr_number`",
 	)
-	checkAnchors(t, "gx-pr-text/SKILL.md", "`Title:`", "`Body:`", "`skills.pr-text`")
+	checkAnchors(t, "gx-pr-text/SKILL.md", "`Title:`", "`Body:`", "## Notes from the Person", "4-space")
 }

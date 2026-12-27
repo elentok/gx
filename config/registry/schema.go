@@ -89,7 +89,7 @@ func entrySchema(e Entry) map[string]any {
 		s["enum"] = e.Enum
 	case TypeChecks:
 		s["$ref"] = "checks-schema.json"
-	default: // duration, size, string, secret
+	default: // duration, size, string, secret, text
 		s["type"] = "string"
 	}
 	return s

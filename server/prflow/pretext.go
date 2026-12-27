@@ -22,17 +22,21 @@ const (
 	textSlug       = "pr-text"
 	epicLabel      = "Epic:"
 	worktreeLabel  = "Worktree:"
-	skillLabel     = "Skill:"
 	blockKindKey   = "land_block_kind"
 	blockReasonKey = "land_block_reason"
+	notesHeading   = "## Notes from the Person"
+	// notesIndent keeps a notes line from starting a body section or being read
+	// as a label of the job or of the Resolution.
+	notesIndent = "    "
 )
 
-// TextJob is what a pr-text agent is told: the epic, the feature worktree it
-// reads, and the skill that overrides the bundled default rules (empty: none).
+// TextJob is what a pr-text agent is told: the epic and the feature worktree it
+// reads.
 type TextJob struct {
 	Epic     string
 	Worktree string
-	Skill    string
+	// Notes is the person's PR text notes, "" for none.
+	Notes string
 }
 
 func (j TextJob) body(id string) string {
@@ -40,22 +44,56 @@ func (j TextJob) body(id string) string {
 	fmt.Fprintf(&b, "\n# %s — Write the PR text for %s\n\n## What to build\n\n", id, j.Epic)
 	b.WriteString("Write the pull request title and body. Read the feature worktree; do not change it.\n\n")
 	fmt.Fprintf(&b, "%s %s\n%s %s\n", epicLabel, j.Epic, worktreeLabel, j.Worktree)
-	if j.Skill != "" {
-		fmt.Fprintf(&b, "%s %s\n", skillLabel, j.Skill)
+	if lines := trimBlankLines(strings.Split(j.Notes, "\n")); len(lines) > 0 {
+		fmt.Fprintf(&b, "\n%s\n\n", notesHeading)
+		for _, line := range lines {
+			if line != "" {
+				b.WriteString(notesIndent)
+				b.WriteString(line)
+			}
+			b.WriteString("\n")
+		}
 	}
 	return b.String()
 }
 
+func trimBlankLines(lines []string) []string {
+	blank := func(i int) bool { return strings.TrimSpace(lines[i]) == "" }
+	for len(lines) > 0 && blank(0) {
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && blank(len(lines)-1) {
+		lines = lines[:len(lines)-1]
+	}
+	return lines
+}
+
+// notesFromBody reads the raw lines of the notes section. schema.Section would
+// trim the indent of the first notes line.
+func notesFromBody(body string) string {
+	lines := strings.Split(body, "\n")
+	start := slices.Index(lines, notesHeading)
+	if start < 0 {
+		return ""
+	}
+	var notes []string
+	for _, line := range lines[start+1:] {
+		if strings.HasPrefix(line, "## ") {
+			break
+		}
+		notes = append(notes, strings.TrimPrefix(line, notesIndent))
+	}
+	return strings.Join(trimBlankLines(notes), "\n")
+}
+
 func jobFromBody(body string) TextJob {
-	var j TextJob
+	j := TextJob{Notes: notesFromBody(body)}
 	for line := range strings.SplitSeq(body, "\n") {
 		switch {
 		case strings.HasPrefix(line, epicLabel):
 			j.Epic = strings.TrimSpace(strings.TrimPrefix(line, epicLabel))
 		case strings.HasPrefix(line, worktreeLabel):
 			j.Worktree = strings.TrimSpace(strings.TrimPrefix(line, worktreeLabel))
-		case strings.HasPrefix(line, skillLabel):
-			j.Skill = strings.TrimSpace(strings.TrimPrefix(line, skillLabel))
 		}
 	}
 	return j

@@ -3,6 +3,7 @@ package settingsapi
 import (
 	"encoding/json"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -82,6 +83,53 @@ func TestApplyEmptyCleanupCommandIsWritten(t *testing.T) {
 	}
 	if !strings.Contains(string(out), `"cleanup-command": []`) {
 		t.Fatalf("got %q", out)
+	}
+}
+
+func TestApplyProjectPRTextNotes(t *testing.T) {
+	reg := registry.Default()
+	out, err := Apply(reg, ScopeProject, []byte(`{"name":"p"}`), []Change{set(`""`, "prompt-notes", "pr-text")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `"pr-text": ""`) {
+		t.Fatalf("empty notes not written: %s", out)
+	}
+	out, err = Apply(reg, ScopeProject, out, []Change{remove("prompt-notes", "pr-text")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "pr-text") {
+		t.Fatalf("notes not removed: %s", out)
+	}
+}
+
+func TestApplyRetiredKey(t *testing.T) {
+	reg := registry.Default()
+	doc := []byte(`{"name":"p","skills":{"implement":"x","pr-text":"mine"}}`)
+	for _, scope := range []Scope{ScopeProject, ScopeGlobal} {
+		out, err := Apply(reg, scope, doc, []Change{remove("skills", "pr-text")})
+		if err != nil {
+			t.Fatalf("scope %d: removing a retired key: %v", scope, err)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(out, &got); err != nil {
+			t.Fatal(err)
+		}
+		want := map[string]any{"name": "p", "skills": map[string]any{"implement": "x"}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("scope %d: doc = %s", scope, out)
+		}
+	}
+	for name, change := range map[string]Change{
+		"set retired":         set(`"other"`, "skills", "pr-text"),
+		"remove unknown":      remove("skills", "no-such"),
+		"remove unknown root": remove("no-such"),
+	} {
+		_, err := Apply(reg, ScopeProject, doc, []Change{change})
+		if r, ok := err.(*Refusal); !ok || r.Reason != "Unknown setting." {
+			t.Errorf("%s: err = %v", name, err)
+		}
 	}
 }
 

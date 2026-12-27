@@ -61,6 +61,24 @@ func TestAgentsConfig_CarriesBothEnvLists(t *testing.T) {
 	}
 }
 
+func TestPRTextNotes_ProjectReplacesGlobal(t *testing.T) {
+	for name, tt := range map[string]struct{ doc, want string }{
+		"override": {`{"prompt-notes":{"pr-text":"mine"}}`, "mine"},
+		"opt out":  {`{"prompt-notes":{"pr-text":""}}`, ""},
+		"absent":   {`{}`, "global"},
+	} {
+		reg, _, _ := projectFileFixture(t)
+		reg.settings.Store(&settings.Settings{PRTextNotes: "global"})
+		pjson := filepath.Join(reg.cfg().TicketStore, "proj", config.ProjectFileName)
+		if err := os.WriteFile(pjson, []byte(tt.doc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := reg.PRTextNotes("proj"); got != tt.want {
+			t.Errorf("%s: notes = %q, want %q", name, got, tt.want)
+		}
+	}
+}
+
 func TestAgentsConfig_ParsesUnchangedProjectFileOnce(t *testing.T) {
 	reg, write, reads := projectFileFixture(t)
 	write("codex", time.Now())
@@ -70,7 +88,6 @@ func TestAgentsConfig_ParsesUnchangedProjectFileOnce(t *testing.T) {
 			t.Fatalf("DefaultHarness = %q, want codex", got)
 		}
 		_ = reg.CIFixSkills("proj")
-		_ = reg.PRTextSkill("proj")
 	}
 	if n := reads.Load(); n != 1 {
 		t.Fatalf("project.json parsed %d times, want 1", n)

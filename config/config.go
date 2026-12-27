@@ -49,6 +49,7 @@ type Config struct {
 	// Warnings say what the load skipped. It is never read from the file.
 	Warnings     []string           `json:"-"`
 	Skills       SkillsConfig       `json:"skills"`
+	PromptNotes  PromptNotesConfig  `json:"prompt-notes"`
 	PR           PRConfig           `json:"pr"`
 	Agents       AgentsConfig       `json:"agents"`
 	Subscription SubscriptionConfig `json:"subscription"`
@@ -367,9 +368,9 @@ func parseWith(data []byte, dataDir func() (string, error)) (Config, error) {
 		if raw.Skills.CIFix != nil {
 			cfg.Skills.CIFix = raw.Skills.CIFix
 		}
-		if raw.Skills.PRText != nil {
-			cfg.Skills.PRText = *raw.Skills.PRText
-		}
+	}
+	if n := raw.PromptNotes; n != nil && n.PRText != nil {
+		cfg.PromptNotes.PRText = *n.PRText
 	}
 	if p := raw.PR; p != nil {
 		if p.CIFixAttemptsPerCheck != nil && *p.CIFixAttemptsPerCheck >= 1 {

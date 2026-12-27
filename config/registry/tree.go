@@ -115,7 +115,7 @@ var tree = []CategoryDef{
 	{CategoryRalphLoop, []SectionDef{
 		{SectionExecutionQueue, groups("Agent limits", "Waiting and stalled agents", "Fix batches")},
 		{SectionBudget, groups("Daily budget", "Claude spend limit", "Alerts")},
-		{SectionPullRequests, groups("Skills", "CI fix limits", "Waiting")},
+		{SectionPullRequests, groups("Skills", "Notes", "CI fix limits", "Waiting")},
 		{SectionEvolveRecovery, groups("Evolve", "Recovery")},
 	}},
 	{CategoryNotifications, []SectionDef{

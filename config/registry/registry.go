@@ -20,6 +20,8 @@ const (
 	TypeChecks
 	// TypeEnvList is a list of NAME=value texts, with its own editor.
 	TypeEnvList
+	// TypeText is free-form text over several lines, with its own editor.
+	TypeText
 )
 
 // OverrideMode is how a project row relates to its global key.

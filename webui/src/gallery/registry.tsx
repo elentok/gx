@@ -44,6 +44,8 @@ import { SpendLineChart } from "../ui/day-chart/SpendLineChart"
 import { EmptyState } from "../ui/empty-state/EmptyState"
 import { InfoTip } from "../ui/info-tip/InfoTip"
 import { PromptBox } from "../ui/expandable-text/PromptBox"
+import { NotesControl } from "../settings/NotesControl"
+import { RetiredKeysNotice } from "../settings/RetiredKeysNotice"
 import { LargeEditor } from "../ui/expandable-text/LargeEditor"
 import { ModeText } from "../ui/expandable-text/ModeText"
 import { LiveDot } from "../ui/live-dot/LiveDot"
@@ -739,6 +741,54 @@ export const galleryEntries: GalleryEntry[] = [
     ],
   },
   ...questionEntries,
+  {
+    name: "NotesControl",
+    cases: [
+      { label: "long", value: "One\nTwo\nThree\nFour" },
+      { label: "empty", value: "" },
+    ].map(({ label, value }) => ({
+      label,
+      node: (
+        <NotesControl
+          entry={{
+            key: "prompt-notes.pr-text",
+            path: ["prompt-notes", "pr-text"],
+            type: "text",
+            label: "PR text notes",
+            section: "Pull requests",
+            category: "Ralph loop",
+            group: "Notes",
+            description: "",
+            set: value !== "",
+            value,
+          }}
+          draft={value}
+          dirty={false}
+          invalid={false}
+          pending={false}
+          locked={false}
+          setDraft={() => {}}
+          save={() => {}}
+          remove={() => {}}
+        />
+      ),
+    })),
+  },
+  {
+    name: "RetiredKeysNotice",
+    cases: [
+      {
+        label: "one key",
+        node: (
+          <RetiredKeysNotice
+            keys={["skills.pr-text"]}
+            href="#/settings/p/gx/s/pull-requests"
+            onWrite={async () => ({})}
+          />
+        ),
+      },
+    ],
+  },
   {
     name: "LargeEditor",
     cases: [

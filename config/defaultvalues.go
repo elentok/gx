@@ -99,7 +99,7 @@ func emptyDefault(path registry.KeyPath) (any, bool) {
 	switch e.Type {
 	case registry.TypeStringList, registry.TypeNumberList, registry.TypeEnvList:
 		return []any{}, true
-	case registry.TypeString:
+	case registry.TypeString, registry.TypeText:
 		return "", true
 	}
 	return nil, false

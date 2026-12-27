@@ -46,7 +46,7 @@ var labels = map[string]string{
 	"agent-runner":                              "Agent runner",
 	"runner-wait":                               "Runner wait",
 	"skills.ci-fix":                             "CI-fix skills",
-	"skills.pr-text":                            "PR text skill",
+	"prompt-notes.pr-text":                      "PR text notes",
 	"pr.ci-fix-attempts-per-check":              "CI-fix attempts per check",
 	"pr.ci-fix-attempts-per-pr":                 "CI-fix attempts per PR",
 	"pr.no-checks-grace":                        "No-checks grace",

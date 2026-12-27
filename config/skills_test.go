@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -66,19 +67,30 @@ func TestLoadPRFlowDefaults(t *testing.T) {
 	if cfg.PR.CIFixAttemptsPerCheck != 3 || cfg.PR.CIFixAttemptsPerPR != 10 || cfg.PR.NoChecksGrace != 2*time.Minute {
 		t.Fatalf("PR = %+v", cfg.PR)
 	}
-	if len(cfg.Skills.CIFix) != 0 || cfg.Skills.PRText != "" {
+	if len(cfg.Skills.CIFix) != 0 {
 		t.Fatalf("skills = %+v", cfg.Skills)
 	}
 }
 
 func TestLoadPRFlowCustomValues(t *testing.T) {
 	cfg := loadFromBody(t, `{"pr":{"ci-fix-attempts-per-check":5,"ci-fix-attempts-per-pr":20,"no-checks-grace":"0s"},
-		"skills":{"ci-fix":["a","b"],"pr-text":"mine"}}`)
+		"skills":{"ci-fix":["a","b"]}}`)
 	if cfg.PR.CIFixAttemptsPerCheck != 5 || cfg.PR.CIFixAttemptsPerPR != 20 || cfg.PR.NoChecksGrace != 0 {
 		t.Fatalf("PR = %+v", cfg.PR)
 	}
-	if !slices.Equal(cfg.Skills.CIFix, []string{"a", "b"}) || cfg.Skills.PRText != "mine" {
+	if !slices.Equal(cfg.Skills.CIFix, []string{"a", "b"}) {
 		t.Fatalf("skills = %+v", cfg.Skills)
+	}
+}
+
+// The global file ignores keys gx does not read, so a retired key must not
+// start to fail it.
+func TestLoadGlobalConfigAcceptsRetiredKey(t *testing.T) {
+	cfg := loadFromBody(t, `{"skills":{"pr-text":"mine","implement":"custom"}}`)
+	want := DefaultSkillsConfig()
+	want.Implement = "custom"
+	if !reflect.DeepEqual(cfg.Skills, want) {
+		t.Fatalf("skills = %+v, want %+v", cfg.Skills, want)
 	}
 }
 

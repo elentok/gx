@@ -141,6 +141,10 @@ func toChanges(reg *registry.Registry, in []ops.SettingChange) ([]Change, error)
 	for _, e := range reg.All() {
 		byKey[e.Key.String()] = e.Key
 	}
+	// checkChange lets a retired key through for removal only.
+	for _, k := range reg.Retired() {
+		byKey[k.Key.String()] = k.Key
+	}
 	changes := make([]Change, len(in))
 	for i, c := range in {
 		key, ok := byKey[c.Key]

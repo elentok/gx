@@ -284,6 +284,13 @@ export const featureParts: CatalogRow[] = [
   row("ErrorCard", "ErrorBoundary.tsx", "What a crashed page shows.", "ErrorCard"),
   row("JumpRow", "nav/JumpMenu.tsx", "A jump menu row.", "JumpRow"),
   row("ListRow", "nav/JumpMenu.tsx", "A jump menu list row, by kind.", "JumpMenuRows"),
+  row("NotesControl", "settings/NotesControl.tsx", "A multi-line notes setting.", "NotesControl"),
+  row(
+    "RetiredKeysNotice",
+    "settings/RetiredKeysNotice.tsx",
+    "A retired key a project still sets.",
+    "RetiredKeysNotice",
+  ),
   row("SettingsHomeView", "settings/SettingsPage.tsx", "The Settings home.", "SettingsHome"),
   row("WebLoginsView", "settings/SettingsPage.tsx", "The list of web logins.", "WebLoginsView"),
   row("WebLoginView", "settings/SettingsPage.tsx", "One web login.", "WebLoginView"),

@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/git/pr"
-	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/servertest"
@@ -226,8 +225,11 @@ func TestOpen_NoUsableTextStartsOnePRTextTicketAndOpensNothing(t *testing.T) {
 	}
 }
 
-func TestOpen_PRTextTicketCarriesTheConfiguredSkill(t *testing.T) {
-	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{Server: []func(*server.Config){func(c *server.Config) { c.PRTextSkill = "my-text-skill" }}})
+func TestOpen_PRTextTicketNamesNoSkillEvenWithTheRetiredKeySet(t *testing.T) {
+	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
+	if err := servertest.WriteProjectRepo(f.Store, "proj", f.Origin.Local, `,"delivery":"pr","skills":{"pr-text":"my-text-skill"}`); err != nil {
+		t.Fatal(err)
+	}
 	servertest.WriteTicketWith(t, f.Store, "proj", "epic-a", "01", "root", servertest.TicketOpts{Status: "done"})
 	servertest.CommitOnBranch(t, f.Origin.Local, "epic-a")
 	if out := open(t, f); out != prflow.OutcomeWriting {
@@ -237,8 +239,27 @@ func TestOpen_PRTextTicketCarriesTheConfiguredSkill(t *testing.T) {
 	if len(all) != 1 {
 		t.Fatalf("pr-text tickets = %d, want 1", len(all))
 	}
-	if md := servertest.ReadFile(t, ticketFile(t, f, all[0].Identifier)); !strings.Contains(md, "Skill: my-text-skill") {
-		t.Errorf("ticket lacks the configured skill:\n%s", md)
+	if md := servertest.ReadFile(t, ticketFile(t, f, all[0].Identifier)); strings.Contains(md, "Skill:") {
+		t.Errorf("ticket names a skill:\n%s", md)
+	}
+}
+
+func TestOpen_PRTextTicketHoldsTheProjectNotes(t *testing.T) {
+	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
+	if err := servertest.WriteProjectRepo(f.Store, "proj", f.Origin.Local, `,"delivery":"pr","prompt-notes":{"pr-text":"Mention the risk."}`); err != nil {
+		t.Fatal(err)
+	}
+	servertest.WriteTicketWith(t, f.Store, "proj", "epic-a", "01", "root", servertest.TicketOpts{Status: "done"})
+	servertest.CommitOnBranch(t, f.Origin.Local, "epic-a")
+	if out := open(t, f); out != prflow.OutcomeWriting {
+		t.Fatalf("outcome = %s", out)
+	}
+	all := prTextTickets(f)
+	if len(all) != 1 {
+		t.Fatalf("pr-text tickets = %d, want 1", len(all))
+	}
+	if got := notesOf(t, f, all[0].Identifier); got != "Mention the risk." {
+		t.Errorf("ticket notes = %q", got)
 	}
 }
 

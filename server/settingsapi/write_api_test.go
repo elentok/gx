@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -247,6 +248,42 @@ func TestWriteProjectRefusesNotificationsAndKeepsHandWrittenBlock(t *testing.T) 
 	}
 	if pf.Notifications["telegram"]["chat-id"] != "42" {
 		t.Fatalf("notifications block lost: %s", f.read(t, file))
+	}
+}
+
+func TestWriteProjectRemovesRetiredKey(t *testing.T) {
+	f := startAPI(t, nil)
+	file := filepath.Join(f.store, "proj", "project.json")
+	raw := strings.TrimSuffix(strings.TrimSpace(f.read(t, file)), "}") + `,"skills":{"implement":"x","pr-text":"mine"}}`
+	if err := os.WriteFile(file, []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]ops.SettingChange{
+		"set retired":    val("skills.pr-text", `"other"`),
+		"remove unknown": remove("skills.no-such"),
+	} {
+		res := f.set(t, "proj", change)
+		if !res.Refused || res.Reason != "Unknown setting." {
+			t.Errorf("%s: %+v", name, res)
+		}
+	}
+	if got := f.read(t, file); got != raw {
+		t.Fatalf("refused writes changed the file: %s", got)
+	}
+
+	if res := f.set(t, "proj", remove("skills.pr-text")); res.Refused {
+		t.Fatalf("remove refused: %+v", res)
+	}
+	var want, got map[string]any
+	if err := json.Unmarshal([]byte(raw), &want); err != nil {
+		t.Fatal(err)
+	}
+	delete(want["skills"].(map[string]any), "pr-text")
+	if err := json.Unmarshal([]byte(f.read(t, file)), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("project.json = %v, want %v", got, want)
 	}
 }
 

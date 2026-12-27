@@ -374,23 +374,28 @@ func (p *Registry) cachedProjectFile(project string) (config.ProjectFile, bool) 
 	return pf, true
 }
 
-// skillsConfig is config skills.* for project, with the project's overrides on
-// top.
-func (p *Registry) skillsConfig(project string) config.SkillsConfig {
+// prFlowConfig is the config of the PR flow for project, with the project's
+// overrides on top. It is not a method because Registry is at its method limit.
+func prFlowConfig(p *Registry, project string) config.Config {
 	set := p.settings.Load()
-	cfg := config.Config{Skills: config.SkillsConfig{CIFix: set.CIFixSkills, PRText: set.PRTextSkill}}
+	cfg := config.Config{
+		Skills:      config.SkillsConfig{CIFix: set.CIFixSkills},
+		PromptNotes: config.PromptNotesConfig{PRText: set.PRTextNotes},
+	}
 	if pf, ok := p.cachedProjectFile(project); ok {
 		cfg = cfg.WithProject(pf)
 	}
-	return cfg.Skills
+	return cfg
 }
 
 // CIFixSkills is config skills.ci-fix for project: the project's list replaces
 // the global one when it sets one.
-func (p *Registry) CIFixSkills(project string) []string { return p.skillsConfig(project).CIFix }
+func (p *Registry) CIFixSkills(project string) []string { return prFlowConfig(p, project).Skills.CIFix }
 
-// PRTextSkill is config skills.pr-text for project, "" for the bundled default.
-func (p *Registry) PRTextSkill(project string) string { return p.skillsConfig(project).PRText }
+// PRTextNotes is config prompt-notes.pr-text for project, "" for no notes.
+func (p *Registry) PRTextNotes(project string) string {
+	return prFlowConfig(p, project).PromptNotes.PRText
+}
 
 // LaunchHarness is the harness a new interactive session in project starts on
 // when its request names none. Unlike the Default harness it keeps an

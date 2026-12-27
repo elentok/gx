@@ -1,10 +1,34 @@
 package registry
 
+import "slices"
+
 const (
 	reasonTUIOnly = "TUI only, not shown on the web page"
 	reasonInert   = "valid in config.json but read by nothing outside config/, so a web save would change nothing"
 	reasonIgnored = "accepted in project.json, ignored"
 )
+
+// RetiredKey names a config key gx no longer reads. A file that sets it still
+// loads, and the Settings page may remove it but not set it. A retired key is
+// not an Exclusion: it outlives its struct field.
+type RetiredKey struct {
+	Key    KeyPath
+	Reason string
+}
+
+// RetiredKeys lists every retired key.
+func RetiredKeys() []RetiredKey {
+	return []RetiredKey{{Key: Key("skills", "pr-text"), Reason: reasonIgnored}}
+}
+
+// Retired lists the retired keys r has no entry for. An entry wins over the
+// list, so a key keeps working until its entry is removed.
+func (r *Registry) Retired() []RetiredKey {
+	return slices.DeleteFunc(RetiredKeys(), func(k RetiredKey) bool {
+		_, ok := r.Lookup(k.Key)
+		return ok
+	})
+}
 
 // Exclusions lists config keys deliberately left out of the registry.
 func Exclusions() []Exclusion {

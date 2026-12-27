@@ -72,6 +72,8 @@ interface FieldProps {
   autoFocus?: boolean
   /** Cmd/Ctrl+Enter in the field. */
   onSubmit?: () => void
+  /** Escape closes the large editor, outside vi's INSERT and VISUAL. Off: only Done closes it. */
+  escapeClosesEditor?: boolean
   size?: "sm" | "md"
   radius?: string
   /** The box draws no border or ring: an enclosing card draws them. */
@@ -179,6 +181,7 @@ function Field({
   disabled,
   autoFocus,
   onSubmit,
+  escapeClosesEditor,
   size,
   radius = "box",
   bare,
@@ -376,6 +379,7 @@ function Field({
           selection={selection}
           onClose={close}
           onSubmit={onSubmit}
+          closeOnEscape={escapeClosesEditor}
           menu={menu}
           variant={editorCard ? "composer" : "plain"}
           headerBand={editorCard?.headerBand}

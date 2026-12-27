@@ -1472,6 +1472,10 @@ export interface SettingsProject {
    * the project's checks; empty when the repo holds none.
    */
   repo_checks_file?: string;
+  /**
+   * RetiredKeys are the keys the project's file holds that gx no longer reads.
+   */
+  retired_keys?: string[];
 }
 /**
  * SettingsEntry is one setting: what it is and what the target's file holds.

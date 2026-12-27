@@ -78,6 +78,8 @@ type SettingsProject struct {
 	// RepoChecksFile is the repo file whose checks are in force, which win over
 	// the project's checks; empty when the repo holds none.
 	RepoChecksFile string `json:"repo_checks_file,omitempty"`
+	// RetiredKeys are the keys the project's file holds that gx no longer reads.
+	RetiredKeys []string `json:"retired_keys,omitempty"`
 }
 
 // SettingsEntry is one setting: what it is and what the target's file holds.

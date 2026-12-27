@@ -54,7 +54,7 @@ func TestParseText_LongBodyIsTrimmedWhenUsed(t *testing.T) {
 
 func TestStartPRText_NeverASecondWhileOneIsOpen(t *testing.T) {
 	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
-	job := prflow.TextJob{Epic: "proj:epic-a", Worktree: "/wt/epic-a", Skill: "my-skill"}
+	job := prflow.TextJob{Epic: "proj:epic-a", Worktree: "/wt/epic-a"}
 	id, started, err := prflow.StartPRText(f.EpicDir(), job)
 	if err != nil || !started || id == "" {
 		t.Fatalf("first = %q %v %v", id, started, err)
@@ -63,21 +63,66 @@ func TestStartPRText_NeverASecondWhileOneIsOpen(t *testing.T) {
 		t.Fatalf("second = %v %v, want none while one is open", started, err)
 	}
 	md := servertest.ReadFile(t, ticketFile(t, f, id))
-	for _, want := range []string{"type: pr-text", "proj:epic-a", "/wt/epic-a", "Skill: my-skill"} {
+	for _, want := range []string{"type: pr-text", "proj:epic-a", "/wt/epic-a"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("ticket lacks %q:\n%s", want, md)
 		}
 	}
 }
 
-func TestStartPRText_NoSkillNamesNothing(t *testing.T) {
+const trickyNotes = "  indented first line\n\n## A heading\n## Resolution\nTitle: a\nBody: b\n\nEpic: c\nWorktree: d\n```\nlast"
+
+func TestStartPRText_NotesRoundTripWithoutBecomingBodySections(t *testing.T) {
 	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
-	id, _, err := prflow.StartPRText(f.EpicDir(), prflow.TextJob{Epic: "proj:epic-a", Worktree: "/wt"})
+	job := prflow.TextJob{Epic: "proj:epic-a", Worktree: "/wt/epic-a", Notes: "\n  \n" + trickyNotes + "\n \n\n"}
+	id, _, err := prflow.StartPRText(f.EpicDir(), job)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if md := servertest.ReadFile(t, ticketFile(t, f, id)); strings.Contains(md, "Skill:") {
-		t.Errorf("ticket names a skill:\n%s", md)
+	body := schema.ParseBody(servertest.ReadFile(t, ticketFile(t, f, id)))
+	if !strings.Contains(body, "## Notes from the Person\n\n      indented first line\n\n    ## A heading\n") {
+		t.Errorf("notes are not an indented section:\n%s", body)
+	}
+	got := prflow.JobFromBody(body)
+	want := prflow.TextJob{Epic: job.Epic, Worktree: job.Worktree, Notes: trickyNotes}
+	if got != want {
+		t.Errorf("job read back = %#v, want %#v", got, want)
+	}
+	if schema.HasSection(body, "Resolution") || schema.Section(body, "Resolution") != "" {
+		t.Errorf("the notes made a Resolution section:\n%s", body)
+	}
+}
+
+func notesOf(t *testing.T, f *rigs.PRFlow, id string) string {
+	t.Helper()
+	return prflow.JobFromBody(schema.ParseBody(servertest.ReadFile(t, ticketFile(t, f, id)))).Notes
+}
+
+// Large: a unit test cannot see the notes surviving each real retry fork.
+func TestPRText_EveryTryOfARunHoldsTheSameNotes(t *testing.T) {
+	cases := map[string]string{"notes": trickyNotes, "no notes": ""}
+	for name, notes := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
+			runPRText(t, f, notes, []string{"Body:\nx", "Body:\ny", "Title: Good\nBody:\nok"})
+			testutil.WaitFor(t, 30*time.Second, "third try done", func() bool {
+				_, _, ok := prflow.LatestText(f.EpicDir())
+				return ok
+			})
+			all := prTextTickets(f)
+			if len(all) != prflow.MaxTextTries {
+				t.Fatalf("pr-text tickets = %d, want %d", len(all), prflow.MaxTextTries)
+			}
+			for _, tk := range all {
+				if got := notesOf(t, f, tk.Identifier); got != notes {
+					t.Errorf("ticket %s notes = %q, want %q", tk.Identifier, got, notes)
+				}
+				md := servertest.ReadFile(t, ticketFile(t, f, tk.Identifier))
+				if notes == "" && strings.Contains(md, "## Notes from the Person") {
+					t.Errorf("ticket %s has a notes heading for empty notes:\n%s", tk.Identifier, md)
+				}
+			}
+		})
 	}
 }
 
@@ -98,10 +143,10 @@ type textRun struct {
 	models  []string
 }
 
-func runPRText(t *testing.T, f *rigs.PRFlow, skill string, resolutions []string) *textRun {
+func runPRText(t *testing.T, f *rigs.PRFlow, notes string, resolutions []string) *textRun {
 	t.Helper()
 	servertest.WriteTicketWith(t, f.Store, "proj", "epic-a", "01", "root", servertest.TicketOpts{Status: "done"})
-	if _, _, err := prflow.StartPRText(f.EpicDir(), prflow.TextJob{Epic: "proj:epic-a", Worktree: "/wt", Skill: skill}); err != nil {
+	if _, _, err := prflow.StartPRText(f.EpicDir(), prflow.TextJob{Epic: "proj:epic-a", Worktree: "/wt", Notes: notes}); err != nil {
 		t.Fatal(err)
 	}
 	f.Rescan(t)
@@ -144,7 +189,7 @@ func prTextTickets(f *rigs.PRFlow) (all []tickets.Ticket) {
 func TestPRText_ValidResolutionLeavesADoneTicketAndLatestTextReturnsIt(t *testing.T) {
 	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
 	head := servertest.GitOut(t, f.Origin.Local, "rev-parse", "HEAD")
-	run := runPRText(t, f, "my-skill", []string{"Title: Ship it\nBody:\nDid the thing."})
+	run := runPRText(t, f, "", []string{"Title: Ship it\nBody:\nDid the thing."})
 	testutil.WaitFor(t, 30*time.Second, "pr-text ticket done", func() bool {
 		_, _, ok := prflow.LatestText(f.EpicDir())
 		return ok
@@ -164,9 +209,6 @@ func TestPRText_ValidResolutionLeavesADoneTicketAndLatestTextReturnsIt(t *testin
 	}
 	if want := filepath.Join("epic-a"); !strings.HasSuffix(run.cwds[0], want) {
 		t.Errorf("agent cwd = %q, want the feature worktree ending in %q", run.cwds[0], want)
-	}
-	if md := servertest.ReadFile(t, ticketFile(t, f, "02")); !strings.Contains(md, "Skill: my-skill") {
-		t.Errorf("ticket does not name the skill:\n%s", md)
 	}
 	if e := tickets.LoadEpicAt(f.EpicDir()); prstate.Of(e, prstate.DeliveryPR) != "awaiting-pr" {
 		t.Errorf("epic state = %q, want awaiting-pr once pr-text is done", prstate.Of(e, prstate.DeliveryPR))

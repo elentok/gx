@@ -7,6 +7,26 @@ import (
 	"testing"
 )
 
+func TestRetiredKeys(t *testing.T) {
+	keys := func(list []RetiredKey) []string {
+		var out []string
+		for _, k := range list {
+			out = append(out, k.Key.String())
+		}
+		return out
+	}
+	if got := keys(RetiredKeys()); !slices.Equal(got, []string{"skills.pr-text"}) {
+		t.Errorf("retired keys = %v", got)
+	}
+	if got := keys(New().Retired()); !slices.Equal(got, []string{"skills.pr-text"}) {
+		t.Errorf("retired with no entry = %v", got)
+	}
+	entry := Entry{Key: Key("skills", "pr-text"), Type: TypeString}
+	if got := New(entry).Retired(); len(got) != 0 {
+		t.Errorf("an entry must win over the list, got %v", keys(got))
+	}
+}
+
 func tinyRegistry() *Registry {
 	return New(
 		Entry{Key: Key("server", "port"), Type: TypeNumber, Category: CategorySystem, Section: SectionServer, Group: "Runtime"},
@@ -281,7 +301,8 @@ func TestPlacementPinsTable(t *testing.T) {
 	pin("Ralph loop/Budget/Daily budget", "budget.soft-limit", "budget.hard-limit")
 	pin("Ralph loop/Budget/Claude spend limit", "budget.claude-spend-warn-below")
 	pin("Ralph loop/Budget/Alerts", "budget.long-ticket-turns", "subscription.suppress-extra-usage-warning")
-	pin("Ralph loop/Pull requests/Skills", "skills.ci-fix", "skills.pr-text")
+	pin("Ralph loop/Pull requests/Skills", "skills.ci-fix")
+	pin("Ralph loop/Pull requests/Notes", "prompt-notes.pr-text")
 	pin("Ralph loop/Pull requests/CI fix limits", "pr.ci-fix-attempts-per-check", "pr.ci-fix-attempts-per-pr")
 	pin("Ralph loop/Pull requests/Waiting", "pr.no-checks-grace")
 	pin("Ralph loop/Evolve and recovery/Evolve", "evolve", "project.evolve")

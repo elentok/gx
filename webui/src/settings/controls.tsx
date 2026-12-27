@@ -7,6 +7,7 @@ import { TextBox } from "../ui/text-box/TextBox"
 import { withKeys } from "../uniqueKeys"
 import { modelKeyHarness, useModelNames } from "./aliasNote"
 import { EnvEditor } from "./EnvEditor"
+import { NotesControl, notesProjectTexts } from "./NotesControl"
 import { ProjectEnvEditor } from "./ProjectEnvEditor"
 import { entryLabel, numberListHint } from "./settingsApi"
 import { Segmented, TagChip } from "../page/settings/parts"
@@ -400,6 +401,12 @@ const DESCRIPTORS: Record<string, ControlDescriptor> = {
   size: plain(TextControl),
   string: plain(TextControl),
   enum: plain(EnumControl),
+  text: {
+    control: NotesControl,
+    defaultText: "none",
+    projectTexts: notesProjectTexts,
+    inherited: true,
+  },
   // The env list shows the merged rows at once, so a project has only the link that removes its own list.
   "env-list": {
     control: EnvEditor,

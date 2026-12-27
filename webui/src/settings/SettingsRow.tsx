@@ -170,7 +170,7 @@ export function SettingsRow({
         parts={project === undefined ? descriptor?.bulletParts : descriptor?.projectBulletParts}
       />
       {inherited && texts ? (
-        <Box display="flex" gap="3" alignItems="center" flexWrap="wrap">
+        <Box data-setting-control display="flex" gap="3" alignItems="center" flexWrap="wrap">
           <Text
             data-mock-part="inherits-global"
             fontSize="sm"
@@ -197,7 +197,7 @@ export function SettingsRow({
           </Button>
         </Box>
       ) : Control ? (
-        <Box display="flex" gap="2" alignItems="center" flexWrap="wrap">
+        <Box data-setting-control display="flex" gap="2" alignItems="center" flexWrap="wrap">
           <Control
             entry={entry}
             draft={shown}

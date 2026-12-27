@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -142,6 +143,9 @@ func TestProjectKeys_DerivedFromRegistry(t *testing.T) {
 			addWant(x.Key)
 		}
 	}
+	for _, k := range registry.RetiredKeys() {
+		addWant(k.Key)
+	}
 	got := map[string]bool{}
 	for top, sub := range projectKeys {
 		if sub == nil {
@@ -168,6 +172,16 @@ func TestProjectKeys_DerivedFromRegistry(t *testing.T) {
 		if !covered {
 			t.Errorf("whitelist key %q not in registry", k)
 		}
+	}
+}
+
+func TestProjectKeys_AcceptRetiredKeyWithoutEntry(t *testing.T) {
+	keys := deriveProjectKeys(registry.New())
+	if !keys["skills"]["pr-text"] {
+		t.Errorf("skills sub-keys = %v, want pr-text", keys["skills"])
+	}
+	if keys["skills"]["no-such"] {
+		t.Error("an unlisted key is whitelisted")
 	}
 }
 
@@ -417,7 +431,6 @@ func TestValidateProjectFile_DefaultHarness(t *testing.T) {
 func TestWithProject_PRSkillsOverrideAndCapsStayGlobal(t *testing.T) {
 	global := Config{Skills: DefaultSkillsConfig(), PR: DefaultPRConfig()}
 	global.Skills.CIFix = []string{"g"}
-	global.Skills.PRText = "global-text"
 	pf, err := ReadProjectFile(writeProjectJSON(t, `{
 		"skills": {"ci-fix": ["p1", "p2"], "pr-text": "proj-text"}
 	}`))
@@ -425,8 +438,11 @@ func TestWithProject_PRSkillsOverrideAndCapsStayGlobal(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := global.WithProject(pf)
-	if !slices.Equal(got.Skills.CIFix, []string{"p1", "p2"}) || got.Skills.PRText != "proj-text" {
-		t.Errorf("skills = %+v", got.Skills)
+	// The retired pr-text key loads and changes nothing next to the ci-fix overlay.
+	want := global.Skills
+	want.CIFix = []string{"p1", "p2"}
+	if !reflect.DeepEqual(got.Skills, want) {
+		t.Errorf("skills = %+v, want %+v", got.Skills, want)
 	}
 	if got.PR != global.PR {
 		t.Errorf("PR = %+v, want the global %+v", got.PR, global.PR)
@@ -434,8 +450,29 @@ func TestWithProject_PRSkillsOverrideAndCapsStayGlobal(t *testing.T) {
 	if _, err := ReadProjectFile(writeProjectJSON(t, `{"pr": {"ci-fix-attempts-per-check": 9}}`)); err == nil {
 		t.Error("project.json accepted a pr block, want it rejected")
 	}
-	if got := global.WithProject(ProjectFile{}); !slices.Equal(got.Skills.CIFix, []string{"g"}) || got.Skills.PRText != "global-text" {
+	if got := global.WithProject(ProjectFile{}); !slices.Equal(got.Skills.CIFix, []string{"g"}) {
 		t.Errorf("empty project changed skills: %+v", got.Skills)
+	}
+}
+
+func TestWithProject_PRTextNotes(t *testing.T) {
+	global := loadFromBody(t, `{"prompt-notes":{"pr-text":"global notes"}}`)
+	if global.PromptNotes.PRText != "global notes" {
+		t.Fatalf("loaded notes = %q", global.PromptNotes.PRText)
+	}
+	for name, tt := range map[string]struct{ doc, want string }{
+		"replaces": {`{"prompt-notes":{"pr-text":"project notes"}}`, "project notes"},
+		"opts out": {`{"prompt-notes":{"pr-text":""}}`, ""},
+		"absent":   {`{"prompt-notes":{}}`, "global notes"},
+	} {
+		pf, err := ReadProjectFile(writeProjectJSON(t, tt.doc))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if got := global.WithProject(pf).PromptNotes.PRText; got != tt.want {
+			t.Errorf("%s: notes = %q, want %q", name, got, tt.want)
+		}
 	}
 }
 

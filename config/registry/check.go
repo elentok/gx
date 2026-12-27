@@ -60,7 +60,7 @@ func CheckValue(e Entry, raw json.RawMessage, parseSize SizeParser) error {
 			return fmt.Errorf("Not one of the allowed values: %s.", strings.Join(e.Enum, ", "))
 		}
 		return nil
-	case TypeString, TypeSecret:
+	case TypeString, TypeSecret, TypeText:
 		var s string
 		if err := decode(raw, &s, "Not text."); err != nil {
 			return err

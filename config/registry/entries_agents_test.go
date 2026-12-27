@@ -28,7 +28,7 @@ func TestAgentsEntries(t *testing.T) {
 		{key: Key("agent-runner"), typ: TypeEnum, section: a, restart: true},
 		{key: Key("runner-wait"), typ: TypeDuration, section: a, restart: true},
 		{key: Key("skills", "ci-fix"), typ: TypeStringList, section: SectionPullRequests, projectOv: true},
-		{key: Key("skills", "pr-text"), typ: TypeString, section: SectionPullRequests, projectOv: true},
+		{key: Key("prompt-notes", "pr-text"), typ: TypeText, section: SectionPullRequests, projectOv: true},
 		{key: Key("pr", "ci-fix-attempts-per-check"), typ: TypeNumber, section: SectionPullRequests},
 		{key: Key("pr", "ci-fix-attempts-per-pr"), typ: TypeNumber, section: SectionPullRequests},
 		{key: Key("pr", "no-checks-grace"), typ: TypeDuration, section: SectionPullRequests},

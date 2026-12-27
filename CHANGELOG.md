@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- An old `skills.pr-text` setting is now ignored; use PR text notes instead.
+
 ## v0.63.1 - 2026-12-27
 
 ### Breaking

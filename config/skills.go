@@ -20,7 +20,11 @@ type SkillsConfig struct {
 	CodeReview []string `json:"code-review"`
 	// CIFix lists the skills a ci-fix ticket runs. Empty means the bundled default.
 	CIFix []string `json:"ci-fix"`
-	// PRText is the skill that writes PR text. Empty means the bundled default.
+}
+
+// PromptNotesConfig is the user's free-form notes for the agents of AI steps.
+type PromptNotesConfig struct {
+	// PRText is for the agent that writes PR titles and bodies.
 	PRText string `json:"pr-text"`
 }
 

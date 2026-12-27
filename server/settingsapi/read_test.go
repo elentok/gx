@@ -422,6 +422,40 @@ func TestReadProjectChecksMainFile(t *testing.T) {
 	}
 }
 
+func TestReadProjectListsRetiredKeys(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name, doc string
+		want      []string
+	}{
+		{"set", `{"skills":{"pr-text":"mine"}}`, []string{"skills.pr-text"}},
+		{"absent", `{"skills":{"implement":"x"}}`, nil},
+	} {
+		w, _ := readFixture(t, `{}`, tt.doc)
+		w.Registry = registry.Default()
+		resp, err := w.Read(Target{Project: "proj"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(resp.Project.RetiredKeys, tt.want) {
+			t.Errorf("%s: retired keys = %v, want %v", tt.name, resp.Project.RetiredKeys, tt.want)
+		}
+	}
+}
+
+func TestReadProjectEmptyPRTextNotesIsSet(t *testing.T) {
+	t.Parallel()
+	w, _ := readFixture(t, `{"prompt-notes":{"pr-text":"global"}}`, `{"prompt-notes":{"pr-text":""}}`)
+	resp, err := w.Read(Target{Project: "proj"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := entryByKey(t, resp, "prompt-notes.pr-text")
+	if e.Type != "text" || !e.Set || string(e.Value) != `""` {
+		t.Fatalf("notes = %+v, want a set empty text", e)
+	}
+}
+
 func TestReadCarriesTree(t *testing.T) {
 	t.Parallel()
 	w, _ := readFixture(t, `{}`, `{"name":"proj","repo":"REPO"}`)

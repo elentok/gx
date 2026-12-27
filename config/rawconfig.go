@@ -57,8 +57,10 @@ type rawConfig struct {
 		Implement  *string  `json:"implement"`
 		CodeReview []string `json:"code-review"`
 		CIFix      []string `json:"ci-fix"`
-		PRText     *string  `json:"pr-text"`
 	} `json:"skills"`
+	PromptNotes *struct {
+		PRText *string `json:"pr-text"`
+	} `json:"prompt-notes"`
 	PR *struct {
 		CIFixAttemptsPerCheck *int    `json:"ci-fix-attempts-per-check"`
 		CIFixAttemptsPerPR    *int    `json:"ci-fix-attempts-per-pr"`

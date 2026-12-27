@@ -5,6 +5,7 @@ package settingsapi
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/check"
@@ -127,6 +128,9 @@ func reasonOf(err error) string {
 func checkChange(reg *registry.Registry, scope Scope, doc []byte, c Change) error {
 	e, ok := reg.Lookup(c.Key)
 	if !ok {
+		if c.Remove && isRetired(reg, c.Key) {
+			return nil
+		}
 		return refuse("Unknown setting.", c.Key)
 	}
 	if e.ReadOnly {
@@ -162,11 +166,18 @@ func checkChange(reg *registry.Registry, scope Scope, doc []byte, c Change) erro
 	return nil
 }
 
+func isRetired(reg *registry.Registry, key registry.KeyPath) bool {
+	return slices.ContainsFunc(reg.Retired(), func(k registry.RetiredKey) bool { return k.Key.Equal(key) })
+}
+
 func edit(reg *registry.Registry, scope Scope, doc []byte, changes []Change) ([]byte, error) {
 	for _, c := range changes {
-		e, _ := reg.Lookup(c.Key)
+		e, ok := reg.Lookup(c.Key)
 		path := []string(e.Key)
-		if scope == ScopeProject {
+		switch {
+		case !ok:
+			path = c.Key // a retired key: checkChange lets only its removal through
+		case scope == ScopeProject:
 			path = e.ProjectPath()
 		}
 		var err error

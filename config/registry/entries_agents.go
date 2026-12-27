@@ -85,8 +85,8 @@ func agentsEntries() []Entry {
 	prs := SectionPullRequests
 	add(ralph(prs, "Skills"), Entry{Key: Key("skills", "ci-fix"), Type: TypeStringList, ProjectOverridable: true,
 		Description: "The skills a ci-fix ticket runs, in order. Empty uses the bundled gx-ci-fix."})
-	add(ralph(prs, "Skills"), Entry{Key: Key("skills", "pr-text"), Type: TypeString, ProjectOverridable: true,
-		Description: "The skill that writes the pull request title and body. Empty uses the bundled gx-pr-text."})
+	add(ralph(prs, "Notes"), Entry{Key: Key("prompt-notes", "pr-text"), Type: TypeText, ProjectOverridable: true,
+		Description: "Notes for the agent that writes pull request titles and bodies. A project's notes replace these, and empty project notes turn them off."})
 	add(ralph(prs, "CI fix limits"), Entry{Key: Key("pr", "ci-fix-attempts-per-check"), Type: TypeNumber, Min: minOf(1), Integer: true,
 		Description: "The most ci-fix tickets gx files for one failing check. Default: 3."})
 	add(ralph(prs, "CI fix limits"), Entry{Key: Key("pr", "ci-fix-attempts-per-pr"), Type: TypeNumber, Min: minOf(1), Integer: true,

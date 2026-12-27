@@ -1,8 +1,13 @@
+import { EditorView } from "@codemirror/view"
+import { getCM, Vim } from "@replit/codemirror-vim"
 import { act, fireEvent, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { SettingsEntry, SettingsWriteResult } from "../generated/server"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import { renderThemed } from "../ui/render"
+import { expectViEditor, findLargeEditor, viConnection } from "../ui/expandable-text/testing"
+import { setViMode } from "../vimode"
+import { WideContext } from "../useWide"
 import { deferred } from "../restart/restart.testutil"
 import { DevFrontendRow } from "./DevFrontendRow"
 import { SettingsRow } from "./SettingsRow"
@@ -658,5 +663,200 @@ describe("SettingsRow", () => {
     const view = setup(entry({ description: "Live agents." }))
     expect(view.queryAllByRole("listitem")).toHaveLength(0)
     expect(view.getByText("Live agents.")).toBeTruthy()
+  })
+})
+
+const LABEL = "PR text notes"
+
+const notes = (value: string, over: Partial<SettingsEntry> = {}) =>
+  entry({
+    key: "prompt-notes.pr-text",
+    path: ["prompt-notes", "pr-text"],
+    type: "text",
+    label: LABEL,
+    set: value !== "",
+    value,
+    ...over,
+  })
+
+describe("notes row", () => {
+  afterEach(() => setViMode(false))
+
+  const open = (value: string, result: SettingsWriteResult = {}) => {
+    const view = setup(notes(value), result)
+    const edit = () => view.getByRole("button", { name: `Edit ${LABEL}` })
+    fireEvent.click(edit())
+    const box = () => view.getByRole("textbox", { name: LABEL }) as HTMLTextAreaElement
+    const button = (name: string) => view.getByRole("button", { name }) as HTMLButtonElement
+    const type = (text: string) => fireEvent.change(box(), { target: { value: text } })
+    return { ...view, edit, box, button, type }
+  }
+  const preview = (v: { container: HTMLElement }) =>
+    v.container.querySelector("[data-mock-part=notes-preview]")?.textContent
+
+  it.each([
+    ["1\n2\n3\n4\n5", "1\n2\n3…"],
+    ["1\n2\n3", "1\n2\n3"],
+    ["", "No notes"],
+  ])("a closed row shows the start of %j", (value, shown) => {
+    expect(preview(setup(notes(value)))).toBe(shown)
+  })
+
+  it("Enter writes nothing and the box keeps a linked label and a fixed name", async () => {
+    const v = open("a")
+    v.type("b")
+    fireEvent.keyDown(v.box(), { key: "Enter" })
+    await flush()
+    expect(v.onWrite).not.toHaveBeenCalled()
+    expect(v.box().name).toBe("setting-notes")
+    expect(v.box().labels?.[0].textContent).toBe(LABEL)
+  })
+
+  it.each([{ metaKey: true }, { ctrlKey: true }])(
+    "%j+Enter saves the whole text, closes and focuses Edit",
+    async (mod) => {
+      const v = open("a")
+      v.type("  b\n\nc\n")
+      fireEvent.keyDown(v.box(), { key: "Enter", ...mod })
+      await flush()
+      expect(v.onWrite).toHaveBeenCalledWith([{ key: "prompt-notes.pr-text", value: "  b\n\nc\n" }])
+      expect(v.queryByRole("textbox")).toBeNull()
+      expect(document.activeElement).toBe(v.edit())
+    },
+  )
+
+  it("Save is disabled until the text differs and while a save is pending", async () => {
+    const write = deferred<SettingsWriteResult>()
+    const view = renderThemed(
+      <SettingsRow entry={notes("a")} pendingRestart={false} onWrite={() => write.promise} />,
+    )
+    fireEvent.click(view.getByRole("button", { name: `Edit ${LABEL}` }))
+    const save = view.getByRole("button", { name: "Save" }) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    fireEvent.change(view.getByRole("textbox"), { target: { value: "b" } })
+    expect(save.disabled).toBe(false)
+    fireEvent.click(save)
+    expect(save.disabled).toBe(true)
+    await act(async () => write.resolve({}))
+    expect(document.activeElement).toBe(view.getByRole("button", { name: `Edit ${LABEL}` }))
+  })
+
+  it("Cancel drops the draft and focuses Edit", () => {
+    const v = open("a")
+    v.type("b")
+    fireEvent.click(v.button("Cancel"))
+    expect(v.queryByRole("textbox")).toBeNull()
+    expect(document.activeElement).toBe(v.edit())
+    fireEvent.click(v.edit())
+    expect(v.box().value).toBe("a")
+  })
+
+  it("a refused save keeps the draft and shows the reason", async () => {
+    const v = open("a", { refused: true, reason: "too long" })
+    v.type("b")
+    fireEvent.click(v.button("Save"))
+    await flush()
+    expect(v.box().value).toBe("b")
+    expect(v.getByText("Not saved: too long")).toBeTruthy()
+  })
+
+  it("Escape with vi mode off cancels the row", () => {
+    const v = open("a")
+    v.type("b")
+    fireEvent.keyDown(v.box(), { key: "Escape" })
+    expect(v.queryByRole("textbox")).toBeNull()
+    expect(preview(v)).toBe("a")
+  })
+
+  it("on a phone the buttons are 44px tall and the focused box scrolls into view", () => {
+    const scroll = vi.fn()
+    const view = renderThemed(
+      <WideContext.Provider value={false}>
+        <SettingsRow entry={notes("a")} pendingRestart={false} onWrite={vi.fn()} />
+      </WideContext.Provider>,
+    )
+    fireEvent.click(view.getByRole("button", { name: `Edit ${LABEL}` }))
+    const box = view.getByRole("textbox")
+    box.scrollIntoView = scroll
+    fireEvent.focus(box)
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest" })
+    for (const name of ["Save", "Cancel"]) {
+      expect(getComputedStyle(view.getByRole("button", { name })).height).toBe("44px")
+    }
+  })
+
+  describe("in a project", () => {
+    const inProject = (over: Partial<SettingsEntry>) => {
+      const onWrite = vi.fn(async () => ({}) as SettingsWriteResult)
+      const e = notes("", {
+        global_key: "prompt-notes.pr-text",
+        global_value: "first\nsecond",
+        ...over,
+      })
+      const view = renderThemed(
+        <SettingsRow entry={e} pendingRestart={false} onWrite={onWrite} project="gx" />,
+      )
+      return { ...view, onWrite }
+    }
+
+    it("shows only the first global line and Override writes the global value", async () => {
+      const v = inProject({})
+      expect(v.container.querySelector("[data-mock-part=inherits-global]")?.textContent).toBe(
+        "Uses the global value first…",
+      )
+      fireEvent.click(v.getByRole("button", { name: "Override for gx" }))
+      await flush()
+      expect(v.onWrite).toHaveBeenCalledWith([
+        { key: "prompt-notes.pr-text", value: "first\nsecond" },
+      ])
+    })
+
+    it("an empty override shows as empty and Use global value removes the key", async () => {
+      const v = inProject({ set: true, value: "" })
+      expect(preview(v)).toBe("No notes")
+      fireEvent.click(v.getByRole("button", { name: "Use global value" }))
+      await flush()
+      expect(v.onWrite).toHaveBeenCalledWith([{ key: "prompt-notes.pr-text", remove: true }])
+    })
+  })
+
+  describe("in vi mode", () => {
+    const openVi = async () => {
+      const view = renderThemed(
+        <ConnectionContext.Provider value={viConnection()}>
+          <SettingsRow entry={notes("a")} pendingRestart={false} onWrite={vi.fn()} />
+        </ConnectionContext.Provider>,
+      )
+      fireEvent.click(view.getByRole("button", { name: `Edit ${LABEL}` }))
+      await expectViEditor(LABEL)
+      return view
+    }
+    const vim = (box: HTMLElement) => {
+      const editor = EditorView.findFromDOM(box)!
+      return (key: string) => act(() => void Vim.handleKey(getCM(editor)!, key, "user"))
+    }
+    const pressEscape = (box: HTMLElement) => fireEvent.keyDown(box, { key: "Escape" })
+
+    it("Escape leaves INSERT first and cancels the row from NORMAL", async () => {
+      const view = await openVi()
+      const box = view.getByRole("textbox", { name: LABEL })
+      vim(box)("i")
+      pressEscape(box)
+      expect(view.getByRole("textbox", { name: LABEL })).toBe(box)
+      pressEscape(box)
+      expect(view.queryByRole("textbox")).toBeNull()
+    })
+
+    it("Escape closes only the large editor, once it is in NORMAL", async () => {
+      const view = await openVi()
+      fireEvent.click(view.getByRole("button", { name: "Open the note in a large editor" }))
+      const large = await findLargeEditor(LABEL)
+      vim(large)("i")
+      pressEscape(large)
+      expect(view.getByRole("dialog")).toBeTruthy()
+      pressEscape(large)
+      expect(view.queryByRole("dialog")).toBeNull()
+      expect(view.getByRole("textbox", { name: LABEL })).toBeTruthy()
+    })
   })
 })

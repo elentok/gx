@@ -29,6 +29,7 @@ export function LargeEditor({
   selection,
   onClose,
   onSubmit,
+  closeOnEscape = false,
   menu,
   variant,
   headerBand,
@@ -52,6 +53,7 @@ export function LargeEditor({
   onClose: (selection: Selection, refocus: boolean) => void
   /** Mod-Enter: closes without refocus, then runs it. Absent: the key does nothing. */
   onSubmit?: () => void
+  closeOnEscape?: boolean
   /** Command completion over the editor's text. */
   menu?: EditorMenu
 }) {
@@ -129,7 +131,7 @@ export function LargeEditor({
       belowTopBar
       fillViewport
       followViewport={wide && coarse}
-      closeOnEscape={false}
+      closeOnEscape={closeOnEscape}
       closeOnNarrowBackdrop={false}
       desktop={{ borderRadius: "box", w: "860px", h: "680px", p: "3" }}
       handle={!composer}
