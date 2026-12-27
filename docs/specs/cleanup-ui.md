@@ -185,7 +185,11 @@ is on no branch", "A rebase, merge or bisect is in progress", "Cannot be read: <
   rules and delete mode. It must give the same verdicts as today's, except for these three, all
   stricter:
   - a branch is not proven merged when the proof is "every commit applied" or "only merge commits"
-    and an unmerged merge commit on it has changes of its own (`git log --remerge-diff`);
+    and an unmerged merge commit on it has changes of its own (`git log --remerge-diff`). A merge
+    commit also counts as having its own change when it has 3 or more parents (git skips the diff
+    of those), when git prints no record for it (git can fail and still exit 0), or when the repo's
+    git config sets a custom merge driver (it can hide a hand resolution). The check asks git once
+    per scan, only about branches that would pass without this rule;
   - patch ids are compared verbatim, so a whitespace-only difference is not merged;
   - a branch with an empty commit is not merged.
 - Only facts that never change for a commit id (patch id, merge base of a pair, squash patch id of
@@ -351,7 +355,8 @@ print them only as arbitrary text, never asserted as the program's real wording.
   the broken-record cases. Origin is a bare repo in a temp folder.
 - **Merge check** (`cleanupscan` tests): the one lower seam, because its branch cases are many.
   Cases: cherry-pick, squash, rename, binary, iteration branch on its epic branch, a merge commit
-  with its own change (alone and after a picked commit), whitespace-only difference, empty commit.
+  with its own change (alone and after a picked commit), an octopus merge, a merge commit git
+  prints no record for, a repo with a custom merge driver, whitespace-only difference, empty commit.
 - **Delete guard:** a branch held by a live, a broken and a mid-rebase worktree record is refused,
   and so is a branch that moved after the check.
 - **Page** (vitest with fake reads and writes, as the current page tests): grouping, ticks, filter,
@@ -359,8 +364,9 @@ print them only as arbitrary text, never asserted as the program's real wording.
 - **Skill text:** the existing skill-text tests are updated for the shrunk `gx-cleanup` and the
   `origin/<branch>` fallback.
 - **Timing:** the build measures one full scan of the `gx` repo, the merge-commit rule included,
-  and records it in its ticket. Research measured about 13 s without that rule (branch
-  `research/cleanup-ui-07-faster-merge-check`, 2026-12-26). No story rests on the number.
+  and records it in its ticket. Research measured 12 to 16 s for a first scan and about 5 s cached
+  (branch `research/cleanup-ui-11-merge-commit-rule-time`, 2026-12-27). No story rests on the
+  number.
 
 ## New e2e flows
 
@@ -403,6 +409,8 @@ Verdicts and what is listed (stories 4 to 11)
   record.
 - The merged epic's row is Safe with its dirty iteration worktree unticked and its reason shown.
 - The Retro-blocked row cannot be ticked and has the "Open the Retro" link.
+- `cleanupscan` tests: a branch whose unmerged merge commit has its own change, has 3 or more
+  parents, has no record from git, or sits in a repo with a custom merge driver is not proven merged.
 - Vitest: a closed Safe row with an unsafe part shows "Stays: <part> · <reason>"; the opened row has
   its unticked checkbox; a group whose only row cannot be ticked has a disabled checkbox.
 - `gx server cleanup-remove --project demo --branch merged-wt` right after the branch is merged
@@ -606,6 +614,9 @@ for the sidebar row. Names, numbers and sizes in the mock are not expected.)
   verb. Only the advice verb is a new command.
 - **How does advice know it is stale?** A state token over commit ids and uncommitted files.
 - **Where is the merge cache?** In memory only; a restart drops it, as it drops scan results.
+- **A merge commit git cannot show?** An octopus merge, a missing record or a custom merge driver
+  keeps the branch, because a wrong "merged" deletes work. The merge-commit fact is not cached: it
+  depends on merge settings, and a cache saves about 15 ms.
 - **A detached commit held only by origin?** Checked against origin at press, like a branch.
 - **New e2e flows?** None: flow 198 is rewritten on a new scenario.
 
@@ -614,8 +625,9 @@ for the sidebar row. Names, numbers and sizes in the mock are not expected.)
 - The earlier spec `ui-features` built today's page. This spec replaces its Cleanup parts that
   differ.
 - The research behind the rules is on the branches `research/cleanup-ui-01-scan-cost`,
-  `research/cleanup-ui-02-origin-proof`, `research/cleanup-ui-03-leftover-kinds` and
-  `research/cleanup-ui-07-faster-merge-check`.
+  `research/cleanup-ui-02-origin-proof`, `research/cleanup-ui-03-leftover-kinds`,
+  `research/cleanup-ui-07-faster-merge-check` and
+  `research/cleanup-ui-11-merge-commit-rule-time`.
 - The mock's rows are typed in by the prototype on branch `prototype/cleanup-ui-05`; its data file
   is the guide for the `cleanup-list` scenario. The first ticket that serves the all-projects list
   writes that scenario.
