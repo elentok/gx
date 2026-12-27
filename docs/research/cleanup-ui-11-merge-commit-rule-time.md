@@ -92,8 +92,11 @@ files. Caching saves about 15 ms. **Do not cache it.**
 | `dotfiles`, `scratchpad` | 0 | | 0 |
 | `scratch` | no git repo | | |
 
-`gx` has 3 merge commits with their own change on branches and not on `main`. None of
-those branches is called merged, with or without the rules.
+`gx` has 3 merge commits with their own change on branches and not on `main` (of 19):
+`b97ad275e` (`prototype/multi-repo-settings-secondary-repos`), `3a0cc8232`
+(`prototype/better-mocks2-review-look`) and `bf2f58745`
+(`wip/ready-follow-ups-21-web-tests`). All three branches are not merged, with and without
+the rules.
 
 ## Fixture cases
 
