@@ -50,10 +50,10 @@ export const MAX_NUMBERED = 9
 export interface SidebarStatus {
   words: string
   /**
-   * waiting is amber, running blue, muted is the dimmed server word. ready is blue too, but the
-   * row does not count as working.
+   * waiting is amber, running blue, done green, muted is the dimmed server word. ready is blue
+   * too, but the row does not count as working.
    */
-  tone: Extract<Tone, "waiting" | "running" | "muted"> | "ready"
+  tone: Extract<Tone, "waiting" | "running" | "done" | "muted"> | "ready"
   /** Tooltip on the status words. */
   title?: string
 }
@@ -305,7 +305,10 @@ export function cardStatus(r: EpicListRow): SidebarStatus {
   if (r.section === SectionNeedsYou) return { words: NEEDS_YOU, tone: "waiting" }
   if (r.waiting_on_epic) return { words: "Waiting", tone: "muted", title: r.status_words }
   if (isLive(r)) return { words: r.working_word || WORKING, tone: "running" }
-  return { words: r.status_words ?? "", tone: isReadyToQueue(r) ? "ready" : "muted" }
+  const words = r.status_words ?? ""
+  // By the word: a finished Design without Slices has the same state but reads "Designed".
+  if (words === "Merged") return { words, tone: "done" }
+  return { words, tone: isReadyToQueue(r) ? "ready" : "muted" }
 }
 
 export function sessionStatus(s: SessionInfo): SidebarStatus {

@@ -1,6 +1,6 @@
 import { Box, chakra } from "@chakra-ui/react"
 import { Fragment, useState, type ReactNode } from "react"
-import { FaRegCirclePlay } from "react-icons/fa6"
+import { FaRegCircleCheck, FaRegCirclePlay } from "react-icons/fa6"
 import { useLocation, useNavigate } from "react-router"
 import { useConnectionContext, useConnectionState } from "../../connection"
 import { useEpicList, type FetchEpicList } from "../../epics/list"
@@ -636,6 +636,10 @@ function Row({
                 {row.status.tone === "ready" ? (
                   <Box data-testid="ready-icon" display="grid" color={statusColor(row.status)}>
                     <FaRegCirclePlay size={20} aria-hidden />
+                  </Box>
+                ) : row.status.tone === "done" ? (
+                  <Box data-testid="merged-icon" display="grid" color={statusColor(row.status)}>
+                    <FaRegCircleCheck size={20} aria-hidden />
                   </Box>
                 ) : (
                   <ProgressRing

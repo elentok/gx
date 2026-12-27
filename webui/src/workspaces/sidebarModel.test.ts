@@ -257,6 +257,16 @@ describe("buildSidebar", () => {
     expect([...s.rows, ...s.held][0].status.tone).toBe(tone)
   })
 
+  it.each([
+    ["Merged", {}, "done"],
+    ["Designed", { card_kind: "design" }, "muted"],
+    ["Merged", { section: SectionNeedsYou }, "waiting"],
+  ] as const)("a finished row reading %s with %o has the %s tone", (words, over, tone) => {
+    const r = row("p:f", { state: "finished", section: "finished", status_words: words, ...over })
+    const s = buildSidebar({ ...base, rows: [r], sessions: [], placements: [] })
+    expect(s.rows[0].status.tone).toBe(tone)
+  })
+
   it("a Waiting epic reads Waiting, muted, with the blocker title, and sorts as idle", () => {
     const blockers = [{ name: "A" }, { name: "B" }]
     const waiting = row("p:w", {

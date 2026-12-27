@@ -422,6 +422,24 @@ test("a Ready to queue row shows the play icon and the kind dot in place of the 
   expect(link.querySelector("[data-tone]")).toBeNull()
 })
 
+test("a Merged row shows the check icon and the kind dot in place of the ring", async () => {
+  const merged = row("p:merged", {
+    name: "Landed",
+    state: "finished",
+    section: "finished",
+    status_words: "Merged",
+  })
+  setup("desktop", "/", [merged])
+  const link = await body().findByRole("link", { name: /Landed/ })
+  const icon = within(link).getByTestId("merged-icon")
+  expect(getComputedStyle(icon).color).toBe(
+    getComputedStyle(within(link).getByText("Merged")).color,
+  )
+  expect(getComputedStyle(icon).color).toContain("tone-done-fg")
+  expect(within(link).getByTestId("kind-dot")).toBeTruthy()
+  expect(link.querySelector("[data-tone]")).toBeNull()
+})
+
 test("a Fix agent row shows the wrench in its status colour; Queue and plain agent rows have none", async () => {
   setup("desktop", "/")
   await body().findByRole("link", { name: /Blog/ })
