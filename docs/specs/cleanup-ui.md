@@ -575,6 +575,8 @@ for the sidebar row. Names, numbers and sizes in the mock are not expected.)
 - Scan results kept over a server restart (extra).
 - Diff comments of a removed chat stay behind (rare case).
 - A branch whose only commit ahead is empty stays listed as unmerged (rare case).
+- A removed chat's spend keeps its Stats totals but can move to another project or group if
+  `spend.db` is lost and rebuilt (rare case).
 
 ## Self-decided design questions
 
@@ -626,8 +628,10 @@ for the sidebar row. Names, numbers and sizes in the mock are not expected.)
   differ.
 - The research behind the rules is on the branches `research/cleanup-ui-01-scan-cost`,
   `research/cleanup-ui-02-origin-proof`, `research/cleanup-ui-03-leftover-kinds`,
-  `research/cleanup-ui-07-faster-merge-check` and
-  `research/cleanup-ui-11-merge-commit-rule-time`.
+  `research/cleanup-ui-07-faster-merge-check`,
+  `research/cleanup-ui-11-merge-commit-rule-time` and
+  `research/cleanup-ui-12-removed-chat-spend`.
+- Removing a chat drops no Claude or Codex spend from Stats.
 - The mock's rows are typed in by the prototype on branch `prototype/cleanup-ui-05`; its data file
   is the guide for the `cleanup-list` scenario. The first ticket that serves the all-projects list
   writes that scenario.
