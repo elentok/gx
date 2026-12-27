@@ -51,6 +51,8 @@ func TestBuildStats_SeriesHaveOneEntryPerWindowDay(t *testing.T) {
 		"cost_sources":        len(out.Cost.Sources),
 		"grilling_words":      len(out.Grilling.Words),
 		"grilling_questions":  len(out.Grilling.Questions),
+		"grilling_epic_avg":   len(out.Grilling.EpicAvg),
+		"grilling_epic_p95":   len(out.Grilling.EpicP95),
 		"tickets_merged":      len(tp.TicketsMerged),
 		"epics_merged":        len(tp.EpicsMerged),
 		"designs_completed":   len(tp.DesignsCompleted),

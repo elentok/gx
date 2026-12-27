@@ -174,3 +174,48 @@ func TestStats_GrillingProjectFilterKeepsTheGlobalBoundary(t *testing.T) {
 		t.Errorf("day before the global first item = %+v, want no_data", got)
 	}
 }
+
+func TestStats_GrillingQuestionsPerEpic(t *testing.T) {
+	t.Parallel()
+	rec := func(id, ticket string, daysAgo, questions int) conversations.Record {
+		return conversations.Record{ID: id, Ticket: ticket, Design: true, Grilling: []conversations.GrillingItem{
+			grillItem(id, statsNoon(daysAgo), questions, 1),
+		}}
+	}
+	get := grillingStats(t, []conversations.Record{
+		// Epic a: 5 questions over two records, one before the range, on day 5.
+		rec("a1", "proj:a", 40, 3),
+		rec("a2", "proj:a/01", 5, 2),
+		// A later summary with no question does not move the epic.
+		rec("a3", "proj:a", 1, 0),
+		rec("b", "proj:b", 8, 2),
+		rec("old", "proj:old", 32, 9),
+		rec("silent", "proj:silent", 5, 0),
+		rec("loose", "", 5, 50),
+		rec("other", "other:x", 5, 11),
+	})
+	s := get("?range=30&project=proj")
+	for _, tc := range []struct {
+		day      int
+		avg, p95 float64
+		noData   bool
+	}{
+		{day: 29, avg: 9, p95: 9},  // looks back before the range
+		{day: 25, noData: true},    // day 32 has left the window
+		{day: 8, avg: 2, p95: 2},   // a is not yet on day 40
+		{day: 2, avg: 3.5, p95: 5}, // a and b, 6 days apart
+		{day: 1, avg: 5, p95: 5},   // b has left the window
+	} {
+		avg, p95 := amountAt(t, s, s.Grilling.EpicAvg, tc.day), amountAt(t, s, s.Grilling.EpicP95, tc.day)
+		wantAvg := wire.StatsAmount{Value: tc.avg, NoData: tc.noData}
+		wantP95 := wire.StatsAmount{Value: tc.p95, NoData: tc.noData}
+		if avg != wantAvg || p95 != wantP95 {
+			t.Errorf("day %d = %+v / %+v, want %+v / %+v", tc.day, avg, p95, wantAvg, wantP95)
+		}
+	}
+	// The range holds a and b, not old.
+	g := s.Grilling
+	if g.RangeEpicAvg == nil || g.RangeEpicP95 == nil || *g.RangeEpicAvg != 3.5 || *g.RangeEpicP95 != 5 {
+		t.Errorf("range avg / p95 = %v / %v, want 3.5 / 5", g.RangeEpicAvg, g.RangeEpicP95)
+	}
+}

@@ -35,6 +35,7 @@ const CHART_TITLES = [
   "Judge spend (est.)",
   "Words read",
   "Questions asked",
+  "Questions per epic",
   "Pauses",
   "Run events",
   "Pause endings",

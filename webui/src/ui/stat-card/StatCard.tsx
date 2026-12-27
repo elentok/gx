@@ -85,7 +85,7 @@ export function StatCard({
       </Text>
       {plot ??
         (chart === "line" ? (
-          <LineChart axis={axis} color={series[0].color} values={series[0].values} />
+          <LineChart axis={axis} lines={series} />
         ) : (
           <DayChart
             axis={axis}

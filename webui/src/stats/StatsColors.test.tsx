@@ -56,7 +56,7 @@ const colorStats = () => {
         claude_5h: burnDays,
         codex_5h: burnDays,
       },
-      grilling: { words: full, questions: full },
+      grilling: { words: full, questions: full, epic_avg: full, epic_p95: full },
       friction: {
         pause_reasons: [...reasons, "other"],
         pauses_by_reason: [ones([...reasons, "folded"]), {}, {}],

@@ -2,6 +2,7 @@ package wire
 
 import (
 	"github.com/elentok/gx/server/wire/claudeusage"
+	"github.com/elentok/gx/server/wire/mentalhealth"
 	"github.com/elentok/gx/server/wire/spendlimit"
 	"github.com/elentok/gx/server/wire/statsdesigns"
 )
@@ -134,18 +135,8 @@ type Stats struct {
 	// ClaudeUsage is the corrected, recovered local Claude usage by Agent group.
 	ClaudeUsage claudeusage.Usage `json:"claude_usage"`
 
-	WebPerformance StatsWebPerformance `json:"web_performance"`
-	MentalHealth   StatsMentalHealth   `json:"mental_health"`
-}
-
-// StatsMentalHealth is the Mental health section. It is account-wide: the
-// project filter does not change it. Every series has one entry per label in
-// Days.
-type StatsMentalHealth struct {
-	// BreakStarts is Break starts minus dropped Breaks, on the day of the start.
-	BreakStarts    []int `json:"break_starts"`
-	BreakUnlocks   []int `json:"break_unlocks"`
-	BedtimeUnlocks []int `json:"bedtime_unlocks"`
+	WebPerformance StatsWebPerformance            `json:"web_performance"`
+	MentalHealth   mentalhealth.StatsMentalHealth `json:"mental_health"`
 }
 
 // StatsWebPerformance is the Web performance section. It is account-wide: the
@@ -251,9 +242,18 @@ type StatsWebPerfRoute struct {
 // StatsGrilling is the Grilling section: words and questions per day of the
 // counted Design conversations. Days before the first counted item are
 // no_data.
+//
+// EpicAvg and EpicP95 are the average and p95 (nearest rank) of questions per
+// epic. A day covers the epics whose last question is in the 7 days ending that
+// day, and is no_data when there is none. RangeEpicAvg and RangeEpicP95 cover
+// the epics whose last question is in the range.
 type StatsGrilling struct {
-	Words     []StatsAmount `json:"words"`
-	Questions []StatsAmount `json:"questions"`
+	Words        []StatsAmount `json:"words"`
+	Questions    []StatsAmount `json:"questions"`
+	EpicAvg      []StatsAmount `json:"epic_avg"`
+	EpicP95      []StatsAmount `json:"epic_p95"`
+	RangeEpicAvg *float64      `json:"range_epic_avg,omitempty"`
+	RangeEpicP95 *float64      `json:"range_epic_p95,omitempty"`
 }
 
 // StatsQuotaReading is an observed percentage at a fractional day index in Stats.Days.

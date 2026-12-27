@@ -21,6 +21,8 @@ packages:
       export * from './rebaseprogress';
       export * from './claudeusage';
       export * from './costwire';
+      export * from './mentalhealth';
+      import type { StatsMentalHealth } from './mentalhealth';
       import type { Breakdown } from './costwire';
       import type { EpicSlice, Retro, SliceMembership } from './epicslice';
       import type { StoppingTicket } from './stopping';
@@ -75,6 +77,7 @@ packages:
       claudelogin.LoginHold: "LoginHold"
       claudeusage.Usage: "Usage"
       costwire.Breakdown: "Breakdown"
+      mentalhealth.StatsMentalHealth: "StatsMentalHealth"
       initiative.UnfinishedPromote: "UnfinishedPromote"
       mockreview.ComparePicture: "ComparePicture"
       diffwire.ViewDiff: "ViewDiff"
@@ -127,6 +130,11 @@ packages:
     output_path: "webui/src/generated/statsdesigns.ts"
     include_files:
       - statsdesigns.go
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/mentalhealth"
+    output_path: "webui/src/generated/mentalhealth.ts"
+    include_files:
+      - mentalhealth.go
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/statsspend"
     output_path: "webui/src/generated/statsspend.ts"

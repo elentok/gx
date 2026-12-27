@@ -5,7 +5,7 @@ import (
 
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/rest"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/mentalhealth"
 )
 
 // RestRecords is the Rest records store as the Mental health section reads it.
@@ -16,7 +16,7 @@ type RestRecords interface {
 // buildMentalHealth counts the records per local day of the window. A dropped
 // Break cancels its start record, so it is subtracted on the day of that
 // start, not the day of the drop.
-func buildMentalHealth(src RestRecords, win limits.StatsWindow) (wire.StatsMentalHealth, error) {
+func buildMentalHealth(src RestRecords, win limits.StatsWindow) (mentalhealth.StatsMentalHealth, error) {
 	out := newStatsMentalHealth(len(win.Days))
 	if src == nil || len(win.Days) == 0 {
 		return out, nil
@@ -54,6 +54,6 @@ func buildMentalHealth(src RestRecords, win limits.StatsWindow) (wire.StatsMenta
 }
 
 // newStatsMentalHealth is the empty section: n zeros per series, never null.
-func newStatsMentalHealth(n int) wire.StatsMentalHealth {
-	return wire.StatsMentalHealth{BreakStarts: make([]int, n), BreakUnlocks: make([]int, n), BedtimeUnlocks: make([]int, n)}
+func newStatsMentalHealth(n int) mentalhealth.StatsMentalHealth {
+	return mentalhealth.StatsMentalHealth{BreakStarts: make([]int, n), BreakUnlocks: make([]int, n), BedtimeUnlocks: make([]int, n)}
 }

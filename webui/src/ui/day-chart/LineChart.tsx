@@ -10,15 +10,15 @@ const BASE_Y = CHART_HEIGHT - RADIUS
 
 interface LineChartProps {
   axis: DayAxis
-  color: ChartColor
-  // One value per day; null means no data for that day and leaves a gap in the line.
-  values: (number | null)[]
+  // One line each, on one scale. One value per day; null means no data for that day and leaves a
+  // gap in the line.
+  lines: { key: string; color: ChartColor; values: (number | null)[] }[]
 }
 
-export function LineChart({ axis, color, values }: LineChartProps) {
+export function LineChart({ axis, lines }: LineChartProps) {
   const { days, comingDays, gap } = axis
   const places = days.length + comingDays.length
-  const max = Math.max(1, ...values.map((v) => v ?? 0))
+  const max = Math.max(1, ...lines.flatMap((l) => l.values.map((v) => v ?? 0)))
   const y = (v: number) => BASE_Y - (v / max) * (BASE_Y - RADIUS)
   const x = (i: number) => slotCenter(i, places)
 
@@ -28,7 +28,9 @@ export function LineChart({ axis, color, values }: LineChartProps) {
         <WeekBand axis={axis} />
         <Baseline y={BASE_Y} />
         <Slots places={places} gap={gap}>
-          {(i) => (values[i] === null ? <NoDataMark day={i} baseY={BASE_Y} /> : null)}
+          {(i) =>
+            lines.every((l) => l.values[i] === null) ? <NoDataMark day={i} baseY={BASE_Y} /> : null
+          }
         </Slots>
         {/* Percent coordinates, one segment per pair: a polyline takes no percentages. */}
         <svg
@@ -37,34 +39,38 @@ export function LineChart({ axis, color, values }: LineChartProps) {
           height={CHART_HEIGHT}
           style={{ position: "absolute", inset: 0, overflow: "visible" }}
         >
-          {values.map((v, i) => {
-            const prev = values[i - 1]
-            if (v === null || prev === null || prev === undefined) return null
-            return (
-              <line
-                key={days[i]}
-                data-segment={i}
-                x1={x(i - 1)}
-                y1={y(prev)}
-                x2={x(i)}
-                y2={y(v)}
-                stroke={chartColorVar(color)}
-                strokeWidth="1.5"
-              />
-            )
-          })}
-          {values.map((v, i) =>
-            v === null ? null : (
-              <circle
-                key={days[i]}
-                data-point={i}
-                cx={x(i)}
-                cy={y(v)}
-                r={RADIUS}
-                fill={chartColorVar(color)}
-              />
-            ),
-          )}
+          {lines.map(({ key, color, values }) => (
+            <g key={key} data-series={key}>
+              {values.map((v, i) => {
+                const prev = values[i - 1]
+                if (v === null || prev === null || prev === undefined) return null
+                return (
+                  <line
+                    key={days[i]}
+                    data-segment={i}
+                    x1={x(i - 1)}
+                    y1={y(prev)}
+                    x2={x(i)}
+                    y2={y(v)}
+                    stroke={chartColorVar(color)}
+                    strokeWidth="1.5"
+                  />
+                )
+              })}
+              {values.map((v, i) =>
+                v === null ? null : (
+                  <circle
+                    key={days[i]}
+                    data-point={i}
+                    cx={x(i)}
+                    cy={y(v)}
+                    r={RADIUS}
+                    fill={chartColorVar(color)}
+                  />
+                ),
+              )}
+            </g>
+          ))}
         </svg>
       </Box>
       <DayLabels axis={axis} />

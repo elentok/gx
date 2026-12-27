@@ -1010,7 +1010,10 @@ export const galleryEntries: GalleryEntry[] = [
     name: "LineChart",
     cases: [
       ...perChartColor((color) => (
-        <LineChart axis={chartAxis} color={color} values={[3, 5, null, 0, 4, 2, 6]} />
+        <LineChart
+          axis={chartAxis}
+          lines={[{ key: "a", color, values: [3, 5, null, 0, 4, 2, 6] }]}
+        />
       )),
     ],
   },

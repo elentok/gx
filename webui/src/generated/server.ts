@@ -17,6 +17,8 @@ export * from './stopping';
 export * from './rebaseprogress';
 export * from './claudeusage';
 export * from './costwire';
+export * from './mentalhealth';
+import type { StatsMentalHealth } from './mentalhealth';
 import type { Breakdown } from './costwire';
 import type { EpicSlice, Retro, SliceMembership } from './epicslice';
 import type { StoppingTicket } from './stopping';
@@ -4028,19 +4030,6 @@ export interface Stats {
   mental_health: StatsMentalHealth;
 }
 /**
- * StatsMentalHealth is the Mental health section. It is account-wide: the
- * project filter does not change it. Every series has one entry per label in
- * Days.
- */
-export interface StatsMentalHealth {
-  /**
-   * BreakStarts is Break starts minus dropped Breaks, on the day of the start.
-   */
-  break_starts: number /* int */[];
-  break_unlocks: number /* int */[];
-  bedtime_unlocks: number /* int */[];
-}
-/**
  * StatsWebPerformance is the Web performance section. It is account-wide: the
  * project filter does not change it. Timings are milliseconds, CLS is unitless.
  * Nil values are absent (no samples, or no change to show).
@@ -4160,10 +4149,18 @@ export interface StatsWebPerfRoute {
  * StatsGrilling is the Grilling section: words and questions per day of the
  * counted Design conversations. Days before the first counted item are
  * no_data.
+ * EpicAvg and EpicP95 are the average and p95 (nearest rank) of questions per
+ * epic. A day covers the epics whose last question is in the 7 days ending that
+ * day, and is no_data when there is none. RangeEpicAvg and RangeEpicP95 cover
+ * the epics whose last question is in the range.
  */
 export interface StatsGrilling {
   words: StatsAmount[];
   questions: StatsAmount[];
+  epic_avg: StatsAmount[];
+  epic_p95: StatsAmount[];
+  range_epic_avg?: number /* float64 */;
+  range_epic_p95?: number /* float64 */;
 }
 /**
  * StatsQuotaReading is an observed percentage at a fractional day index in Stats.Days.
