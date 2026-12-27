@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,9 +17,9 @@ import (
 	"github.com/elentok/gx/mockcapture"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/mocklater"
+	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/mockresults"
 	"github.com/elentok/gx/tickets/mockreview"
-	"github.com/elentok/gx/tickets/schema"
 )
 
 // RepairOptions are one repair of a stored mock state. TicketPath, ProjectDir,
@@ -34,41 +35,53 @@ type RepairOptions struct {
 	FindTicket func(addr string) (t tickets.Ticket, inMap bool, err error)
 }
 
-// Repair takes the state again from the built page, once every recorded
-// difference of it has a proof. It refuses a state with a part still to be built
-// or with no result on the ticket, a state that changed since the compare, and a
-// new picture that drops a part the Person did not remove. It reads Prepare and
-// Start of d. The mock is untouched on any error.
+// Repair takes the state again from the built page, once every difference that
+// it finds on the whole stored state has a proof. It writes no result and no
+// review data for the compare. It refuses a state with a part still to be built
+// or that the ticket does not check, a state that changed during the run, and a
+// new picture that drops a part the Person did not remove. It reads Prepare,
+// Start and Compare of d. The mock is untouched on any error.
 func Repair(ctx context.Context, o RepairOptions, d Deps) error {
 	mock := mockresults.Resolve(o.ProjectDir, o.Mock)
 	if err := o.checkLaterParts(mock); err != nil {
 		return err
 	}
 	compared := stateHash(mock, o.State)
+	unit, err := o.checkedUnit(mock)
+	if err != nil {
+		return err
+	}
 	epicDir := filepath.Dir(filepath.Dir(o.TicketPath))
 	epic := tickets.LoadEpicAt(epicDir).Tickets
 	removed, err := o.removedParts(epic, mock)
 	if err != nil {
 		return err
 	}
-	differences, measured, err := o.differences(mock, removed)
+	if err := d.Prepare(ctx, o.Browser.Dir); err != nil {
+		return fmt.Errorf("the repair could not start: %w", err)
+	}
+	found, err := o.compare(ctx, d, unit, removed)
 	if err != nil {
 		return err
 	}
-	proofs, err := o.checkProofs(mock, differences, func(part string) bool {
-		return slices.Contains(measured, part) || removed(part)
-	})
+	// The write checks this too, but the checks before it read the mock again, and
+	// would blame an edit made during the compare on the build.
+	if stateHash(mock, o.State) != compared {
+		return mockcapture.StateChanged(o.State)
+	}
+	proofs, err := o.checkProofs(mock, found)
 	if err != nil {
 		return fmt.Errorf("repair refused:\n%w", err)
-	}
-	if err := d.Prepare(ctx, o.Browser.Dir); err != nil {
-		return fmt.Errorf("the repair could not start: %w", err)
 	}
 	address, err := o.address(epic)
 	if err != nil {
 		return err
 	}
-	return o.replace(ctx, d, mock, compared, epic, differences, func(done mockcapture.Repaired) error {
+	var fixed []mockapprovals.Approval
+	for _, f := range found {
+		fixed = append(fixed, o.approval(mock, f))
+	}
+	return o.replace(ctx, d, mock, compared, epic, fixed, func(done mockcapture.Repaired) error {
 		return o.record(epicDir, address, mock, proofs, done)
 	})
 }
@@ -94,7 +107,8 @@ func Update(ctx context.Context, o RepairOptions, differences []mockapprovals.Ap
 	return err == nil, err
 }
 
-// replace takes the state again and drops the ticket approvals of differences.
+// replace takes the state again and drops what was said about the old one: the
+// review's measurements of the state and the ticket approvals of differences.
 // compared is the stateHash that the differences were read against.
 func (o RepairOptions) replace(
 	ctx context.Context, d Deps, mock, compared string, epic []tickets.Ticket,
@@ -113,6 +127,13 @@ func (o RepairOptions) replace(
 	}
 	if err := repair(ctx, o.Browser, req, o.Out); err != nil {
 		return err
+	}
+	err = mockreview.Update(filepath.Dir(filepath.Dir(o.TicketPath)), func(review *mockreview.Data) error {
+		review.DropState(mock, o.State)
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("the mock is repaired, but the review still has its differences: %w", err)
 	}
 	// The repair fixed every difference, so no ticket's approval of one holds.
 	for _, t := range epic {
@@ -227,60 +248,77 @@ func (o RepairOptions) removedParts(epic []tickets.Ticket, mock string) (func(pa
 	}, nil
 }
 
-// differences are every difference of the state's recorded result, which must be
-// fresh on every line but a removed part's, each as an approval of it names it.
-// measured are the parts with a pass or a fail. It runs after checkLaterParts,
-// so only a removed part can be left out of the state's hash.
-func (o RepairOptions) differences(
-	mock string, removed func(part string) bool,
-) (found []mockapprovals.Approval, measured []string, err error) {
-	later, err := mocklater.ForPath(o.TicketPath)
+// checkedUnit is the repaired state as `mock check` runs it for the ticket, with
+// every part that the stored state holds.
+func (o RepairOptions) checkedUnit(mock string) (mockmisses.Unit, error) {
+	var none mockmisses.Unit
+	check := o.Options
+	// ownUnits prints what the check skips, which the repair has no use for.
+	check.Out, check.Report = io.Discard, &Report{}
+	units, _, err := check.ownUnits()
 	if err != nil {
-		return nil, nil, err
+		return none, fmt.Errorf("repair refused: %w", err)
 	}
-	leftOut := later[mocklater.StateKey{File: mock, State: o.State}]
-	raw, err := os.ReadFile(o.TicketPath)
-	if err != nil {
-		return nil, nil, err
-	}
-	ids, err := mockresults.CurrentIDs(o.Browser.Dir)
-	if err != nil {
-		return nil, nil, err
-	}
-	hashes := mockresults.Hashes{}
-	fresh := false
-	for line := range strings.Lines(schema.Section(schema.ParseBody(string(raw)), mockresults.Heading)) {
-		r, ok := mockresults.ParseLine(line)
-		if !ok || r.Terminal() || r.File != mock || r.State != o.State || removed(r.Part) {
+	refusal := fmt.Errorf("repair refused: `mock check` does not run state %q for this ticket", o.State)
+	for _, u := range units {
+		if u.File != mock || u.State != o.State {
 			continue
 		}
-		if r.MockHash != hashes.Of(mock, o.State, false, leftOut) {
-			return nil, nil, fmt.Errorf("repair refused: state %q changed in the stored mock since the compare: run `gx tickets mock check`", o.State)
+		terminal, err := o.recordedAsTerminal(u)
+		if err != nil {
+			return none, err
 		}
-		fresh = r.Fresh(ids, hashes, leftOut)
-		if !fresh {
-			break
-		}
-		if r.Verdict == "pass" || r.Verdict == "fail" {
-			measured = append(measured, r.Part)
-		}
-		if r.Verdict != "fail" {
+		if terminal {
 			continue
 		}
-		for _, d := range mockresults.Differences(r.Note) {
-			a := mockapprovals.Approval{Mock: mock, State: o.State, Part: d.Part, Property: d.Property}
-			if !slices.Contains(found, a) {
-				found = append(found, a)
+		state, err := storedState(u, nil)
+		if err != nil {
+			// The ticket may list another width of the state, which can run.
+			refusal = fmt.Errorf("repair refused: %w", err)
+			continue
+		}
+		u.Parts = state.Parts
+		return u, nil
+	}
+	return none, refusal
+}
+
+// compare finds the differences of the whole state on the built page, one per
+// part and property. A removed part needs no proof, so it has none here.
+func (o RepairOptions) compare(
+	ctx context.Context, d Deps, u mockmisses.Unit, removed func(part string) bool,
+) ([]mockreview.Difference, error) {
+	check := o.Options
+	check.Report = &Report{}
+	got, stopErr, err := check.check(ctx, d, u, nil)
+	if err := errors.Join(err, stopErr); err != nil {
+		return nil, fmt.Errorf("the repair could not compare state %q: %w", o.State, err)
+	}
+	var found []mockreview.Difference
+	seen := map[mockapprovals.Approval]bool{}
+	for _, part := range got.Parts {
+		if removed(part.Name) {
+			continue
+		}
+		if part.InvalidMock != "" {
+			return nil, fmt.Errorf("repair refused: the mock cannot show part %q of state %q: %s", part.Name, o.State, part.InvalidMock)
+		}
+		for _, diff := range part.Differences {
+			if key := o.approval(u.File, diff); !seen[key] {
+				seen[key] = true
+				found = append(found, diff)
 			}
 		}
 	}
-	switch {
-	case !fresh:
-		return nil, nil, fmt.Errorf("state %q has no fresh result for this web tree and mock: run `gx tickets mock check`", o.State)
-	case len(found) == 0:
-		return nil, nil, fmt.Errorf("state %q has no recorded difference to repair", o.State)
+	if len(found) == 0 {
+		return nil, fmt.Errorf("state %q has no difference to repair", o.State)
 	}
-	return found, measured, nil
+	return found, nil
+}
+
+// approval is how an approval of the difference names it.
+func (o RepairOptions) approval(mock string, d mockreview.Difference) mockapprovals.Approval {
+	return mockapprovals.Approval{Mock: mock, State: o.State, Part: d.Part, Property: d.Property}
 }
 
 // proofKey is how a --proof value names a difference.
@@ -288,12 +326,9 @@ func proofKey(a mockapprovals.Approval) string {
 	return a.State + " | " + a.Part + " | " + a.Property
 }
 
-// checkProofs reports every proof and difference that breaks a rule, and every
-// part of the state that is not accounted for, as the new picture would take its
-// difference in with no proof. It returns which proof is for which difference.
-func (o RepairOptions) checkProofs(
-	mock string, differences []mockapprovals.Approval, accounted func(part string) bool,
-) ([]mockreview.Proof, error) {
+// checkProofs reports every proof and difference that breaks a rule. It returns
+// which proof is for which difference.
+func (o RepairOptions) checkProofs(mock string, differences []mockreview.Difference) ([]mockreview.Proof, error) {
 	src, err := os.ReadFile(mock)
 	if err != nil {
 		return nil, err
@@ -320,16 +355,18 @@ func (o RepairOptions) checkProofs(
 	}
 	var bad []error
 	var proofs []mockreview.Proof
-	proven := map[mockapprovals.Approval]bool{}
+	proven := map[string]bool{}
 	for _, proof := range o.Proofs {
 		// By the known keys: a key or a heading may itself hold a `=`.
-		at := slices.IndexFunc(differences, func(a mockapprovals.Approval) bool { return strings.HasPrefix(proof, proofKey(a)+"=") })
+		at := slices.IndexFunc(differences, func(d mockreview.Difference) bool {
+			return strings.HasPrefix(proof, proofKey(o.approval(mock, d))+"=")
+		})
 		if at < 0 {
 			bad = append(bad, fmt.Errorf("proof %q names no difference of the state: it starts `<state> | <part> | <property>=`", proof))
 			continue
 		}
-		a := differences[at]
-		proven[a] = true
+		a := o.approval(mock, differences[at])
+		proven[proofKey(a)] = true
 		decision := strings.TrimSpace(proof[len(proofKey(a))+1:])
 		p := mockreview.Proof{Part: a.Part, Property: a.Property, Proof: decision}
 		proofs = append(proofs, p)
@@ -339,14 +376,9 @@ func (o RepairOptions) checkProofs(
 			bad = append(bad, err)
 		}
 	}
-	for _, a := range differences {
-		if !proven[a] {
-			bad = append(bad, fmt.Errorf("no proof for %q", proofKey(a)))
-		}
-	}
-	for _, part := range states[i].Parts {
-		if !accounted(part) {
-			bad = append(bad, fmt.Errorf("part %q has no pass or fail on this ticket: list it in ## Mock check and run `gx tickets mock check`", part))
+	for _, d := range differences {
+		if key := proofKey(o.approval(mock, d)); !proven[key] {
+			bad = append(bad, fmt.Errorf("no proof for %q: mock %q, built %q", key, d.MockValue, d.BuiltValue))
 		}
 	}
 	return proofs, errors.Join(bad...)

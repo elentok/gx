@@ -101,6 +101,13 @@ func TestFinish_AKeptStateIsUpdatedByTheReviewTicketsCheck(t *testing.T) {
 	if result.Outcome != mockreview.Clean {
 		t.Errorf("outcome = %q (%v), want clean", result.Outcome, result.Cause)
 	}
+	data, err := reviewdata.Load(u.epic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data.Measurements) != 0 {
+		t.Errorf("measurements after the update = %+v, want none", data.Measurements)
+	}
 }
 
 func TestFinish_AMixedStateIsUpdatedOnlyAfterTheFixes(t *testing.T) {

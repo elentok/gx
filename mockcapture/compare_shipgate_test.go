@@ -91,6 +91,89 @@ func TestShipGate_CompareStateBoxesAndPictures(t *testing.T) {
 	}
 }
 
+// compareBuilt compares a mock body with a built page, on the part "card".
+func compareBuilt(t *testing.T, b Browser, mock, built string) []mockreview.Difference {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, built)
+	}))
+	t.Cleanup(server.Close)
+	req := compareRequest(t, mock, "card")
+	req.State.Clicks, req.State.BuildClicks = nil, nil
+	req.URL = server.URL
+	got, err := CompareState(context.Background(), b, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got.Parts[0].Differences
+}
+
+func differenceOf(t *testing.T, differences []mockreview.Difference, property string) mockreview.Difference {
+	t.Helper()
+	for _, d := range differences {
+		if d.Property == property {
+			return d
+		}
+	}
+	t.Fatalf("no %q difference in %+v", property, differences)
+	return mockreview.Difference{}
+}
+
+func TestShipGate_CompareStateLeavesTheRealTimes(t *testing.T) {
+	b := openShipGateBrowser(t)
+	card := func(color string) string {
+		return `<div data-mock-part="card" style="display:inline-block;width:auto;font:14px/20px monospace;background:` + color + `">Dec 12, 02:05 PM</div>`
+	}
+	// The box has no data-mock-scroll attribute, and its first line wraps only
+	// with the real time, above the view.
+	built := `<style>body { margin: 0; height: 1200px; font: 14px/20px monospace; }</style>` +
+		`<div id="box" style="height:40px;width:100px;overflow:auto"><div>ran Dec 12, 02:05 PM</div>` +
+		`<div>a</div><div>b</div><div>c</div><div>d</div><div>e</div></div>` + card("#ff0") +
+		`<script>document.getElementById('box').scrollTop = 50; window.scrollTo(0, 30)</script>`
+
+	difference := differenceOf(t, compareBuilt(t, b, card("#f00"), built), "background")
+	// CompareState closes its own page, so Look runs the same script on a page
+	// that stays open.
+	if _, err := (visibleCase{mock: card("#f00"), built: built}).look(t, b); err != nil {
+		t.Fatalf("look: %v", err)
+	}
+
+	var page struct {
+		Text        string
+		Width       float64
+		Box, Window float64
+	}
+	if err := b.RunCode(`async page => page.evaluate(() => {
+		const card = document.querySelector('[data-mock-part]');
+		return { text: card.textContent, width: card.getBoundingClientRect().width,
+			box: document.getElementById('box').scrollTop, window: window.scrollY };
+	})`, &page); err != nil {
+		t.Fatal(err)
+	}
+	if difference.BuiltBox.Width != page.Width || difference.MockBox.Width != page.Width {
+		t.Errorf("box widths = %v and %v, want the real text's %v", difference.MockBox.Width, difference.BuiltBox.Width, page.Width)
+	}
+	if page.Text != "Dec 12, 02:05 PM" || page.Box != 50 || page.Window != 30 {
+		t.Errorf("page after the compare = %+v, want the real text, box scroll 50 and window scroll 30", page)
+	}
+}
+
+func TestShipGate_KeptDifferenceWithAnotherTime(t *testing.T) {
+	b := openShipGateBrowser(t)
+	card := func(text string) string {
+		return `<div data-mock-part="card" style="width:300px;height:40px">` + text + `</div>`
+	}
+	mock := card("filed 36s ago")
+
+	first := differenceOf(t, compareBuilt(t, b, mock, card("added 45s ago")), "text")
+	second := differenceOf(t, compareBuilt(t, b, mock, card("added 2m ago")), "text")
+
+	if !SameDifference(first, second) {
+		t.Errorf("SameDifference(%+v, %+v) = false, want true", first, second)
+	}
+}
+
 // requirePixel reads the picture near the far corner of the box.
 func requirePixel(t *testing.T, name string, picture Picture, box mockreview.Box, want color.RGBA) {
 	t.Helper()

@@ -36,15 +36,8 @@ func updateKept(
 			continue
 		}
 		options := mockrun.RepairOptions{Options: o, Mock: key.File, State: key.State}
-		done, err := mockrun.Update(ctx, options, differences, deps)
-		if err != nil {
+		if _, err := mockrun.Update(ctx, options, differences, deps); err != nil {
 			return fmt.Errorf("update the mock state %q of %s: %w", key.State, filepath.Base(key.File), err)
-		}
-		if !done {
-			continue
-		}
-		if err := dropMeasurements(e.Path, measured[key]); err != nil {
-			return err
 		}
 	}
 	return nil
@@ -89,16 +82,6 @@ func keptDifferences(
 		}
 	}
 	return found, kept
-}
-
-// dropMeasurements forgets the differences that an updated mock no longer has.
-func dropMeasurements(epicDir string, measured []reviewdata.Measurement) error {
-	return reviewdata.Update(epicDir, func(d *reviewdata.Data) error {
-		for _, m := range measured {
-			d.SetMeasurement(reviewdata.Measurement{GroupScreen: reviewdata.GroupScreen{Screen: m.Screen}})
-		}
-		return nil
-	})
 }
 
 // measuredScreens are the screens of units that were measured in full.

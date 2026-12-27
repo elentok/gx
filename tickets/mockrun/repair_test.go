@@ -5,14 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/elentok/gx/mockcapture"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
-	"github.com/elentok/gx/tickets/mockresults"
 	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/mockrun"
 	"github.com/elentok/gx/tickets/ticketlog"
@@ -20,9 +18,8 @@ import (
 
 var errProofsAccepted = errors.New("the proofs were accepted")
 
-// The removed part is also listed by a later ticket, and has an old result line
-// on this one.
-func TestRepair_ARemovedPartNeitherWaitsForALaterTicketNorNeedsAFreshResult(t *testing.T) {
+// The removed part is also listed by a later ticket, and differs.
+func TestRepair_ARemovedPartNeitherWaitsForALaterTicketNorNeedsAProof(t *testing.T) {
 	t.Parallel()
 	p := newProject(t)
 	testutil.WriteFile(t, p.projectDir(), "demo/mocks/01.html", writableMock)
@@ -30,70 +27,23 @@ func TestRepair_ARemovedPartNeitherWaitsForALaterTicketNorNeedsAFreshResult(t *t
 	testutil.WriteFile(t, p.epic, "issues/02-t.md", "---\nid: \"02\"\nstatus: claimed\ntype: implement\n---\n"+check+"pill\n")
 	testutil.WriteFile(t, p.epic, "issues/03-l.md", "---\nid: \"03\"\nstatus: open\ntype: implement\nblocked_by: [\"02\"]\n---\n"+check+"strip\n")
 	p.approveRemoval(t, "down | strip")
-	ids, err := mockresults.CurrentIDs(p.repo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The check left the later part out, so the pill's hash says so.
-	pill := mockresults.Result{
-		File: p.mock, State: "down", Width: "390", Part: "pill", Verdict: "fail", Note: "pill border-radius",
-		Binding: "web:" + ids.Web, MockHash: mockresults.Hashes{}.Of(p.mock, "down", false, []string{"strip"}),
-	}
-	strip := pill
-	strip.Part, strip.Note, strip.MockHash = "strip", "strip color", "old"
-	raw := read(t, p.ticket)
-	testutil.WriteFile(t, p.epic, "issues/02-t.md", raw+"\n## Mock results\n\n"+strip.Line()+"\n"+pill.Line()+"\n")
 
-	err = p.repair("ticket demo:map/05", tickets.Ticket{Status: "done"})
+	err := p.repair("ticket demo:map/05", tickets.Ticket{Status: "done"},
+		mockreview.Difference{Part: "pill", Property: "border-radius"},
+		mockreview.Difference{Part: "strip", Property: "color"})
 
 	if !errors.Is(err, errProofsAccepted) {
 		t.Errorf("repair = %v, want the proofs accepted", err)
 	}
 }
 
-// recordFail gives the ticket a fresh fail of state "down", part "pill".
-func (p project) recordFail(t *testing.T) {
-	t.Helper()
-	ids, err := mockresults.CurrentIDs(p.repo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	line := mockresults.Result{
-		File: p.mock, State: "down", Width: "390", Part: "pill", Verdict: "fail", Note: "pill border-radius",
-		Binding: "web:" + ids.Web, MockHash: mockresults.Hashes{}.Of(p.mock, "down", false, nil),
-	}.Line()
-	raw, err := os.ReadFile(p.ticket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p.ticket, fmt.Appendf(raw, "\n## Mock results\n\n%s\n", line), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// recordPass adds a fresh pass of a part of state "down".
-func (p project) recordPass(t *testing.T, part string) {
-	t.Helper()
-	ids, err := mockresults.CurrentIDs(p.repo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	line := mockresults.Result{
-		File: p.mock, State: "down", Width: "390", Part: part, Verdict: "pass",
-		Binding: "web:" + ids.Web, MockHash: mockresults.Hashes{}.Of(p.mock, "down", false, nil),
-	}.Line()
-	raw, err := os.ReadFile(p.ticket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p.ticket, fmt.Appendf(raw, "%s\n", line), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // repair runs a repair of state "down" that stops with errProofsAccepted once
-// the proof passes.
-func (p project) repair(proof string, ticket tickets.Ticket) error {
+// the proofs pass. The compare finds one difference on each part it is asked for
+// that found names.
+func (p project) repair(proof string, ticket tickets.Ticket, found ...mockreview.Difference) error {
+	if len(found) == 0 {
+		found = []mockreview.Difference{{Part: "pill", Property: "border-radius", MockValue: "4px", BuiltValue: "8px"}}
+	}
 	return mockrun.Repair(context.Background(), mockrun.RepairOptions{
 		Options: mockrun.Options{
 			TicketPath: p.ticket, ProjectDir: p.projectDir(),
@@ -102,7 +52,30 @@ func (p project) repair(proof string, ticket tickets.Ticket) error {
 		Mock: p.mock, State: "down",
 		Proofs:     []string{"down | pill | border-radius=" + proof},
 		FindTicket: func(string) (tickets.Ticket, bool, error) { return ticket, true, nil },
-	}, mockrun.Deps{Prepare: func(context.Context, string) error { return errProofsAccepted }})
+	}, p.repairDeps(func() error { return errProofsAccepted }, found))
+}
+
+// repairDeps fakes the slow parts of a repair: capture stands for the new
+// picture.
+func (p project) repairDeps(capture func() error, found []mockreview.Difference) mockrun.Deps {
+	d := p.deps(nil)
+	d.Compare = func(_ context.Context, _ mockcapture.Browser, req mockcapture.CompareRequest) (mockcapture.Compared, error) {
+		var got mockcapture.Compared
+		for _, name := range req.Parts {
+			part := mockcapture.ComparedPart{Name: name}
+			for _, d := range found {
+				if d.Part == name {
+					part.Differences = append(part.Differences, d)
+				}
+			}
+			got.Parts = append(got.Parts, part)
+		}
+		return got, nil
+	}
+	d.Repair = func(context.Context, mockcapture.Browser, mockcapture.RepairRequest, io.Writer) error {
+		return capture()
+	}
+	return d
 }
 
 func TestRepair_OnlyAnAnswerOfThePersonOnAQuestionIsAProof(t *testing.T) {
@@ -124,8 +97,6 @@ func TestRepair_OnlyAnAnswerOfThePersonOnAQuestionIsAProof(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			p := newProject(t)
-			p.recordFail(t)
-			p.recordPass(t, "strip")
 			q, err := ticketlog.AppendLog(p.ticket, ticketlog.LogEvent{Type: ticketlog.EventPauseQuestion, Summary: "Round?"})
 			if err != nil {
 				t.Fatal(err)
@@ -154,7 +125,6 @@ func TestRepair_OnlyAnAnswerOfThePersonOnAQuestionIsAProof(t *testing.T) {
 func TestRepair_TheProofOfAnUndoneRepairIsRefused(t *testing.T) {
 	t.Parallel()
 	p := newProject(t)
-	p.recordFail(t)
 	err := mockreview.Update(p.epic, func(d *mockreview.Data) error {
 		d.Repairs = []mockreview.Repair{{
 			ID: "r1", Screen: mockreview.Screen{File: p.mock, State: "down", Width: "390"},
@@ -178,7 +148,6 @@ func TestRepair_TheProofOfAnUndoneRepairIsRefused(t *testing.T) {
 func TestRepair_ACancelledMapTicketIsNoProof(t *testing.T) {
 	t.Parallel()
 	p := newProject(t)
-	p.recordFail(t)
 
 	err := p.repair("ticket demo:map/05", tickets.Ticket{Status: "cancelled"})
 
@@ -190,8 +159,6 @@ func TestRepair_ACancelledMapTicketIsNoProof(t *testing.T) {
 func TestRepair_AHeadingInACodeFenceIsNoProof(t *testing.T) {
 	t.Parallel()
 	p := newProject(t)
-	p.recordFail(t)
-	p.recordPass(t, "strip")
 	testutil.WriteFile(t, p.repo, "spec.md", "# Spec\n\n```md\n## Fenced\n```\n\n###### Real\n")
 
 	if err := p.repair("spec spec.md#Real", tickets.Ticket{}); !errors.Is(err, errProofsAccepted) {

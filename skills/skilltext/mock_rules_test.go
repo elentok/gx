@@ -38,6 +38,15 @@ func TestMockRulesAnchors(t *testing.T) {
 			"\"Fixture-unrenderable states\" in `webui/e2e/CATALOG.md`",
 			"record it `unchecked` under `## Spec deviations` and finish without asking",
 			"It does not block `finished`",
+			"The repair compares the whole state, also the parts the ticket does not list",
+			"Run the repair with a shell time limit of 600000 ms",
+			"A refused run lists the differences that still need a proof",
+			"a state the ticket does not check",
+			"a state that cannot be run or does not open",
+			"a state with no difference",
+			"a part the mock hides or doubles, unless the Person removed it",
+			"a part that a later open ticket or unfinished epic builds",
+			"A time length, a clock time and a date are not compared",
 		}},
 		{"terminal mock check", "gx-ui-check/MOCK-TERMINAL.md", []string{
 			"fresh general-purpose subagent", "never a fork", "run the steps inline",
@@ -356,6 +365,10 @@ func TestMockCheckFixtureCheckPrecedesSteps(t *testing.T) {
 		}
 	}
 	checkAnchors(t, "gx-ui-check/MOCK-CHECK.md", "`--mock-label` is no longer used")
+	// The repair takes the unlisted parts too, so a ticket needs no result for them.
+	if strings.Contains(normalizeSpace(text), "Every part of the state needs a pass or a fail") {
+		t.Error("gx-ui-check/MOCK-CHECK.md still asks for a pass or a fail on every part")
+	}
 	if n := strings.Count(text, "[ -d testutil/gxfixture ]"); n != 1 {
 		t.Errorf("gx-ui-check/MOCK-CHECK.md: %d no-fixture sections, want 1", n)
 	}

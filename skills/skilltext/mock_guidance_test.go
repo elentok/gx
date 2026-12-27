@@ -35,6 +35,11 @@ func TestMockGuideAnchors(t *testing.T) {
 		"gx tickets mock review <project:epic> --open", `"differences": ["<id>"]`,
 		`gx tickets show <epic> --section "Spec deviations"`,
 		`gx tickets show <epic> --section "Notes for the mock review"`, "Do not open the review data file",
+		"repair the state before you write the groups, also when it has parts no ticket lists",
+		"Write no group for those differences",
+		"When the repair is refused, or a difference has no proof, write the groups as usual",
+		"A difference that is only on an unlisted part gets no group",
+		"Run the repair with a shell time limit of 600000 ms",
 	)
 	if strings.Contains(readFile(t, "gx-mock-review/SKILL.md"), "Iteration summaries") {
 		t.Error("gx-mock-review/SKILL.md still asks for the iteration summaries")

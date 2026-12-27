@@ -23,8 +23,9 @@ func newTicketsMockRepairCmd(d Deps) *cobra.Command {
 		Use:   "repair <addr|path> --mock <file> --state <s> --proof '<state> | <part> | <property>=<proof>'",
 		Short: "take one mock state again from the built page, with a proof per difference",
 		Long: "Builds this worktree's web app and replaces one state of the stored mock with the\n" +
-			"built page. Every difference of the ticket's fresh result for the state needs a\n" +
-			"--proof of one of these forms:\n\n" +
+			"built page. It compares the whole stored state with the build, and every difference\n" +
+			"that it finds, on a part the ticket lists or not, needs a --proof of one of these\n" +
+			"forms:\n\n" +
 			"  commit <sha>                a commit that is on the main branch, changes webui/src,\n" +
 			"                              is in this build, is newer than the stored state and\n" +
 			"                              is not of this epic\n" +
@@ -34,8 +35,8 @@ func newTicketsMockRepairCmd(d Deps) *cobra.Command {
 			"  spec <path>#<heading>       a heading of that file, in this worktree or in the\n" +
 			"                              ticket store project\n\n" +
 			"gx checks that a written decision exists, not what it means. It also refuses a\n" +
-			"state with a part that a later ticket or epic builds, a state changed since the\n" +
-			"compare, and a new picture that drops a part with no Person's yes to a question\n" +
+			"state with a part that a later ticket or epic builds, a state changed during the\n" +
+			"run, and a new picture that drops a part with no Person's yes to a question\n" +
 			"with `unit: <state> | <part>`. A refusal or a failed capture leaves the mock\n" +
 			"untouched.\n\n" + mockBuildLogHelp,
 		Args: cobra.ExactArgs(1),
@@ -69,6 +70,9 @@ func newTicketsMockRepairCmd(d Deps) *cobra.Command {
 			}
 			if d.PrepareWeb != nil {
 				deps.Prepare = d.PrepareWeb
+			}
+			if d.CompareMock != nil {
+				deps.Compare = d.CompareMock
 			}
 			// As `mock check`: cancel on an interrupt, to stop the child groups.
 			ctx, stop := signal.NotifyContext(c.Context(), os.Interrupt, syscall.SIGTERM)

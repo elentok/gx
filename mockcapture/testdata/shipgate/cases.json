@@ -125,7 +125,7 @@
         "part": "detail",
         "property": "p[4] element",
         "verdict": "missing",
-        "expected": "The money was spent either way. server/stats/costs.go adds every ticket today.",
+        "expected": "The money was spent either way. server/stats/costs.go adds every ticket 00:00.",
         "actual": "absent"
       }
     ]
@@ -205,7 +205,7 @@
         "property": "p[4] element",
         "verdict": "diff",
         "expected": "absent",
-        "actual": "Forecast needs 3 days of data"
+        "actual": "Forecast needs 0m of data"
       }
     ]
   },

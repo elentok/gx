@@ -1630,10 +1630,11 @@ suits a copy gx has largely rewritten.
 **Part** — a named piece of a **Mock state** that a ticket builds and the check compares.
 
 **Screen check** — gx's compare of a built **Mock state** with the stored one. It records a pass or
-a fail for each **Part**. _Avoid_: mock gate.
+a fail for each **Part**. It does not compare a time length, a clock time, a date or a day word.
+_Avoid_: mock gate.
 
 **Mock repair** — replacing a stored **Mock state** with the built page, with a proof for each
-difference.
+difference. gx compares the whole state, also the parts a ticket does not list.
 
 **Mock review** — the Person's review of an epic's open differences and repairs.
 

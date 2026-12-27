@@ -40,6 +40,53 @@ type repairFixture struct {
 	shotFails bool
 	// open holds the browser fake's open sessions.
 	open map[string]bool
+	// differences are what the compare finds, each on a part it was asked for.
+	differences []mockreview.Difference
+	compareErr  error
+	// midRun runs while the state is compared.
+	midRun func()
+	// written is the mock as midRun left it, which a refused repair keeps.
+	written string
+	// invalid says why the mock cannot show a part.
+	invalid map[string]string
+	// startErr and stopErr fail the fixture number failFixture: 1 is the
+	// compare's, 2 the new picture's.
+	startErr, stopErr     error
+	failFixture, fixtures int
+	// buildErr fails the web build, which builds counts.
+	buildErr error
+	builds   int
+}
+
+func (f *repairFixture) startFixture(context.Context, string, []string, string) (mockcapture.Fixture, error) {
+	f.fixtures++
+	var startErr, stopErr error
+	if f.fixtures == f.failFixture {
+		startErr, stopErr = f.startErr, f.stopErr
+	}
+	return mockcapture.Fixture{Stop: func() error { return stopErr }}, startErr
+}
+
+func (f *repairFixture) prepareWeb(context.Context, string) error {
+	f.builds++
+	return f.buildErr
+}
+
+func (f *repairFixture) compare(_ context.Context, _ mockcapture.Browser, req mockcapture.CompareRequest) (mockcapture.Compared, error) {
+	if f.midRun != nil {
+		f.midRun()
+	}
+	var got mockcapture.Compared
+	for _, name := range req.Parts {
+		part := mockcapture.ComparedPart{Name: name, InvalidMock: f.invalid[name]}
+		for _, d := range f.differences {
+			if d.Part == name {
+				part.Differences = append(part.Differences, d)
+			}
+		}
+		got.Parts = append(got.Parts, part)
+	}
+	return got, f.compareErr
 }
 
 func newRepairFixture(t *testing.T) *repairFixture {
@@ -53,6 +100,9 @@ func newRepairFixture(t *testing.T) *repairFixture {
 	f := &repairFixture{
 		captured: `<b data-mock-part="pill">new</b><i data-mock-part="strip"></i>`,
 		open:     map[string]bool{},
+		differences: []mockreview.Difference{
+			{Part: "pill", Property: "border-radius", MockValue: "4px", BuiltValue: "8px"},
+		},
 
 		project: project,
 		mock:    filepath.Join(root, "01.html"),
@@ -173,11 +223,10 @@ func (f *repairFixture) repair(t *testing.T, proofs ...string) error {
 	}
 	var stdout, stderr bytes.Buffer
 	deps := ticketscmd.Deps{
-		MockBrowser: f.browser,
-		StartFixture: func(context.Context, string, []string, string) (mockcapture.Fixture, error) {
-			return mockcapture.Fixture{Stop: func() error { return nil }}, nil
-		},
-		PrepareWeb: func(context.Context, string) error { return nil },
+		MockBrowser:  f.browser,
+		StartFixture: f.startFixture,
+		PrepareWeb:   f.prepareWeb,
+		CompareMock:  f.compare,
 	}
 	deps.Env.Stdout, deps.Env.Stderr, deps.Env.Env = &stdout, &stderr, cmdtest.EnvFor(t)
 	deps.Env.Getwd = func() (string, error) { return f.wt, nil }
@@ -218,6 +267,32 @@ func (f *repairFixture) stale(t *testing.T) []string {
 	return stale
 }
 
+// refused runs a repair that must fail with want, keep the mock and record no
+// repair.
+func (f *repairFixture) refused(t *testing.T, want []string, proofs ...string) {
+	t.Helper()
+	before := readFile(t, f.mock)
+	err := f.repair(t, proofs...)
+	for _, w := range want {
+		if err == nil || !strings.Contains(err.Error(), w) {
+			t.Errorf("repair = %v, want it to name %q", err, w)
+		}
+	}
+	if f.written != "" {
+		before = f.written
+	}
+	if readFile(t, f.mock) != before {
+		t.Error("the mock changed")
+	}
+	data, err := mockreview.Load(filepath.Join(f.project, "epic"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data.Repairs) != 0 {
+		t.Errorf("repairs = %+v, want none", data.Repairs)
+	}
+}
+
 // answeredCard logs a question on the ticket and the Person's answer to it, and
 // returns the question's seq.
 func (f *repairFixture) answeredCard(t *testing.T) string {
@@ -253,6 +328,68 @@ func TestMockRepair_ReplacesOnlyTheProvenState(t *testing.T) {
 	}
 	if got := f.stale(t); !slices.Equal(got, []string{"down pill", "down strip"}) {
 		t.Errorf("stale results = %v, want only those of state down", got)
+	}
+}
+
+// listOnlyThePill makes the ticket check one of the two parts of state down,
+// with no mock result.
+func (f *repairFixture) listOnlyThePill(t *testing.T) {
+	t.Helper()
+	cmdtest.WriteTicketFile(t, f.ticket, "---\nid: \"02\"\nstatus: claimed\ntype: implement\n---\n# T\n\n## Mock check\n\n- `"+f.mock+
+		"`, down, 390px, parts: pill\n")
+}
+
+func TestMockRepair_RepairsAStateTheTicketListsInPartWithNoResult(t *testing.T) {
+	f := newRepairFixture(t)
+	f.listOnlyThePill(t)
+	f.differences = append(f.differences, mockreview.Difference{Part: "strip", Property: "color", MockValue: "red", BuiltValue: "blue"})
+
+	err := f.repair(t, repairProofKey+"=commit "+f.proof, "down | strip | color=commit "+f.proof)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(readFile(t, f.mock), ">new</b>") {
+		t.Error("the state was not taken again")
+	}
+	if got := readFile(t, f.ticket); strings.Contains(got, "## "+mockresults.Heading) {
+		t.Errorf("the ticket got a mock result:\n%s", got)
+	}
+	epicDir := filepath.Join(f.project, "epic")
+	data, err := mockreview.Load(epicDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data.Measurements) != 0 {
+		t.Errorf("measurements = %+v, want none", data.Measurements)
+	}
+	pictures, err := os.ReadDir(mockreview.PicturesDir(epicDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data.Repairs) != 1 || len(pictures) != 2 {
+		t.Errorf("repairs = %d, pictures = %v, want only the repair's two", len(data.Repairs), pictures)
+	}
+}
+
+func TestMockRepair_ARunWithNoProofListsEveryDifference(t *testing.T) {
+	f := newRepairFixture(t)
+	f.listOnlyThePill(t)
+	f.differences = append(f.differences, mockreview.Difference{Part: "strip", Property: "color", MockValue: "red", BuiltValue: "blue"})
+	mock, ticket := readFile(t, f.mock), readFile(t, f.ticket)
+
+	err := f.repair(t)
+
+	for _, want := range []string{
+		"no proof for \"down | pill | border-radius\": mock \"4px\", built \"8px\"\n",
+		`no proof for "down | strip | color": mock "red", built "blue"`,
+	} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("repair = %v, want the line %q", err, want)
+		}
+	}
+	if readFile(t, f.mock) != mock || readFile(t, f.ticket) != ticket {
+		t.Error("the mock or the ticket changed")
 	}
 }
 
@@ -292,9 +429,49 @@ func TestMockRepair_AcceptsAWrittenDecisionThatExists(t *testing.T) {
 	}
 }
 
+func TestMockRepair_DropsTheMeasurementsOfTheRepairedState(t *testing.T) {
+	f := newRepairFixture(t)
+	epic := filepath.Dir(filepath.Dir(f.ticket))
+	down := mockreview.Screen{File: f.mock, State: "down", Width: "390"}
+	wide := mockreview.Screen{File: f.mock, State: "down", Width: "1280"}
+	up := mockreview.Screen{File: f.mock, State: "up", Width: "390"}
+	if err := mockreview.Update(epic, func(d *mockreview.Data) error {
+		for _, s := range []mockreview.Screen{down, wide, up} {
+			d.SetMeasurement(mockreview.Measurement{GroupScreen: mockreview.GroupScreen{Screen: s, Differences: f.differences}})
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	measured := func() []mockreview.Screen {
+		data, err := mockreview.Load(epic)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var screens []mockreview.Screen
+		for _, m := range data.Measurements {
+			screens = append(screens, m.Screen)
+		}
+		return screens
+	}
+
+	if err := f.repair(t); err == nil {
+		t.Fatal("a repair with no proof was not refused")
+	}
+	if got, want := measured(), []mockreview.Screen{down, wide, up}; !slices.Equal(got, want) {
+		t.Errorf("measured after a refused repair = %v, want %v", got, want)
+	}
+
+	if err := f.repair(t, repairProofKey+"=commit "+f.proof); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := measured(), []mockreview.Screen{up}; !slices.Equal(got, want) {
+		t.Errorf("measured after the repair = %v, want %v", got, want)
+	}
+}
+
 func TestMockRepair_RefusalLeavesTheMockUntouched(t *testing.T) {
 	f := newRepairFixture(t)
-	before := readFile(t, f.mock)
 	testutil.WriteFile(t, f.project, "themap/ticket.md", "---\nkind: map\nstatus: open\n---\n# map")
 	testutil.WriteFile(t, f.project, "themap/issues/06-open.md", "---\nid: \"06\"\nstatus: open\ntype: grilling\n---\n# Open\n")
 	testutil.WriteFile(t, f.project, "epic/issues/07-built.md", "---\nid: \"07\"\nstatus: done\ntype: implement\n---\n# Built\n")
@@ -324,15 +501,7 @@ func TestMockRepair_RefusalLeavesTheMockUntouched(t *testing.T) {
 		{"spec outside the worktree", written("spec ../spec.md#Spec"), []string{"../spec.md", "not a path inside"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			err := f.repair(t, c.proofs...)
-			for _, want := range c.want {
-				if err == nil || !strings.Contains(err.Error(), want) {
-					t.Errorf("repair = %v, want it to name %q", err, want)
-				}
-			}
-			if readFile(t, f.mock) != before {
-				t.Error("the mock changed")
-			}
+			f.refused(t, c.want, c.proofs...)
 		})
 	}
 }
@@ -398,7 +567,6 @@ func TestMockRepair_RemovesTheFixedApprovalsAndWritesARecord(t *testing.T) {
 		}
 	}
 
-	f.recordFailAgain(t)
 	// The stored state now holds the first commit, so a card proves the second.
 	if err := f.repair(t, repairProofKey+"=question "+f.answeredCard(t)); err != nil {
 		t.Fatal(err)
@@ -413,21 +581,6 @@ func TestMockRepair_RemovesTheFixedApprovalsAndWritesARecord(t *testing.T) {
 	if got := readFile(t, filepath.Join(mockreview.PicturesDir(epicDir), r.BeforePicture)); got != "old" {
 		t.Errorf("first before picture = %q, want it kept", got)
 	}
-}
-
-// recordFailAgain binds the results of state down to the repaired mock.
-func (f *repairFixture) recordFailAgain(t *testing.T) {
-	t.Helper()
-	old := mockresults.Hashes{}
-	var lines []string
-	for line := range strings.Lines(readFile(t, f.ticket)) {
-		if r, ok := mockresults.ParseLine(line); ok && r.State == "down" {
-			r.MockHash = old.Of(r.File, r.State, false, nil)
-			line = r.Line() + "\n"
-		}
-		lines = append(lines, line)
-	}
-	cmdtest.WriteTicketFile(t, f.ticket, strings.Join(lines, ""))
 }
 
 // laterTicket lists a part of state down on a ticket that waits for this one.
@@ -463,6 +616,15 @@ func (f *repairFixture) askedToRemove(t *testing.T, unit, choice string) {
 	}
 }
 
+// writeDuringRun edits the stored mock while the state is compared.
+func (f *repairFixture) writeDuringRun(t *testing.T, old, new string) {
+	t.Helper()
+	f.midRun = func() {
+		f.editMock(t, old, new)
+		f.written = readFile(t, f.mock)
+	}
+}
+
 func TestMockRepair_RefusesAnUnsafeRepair(t *testing.T) {
 	const noStrip = `<b data-mock-part="pill">new</b>`
 	for _, c := range []struct {
@@ -475,7 +637,15 @@ func TestMockRepair_RefusesAnUnsafeRepair(t *testing.T) {
 		{"later ticket is done", func(t *testing.T, f *repairFixture) { f.laterTicket(t, "done") }, ""},
 		{"later epic's part", func(t *testing.T, f *repairFixture) { f.laterEpic(t, "open") }, "a later unfinished epic"},
 		{"later epic is finished", func(t *testing.T, f *repairFixture) { f.laterEpic(t, "done") }, ""},
-		{"state changed since the compare", func(t *testing.T, f *repairFixture) { f.editMock(t, ">old<", ">older<") }, "changed in the stored mock since the compare"},
+		{"state changed during the run", func(t *testing.T, f *repairFixture) {
+			f.writeDuringRun(t, ">old<", ">older<")
+		}, "changed in the stored mock during this run: run the command again"},
+		{"part added during the run", func(t *testing.T, f *repairFixture) {
+			f.writeDuringRun(t, ">old</b>", `>old</b><u data-mock-part="badge"></u>`)
+		}, "changed in the stored mock during this run: run the command again"},
+		{"state gone during the run", func(t *testing.T, f *repairFixture) {
+			f.writeDuringRun(t, `data-mock-state="down"`, `data-mock-state="gone"`)
+		}, "changed in the stored mock during this run: run the command again"},
 		{"part dropped", func(_ *testing.T, f *repairFixture) { f.captured = noStrip }, `drops part "strip"`},
 		{"part removal declined", func(t *testing.T, f *repairFixture) {
 			f.captured = noStrip
@@ -489,40 +659,26 @@ func TestMockRepair_RefusesAnUnsafeRepair(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newRepairFixture(t)
 			c.setup(t, f)
-			before := readFile(t, f.mock)
 
-			err := f.repair(t, repairProofKey+"=commit "+f.proof)
-
-			if c.want == "" {
-				if err != nil {
-					t.Fatal(err)
-				}
-				if !strings.Contains(readFile(t, f.mock), ">new</b>") {
-					t.Error("the state was not taken again")
-				}
+			if c.want != "" {
+				f.refused(t, []string{c.want}, repairProofKey+"=commit "+f.proof)
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), c.want) {
-				t.Errorf("repair = %v, want %q", err, c.want)
+			if err := f.repair(t, repairProofKey+"=commit "+f.proof); err != nil {
+				t.Fatal(err)
 			}
-			if readFile(t, f.mock) != before {
-				t.Error("the mock changed")
+			if !strings.Contains(readFile(t, f.mock), ">new</b>") {
+				t.Error("the state was not taken again")
 			}
 		})
 	}
 }
 
-func TestMockRepair_NoFreshResultOrFailedCaptureLeavesTheMockUntouched(t *testing.T) {
+func TestMockRepair_FailedCompareOrCaptureLeavesTheMockUntouched(t *testing.T) {
 	f := newRepairFixture(t)
-	before := readFile(t, f.mock)
 	check := func(want string) {
 		t.Helper()
-		if err := f.repair(t, repairProofKey+"=commit "+f.proof); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("repair = %v, want %q", err, want)
-		}
-		if readFile(t, f.mock) != before {
-			t.Error("the mock changed")
-		}
+		f.refused(t, []string{want}, repairProofKey+"=commit "+f.proof)
 	}
 
 	f.shotFails = true
@@ -531,6 +687,74 @@ func TestMockRepair_NoFreshResultOrFailedCaptureLeavesTheMockUntouched(t *testin
 	f.captureFails = true
 	check("the browser died")
 
-	testutil.WriteFile(t, f.wt, "webui/src/a.ts", "edited since the check")
-	check("no fresh result")
+	f.compareErr = errors.New("the compare crashed")
+	check("the compare crashed")
+}
+
+func TestMockRepair_RefusesAStateItCannotCompare(t *testing.T) {
+	onStripOnly := []mockreview.Difference{{Part: "strip", Property: "color", MockValue: "red", BuiltValue: "blue"}}
+	for _, c := range []struct {
+		name  string
+		setup func(t *testing.T, f *repairFixture)
+		want  string
+		// builds is how often the web app is built before the refusal.
+		builds int
+	}{
+		{"no difference", func(_ *testing.T, f *repairFixture) { f.differences = nil }, "no difference to repair", 1},
+		{"difference only on a removed part", func(t *testing.T, f *repairFixture) {
+			f.differences = onStripOnly
+			f.askedToRemove(t, "down | strip", "yes")
+		}, "no difference to repair", 1},
+		{"state does not open", func(_ *testing.T, f *repairFixture) {
+			f.compareErr = &mockcapture.StateFailure{Kind: "open", Message: "no such page"}
+		}, "open failed: no such page", 1},
+		{"hidden or doubled part", func(_ *testing.T, f *repairFixture) {
+			f.invalid = map[string]string{"strip": "it is hidden"}
+		}, `cannot show part "strip" of state "down": it is hidden`, 1},
+		{"state the ticket does not check", func(t *testing.T, f *repairFixture) {
+			cmdtest.WriteTicketFile(t, f.ticket, "---\nid: \"02\"\nstatus: claimed\ntype: implement\n---\n# T\n\n## Mock check\n\n- `"+f.mock+
+				"`, up, 390px, parts: pill\n")
+		}, "does not run state \"down\"", 0},
+		{"later open ticket's part", func(t *testing.T, f *repairFixture) { f.laterTicket(t, "open") }, "a later open ticket", 0},
+		{"later epic's part", func(t *testing.T, f *repairFixture) { f.laterEpic(t, "open") }, "a later unfinished epic", 0},
+		{"failed web build", func(_ *testing.T, f *repairFixture) { f.buildErr = errors.New("tsc failed") }, "tsc failed", 1},
+		{"compare fixture does not start", func(_ *testing.T, f *repairFixture) {
+			f.startErr, f.failFixture = errors.New("no fixture"), 1
+		}, "no fixture", 1},
+		{"compare fixture does not stop", func(_ *testing.T, f *repairFixture) {
+			f.stopErr, f.failFixture = errors.New("fixture stays up"), 1
+		}, "fixture stays up", 1},
+		{"picture fixture does not start", func(_ *testing.T, f *repairFixture) {
+			f.startErr, f.failFixture = errors.New("no fixture"), 2
+		}, "no fixture", 1},
+		{"picture fixture does not stop", func(_ *testing.T, f *repairFixture) {
+			f.stopErr, f.failFixture = errors.New("fixture stays up"), 2
+		}, "fixture stays up", 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newRepairFixture(t)
+			c.setup(t, f)
+
+			f.refused(t, []string{c.want}, repairProofKey+"=commit "+f.proof)
+
+			if f.builds != c.builds {
+				t.Errorf("web builds = %d, want %d", f.builds, c.builds)
+			}
+		})
+	}
+}
+
+func TestMockRepair_ARemovedPartTheMockCannotShowNeedsNoProof(t *testing.T) {
+	f := newRepairFixture(t)
+	f.invalid = map[string]string{"strip": "it is doubled"}
+	f.differences = append(f.differences, mockreview.Difference{Part: "strip", Property: "color", MockValue: "red", BuiltValue: "blue"})
+	f.askedToRemove(t, "down | strip", "yes")
+
+	if err := f.repair(t, repairProofKey+"=commit "+f.proof); err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(readFile(t, f.mock), ">new</b>") {
+		t.Error("the state was not taken again")
+	}
 }

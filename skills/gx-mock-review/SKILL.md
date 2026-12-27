@@ -42,6 +42,11 @@ replaces a stored state with the built page. Run it only when every difference o
 proof. A citation on an approval (a done ticket, a spec heading, an answered question) serves as
 proof. Never repair a state whose parts belong to a later open ticket.
 
+When every difference on a state has a proof, repair the state before you write the groups, also
+when it has parts no ticket lists. Write no group for those differences. Run the repair with a
+shell time limit of 600000 ms. When the repair is refused, or a difference has no proof, write the
+groups as usual.
+
 ## Write the groups
 
 Run `gx tickets mock groups <addr> --groups -` with the JSON on stdin (the shape is in `--help`). A
@@ -51,6 +56,7 @@ build) or `keep` (keep the build).
 
 - Run it also when your repairs left no open difference, so the review still shows the repairs.
 - You do not have to cover every difference: gx adds the left-out ones per screen.
+- A difference that is only on an unlisted part gets no group.
 
 ## Finish
 

@@ -68,6 +68,13 @@ func (d *Data) SetMeasurement(m Measurement) {
 	}
 }
 
+// DropState removes the records of a mock state at every width.
+func (d *Data) DropState(file, state string) {
+	d.Measurements = slices.DeleteFunc(d.Measurements, func(m Measurement) bool {
+		return m.Screen.File == file && m.Screen.State == state
+	})
+}
+
 // Round is one pass of the review. Its groups and answers are its own, so a
 // later round never rewrites an earlier one.
 type Round struct {

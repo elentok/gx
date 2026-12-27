@@ -37,11 +37,12 @@ type Deps struct {
 	CommandTree func() *cobra.Command
 	// Delegation lets that check ask a gx checkout's own build; nil never does.
 	Delegation *selfbuild.Delegation
-	// MockBrowser, StartFixture and PrepareWeb are the slow parts of `mock
-	// repair`; nil means the real ones.
+	// MockBrowser, StartFixture, PrepareWeb and CompareMock are the slow parts of
+	// `mock repair`; nil means the real ones.
 	MockBrowser  mockcapture.Runner
 	StartFixture mockcapture.FixtureStarter
 	PrepareWeb   func(ctx context.Context, root string) error
+	CompareMock  func(context.Context, mockcapture.Browser, mockcapture.CompareRequest) (mockcapture.Compared, error)
 }
 
 func (d Deps) dirs() config.Dirs { return d.Env.Dirs() }

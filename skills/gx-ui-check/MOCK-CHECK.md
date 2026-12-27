@@ -49,10 +49,17 @@ it, and so does a stale one or a state that failed to open. After a web edit, ru
   screen is not this case. Do not edit the stored mock. Ask with `gx tickets ask`. Its `unit:` key
   lets the Person remove the unit.
 - **Differences.** Fix the build errors first. When every difference on a state has a proof, and no
-  part of the state belongs to a later open ticket, repair the state:
+  part of the state belongs to a later open ticket or unfinished epic, repair the state:
   `gx tickets mock repair <addr> --mock <file> --state <s> --proof '<state> | <part> | <property>=<proof>'`.
-  A proof is a commit on main or a written decision (`--help` lists the forms). Every part of the
-  state needs a pass or a fail on this ticket, or a Person's removal of it.
+  A proof is a commit on main or a written decision (`--help` lists the forms). The repair compares
+  the whole state, also the parts the ticket does not list. Run the repair with a shell time limit
+  of 600000 ms. A refused run lists the differences that still need a proof, so give them in the
+  next run. The repair refuses:
+  - a state the ticket does not check;
+  - a state that cannot be run or does not open;
+  - a state with no difference;
+  - a part the mock hides or doubles, unless the Person removed it;
+  - a part that a later open ticket or unfinished epic builds.
 - **Open differences.** Ask no question about a single difference: gx refuses it. For differences an
   Agent can still fix, an implement ticket may open one follow-on with
   `gx tickets add --parent <id> --open-differences` (at most one per chain). Otherwise finish and
@@ -74,6 +81,7 @@ under `## Spec deviations` and finish without asking. It does not block `finishe
 - A later decision wins on behaviour.
 - A difference in wording inside a `data-mock-sample` element is not a failure. Compare its layout
   and style as usual.
+- A time length, a clock time and a date are not compared.
 - Measure, do not judge by eye. `gx mock look` records the mock's and the built page's box size,
   padding, gap, font size and colour for each part and each child inside it. A difference of more
   than 1px, or any different colour, label text style or icon, is a `fail`. Two runs must give the

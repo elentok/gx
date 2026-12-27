@@ -150,6 +150,11 @@ func Repair(ctx context.Context, b Browser, req RepairRequest, w io.Writer) erro
 		Boxes: func(_ string, parts map[string]mockreview.Box) { afterBoxes = parts }}, w)
 }
 
+// StateChanged refuses a repair of a state that was edited after it was read.
+func StateChanged(state string) error {
+	return fmt.Errorf("repair refused: state %q changed in the stored mock during this run: run the command again", state)
+}
+
 // replaceState puts section in place of the state in the mock as it is now, not
 // as the capture found it, so that a write made meanwhile stays.
 func replaceState(req RepairRequest, section string, done Repaired) error {
@@ -164,7 +169,7 @@ func replaceState(req RepairRequest, section string, done Repaired) error {
 			return "", "", "", err
 		}
 		if mockmisses.StateHashesOf(src)[req.State] != req.StateHash {
-			return "", "", "", fmt.Errorf("repair refused: state %q changed in the stored mock since the compare: run `gx tickets mock check`", req.State)
+			return "", "", "", StateChanged(req.State)
 		}
 		return splitState(req.Mock, src, req.State)
 	}

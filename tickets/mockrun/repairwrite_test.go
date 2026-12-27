@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/mockcapture"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/mockrun"
 )
 
@@ -90,10 +91,11 @@ func TestRepairAndUpdate_KeepAWriteMadeWhileTheyRun(t *testing.T) {
 				p := newProject(t)
 				testutil.WriteFile(t, p.repo, "webui/dist/index.html", "built")
 				testutil.WriteFile(t, p.projectDir(), "demo/mocks/01.html", writableMock)
-				p.recordFail(t)
-				p.recordPass(t, "strip")
 				edited := strings.Replace(writableMock, c.from, c.to, 1)
 				midRun := func() { testutil.WriteFile(t, p.projectDir(), "demo/mocks/01.html", edited) }
+
+				deps := p.repairDeps(nil, []mockreview.Difference{{Part: "pill", Property: "border-radius"}})
+				deps.Repair = nil
 
 				err := write(context.Background(), mockrun.RepairOptions{
 					Options: mockrun.Options{
@@ -101,12 +103,7 @@ func TestRepairAndUpdate_KeepAWriteMadeWhileTheyRun(t *testing.T) {
 						Browser: mockcapture.Browser{Dir: p.repo, Run: capture(midRun)}, Out: io.Discard,
 					},
 					Mock: p.mock, State: "down",
-				}, mockrun.Deps{
-					Prepare: func(context.Context, string) error { return nil },
-					Start: func(context.Context, string, []string, string) (mockcapture.Fixture, error) {
-						return mockcapture.Fixture{Stop: func() error { return nil }}, nil
-					},
-				})
+				}, deps)
 
 				got := read(t, p.mock)
 				if c.refused {
@@ -131,15 +128,19 @@ func TestRepairAndUpdate_KeepAWriteMadeWhileTheyRun(t *testing.T) {
 	}
 }
 
-func TestRepair_APartWithNoResultOnTheTicketIsRefused(t *testing.T) {
+func TestRepair_APartTheTicketDoesNotListNeedsAProof(t *testing.T) {
 	t.Parallel()
 	p := newProject(t)
 	testutil.WriteFile(t, p.projectDir(), "demo/mocks/01.html", writableMock)
-	p.recordFail(t)
+	testutil.WriteFile(t, p.epic, "issues/02-t.md",
+		"---\nid: \"02\"\nstatus: claimed\ntype: implement\n---\n# T\n\n## Mock check\n\n- "+p.mock+", down, 390px, parts: pill\n")
 
-	err := p.repair("ticket demo:map/05", tickets.Ticket{Status: "done"})
+	err := p.repair("ticket demo:map/05", tickets.Ticket{Status: "done"},
+		mockreview.Difference{Part: "pill", Property: "border-radius", MockValue: "4px", BuiltValue: "8px"},
+		mockreview.Difference{Part: "strip", Property: "color", MockValue: "red", BuiltValue: "blue"})
 
-	if err == nil || !strings.Contains(err.Error(), "strip") {
-		t.Errorf("repair = %v, want it to name the unproven part strip", err)
+	want := `no proof for "down | strip | color": mock "red", built "blue"`
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("repair = %v, want the line %q", err, want)
 	}
 }

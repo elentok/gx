@@ -5,9 +5,11 @@ async page => {
   function extract({ names, section, measure }) {
     const root = section === null ? document : document.querySelectorAll('[data-mock-state]')[section];
     if (!root) throw new Error('mock state section was not found');
-    const origin = section === null
+    const originOf = () => section === null
       ? { left: -window.scrollX, top: -window.scrollY }
       : root.getBoundingClientRect();
+    // Set after the time swap, so that the compared values ignore the real times.
+    let origin;
     // offsetParent is null for a fixed element only when the viewport holds it.
     // SVG elements have no offsetParent, so their ancestors are asked instead.
     const holdsFixed = style =>
@@ -32,10 +34,18 @@ async page => {
       const from = isFixed(element) ? { left: 0, top: 0 } : origin;
       return { left: box.left - from.left, top: box.top - from.top };
     };
-    // Where an element is on the picture of this side, fixed or not.
-    const rectOf = box => measure
-      ? { rect: { x: box.left - origin.left, y: box.top - origin.top, width: box.width, height: box.height } }
-      : {};
+    // Where an element is on the picture of this side, fixed or not. The picture
+    // shows the real times, so these boxes are read before the swap.
+    const pictureOrigin = originOf();
+    const shown = new Map(measure
+      ? Array.from(root.querySelectorAll('*'), element => [element, element.getBoundingClientRect()])
+      : []);
+    const rectOf = element => {
+      const box = shown.get(element);
+      return box
+        ? { rect: { x: box.left - pictureOrigin.left, y: box.top - pictureOrigin.top, width: box.width, height: box.height } }
+        : {};
+    };
     const matches = new Map(names.map(name => [name, []]));
     for (const element of root.querySelectorAll('[data-mock-part]')) {
       matches.get(element.getAttribute('data-mock-part'))?.push(element);
@@ -157,12 +167,74 @@ async page => {
         }
         if (text) values.text = casedText(text, style);
         const words = shownWords(child);
-        out.push({ tag, values, words, moot, sample: inSample(child), kids: descendants(child, partAt), ...rectOf(box) });
+        out.push({ tag, values, words, moot, sample: inSample(child), kids: descendants(child, partAt), ...rectOf(child) });
       }
       return out;
     }
 
-    return names.map(name => {
+    // A live time differs between the mock and the build on every run, so both
+    // sides are measured with one fixed text for each kind of time.
+    const unit = "(?:weeks?|days?|hours?|hrs?|minutes?|mins?|seconds?|secs?|w|d|h|m|s)"
+    const length = `<?\\d+\\s?${unit}(?:\\s?\\d+\\s?${unit})*`
+    const clock = "\\d{1,2}(?::\\d{2}(?::\\d{2})?(?:\\s?[AP]M)?|\\s?[AP]M)"
+    const month = "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+    const weekday = "(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:[a-z]*day)?(?: \\d{1,2}(?![\\d:/]|\\s?[AP]M))?"
+    const day = `(?:[Tt]oday|[Yy]esterday|[Tt]omorrow|${weekday})`
+    const date = `(?:\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?Z?)?|\\d{1,2}/\\d{1,2}/\\d{4}|${month} \\d{1,2}(?:, \\d{4})?|\\d{1,2} ${month}(?: \\d{4})?|${day})`
+    const point = `(?:${date}|${clock})(?:,? (?:${date}|${clock}))*`
+    const rule = new RegExp(`(?<![\\w.:-])(?:(${point})|just now|${length} ago|(${length}))(?![\\w:-])`, "g")
+    const fixedText = ([, isPoint, isLength]) => isPoint ? '00:00' : isLength ? '0m' : '0m ago';
+
+    const swapped = [];
+    // A page can split one time over several nodes, so neighbours are matched as
+    // one text. The nodes stay, because the page's framework holds them.
+    const swapRun = nodes => {
+      const text = nodes.map(node => node.nodeValue).join('');
+      const matches = [...text.matchAll(rule)];
+      let start = 0;
+      for (const node of nodes) {
+        const end = start + node.nodeValue.length;
+        let value = '';
+        let at = start;
+        for (const match of matches) {
+          const to = match.index + match[0].length;
+          if (to <= start || match.index >= end) continue;
+          value += text.slice(at, Math.max(at, match.index));
+          if (match.index >= start) value += fixedText(match);
+          at = to;
+        }
+        value += text.slice(at, end);
+        if (value !== node.nodeValue) {
+          swapped.push([node, node.nodeValue]);
+          node.nodeValue = value;
+        }
+        start = end;
+      }
+    };
+    const swapTimes = element => {
+      if (skipped.has(element.localName)) return;
+      let run = [];
+      for (const child of element.childNodes) {
+        if (child.nodeType === 3) run.push(child);
+        if (child.nodeType !== 1) continue;
+        swapRun(run);
+        run = [];
+        swapTimes(child);
+      }
+      swapRun(run);
+    };
+
+    // The browser moves a scroll box when the text above its view changes height.
+    const scrolls = [window, ...root.querySelectorAll('*')]
+      .map(target => target === window
+        ? [target, window.scrollX, window.scrollY]
+        : [target, target.scrollLeft, target.scrollTop])
+      .filter(([, left, top]) => left || top);
+    const putScrollsBack = () => {
+      for (const [target, left, top] of scrolls) target.scrollTo({ left, top, behavior: 'instant' });
+    };
+
+    const readParts = () => names.map(name => {
       const elements = matches.get(name);
       if (elements.length === 0) return { status: 'missing' };
       if (elements.length > 1) return { status: 'duplicated' };
@@ -200,9 +272,19 @@ async page => {
         moot: some.moot,
         tree,
         sample: inSample(element),
-        ...rectOf(box),
+        ...rectOf(element),
       };
     });
+
+    try {
+      swapTimes(section === null ? document.documentElement : root);
+      putScrollsBack();
+      origin = originOf();
+      return readParts();
+    } finally {
+      for (const [node, value] of swapped) node.nodeValue = value;
+      putScrollsBack();
+    }
   }
 
   __SETTLE__
