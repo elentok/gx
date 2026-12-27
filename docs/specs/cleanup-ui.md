@@ -140,8 +140,11 @@ existing actionable helper always answers no for a Design session.
   sessions of an open or archived epic are Chat rows.
 - A leftover of an archived epic is a row of its own.
 - In a Safe row the safe parts are ticked. A part that is not safe stays unticked, and the row says
-  which part stays and why. The Person can tick it in the opened row. A part used in the last 7
-  days cannot be ticked.
+  which part stays and why. The closed row has a line "Stays: <part> · <reason>". The opened row
+  shows the safe parts as plain lines, and the unsafe part with an unticked checkbox and "Stays:
+  <reason>" under it. The Person can tick it there. A part used in the last 7 days cannot be ticked.
+- A row that cannot be ticked has a disabled checkbox, and a group with no other row has a disabled
+  group checkbox. A Retro-blocked row shows the Retro's own message and the "Open the Retro" link.
 - In an Unclear or Your call row nothing starts ticked. Ticking the row ticks all its parts.
 - A part that stays behind when its epic is archived shows as its own row on the next scan, where
   it gets its own verdict.
@@ -400,6 +403,8 @@ Verdicts and what is listed (stories 4 to 11)
   record.
 - The merged epic's row is Safe with its dirty iteration worktree unticked and its reason shown.
 - The Retro-blocked row cannot be ticked and has the "Open the Retro" link.
+- Vitest: a closed Safe row with an unsafe part shows "Stays: <part> · <reason>"; the opened row has
+  its unticked checkbox; a group whose only row cannot be ticked has a disabled checkbox.
 - `gx server cleanup-remove --project demo --branch merged-wt` right after the branch is merged
   still exits 0 and prints `cleaned merged-wt`.
 
@@ -529,6 +534,23 @@ for the sidebar row. Names, numbers and sizes in the mock are not expected.)
 - `$(gx tickets root)/cleanup-ui/mocks/05-page-look.html`, `menu-count-phone`, 390,
   `cleanup-list`, parts: `menu`, `cleanup-entry`, `version-item`, over the Cleanup page. Reach:
   open `#/cleanup`, open the sidebar, then click the Menu button.
+- `$(gx tickets root)/cleanup-ui/mocks/05-page-look.html`, `kept-part-desktop`, 1280,
+  `cleanup-list`, parts: `sidebar`, `nav-buttons`, `row-demo-ready-epic`, `tray`, `project-filter`,
+  `section-safe`, `group-safe-epics`, `kept-part`, `stays-line`, `clean-bar`. Reach: open
+  `#/cleanup?project=<a project whose only rows are merged epics>`, open the Epics group, then open
+  one epic row; the fixture adds that project, with two finished merged epics that each have a dirty
+  iteration worktree.
+- `$(gx tickets root)/cleanup-ui/mocks/05-page-look.html`, `kept-part-phone`, 390, `cleanup-list`,
+  parts: `project-filter`, `section-safe`, `group-safe-epics`, `kept-part`, `stays-line`,
+  `clean-bar`. Reach: as `kept-part-desktop`.
+- `$(gx tickets root)/cleanup-ui/mocks/05-page-look.html`, `retro-blocked-desktop`, 1280,
+  `cleanup-list`, parts: `sidebar`, `nav-buttons`, `row-demo-ready-epic`, `tray`, `project-filter`,
+  `section-yours`, `group-yours-epics`, `retro-reason`, `retro-link`, `group-yours-chats`,
+  `clean-bar`. Reach: open `#/cleanup?project=<a project with one Retro-blocked epic and one starred
+  chat>`, then open the Your call Epics group; the fixture adds that project.
+- `$(gx tickets root)/cleanup-ui/mocks/05-page-look.html`, `retro-blocked-phone`, 390,
+  `cleanup-list`, parts: `project-filter`, `section-yours`, `group-yours-epics`, `retro-reason`,
+  `retro-link`, `group-yours-chats`, `clean-bar`. Reach: as `retro-blocked-desktop`.
 
 ## Out of Scope
 
@@ -566,8 +588,7 @@ for the sidebar row. Names, numbers and sizes in the mock are not expected.)
 - **Project filter link?** `?project=` stays; the default is "All projects".
 - **Which part of the page does a mixed row sit in?** The main thing decides. Only Safe rows start
   with ticks, so the section count, the button and the menu agree.
-- **How is an unsafe part of a Safe row ticked?** In the opened row; safe parts stay plain lines as
-  in the mock.
+- **How is an unsafe part of a Safe row ticked?** In the opened row; safe parts stay plain lines.
 - **What is one epic row?** The unit Archive acts on, checked by Archive's own code.
 - **Branch with a worktree?** One Worktree row holding both.
 - **Which live sessions hide a row?** All but a quiet Idle session that is a ticked part of it, so
@@ -598,5 +619,3 @@ for the sidebar row. Names, numbers and sizes in the mock are not expected.)
 - The mock's rows are typed in by the prototype on branch `prototype/cleanup-ui-05`; its data file
   is the guide for the `cleanup-list` scenario. The first ticket that serves the all-projects list
   writes that scenario.
-- The stored mock shows no Safe row with an unticked part, and no "Your call" epic with "Open the
-  Retro". Both need a mock update before tickets exist (map ticket `mock-gap-states`).
