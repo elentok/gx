@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -62,10 +63,15 @@ func (r *running) killServerAndAgent(t *testing.T) []string {
 	if out, err := exec.Command(ctl, "start").CombinedOutput(); err != nil {
 		t.Fatalf("server start: %v\n%s", err, out)
 	}
+	// `server status` exits 0 with no server too, so read its answer.
 	if !testutil.Poll(30*time.Second, 100*time.Millisecond, func() bool {
 		cmd := exec.Command(fixturetest.GxBin, "server", "status", "--json")
 		cmd.Env = r.Env
-		return cmd.Run() == nil
+		out, err := cmd.Output()
+		var st struct {
+			Running bool `json:"running"`
+		}
+		return err == nil && json.Unmarshal(out, &st) == nil && st.Running
 	}) {
 		t.Fatal("the server did not come back")
 	}

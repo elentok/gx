@@ -4,4 +4,4 @@
 - [x] Composer state tests: already fixed on main by 6d5f1af51 (100 of 100 runs passed)
 - [x] Unreadable-question tests: rerun on main, fix what fails or is flaky
 - [ ] File watching tests: rerun on main, fix what fails or is flaky
-- [ ] "Dead run with work pauses" test: rerun on main, fix what fails or is flaky
+- [x] "Dead run with work pauses" test: rerun on main, fix what fails or is flaky
