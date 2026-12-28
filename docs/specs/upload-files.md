@@ -393,6 +393,12 @@ the chat that holds "the whole set", add two images in the prompt box. "Chat par
 - Uploading a whole folder (extra). The person can zip it.
 - Opening or previewing a sent file inside gx (extra). The person already has the file.
 - New command-line verbs for files (extra). `gx agents image add|get|rm` stays for images.
+- Hiding files from `gx designs images list` (extra). It reads the Map page's list, so it lists a
+  map's files too.
+- A sign on another machine that a Design had files (rare case). The Map page hides the `Files:`
+  block and has no file to show.
+- A file sent with a command that takes no text, such as `/clear` (rare case). gx marks it sent and
+  the agent may never read it.
 - A `/rename` command sent with a file (rare case). The harness gets the block as typed; gx takes the
   name from the text alone.
 - A conversation title taken from a files-only prompt may show the block's header (rare case).
