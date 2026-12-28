@@ -175,10 +175,10 @@ func (s *holdState) isGone(id string) bool { return s.gone[id] }
 
 // BackgroundTaskHoldCap is the one cap on every live-task hold: a task, or a
 // turn a task woke, that outlasts it pauses the ticket instead of waiting on.
-const BackgroundTaskHoldCap = 60 * time.Minute
+const BackgroundTaskHoldCap = 120 * time.Minute
 
 // BackgroundTaskHoldCapEnv replaces the cap with a Go duration: the fixture's
-// knob, since an hour is out of reach of a browser flow.
+// knob, since two hours is out of reach of a browser flow.
 const BackgroundTaskHoldCapEnv = "GX_BACKGROUND_TASK_HOLD_CAP"
 
 // holdCap is the cap in force: the env's duration when it parses, else the const.

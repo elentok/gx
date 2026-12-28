@@ -73,7 +73,7 @@ var pauseVerbs = map[PauseVerb]VerbInfo{
 
 	VerbResumeOnWorker: {Word: "resume-on-worker", Label: "Resume on worker", Tooltip: "Lift the pause and run the ticket again on the model its tier names."},
 
-	VerbKeepWaiting: {Word: "keep-waiting", Label: "Keep waiting", Tooltip: "Wait for the background task another 60 minutes. The agent is left alone."},
+	VerbKeepWaiting: {Word: "keep-waiting", Label: "Keep waiting", Tooltip: "Wait for the background task another 120 minutes. The agent is left alone."},
 	VerbStopTask:    {Word: "stop-task", Label: "Stop task", Tooltip: "Stop the background task and let the ticket finish."},
 }
 
