@@ -46,6 +46,7 @@ var (
 	startFakeSessionWith   = servertest.StartFakeSessionWith
 	stopFakeSession        = servertest.StopFakeSession
 	stoppedCodexSession    = rigs.StoppedCodexSession
+	registerProj           = rigs.RegisterProj
 	writeCodexRollout      = rigs.WriteCodexRollout
 	startIdleSwitchable    = rigs.StartIdleSwitchable
 	appendLines            = servertest.AppendLines

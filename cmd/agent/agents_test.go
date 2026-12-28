@@ -17,15 +17,18 @@ import (
 	"time"
 
 	"github.com/elentok/gx/claudeauth"
+	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 	loginwire "github.com/elentok/gx/server/wire/claudelogin"
+	"github.com/elentok/gx/server/wire/closedchat"
 	"github.com/elentok/gx/server/wire/subagent"
 	"github.com/elentok/gx/testutil/claudefake"
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/cmdtest"
+	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/agentfake"
@@ -118,6 +121,58 @@ func TestAgentsChat_JSON(t *testing.T) {
 	}
 	if chat.ConversationID == "" || !chat.Unsupported {
 		t.Errorf("chat = %s, want the conversation id and unsupported (fake harness is not claude)", out.String())
+	}
+}
+
+func TestAgentsChat_ClosedChatPrintsEveryConversation(t *testing.T) {
+	t.Parallel()
+	h := servertest.StartWithStore(t, t.TempDir(), servertest.WithTestHolder())
+	ctx := context.Background()
+	created, err := h.Client.Sessions.Create(ctx, wire.CreateSessionRequest{Project: "proj", Dir: t.TempDir(), Name: "spike", Harness: string(agentfake.HarnessKind)})
+	if err != nil || created.Session == nil {
+		t.Fatalf("create = %+v, %v", created, err)
+	}
+	id := created.Session.ID
+	servertest.WaitForHolder(t, filepath.Join(h.SessionsDir, id))
+	var out bytes.Buffer
+	if err := runAgentsChat(ctx, h.Client, &out, true, false, "", id); err != nil {
+		t.Fatal(err)
+	}
+	var live wire.SessionChatResponse
+	if err := json.Unmarshal(out.Bytes(), &live); err != nil {
+		t.Fatalf("chat output %q: %v", out.String(), err)
+	}
+	if res, err := h.Client.Sessions.Stop(ctx, id); err != nil || res.Refused {
+		t.Fatalf("stop = %+v, %v", res, err)
+	}
+	// An earlier conversation of the same chat, then the one it stopped on.
+	earlier := agentfake.NewConversationID(t)
+	if err := conversations.Save(h.ConversationsDir, conversations.Record{ID: earlier, ChatID: live.ConversationID, Harness: string(agentfake.HarnessKind)}); err != nil {
+		t.Fatal(err)
+	}
+	projects := filepath.Join(h.Env("CLAUDE_CONFIG_DIR"), "projects", "-some-repo")
+	if err := os.MkdirAll(projects, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for conv, text := range map[string]string{earlier: "before", live.ConversationID: "after"} {
+		line := `{"type":"user","uuid":"p","message":{"content":"` + text + `"}}` + "\n"
+		if err := os.WriteFile(filepath.Join(projects, conv+".jsonl"), []byte(line), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cmd := newAgentsChatCmd(Deps{Env: cmdbase.Env{NewClient: func() (*apiclient.Client, error) { return h.Client, nil }}})
+	var got bytes.Buffer
+	cmd.SetOut(&got)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"--closed", live.ConversationID})
+	// The stop may still be on its way to the session's record.
+	if !servertest.Poll(10*time.Second, func() bool { got.Reset(); return cmd.Execute() == nil }) {
+		t.Fatalf("closed chat never read: %s", got.String())
+	}
+	want := "person\tprompt\tbefore\n\tconversation\tNew conversation\nperson\tprompt\tafter\n"
+	if got.String() != want {
+		t.Errorf("output = %q, want %q", got.String(), want)
 	}
 }
 
@@ -711,6 +766,78 @@ func TestAgentsRemoveExited_PrintsIdsAndDryRunKeepsThem(t *testing.T) {
 	list, err := h.Client.Sessions.List(ctx)
 	if err != nil || len(list) != 0 {
 		t.Errorf("sessions after sweep = %+v, %v; want none", list, err)
+	}
+}
+
+func TestAgentsList_Closed(t *testing.T) {
+	h := servertest.StartWithStore(t, t.TempDir(), servertest.WithTestHolder())
+	ctx := context.Background()
+	created, err := h.Client.Sessions.Create(ctx, wire.CreateSessionRequest{Project: "proj", Dir: t.TempDir(), Name: "spike", Harness: string(agentfake.HarnessKind)})
+	if err != nil || created.Session == nil {
+		t.Fatalf("create = %+v, %v", created, err)
+	}
+	id := created.Session.ID
+	servertest.WaitForHolder(t, filepath.Join(h.SessionsDir, id))
+	if res, err := h.Client.Sessions.Stop(ctx, id); err != nil || res.Refused {
+		t.Fatalf("stop = %+v, %v", res, err)
+	}
+	run := func(args ...string) string {
+		cmd := newAgentsListCmd(Deps{Env: cmdbase.Env{NewClient: func() (*apiclient.Client, error) { return h.Client, nil }}})
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(io.Discard)
+		cmd.SetArgs(args)
+		if err := cmd.Execute(); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	var rows []closedchat.Chat
+	if !servertest.Poll(10*time.Second, func() bool {
+		out := run("--closed", "--json")
+		if err := json.Unmarshal([]byte(out), &rows); err != nil {
+			t.Fatalf("list output %q: %v", out, err)
+		}
+		return len(rows) == 1
+	}) {
+		t.Fatalf("closed = %+v, want the stopped chat", rows)
+	}
+
+	for search, want := range map[string]int{"SPI": 1, "no such chat": 0} {
+		var found []closedchat.Chat
+		out := run("--closed", "--json", "--search", search)
+		if err := json.Unmarshal([]byte(out), &found); err != nil {
+			t.Fatalf("search output %q: %v", out, err)
+		}
+		if len(found) != want {
+			t.Errorf("search %q = %+v, want %d rows", search, found, want)
+		}
+	}
+
+	got := run("--closed")
+
+	row := rows[0]
+	if row.Title != "spike" || row.State != closedchat.ChatStateStopped || len(row.Conversations) != 1 {
+		t.Errorf("row = %+v, want the stopped chat spike with its conversation", row)
+	}
+	want := strings.Join([]string{row.ID, "Stopped", "proj", string(agentfake.HarnessKind), "spike", row.ClosedAt.Format(time.RFC3339), row.Conversations[0], row.Reason}, "\t") + "\n"
+	if got != want {
+		t.Errorf("list = %q, want %q", got, want)
+	}
+
+	projects, err := harness.ClaudeProjectsDirIn([]string{"HOME=" + h.Env("HOME"), "CLAUDE_CONFIG_DIR=" + h.Env("CLAUDE_CONFIG_DIR")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(projects, "-some-repo", row.Conversations[0]+".jsonl")
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(`{"type":"user","uuid":"u1","message":{"content":"the cookie jar"}}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := run("--closed", "--search", "cookie"); !strings.HasSuffix(got, "\tthe cookie jar\n") {
+		t.Errorf("search = %q, want the row to end with the matching line", got)
 	}
 }
 

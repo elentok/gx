@@ -162,3 +162,28 @@ func TestReadChat_CompactionThenImageMessageAndInjectedStaysHidden(t *testing.T)
 		t.Fatalf("msgs = %+v", msgs)
 	}
 }
+
+func TestReadChat_FallbackServesTheImageFromTheRollout(t *testing.T) {
+	const data = "data:image/png;base64,cG5n"
+	items := append(imageWrapped("/gone/img-1-aa110000.png", data, 1), map[string]string{"type": "input_image", "image_url": data})
+	line := imageUserLine(t, items...) + "\n"
+	// A removed chat has no images folder.
+	chat, err := ReadChatImages(strings.NewReader(line), transcript.Images{Conversation: "c1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	images := chat.Messages[0].Images
+	if len(images) != 2 {
+		t.Fatalf("images = %+v, want 2", images)
+	}
+	for i, image := range images {
+		conversation, message, pos, ok := transcript.ParseConversationImageID(image.ID)
+		if !ok || conversation != "c1" || pos != i || image.Placeholder {
+			t.Fatalf("image %d = %+v, want a conversation image", i, image)
+		}
+		got, ok, err := ConversationImage(strings.NewReader(line), message, pos)
+		if err != nil || !ok || string(got) != "png" {
+			t.Errorf("ConversationImage(%d) = %q, %v, %v, want the line's bytes", i, got, ok, err)
+		}
+	}
+}

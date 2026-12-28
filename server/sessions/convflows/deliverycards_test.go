@@ -3,6 +3,7 @@ package convflows_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/elentok/gx/server/servertest/rigs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -109,6 +110,7 @@ func TestUnknownCommandCard(t *testing.T) {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
 			h, ctx, evs, id, _ := startFakeSession(t)
+			rigs.RegisterProj(t, h)
 			meta := readMeta(t, h, id)
 			meta["actionable"] = row.card
 			data, err := json.Marshal(meta)

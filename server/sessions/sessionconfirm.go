@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/sessions/switchstate"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/transcript"
 )
@@ -178,7 +179,7 @@ func (rs *Resumer) beginRollback(dir string, meta Meta) (rollback, bool) {
 		mg.log.Warn("switch: roll back", "session", meta.ID, "err", err)
 		return rollback{}, false
 	}
-	mg.switches.set(meta.ID, switchState{run: meta.Run + 1, model: rb.prev.Model, effort: rb.prev.Effort, back: true, attempted: rb.attempted})
+	mg.switches.Set(meta.ID, switchstate.State{Run: meta.Run + 1, Model: rb.prev.Model, Effort: rb.prev.Effort, Back: true, Attempted: rb.attempted})
 	return rb, true
 }
 
@@ -192,7 +193,7 @@ func (rs *Resumer) finishRollback(dir, id string, rb rollback) {
 	defer mg.Watches.MetaMu.Unlock()
 	meta, err := ReadMeta(dir)
 	if err != nil || meta.Status.State == wire.SessionExited {
-		mg.switches.clear(id)
+		mg.switches.Clear(id)
 		return
 	}
 	prev := rb.prev

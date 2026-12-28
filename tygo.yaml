@@ -26,8 +26,8 @@ packages:
       export * from './mentalhealth';
       export * from './startdesign';
       export * from './chatlink';
+      export * from './statspage';
       import type { Link } from './chatlink';
-      import type { StatsMentalHealth } from './mentalhealth';
       import type { Breakdown } from './costwire';
       import type { EpicSlice, Retro, SliceMembership } from './epicslice';
       import type { StoppingTicket } from './stopping';
@@ -37,10 +37,8 @@ packages:
       import type { SessionSubagent } from './subagent';
       import type { TicketWriting } from './ticketwriting';
       import type { ProgressList } from './progress';
-      import type { StatsDesigns } from './statsdesigns';
-      import type { SpendLimit, StatsSpend } from './spendlimit';
+      import type { SpendLimit } from './spendlimit';
       import type { ClaudeLogin, LoginHold } from './claudelogin';
-      import type { Usage } from './claudeusage';
       import type { UnfinishedPromote } from './initiative';
       import type { ComparePicture } from './mockreview';
     include_files:
@@ -63,7 +61,6 @@ packages:
       - rest.go
       - sessions.go
       - sessiontypes.go
-      - stats.go
       - targets.go
       - usagesummary.go
       - verdicts.go
@@ -75,16 +72,12 @@ packages:
       ticketwriting.TicketWriting: "TicketWriting"
       progress.ProgressList: "ProgressList"
       chatlink.Link: "Link"
-      statsdesigns.StatsDesigns: "StatsDesigns"
       spendlimit.SpendLimit: "SpendLimit"
-      spendlimit.StatsSpend: "StatsSpend"
       migrationstate.MigrationFailure: "MigrationFailure"
       migrationstate.MigrationProgress: "MigrationProgress"
       claudelogin.ClaudeLogin: "ClaudeLogin"
       claudelogin.LoginHold: "LoginHold"
-      claudeusage.Usage: "Usage"
       costwire.Breakdown: "Breakdown"
-      mentalhealth.StatsMentalHealth: "StatsMentalHealth"
       initiative.UnfinishedPromote: "UnfinishedPromote"
       mockreview.ComparePicture: "ComparePicture"
       diffwire.ViewDiff: "ViewDiff"
@@ -98,6 +91,24 @@ packages:
       rebaseprogress.RebasePanel: "RebasePanel"
       agent.ContextLevel: '"green" | "yellow" | "orange" | "red"'
       agent.Tier: '"light" | "worker" | "strongest"'
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/statspage"
+    output_path: "webui/src/generated/statspage.ts"
+    frontmatter: |
+      import type { LimitBurnDay, LimitForecast } from './server';
+      import type { StatsDesigns } from './statsdesigns';
+      import type { StatsSpend } from './spendlimit';
+      import type { Usage } from './claudeusage';
+      import type { StatsMentalHealth } from './mentalhealth';
+    include_files:
+      - statspage.go
+    type_mappings:
+      wire.LimitBurnDay: "LimitBurnDay"
+      wire.LimitForecast: "LimitForecast"
+      statsdesigns.StatsDesigns: "StatsDesigns"
+      spendlimit.StatsSpend: "StatsSpend"
+      claudeusage.Usage: "Usage"
+      mentalhealth.StatsMentalHealth: "StatsMentalHealth"
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/diffwire"
     output_path: "webui/src/generated/diffwire.ts"
@@ -115,6 +126,13 @@ packages:
     include_files:
       - rebaseprogress.go
       - panel.go
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/closedchat"
+    output_path: "webui/src/generated/closedchat.ts"
+    include_files:
+      - closedchat.go
+    type_mappings:
+      time.Time: "string"
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/stopping"
     output_path: "webui/src/generated/stopping.ts"

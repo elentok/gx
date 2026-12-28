@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/elentok/gx/server/servertest/rigs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -409,6 +410,7 @@ func TestProgress_RemoveOverTheWeb(t *testing.T) {
 func TestProgress_ListOutlivesTurnExitAndRestart(t *testing.T) {
 	t.Parallel()
 	c := newChat(t)
+	rigs.RegisterProj(t, c.h)
 	c.run(t, "start", "Read", "Build")
 	c.run(t, "step", "Build")
 

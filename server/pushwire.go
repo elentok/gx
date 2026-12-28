@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/ralphloop/notify"
+	"github.com/elentok/gx/server/notifyadapters"
 	"github.com/elentok/gx/server/webauth"
 	"github.com/elentok/gx/server/webpush"
 	"github.com/elentok/gx/server/wire"
@@ -33,10 +34,20 @@ func badgeCount(sessions []wire.SessionInfo, ts []wire.TicketInfo) int {
 	return n
 }
 
+// newChannelDeps is what every notification channel reads from s. New sets the
+// Player again once it has wrapped it.
+func newChannelDeps(s *Server) *notifyadapters.Deps {
+	return &notifyadapters.Deps{
+		Settings: &s.settings, Quiet: s.rest.Quiet, Player: s.cfg.Player, Notifier: s.cfg.Notifier,
+		GateStatePath: s.cfg.Chat.GateStatePath, BreakerClear: s.cfg.ChannelBreakerClear, BreakerNow: s.cfg.ChannelBreakerNow,
+		Events: s.events, Log: s.log, WebURL: s.WebURL,
+	}
+}
+
 // pushSwitchOn is the server-wide Push switch. The kind list does not apply to
 // it: the badge and the routes ask only this.
 func pushSwitchOn(s *Server) bool {
-	ch, ok := channelFrom(&s.settings, notify.ChannelPush)
+	ch, ok := notifyadapters.ChannelFrom(&s.settings, notify.ChannelPush)
 	return ok && ch.Enabled
 }
 
@@ -85,9 +96,9 @@ func newPush(s *Server, quiet func() bool) *webpush.Dispatcher {
 				send()
 				return
 			}
-			capped(s, notify.ChannelPush, notice, send)
+			s.channels.Capped(notify.ChannelPush, notice, send)
 		},
-		Notice: webpush.Event{Title: "gx: Push paused", Body: breakerNotice(s, "Push"), Path: "/", Tag: "notice:push-breaker"},
+		Notice: webpush.Event{Title: "gx: Push paused", Body: s.channels.BreakerNotice("Push"), Path: "/", Tag: "notice:push-breaker"},
 		Merge:  s.cfg.PushMergeDelay,
 		Log:    s.log,
 	}
@@ -102,11 +113,11 @@ func (p *pushAdapter) Send(n notify.PushNote) {
 	if p.s == nil {
 		return
 	}
-	if !channelAllows(p.s, notify.ChannelPush, n.Kind, n.System) || pushContact(p.s) == "" {
+	if !p.s.channels.ChannelAllows(notify.ChannelPush, n.Kind, n.System) || pushContact(p.s) == "" {
 		return
 	}
 	// A visible tab shows the toast, so the push would only repeat it.
-	if p.s.focus != nil && p.s.focus.AnyWebVisible() && channelAllows(p.s, notify.ChannelWebToast, n.Kind, n.System) {
+	if p.s.focus != nil && p.s.focus.AnyWebVisible() && p.s.channels.ChannelAllows(notify.ChannelWebToast, n.Kind, n.System) {
 		return
 	}
 	tag := n.Tag
@@ -122,10 +133,10 @@ func (p *pushAdapter) Send(n notify.PushNote) {
 
 // Preflight is what the channel would do with a note of kind now.
 func (p *pushAdapter) Preflight(kind string, system bool) string {
-	if p.s != nil && pushContact(p.s) == "" {
+	if p.s == nil || pushContact(p.s) == "" {
 		return notify.OutcomeUnconfigured
 	}
-	return preflight(p.s, notify.ChannelPush, kind, system)
+	return p.s.channels.Preflight(notify.ChannelPush, kind, system)
 }
 
 // pushService is the push routes' view of the server. The routes run only

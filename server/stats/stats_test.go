@@ -22,7 +22,7 @@ import (
 	"github.com/elentok/gx/server/rest"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/servertest"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 	"github.com/elentok/gx/tokenledger"
 )
 
@@ -36,7 +36,7 @@ func statsStamp(n int) string { return statsNoon(n).UTC().Format(time.RFC3339) }
 
 func statsDate(n int) string { return statsNoon(n).Format("2006-01-02") }
 
-func statsAt(t *testing.T, s wire.Stats, series []int, n int) int {
+func statsAt(t *testing.T, s statspage.Stats, series []int, n int) int {
 	t.Helper()
 	i := slices.Index(s.Days, statsDate(n))
 	if i < 0 {
@@ -45,7 +45,7 @@ func statsAt(t *testing.T, s wire.Stats, series []int, n int) int {
 	return series[i]
 }
 
-func statsFixture(t *testing.T) (get func(query string) wire.Stats) {
+func statsFixture(t *testing.T) (get func(query string) statspage.Stats) {
 	t.Helper()
 	loop := "---\nstatus: open\n---\n"
 	return statsStore(t, func(store string) {
@@ -78,16 +78,16 @@ func statsFixture(t *testing.T) (get func(query string) wire.Stats) {
 
 // statsStore serves the store built by setup. TestMain keeps the local zone
 // away from UTC, so a UTC-day bucket would disagree with the local one.
-func statsStore(t *testing.T, setup func(store string)) (get func(query string) wire.Stats) {
+func statsStore(t *testing.T, setup func(store string)) (get func(query string) statspage.Stats) {
 	t.Helper()
 	h, base := rigs.StartEpicDetail(t, setup)
-	return func(query string) wire.Stats {
+	return func(query string) statspage.Stats {
 		t.Helper()
 		code, body := servertest.WebDo(t, h, http.MethodGet, base+"/v1/stats"+query)
 		if code != http.StatusOK {
 			t.Fatalf("GET /v1/stats%s = %d: %s", query, code, body)
 		}
-		var s wire.Stats
+		var s statspage.Stats
 		if err := json.Unmarshal([]byte(body), &s); err != nil {
 			t.Fatalf("body %q: %v", body, err)
 		}
@@ -470,7 +470,7 @@ func TestStats_ForksCountPerDayByDirectParentType(t *testing.T) {
 	}
 }
 
-func statsAmountAt(t *testing.T, s wire.Stats, series []wire.StatsAmount, n int) wire.StatsAmount {
+func statsAmountAt(t *testing.T, s statspage.Stats, series []statspage.StatsAmount, n int) statspage.StatsAmount {
 	t.Helper()
 	i := slices.Index(s.Days, statsDate(n))
 	if i < 0 {
@@ -479,7 +479,7 @@ func statsAmountAt(t *testing.T, s wire.Stats, series []wire.StatsAmount, n int)
 	return series[i]
 }
 
-func costGroupOf(t *testing.T, s wire.Stats, name string) wire.StatsCostGroup {
+func costGroupOf(t *testing.T, s statspage.Stats, name string) statspage.StatsCostGroup {
 	t.Helper()
 	for _, g := range s.Cost.Groups {
 		if g.Group == name {
@@ -487,7 +487,7 @@ func costGroupOf(t *testing.T, s wire.Stats, name string) wire.StatsCostGroup {
 		}
 	}
 	t.Fatalf("no cost group %q in %+v", name, s.Cost.Groups)
-	return wire.StatsCostGroup{}
+	return statspage.StatsCostGroup{}
 }
 
 func TestStats_CostFollowsTheLedgerAndProjectFilter(t *testing.T) {
@@ -507,19 +507,19 @@ func TestStats_CostFollowsTheLedgerAndProjectFilter(t *testing.T) {
 	add("proj", tokenledger.GroupQueue, "claude", 100, 1)
 	add("proj", tokenledger.GroupQueue, "codex", 50, 0)
 	add("other", tokenledger.GroupOneOff, "claude", 7, 0.5)
-	get := func(query string) wire.Stats {
+	get := func(query string) statspage.Stats {
 		t.Helper()
 		code, body := servertest.WebDo(t, h, http.MethodGet, base+"/v1/stats"+query)
 		if code != http.StatusOK {
 			t.Fatalf("GET /v1/stats%s = %d: %s", query, code, body)
 		}
-		var s wire.Stats
+		var s statspage.Stats
 		if err := json.Unmarshal([]byte(body), &s); err != nil {
 			t.Fatal(err)
 		}
 		return s
 	}
-	last := func(a []wire.StatsAmount) wire.StatsAmount { return a[len(a)-1] }
+	last := func(a []statspage.StatsAmount) statspage.StatsAmount { return a[len(a)-1] }
 
 	all := get("?range=30")
 	// The web legend follows this order.
@@ -575,23 +575,23 @@ func TestStats_TokensAndSpendSplitDesignAndImplementation(t *testing.T) {
 	design, queue := costGroupOf(t, s, tokenledger.GroupDesign), costGroupOf(t, s, tokenledger.GroupQueue)
 	cases := []struct {
 		name   string
-		series []wire.StatsAmount
+		series []statspage.StatsAmount
 		day    int
-		want   wire.StatsAmount
+		want   statspage.StatsAmount
 	}{
-		{"design tokens: ticket", design.Tokens, 3, wire.StatsAmount{Value: 30}},
-		{"design tokens: ticket plus map remainder", design.Tokens, 2, wire.StatsAmount{Value: 70}},
-		{"design spend: ticket plus map remainder", design.Spend, 2, wire.StatsAmount{Value: 0.7}},
-		{"design: unstamped pre-recording map", design.Tokens, 8, wire.StatsAmount{NoData: true}},
-		{"design: no finished items", design.Tokens, 4, wire.StatsAmount{}},
-		{"queue tokens: mixed day is data", queue.Tokens, 4, wire.StatsAmount{Value: 100}},
-		{"queue spend: mixed day is data", queue.Spend, 4, wire.StatsAmount{Value: 1}},
-		{"queue: only unstamped is no data", queue.Tokens, 5, wire.StatsAmount{NoData: true}},
-		{"queue spend: only unstamped is no data", queue.Spend, 5, wire.StatsAmount{NoData: true}},
-		{"queue: only a cancel is zero", queue.Tokens, 6, wire.StatsAmount{}},
-		{"queue: stamped zero is data", queue.Tokens, 7, wire.StatsAmount{}},
-		{"queue: no finished items", queue.Tokens, 9, wire.StatsAmount{}},
-		{"queue: map days are not queue", queue.Tokens, 2, wire.StatsAmount{}},
+		{"design tokens: ticket", design.Tokens, 3, statspage.StatsAmount{Value: 30}},
+		{"design tokens: ticket plus map remainder", design.Tokens, 2, statspage.StatsAmount{Value: 70}},
+		{"design spend: ticket plus map remainder", design.Spend, 2, statspage.StatsAmount{Value: 0.7}},
+		{"design: unstamped pre-recording map", design.Tokens, 8, statspage.StatsAmount{NoData: true}},
+		{"design: no finished items", design.Tokens, 4, statspage.StatsAmount{}},
+		{"queue tokens: mixed day is data", queue.Tokens, 4, statspage.StatsAmount{Value: 100}},
+		{"queue spend: mixed day is data", queue.Spend, 4, statspage.StatsAmount{Value: 1}},
+		{"queue: only unstamped is no data", queue.Tokens, 5, statspage.StatsAmount{NoData: true}},
+		{"queue spend: only unstamped is no data", queue.Spend, 5, statspage.StatsAmount{NoData: true}},
+		{"queue: only a cancel is zero", queue.Tokens, 6, statspage.StatsAmount{}},
+		{"queue: stamped zero is data", queue.Tokens, 7, statspage.StatsAmount{}},
+		{"queue: no finished items", queue.Tokens, 9, statspage.StatsAmount{}},
+		{"queue: map days are not queue", queue.Tokens, 2, statspage.StatsAmount{}},
 	}
 	for _, c := range cases {
 		got := statsAmountAt(t, s, c.series, c.day)
@@ -612,7 +612,7 @@ func TestStats_BacklogDoneTicketsAreNotMergedOrCosted(t *testing.T) {
 		t.Errorf("TicketsMerged = %d, want 0", got)
 	}
 	queue := costGroupOf(t, s, tokenledger.GroupQueue)
-	if got := statsAmountAt(t, s, queue.Tokens, 2); got != (wire.StatsAmount{}) {
+	if got := statsAmountAt(t, s, queue.Tokens, 2); got != (statspage.StatsAmount{}) {
 		t.Errorf("queue tokens = %+v, want zero", got)
 	}
 }
@@ -628,7 +628,7 @@ func TestStats_InitiativeDoneTicketsAreNotMergedOrCosted(t *testing.T) {
 		t.Errorf("TicketsMerged = %d, want 0", got)
 	}
 	queue := costGroupOf(t, s, tokenledger.GroupQueue)
-	if got := statsAmountAt(t, s, queue.Tokens, 2); got != (wire.StatsAmount{}) {
+	if got := statsAmountAt(t, s, queue.Tokens, 2); got != (statspage.StatsAmount{}) {
 		t.Errorf("queue tokens = %+v, want zero", got)
 	}
 }
@@ -809,12 +809,12 @@ func TestStats_MentalHealthCountsRestRecordsPerLocalDay(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	get := func(query string) wire.Stats {
+	get := func(query string) statspage.Stats {
 		code, body := servertest.WebDo(t, h, http.MethodGet, base+"/v1/stats"+query)
 		if code != http.StatusOK {
 			t.Fatalf("GET /v1/stats%s = %d: %s", query, code, body)
 		}
-		var s wire.Stats
+		var s statspage.Stats
 		if err := json.Unmarshal([]byte(body), &s); err != nil {
 			t.Fatal(err)
 		}

@@ -2,7 +2,6 @@ package sched
 
 import (
 	"slices"
-	"sync"
 
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/runlog"
@@ -12,50 +11,23 @@ import (
 	"github.com/elentok/gx/tickets"
 )
 
-// deadlocks is the roots now in deadlock, so a root logs deadlocked once per
-// entry rather than on every claim pass.
-type deadlocks struct {
-	mu    sync.Mutex
-	roots map[queue.RootRef]bool
-}
-
-// enter reports whether root was not already in deadlock.
-func (d *deadlocks) enter(root queue.RootRef) bool {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.roots[root] {
-		return false
-	}
-	if d.roots == nil {
-		d.roots = map[queue.RootRef]bool{}
-	}
-	d.roots[root] = true
-	return true
-}
-
-func (d *deadlocks) leave(root queue.RootRef) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	delete(d.roots, root)
-}
-
 // ForgetDeadlock makes the next claim pass detect root's deadlock again.
-func (s *Scheduler) ForgetDeadlock(root queue.RootRef) { s.deadlocks.leave(root) }
+func (s *Scheduler) ForgetDeadlock(root queue.RootRef) { s.deadlocks.Leave(root) }
 
 // CheckDeadlock logs deadlocked when root's epic enters deadlock and starts its
 // recovery; it forgets the deadlock once the epic can move again.
 func (s *Scheduler) CheckDeadlock(root queue.RootRef, projectDir string, e tickets.Epic) {
 	kind, stuck := epics.DeadlockKind(e)
 	if !stuck || s.Registry.CountRoot(root.String()) > 0 {
-		s.deadlocks.leave(root)
+		s.deadlocks.Leave(root)
 		return
 	}
-	if !s.deadlocks.enter(root) {
+	if !s.deadlocks.Enter(root) {
 		return
 	}
 	if kind == events.AllPaused && s.Recovery.HasPendingFailure(projectDir, root.Epic, epics.PausedIDs(e)) {
 		// A queue write kicked this pass before the replay forked its investigations: look again later.
-		s.deadlocks.leave(root)
+		s.deadlocks.Leave(root)
 		return
 	}
 	reason := epics.DeadlockReason(root, e, kind)

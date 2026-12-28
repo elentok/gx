@@ -14,13 +14,13 @@ type FollowedChat struct {
 	Rollout
 }
 
-// NewChatFollower follows Codex rollouts whose pasted images are saved in
-// imagesDir. execShape says whether a cli_version writes the exec shape that
+// NewChatFollower follows Codex rollouts whose pasted images are found as
+// images says. execShape says whether a cli_version writes the exec shape that
 // task records need. onLine, when set, is called for each line parsed.
-func NewChatFollower(imagesDir string, execShape func(version string) bool, onLine func()) *transcript.Follower[FollowedChat] {
+func NewChatFollower(images transcript.Images, execShape func(version string) bool, onLine func()) *transcript.Follower[FollowedChat] {
 	return transcript.NewFollower(func() transcript.FollowState[FollowedChat] {
 		return &chatState{
-			chat:      newChatParser(imagesDir, chatOpts{}),
+			chat:      newChatParser(images, chatOpts{}),
 			plain:     newScanner(false, nil),
 			shaped:    newScanner(true, nil),
 			execShape: execShape,

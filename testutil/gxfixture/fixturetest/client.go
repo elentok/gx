@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 )
 
 // readTimeout bounds one read, so a hung server fails the poll, not the test.
@@ -98,7 +99,7 @@ func (r *Running) Detail(t *testing.T, address string) wire.TicketDetail {
 
 // Stats reads the served stats page data for the last days days (0 is the
 // server's default) and one project (empty means all).
-func (r *Running) Stats(t *testing.T, days int, project string) wire.Stats {
+func (r *Running) Stats(t *testing.T, days int, project string) statspage.Stats {
 	t.Helper()
 	ctx, cancel := readCtx()
 	defer cancel()

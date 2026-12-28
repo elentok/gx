@@ -80,6 +80,16 @@ test("opens as a popover from a button and as a modal from a chord", () => {
   expect(screen.queryByRole("alertdialog")).toBeNull()
 })
 
+test("the modal carries the request's mock part, and no other modal does", () => {
+  const modalPart = () =>
+    document.querySelector('[data-part="confirm-modal"]')?.getAttribute("data-mock-part")
+  open({ surface: { mode: "modal" }, mockPart: "remove-dialog" })
+  expect(modalPart()).toBe("remove-dialog")
+  act(() => closeConfirm())
+  act(() => openConfirm(request({ surface: { mode: "modal" } })))
+  expect(modalPart()).toBeNull()
+})
+
 test.each(["anchor", "modal"] as const)(
   "%s: title, body, Cancel and the action's own label",
   (mode) => {

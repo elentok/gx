@@ -1,6 +1,8 @@
-package wire
+// Package statspage is the wire shape of the /v1/stats payload.
+package statspage
 
 import (
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/claudeusage"
 	"github.com/elentok/gx/server/wire/mentalhealth"
 	"github.com/elentok/gx/server/wire/spendlimit"
@@ -267,11 +269,11 @@ type StatsQuotaReading struct {
 // day with data and is set only when the range reaches before it. Forecast is
 // set on weekly limits that have a reading.
 type StatsLimitBurn struct {
-	Days     []LimitBurnDay      `json:"days"`
+	Days     []wire.LimitBurnDay `json:"days"`
 	Sum      float64             `json:"sum"`
 	Average  float64             `json:"average"`
 	StartDay string              `json:"start_day,omitempty"`
-	Forecast *LimitForecast      `json:"forecast,omitempty"`
+	Forecast *wire.LimitForecast `json:"forecast,omitempty"`
 	Readings []StatsQuotaReading `json:"readings,omitempty"`
 }
 

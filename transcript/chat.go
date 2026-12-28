@@ -34,6 +34,9 @@ const (
 	ChatKindCompacted = "compacted"
 	// ChatKindInterrupted marks a turn the person stopped. It has no role.
 	ChatKindInterrupted = "interrupted"
+	// ChatKindConversation breaks a whole-chat transcript between two of its
+	// conversations. It has no role.
+	ChatKindConversation = "conversation"
 )
 
 // ChatMessage is one visible entry of a conversation. ID is the transcript
@@ -171,7 +174,12 @@ func ReadChat(path, imagesDir string) (msgs []ChatMessage, ok bool, err error) {
 // ReadChatFrom is ReadChat over an open transcript, for callers that hold the
 // bytes in memory.
 func ReadChatFrom(r io.Reader, imagesDir string) (msgs []ChatMessage, err error) {
-	msgs, _, _, err = readChat(r, imagesDir, false)
+	return ReadChatImages(r, Images{Dir: imagesDir})
+}
+
+// ReadChatImages is ReadChatFrom with a say in where images come from.
+func ReadChatImages(r io.Reader, images Images) (msgs []ChatMessage, err error) {
+	msgs, _, _, err = readChat(r, images, false)
 	return msgs, err
 }
 
@@ -185,11 +193,11 @@ const SubagentHandbackTool = "SubagentHandback"
 // is not a tool call: its message is returned as result, "" when there is none,
 // and the time of its line as resultAt, zero when there is none.
 func ReadSubagentChatFrom(r io.Reader, imagesDir string) (msgs []ChatMessage, result string, resultAt time.Time, err error) {
-	return readChat(r, imagesDir, true)
+	return readChat(r, Images{Dir: imagesDir}, true)
 }
 
-func readChat(r io.Reader, imagesDir string, subagentFile bool) (msgs []ChatMessage, result string, resultAt time.Time, err error) {
-	p := newChatParser(imagesDir, subagentFile)
+func readChat(r io.Reader, images Images, subagentFile bool) (msgs []ChatMessage, result string, resultAt time.Time, err error) {
+	p := newChatParser(images, subagentFile)
 	if err := ForEachLine(r, p.add); err != nil {
 		return nil, "", time.Time{}, err
 	}
@@ -198,7 +206,7 @@ func readChat(r io.Reader, imagesDir string, subagentFile bool) (msgs []ChatMess
 
 // chatParser builds the messages of a transcript one line at a time.
 type chatParser struct {
-	imagesDir    string
+	images       Images
 	subagentFile bool
 
 	msgs []ChatMessage
@@ -213,8 +221,8 @@ type chatParser struct {
 	resultAt time.Time
 }
 
-func newChatParser(imagesDir string, subagentFile bool) *chatParser {
-	return &chatParser{imagesDir: imagesDir, subagentFile: subagentFile, pendingIdx: -1}
+func newChatParser(images Images, subagentFile bool) *chatParser {
+	return &chatParser{images: images, subagentFile: subagentFile, pendingIdx: -1}
 }
 
 func (p *chatParser) add(raw []byte) {
@@ -226,7 +234,7 @@ func (p *chatParser) add(raw []byte) {
 		line.IsSidechain = false
 	}
 	if line.IsMeta && p.pendingIdx >= 0 && line.PromptID == p.pendingPrompt {
-		resolveImages(&p.msgs[p.pendingIdx], line, p.imagesDir)
+		resolveImages(&p.msgs[p.pendingIdx], line, p.images.Dir)
 		p.pendingIdx = -1
 	}
 	if line.Type == "system" && line.Subtype == compactBoundarySubtype {
@@ -236,6 +244,9 @@ func (p *chatParser) add(raw []byte) {
 	}
 	if msg, visible := line.message(); visible {
 		p.flush()
+		if len(msg.Images) > 0 {
+			line.resolveInline(&msg, p.images)
+		}
 		p.msgs = append(p.msgs, msg)
 		if len(msg.Images) > 0 {
 			p.pendingIdx, p.pendingPrompt = len(p.msgs)-1, line.PromptID
@@ -327,8 +338,23 @@ func resolveImages(msg *ChatMessage, meta chatLine, imagesDir string) {
 	for _, b := range decodeContentBlocks(meta.Message.Content) {
 		for _, m := range imageSourceRE.FindAllStringSubmatch(b.Text, -1) {
 			if n < len(msg.Images) {
-				msg.Images[n] = SavedImage(strings.TrimSpace(m[1]), imagesDir)
+				// A miss keeps what the message already has.
+				if saved := SavedImage(strings.TrimSpace(m[1]), imagesDir); !saved.Placeholder {
+					msg.Images[n] = saved
+				}
 			}
+			n++
+		}
+	}
+}
+
+// resolveInline offers each image of msg from l's own bytes; a saved copy found
+// later still wins.
+func (l chatLine) resolveInline(msg *ChatMessage, images Images) {
+	n := 0
+	for _, b := range decodeContentBlocks(l.Message.Content) {
+		if b.Type == "image" && n < len(msg.Images) {
+			msg.Images[n] = images.Resolve(msg.ID, n, msg.Images[n], b.inlineData() != "")
 			n++
 		}
 	}

@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/prflow"
@@ -15,6 +17,7 @@ import (
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/sliceorder"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/ghfake"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicstamp"
@@ -51,6 +54,53 @@ func TestCreatePR_WithAFinishedTextOpensThePRAndQueuesNothing(t *testing.T) {
 	}
 	if n := queuedItems(t, f); n != 0 {
 		t.Errorf("queue holds %d items, want none", n)
+	}
+}
+
+// The watcher opens a finished text on its own, so Create PR can arrive while
+// that push is still running. Two pushes of one branch lose on the ref lock.
+func TestCreatePR_WaitsForAnOpenAlreadyPushing(t *testing.T) {
+	f := openRig(t, goodText)
+	dir := t.TempDir()
+	pushes, release := filepath.Join(dir, "pushes"), filepath.Join(dir, "release")
+	// Bounded, so a failed test leaves no shell behind.
+	hook := "#!/bin/sh\necho x >> '" + pushes + "'\n" +
+		"n=0\nwhile [ ! -f '" + release + "' ] && [ $n -lt 1500 ]; do sleep 0.02; n=$((n+1)); done\n"
+	if err := os.WriteFile(filepath.Join(f.Origin.Bare, "hooks", "update"), []byte(hook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pushCount := func() int {
+		raw, _ := os.ReadFile(pushes)
+		return strings.Count(string(raw), "x")
+	}
+	var results [2]wire.QueueResult
+	var errs [2]error
+	var wg sync.WaitGroup
+	create := func(i int) {
+		wg.Go(func() {
+			results[i], errs[i] = f.H.Client.Tickets.EpicCreatePR(context.Background(), "proj:epic-a")
+		})
+	}
+	create(0)
+	if !testutil.Poll(20*time.Second, 10*time.Millisecond, func() bool { return pushCount() == 1 }) {
+		t.Fatal("the first push did not start")
+	}
+	create(1)
+	// Nothing tells when the second call is waiting, so give its push time to show.
+	testutil.Poll(2*time.Second, 10*time.Millisecond, func() bool { return pushCount() > 1 })
+	if err := os.WriteFile(release, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wg.Wait()
+
+	if errs[0] != nil || errs[1] != nil {
+		t.Fatal(errs)
+	}
+	if results[0].State != string(prflow.OutcomeOpened) || results[1].Reason != wire.ReasonHasPR {
+		t.Errorf("results = %+v, want opened, then already has a PR", results)
+	}
+	if pushCount() != 1 || creates(f) != 1 {
+		t.Errorf("pushes = %d, pr create calls = %d, want one of each", pushCount(), creates(f))
 	}
 }
 

@@ -50,6 +50,8 @@ type Meta struct {
 	AddDirs []string
 	// LinkStars are the starred links, newest star first.
 	LinkStars []chatlink.Link
+	// RestoredAfterRemove is as on sessmeta.Meta.
+	RestoredAfterRemove bool
 }
 
 // Source is what the chat needs from the sessions that own the metas.
@@ -115,8 +117,8 @@ type Chat struct {
 
 	// chats caches parsed session chats by transcript file.
 	chats Cache
-	// followers follow the transcripts of chats, by images folder: a follower
-	// saves the images it meets into its own folder.
+	// followers follow the transcripts of chats, by the images they resolve: a
+	// follower keeps the messages it parsed with their image ids.
 	followers transcript.Idle[chatFollowers]
 	// transcripts caches where each conversation's transcript is.
 	transcripts filecache.TranscriptPaths
@@ -171,28 +173,49 @@ func New(d Deps) *Chat {
 // ReadSnapshot reads the chat at path, as the page would see it. sessionDir is
 // the session's state dir.
 func (c *Chat) ReadSnapshot(path string, kind agentrunner.Kind, ref FlowRef, sessionDir string) (Snapshot, error) {
-	final := c.src.StepFinal(ref)
-	followers := c.followersFor(filepath.Join(sessionDir, ImagesDir))
-	return c.chats.Read(path, kind, final, Loader(kind, ref, final, followers))
+	return readSnapshot(c, path, kind, ref, transcript.Images{Dir: filepath.Join(sessionDir, ImagesDir)})
 }
 
-// chatFollowers are the chat followers of one images folder, one per
+// readSnapshot is ReadSnapshot with the images it resolves. It is no method:
+// Chat is at its method limit.
+func readSnapshot(c *Chat, path string, kind agentrunner.Kind, ref FlowRef, images transcript.Images) (Snapshot, error) {
+	final := c.src.StepFinal(ref)
+	followers := c.followersFor(images)
+	// The prompt reads the same path with the fallback off, so a read with it on
+	// needs its own entry.
+	key := path
+	if images.Conversation != "" {
+		key += "\x00" + images.Conversation
+	}
+	return c.chats.readAs(key, path, kind, final, Loader(kind, ref, final, followers))
+}
+
+// sessionImages is where a read of the session's chat finds its images.
+func sessionImages(dir string, meta Meta) transcript.Images {
+	images := transcript.Images{Dir: filepath.Join(dir, ImagesDir)}
+	if meta.RestoredAfterRemove {
+		images.Conversation = meta.ConversationID
+	}
+	return images
+}
+
+// chatFollowers are the chat followers of one transcript.Images, one per
 // transcript format.
 type chatFollowers struct {
 	claude *transcript.Follower[transcript.ClaudeChat]
 	codex  *transcript.Follower[codexsession.FollowedChat]
 }
 
-func newFollowers(imagesDir string, onLine func()) chatFollowers {
+func newFollowers(images transcript.Images, onLine func()) chatFollowers {
 	return chatFollowers{
-		claude: transcript.NewClaudeChatFollower(imagesDir, onLine),
-		codex:  codexsession.NewChatFollower(imagesDir, hasExecShape, onLine),
+		claude: transcript.NewClaudeChatFollower(images, onLine),
+		codex:  codexsession.NewChatFollower(images, hasExecShape, onLine),
 	}
 }
 
-func (c *Chat) followersFor(imagesDir string) chatFollowers {
-	return c.followers.Get(imagesDir, c.clock, func() chatFollowers {
-		return newFollowers(imagesDir, c.reads.chatLine)
+func (c *Chat) followersFor(images transcript.Images) chatFollowers {
+	return c.followers.Get(images.Dir+"\x00"+images.Conversation, c.clock, func() chatFollowers {
+		return newFollowers(images, c.reads.chatLine)
 	})
 }
 

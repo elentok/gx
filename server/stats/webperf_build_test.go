@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 	"github.com/elentok/gx/webperf"
 )
 
@@ -15,9 +15,9 @@ func inBuild(id, version string, s webperf.Sample) webperf.Sample {
 	return s
 }
 
-func whySlow(t *testing.T, rows []wire.StatsWebPerfWhySlow, metric string) wire.StatsWebPerfWhySlow {
+func whySlow(t *testing.T, rows []statspage.StatsWebPerfWhySlow, metric string) statspage.StatsWebPerfWhySlow {
 	t.Helper()
-	i := slices.IndexFunc(rows, func(r wire.StatsWebPerfWhySlow) bool { return r.Metric == metric })
+	i := slices.IndexFunc(rows, func(r statspage.StatsWebPerfWhySlow) bool { return r.Metric == metric })
 	if i < 0 {
 		t.Fatalf("no %s row in %+v", metric, rows)
 	}
@@ -169,7 +169,7 @@ func TestStats_WebPerformancePoorINPCoversBothTabsAndAllBuilds(t *testing.T) {
 	ptrVal(t, "input delay", p.InputDelayP75, 10)
 	ptrVal(t, "processing", p.ProcessingP75, 200)
 	ptrVal(t, "presentation", p.PresentationDelayP75, 30)
-	want := []wire.StatsWebPerfAction{{Action: "save", Count: 4}, {Action: "open", Count: 3}, {Action: "alpha", Count: 2}}
+	want := []statspage.StatsWebPerfAction{{Action: "save", Count: 4}, {Action: "open", Count: 3}, {Action: "alpha", Count: 2}}
 	if !slices.Equal(p.TopActions, want) {
 		t.Errorf("top actions = %+v, want %+v (ties by name)", p.TopActions, want)
 	}

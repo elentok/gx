@@ -331,7 +331,9 @@ test("Remove asks to stop and remove a live chat, only remove an exited one, the
     { onRemoved },
   )
   act(() => a.act1("remove").run())
-  expect(currentConfirm()?.body.lines[0]).toContain("Stop and remove Live")
+  expect(currentConfirm()?.body.lines[0]).toBe(
+    "Stop and remove Live? You can restore it later from Closed chats.",
+  )
   act(() => currentConfirm()?.onConfirm())
   await waitFor(() => expect(onRemoved).toHaveBeenCalled())
   expect(remove).toHaveBeenCalledWith({ id: "c1", state: rowToken(live) })
@@ -340,12 +342,15 @@ test("Remove asks to stop and remove a live chat, only remove an exited one, the
   const done = session("c2", "p", { name: "Done", status: { state: "exited" } })
   const b = setup({ kind: "chat", key: "c2", name: "Done", session: done })
   act(() => b.act1("remove").run())
-  expect(currentConfirm()?.body.lines[0]).toBe("Remove Done? Its chat is deleted.")
+  expect(currentConfirm()?.body.lines[0]).toBe(
+    "Remove Done? You can restore it later from Closed chats.",
+  )
   closeConfirm()
   const fix = session("c3", "p", { name: "Fixer", status: { state: "exited" } })
   const c = setup({ kind: "chat", key: "c3", name: "Fixer", session: fix, agent: "fix" })
   act(() => c.act1("remove").run())
   expect(currentConfirm()?.body.lines[0]).toBe("Remove Fixer? Its agent is deleted.")
+  expect(currentConfirm()?.mockPart).toBeUndefined()
 })
 
 test("Remove on an empty draft or chat draft deletes at once; a full or unreadable one asks", async () => {

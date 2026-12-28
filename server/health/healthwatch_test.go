@@ -8,6 +8,7 @@ import (
 
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/diskrig"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/syshealth"
 	"github.com/elentok/gx/testutil"
@@ -101,7 +102,7 @@ func TestHealth_LevelChangePublishesOneEvent(t *testing.T) {
 	fake.SetMem(30)
 	healthWhen(t, h, "memory level 1", func(v wire.Health) bool { return v.Memory.Level == 1 })
 	waitReads(t, fake, fake.Reads()+syshealth.AverageWindow)
-	if n := servertest.HealthEvents(ch); n != 1 {
+	if n := diskrig.HealthEvents(ch); n != 1 {
 		t.Fatalf("health events = %d, want 1", n)
 	}
 }
@@ -125,7 +126,7 @@ func TestHealth_MovementWithinAStepPublishesNoEvent(t *testing.T) {
 		fake.SetMem(float64(10 + 4*(i%2)))
 		waitReads(t, fake, fake.Reads()+1)
 	}
-	if n := servertest.HealthEvents(ch); n != 0 {
+	if n := diskrig.HealthEvents(ch); n != 0 {
 		t.Fatalf("health events = %d, want 0", n)
 	}
 }

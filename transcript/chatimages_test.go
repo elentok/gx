@@ -1,6 +1,7 @@
 package transcript
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -135,5 +136,34 @@ func TestReadChat_ImageBeforeCompactBoundaryKeepsItsImages(t *testing.T) {
 	)
 	if len(msgs) != 2 || msgs[0].Images[0].ID != "aa11aa11" || msgs[1].Kind != ChatKindCompacted {
 		t.Fatalf("msgs = %+v", msgs)
+	}
+}
+
+func TestReadChat_FallbackServesTheImageFromTheConversation(t *testing.T) {
+	dir := t.TempDir()
+	saved := savedFile(t, dir, "img-1-aa11aa11.png")
+	lines := []string{
+		imageUserLine("p", "[Image #1] [Image #2] hi", 2),
+		imageMetaLine("p", saved, filepath.Join(dir, "img-2-bb22bb22.png")),
+	}
+	all := strings.Join(lines, "\n") + "\n"
+	msgs, err := ReadChatImages(strings.NewReader(all), Images{Dir: dir, Conversation: "c1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	images := msgs[0].Images
+	if images[0] != SavedImage(saved, dir) {
+		t.Errorf("saved copy = %+v, want it to win", images[0])
+	}
+	conversation, message, pos, ok := ParseConversationImageID(images[1].ID)
+	if !ok || conversation != "c1" || images[1].Placeholder {
+		t.Fatalf("gone copy = %+v, want a conversation image", images[1])
+	}
+	data, ok, err := ConversationImage(strings.NewReader(all), message, pos)
+	if err != nil || !ok || !bytes.Equal(data, []byte{0, 0, 0}) {
+		t.Errorf("ConversationImage = %v, %v, %v, want the line's bytes", data, ok, err)
+	}
+	if _, ok, _ := ConversationImage(strings.NewReader(all), message, 2); ok {
+		t.Error("ConversationImage found an image past the last one")
 	}
 }

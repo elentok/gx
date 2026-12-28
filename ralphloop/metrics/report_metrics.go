@@ -49,6 +49,7 @@ type sessionKey struct {
 	agent     agent.AgentKind
 	cwd       string
 	sessionID string
+	anyFolder bool
 }
 
 // SessionHomes are the directories session transcripts are read from. An
@@ -174,6 +175,9 @@ type SessionRef struct {
 	Agent     agent.AgentKind
 	Cwd       string
 	SessionID string
+	// AnyFolder finds the session by id when Cwd has none: a plain chat can be
+	// continued from another folder. The Queue leaves it off.
+	AnyFolder bool
 }
 
 // SessionsTotals sums the total tokens and cost of every session in refs, read
@@ -182,7 +186,7 @@ type SessionRef struct {
 // and the cost of its requests, without its subagents.
 func SessionsTotals(homes SessionHomes, refs []SessionRef) (tokens int64, cost float64, err error) {
 	sum, err := sumSessions(refs, errTranscriptNotFound, func(ref SessionRef) (sessionStats, agent.AgentKind, bool, error) {
-		stats, err := readAgentSessionStats(homes, sessionKey{agent: ref.Agent, cwd: ref.Cwd, sessionID: ref.SessionID})
+		stats, err := readAgentSessionStats(homes, sessionKey{agent: ref.Agent, cwd: ref.Cwd, sessionID: ref.SessionID, anyFolder: ref.AnyFolder})
 		return stats, ref.Agent, stats.ok, err
 	})
 	return sum.tokens, sum.cost, err
@@ -276,12 +280,19 @@ func SessionCost(home, cwd, sessionID string) (cost float64, ok bool, err error)
 // it as not found.
 func readAgentSessionStats(homes SessionHomes, key sessionKey) (sessionStats, error) {
 	if key.agent != agent.AgentCodex {
+		if key.anyFolder && homes.Claude != "" && key.sessionID != "" {
+			return readTranscriptStats(transcript.Resolve(transcript.PathIn(homes.Claude, key.cwd, key.sessionID)))
+		}
 		return readSessionStats(homes.Claude, key.cwd, key.sessionID)
 	}
 	if homes.Codex == "" {
 		return sessionStats{}, nil
 	}
-	stats, ok, err := codexsession.ReadStatsIn(homes.Codex, key.cwd, key.sessionID)
+	read := codexsession.ReadStatsIn
+	if key.anyFolder {
+		read = codexsession.ReadChatStatsIn
+	}
+	stats, ok, err := read(homes.Codex, key.cwd, key.sessionID)
 	if err != nil || !ok {
 		return sessionStats{}, err
 	}

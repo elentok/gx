@@ -144,21 +144,12 @@ func (p *Store) DeleteImages(sessionDir string, ids []string) error {
 	return nil
 }
 
-// ImageServeHandler serves GET /v1/sessions/images?session=<id>&id=<image>.
-// Any miss, in the session or the image, is a 404.
+// ImageServeHandler serves GET /v1/sessions/images?session=<id>&id=<image>,
+// where session may also be a closed chat's id. Any miss, in the owner or the
+// image, is a 404.
 func (p *Store) ImageServeHandler(w http.ResponseWriter, r *http.Request) {
-	dir, _, res, err := p.sessions.SessionDir(r.URL.Query().Get("session"))
-	if res.Refused || err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	path, ok := findImage(dir, r.URL.Query().Get("id"))
+	data, ok := sessions.ChatImage(p.sessions, r.URL.Query().Get("session"), r.URL.Query().Get("id"))
 	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
 		http.NotFound(w, r)
 		return
 	}

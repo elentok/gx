@@ -24,6 +24,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/server/wire/spendlimit"
+	"github.com/elentok/gx/server/wire/statspage"
 	"github.com/elentok/gx/server/wire/statsspend"
 )
 
@@ -399,7 +400,7 @@ func TestServerStats_JSONHoldsClaudeUsageLikeTheEndpoint(t *testing.T) {
 		if err := execute(t, args, d); err != nil {
 			t.Fatalf("%v: %v", args, err)
 		}
-		var got wire.Stats
+		var got statspage.Stats
 		if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 			t.Fatal(err)
 		}
@@ -486,8 +487,8 @@ func TestServerStatsPins_PrintsThePinsInOrder(t *testing.T) {
 }
 
 func TestServerStats_JSONHoldsLimitBurnSeries(t *testing.T) {
-	s := wire.Stats{LimitBurn: wire.StatsLimitBurns{
-		ClaudeWeekly: wire.StatsLimitBurn{
+	s := statspage.Stats{LimitBurn: statspage.StatsLimitBurns{
+		ClaudeWeekly: statspage.StatsLimitBurn{
 			Days:     []wire.LimitBurnDay{{Date: "2026-11-01", Burn: 7}},
 			Sum:      7,
 			Forecast: &wire.LimitForecast{Status: wire.LimitForecastProjected, Pace: 7},
@@ -506,7 +507,7 @@ func TestServerStats_JSONHoldsLimitBurnSeries(t *testing.T) {
 
 func TestServerStats_JSONHoldsClaudeSpend(t *testing.T) {
 	avg := 4.5
-	s := wire.Stats{ClaudeSpend: spendlimit.StatsSpend{
+	s := statspage.Stats{ClaudeSpend: spendlimit.StatsSpend{
 		HasSamples: true, Currency: "$", WeekAverage: &avg,
 		Days:  []spendlimit.StatsSpendDay{{Date: "2026-11-01", Amount: 4.5}},
 		Limit: &spendlimit.SpendLimit{Used: 40, Limit: 100},
@@ -524,7 +525,7 @@ func TestServerStats_JSONHoldsClaudeSpend(t *testing.T) {
 
 func TestServerStats_TextAndJSONCarryLaunch(t *testing.T) {
 	med, share := int64(12500), 0.75
-	s := wire.Stats{Launch: wire.StatsLaunch{Count: 4, MedianMs: &med, ShareUnderTgt: &share, TargetMs: 15000}}
+	s := statspage.Stats{Launch: statspage.StatsLaunch{Count: 4, MedianMs: &med, ShareUnderTgt: &share, TargetMs: 15000}}
 	var text bytes.Buffer
 	if err := printStats(&text, s, false); err != nil {
 		t.Fatal(err)
@@ -546,9 +547,9 @@ func TestServerStats_TextAndJSONCarryLaunch(t *testing.T) {
 }
 
 func TestServerStats_JSONHoldsGrillingSeries(t *testing.T) {
-	s := wire.Stats{Grilling: wire.StatsGrilling{
-		Words:     []wire.StatsAmount{{Value: 12}},
-		Questions: []wire.StatsAmount{{NoData: true}},
+	s := statspage.Stats{Grilling: statspage.StatsGrilling{
+		Words:     []statspage.StatsAmount{{Value: 12}},
+		Questions: []statspage.StatsAmount{{NoData: true}},
 	}}
 	var buf bytes.Buffer
 	if err := cmdbase.EncodeProvenance(&buf, s, cmdbase.ViaServer, cmdbase.CallerActor(func() (string, error) { return "", nil })); err != nil {
@@ -574,18 +575,18 @@ func TestServerStats_TextEndsWithWebPerformanceBlock(t *testing.T) {
 	// A two-week window early in the week holds fewer than 14 days.
 	days := []string{"d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8", "d9"}
 	zeros := make([]int, len(days))
-	s := wire.Stats{Range: 14, Days: days, Throughput: wire.StatsThroughput{
+	s := statspage.Stats{Range: 14, Days: days, Throughput: statspage.StatsThroughput{
 		TicketsMerged: zeros, EpicsMerged: zeros, DesignsCompleted: zeros,
 	}}
-	s.WebPerformance.HardLoads = []wire.StatsWebPerfCard{
+	s.WebPerformance.HardLoads = []statspage.StatsWebPerfCard{
 		{Metric: "lcp", Count: 40, P75: f64(2100), Status: "good", ChangePct: f64(-5)},
 		{Metric: "cls", Count: 40, P75: f64(0.12), Status: "needs-improvement"},
 	}
-	s.WebPerformance.RouteChanges = []wire.StatsWebPerfCard{
+	s.WebPerformance.RouteChanges = []statspage.StatsWebPerfCard{
 		{Metric: "route_ready", Count: 9, P75: f64(300)},
 	}
-	s.WebPerformance.BuildStrip = &wire.StatsWebPerfBuildStrip{
-		Current:      wire.StatsWebPerfBuild{BuildID: "b2", WebVersion: "1.1"},
+	s.WebPerformance.BuildStrip = &statspage.StatsWebPerfBuildStrip{
+		Current:      statspage.StatsWebPerfBuild{BuildID: "b2", WebVersion: "1.1"},
 		LCPChangePct: f64(12.5),
 	}
 	var buf bytes.Buffer
@@ -610,7 +611,7 @@ func TestServerStats_TextEndsWithWebPerformanceBlock(t *testing.T) {
 
 func TestServerStats_NoWebPerformanceSamplesIsOneLine(t *testing.T) {
 	var buf bytes.Buffer
-	if err := printStats(&buf, wire.Stats{}, false); err != nil {
+	if err := printStats(&buf, statspage.Stats{}, false); err != nil {
 		t.Fatal(err)
 	}
 	out := buf.String()

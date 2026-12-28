@@ -19,6 +19,7 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/elentok/gx/testutil/agentfake/claudesettings"
 	"github.com/elentok/gx/testutil/agentfake/judgeplay"
+	"github.com/elentok/gx/transcript"
 )
 
 // outageTurns parses TUIClassifierOutageEnv: a count of failing turns, 0 when unset or bad.
@@ -328,7 +329,7 @@ func runTUIClaude() (int, error) {
 		started:    now,
 		pidPath:    PidPathFor(home, os.Getpid()),
 		ctlPath:    ctlPath,
-		transcript: TUITranscriptPath(home, cwd, opts.sessionID),
+		transcript: transcript.Resolve(TUITranscriptPath(home, cwd, opts.sessionID)),
 		pid: PidFile{
 			Pid:        os.Getpid(),
 			SessionID:  opts.sessionID,

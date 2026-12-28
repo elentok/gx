@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 )
 
 // novDays is the day labels from..to of November 2026.
@@ -36,14 +37,14 @@ func TestNewStatsWindow_TwoWeeksStartsOnLastWeeksSunday(t *testing.T) {
 		{"saturday", 12, 5, saturday, nil},
 	} {
 		now := time.Date(2026, time.Month(tc.month), tc.day, 12, 0, 0, 0, time.Local)
-		w := NewStatsWindow(wire.StatsRangeTwoWeeks, now)
+		w := NewStatsWindow(statspage.StatsRangeTwoWeeks, now)
 		if got := w.Labels(); !slices.Equal(got, tc.days) {
 			t.Errorf("%s: days = %v, want %v", tc.name, got, tc.days)
 		}
 		if got := w.ComingLabels(); !slices.Equal(got, tc.coming) {
 			t.Errorf("%s: coming = %v, want %v", tc.name, got, tc.coming)
 		}
-		for _, n := range []int{wire.StatsRangeMonth, wire.StatsRangeQuarter} {
+		for _, n := range []int{statspage.StatsRangeMonth, statspage.StatsRangeQuarter} {
 			w := NewStatsWindow(n, now)
 			if len(w.Days) != n || w.Labels()[n-1] != now.Format(StatsDayLayout) || w.ComingLabels() != nil {
 				t.Errorf("%s range %d: %d days ending %s, coming %v", tc.name, n, len(w.Days), w.Labels()[len(w.Days)-1], w.ComingLabels())
@@ -61,7 +62,7 @@ func TestBuildLimitBurn_ForecastIgnoresTheRange(t *testing.T) {
 	for _, day := range []int{29, 31, 35} { // Sunday, Tuesday, Saturday
 		now := time.Date(2026, 11, day, 12, 0, 0, 0, time.Local)
 		var first *wire.LimitForecast
-		for _, n := range []int{wire.StatsRangeTwoWeeks, wire.StatsRangeMonth, wire.StatsRangeQuarter} {
+		for _, n := range []int{statspage.StatsRangeTwoWeeks, statspage.StatsRangeMonth, statspage.StatsRangeQuarter} {
 			win := NewStatsWindow(n, now)
 			got := buildLimitBurn(samples, &samples[len(samples)-1], win, now)
 			if len(got.Days) != len(win.Days) {

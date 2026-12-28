@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/spec/chatprogress"
 	"github.com/elentok/gx/testutil/gxfixture/spec/epicdiff"
 	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
+	"github.com/elentok/gx/testutil/gxfixture/spec/oneoffspage"
 	"github.com/elentok/gx/testutil/gxfixture/spec/slicepages"
 	"github.com/elentok/gx/testutil/gxfixture/spendlimitseed"
 )
@@ -38,7 +39,7 @@ func checkShape(sc scenario, shape string) (string, error) {
 	case sc.SchedulesShaped:
 		def, names = "list", spec.SchedulesShapes
 	case sc.OneOffsPageShaped:
-		def, names = spec.OneOffsPageShapes[0], spec.OneOffsPageShapes
+		def, names = oneoffspage.OneOffsPageShapes[0], oneoffspage.OneOffsPageShapes
 	case sc.JudgeShaped:
 		def, names = judgeseed.Shapes[0], judgeseed.Shapes
 	case sc.RestShaped:

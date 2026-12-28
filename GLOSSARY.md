@@ -415,7 +415,11 @@ conversation, in the same dir, keeping the same session (name, Unread, Actionabl
 by hand with the Restore button. The key `agents.restore-sessions-on-start` (off by default; the old
 `resume-on-start` key is a hidden alias) makes gx restore the sessions that were live, once, on server start. Not
 **Resume**, which only lifts a pause, and not Claude's `--resume` flag, which a claim uses to reuse
-an agent's last session. _Avoid_: relaunch, resume, restart (sounds like a fresh conversation).
+an agent's last session. A removed chat can be restored too: that makes a new session of the same
+chat, with the settings saved when it was removed. A person's Restore of a plain chat continues the
+last conversation that still has a file, and opens a session the chat or that conversation already
+has.
+_Avoid_: relaunch, resume, restart (sounds like a fresh conversation).
 
 **Session ticket** — the map epic or map ticket an interactive session was started from. Set once,
 when the session is created, and shown with the session. It never changes the ticket's status: the
@@ -1517,6 +1521,10 @@ The web UI calls it "Chat" and "Chats". The Slack/Telegram **Chat** (see Notific
 the other meaning. In the web UI the plain-agent-session meaning wins; the notification surface is
 never called Chat there. A chat is a member of a workspace, keyed by its session label.
 _Avoid_: using "chat" for a Design session or a Queue agent
+
+**Closed chat** — a **Chat session** that no longer runs because it was removed or stopped. A removed
+one has left the sidebar; a stopped one is still there as Exited. _Avoid_: archived chat (only an
+epic is archived), deleted chat, old chat.
 
 **Small task** — a change the Person asks for in a **Chat session**, which the Agent delivers to
 trunk (merge or PR) from that one chat, in its own worktree, with no **Design**. It has no spec,

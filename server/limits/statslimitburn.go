@@ -4,23 +4,24 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 )
 
-func newStatsLimitBurn(n int) wire.StatsLimitBurn {
-	return wire.StatsLimitBurn{Days: make([]wire.LimitBurnDay, n)}
+func newStatsLimitBurn(n int) statspage.StatsLimitBurn {
+	return statspage.StatsLimitBurn{Days: make([]wire.LimitBurnDay, n)}
 }
 
 // NewStatsLimitBurns is the all-zero burn of every limit over n days.
-func NewStatsLimitBurns(n int) wire.StatsLimitBurns {
-	return wire.StatsLimitBurns{
+func NewStatsLimitBurns(n int) statspage.StatsLimitBurns {
+	return statspage.StatsLimitBurns{
 		Claude5h: newStatsLimitBurn(n), ClaudeWeekly: newStatsLimitBurn(n),
 		Codex5h: newStatsLimitBurn(n), CodexWeekly: newStatsLimitBurn(n),
 	}
 }
 
 // buildLimitBurn adds a forecast from forecastFrom when it is non-nil.
-func buildLimitBurn(samples []wire.LimitSample, forecastFrom *wire.LimitSample, win StatsWindow, now time.Time) wire.StatsLimitBurn {
-	out := wire.StatsLimitBurn{Days: limitBurnDays(samples, win)}
+func buildLimitBurn(samples []wire.LimitSample, forecastFrom *wire.LimitSample, win StatsWindow, now time.Time) statspage.StatsLimitBurn {
+	out := statspage.StatsLimitBurn{Days: limitBurnDays(samples, win)}
 	for _, sample := range samples {
 		at := time.Unix(sample.ReceivedAt, 0)
 		bucket := win.Bucket(at)
@@ -29,7 +30,7 @@ func buildLimitBurn(samples []wire.LimitSample, forecastFrom *wire.LimitSample, 
 		}
 		start := win.Days[bucket]
 		length := start.AddDate(0, 0, 1).Sub(start)
-		out.Readings = append(out.Readings, wire.StatsQuotaReading{
+		out.Readings = append(out.Readings, statspage.StatsQuotaReading{
 			DayOffset:      float64(bucket) + float64(at.Sub(start))/float64(length),
 			UsedPercentage: sample.UsedPercentage,
 		})
@@ -56,8 +57,8 @@ func buildLimitBurn(samples []wire.LimitSample, forecastFrom *wire.LimitSample, 
 }
 
 // BurnStats is the burn of each limit over the window; now drives the forecast.
-func (l *Limits) BurnStats(win StatsWindow, now time.Time) wire.StatsLimitBurns {
-	build := func(id string, forecastFrom *wire.LimitSample) wire.StatsLimitBurn {
+func (l *Limits) BurnStats(win StatsWindow, now time.Time) statspage.StatsLimitBurns {
+	build := func(id string, forecastFrom *wire.LimitSample) statspage.StatsLimitBurn {
 		return buildLimitBurn(l.history.Samples(id), forecastFrom, win, now)
 	}
 	// The menu forecasts Claude weekly from the live window when no sample is
@@ -72,7 +73,7 @@ func (l *Limits) BurnStats(win StatsWindow, now time.Time) wire.StatsLimitBurns 
 	if s, ok := l.history.Latest(wire.LimitIDCodexWeekly); ok {
 		codexWeekly = &s
 	}
-	return wire.StatsLimitBurns{
+	return statspage.StatsLimitBurns{
 		Claude5h:     build(wire.LimitIDClaude5h, nil),
 		ClaudeWeekly: build(wire.LimitIDClaudeWeekly, claudeWeekly),
 		Codex5h:      build(wire.LimitIDCodex5h, nil),

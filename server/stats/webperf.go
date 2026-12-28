@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/limits"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 	"github.com/elentok/gx/webperf"
 )
 
@@ -130,7 +130,7 @@ func dayLabels(first time.Time, offset, n int) []string {
 	return out
 }
 
-func buildWebPerformance(src WebPerf, win limits.StatsWindow, includeDev bool) (wire.StatsWebPerformance, error) {
+func buildWebPerformance(src WebPerf, win limits.StatsWindow, includeDev bool) (statspage.StatsWebPerformance, error) {
 	n := len(win.Days)
 	days := win.Labels()
 	out := newStatsWebPerformance()
@@ -155,11 +155,11 @@ func buildWebPerformance(src WebPerf, win limits.StatsWindow, includeDev bool) (
 		from := len(loaded) - n - win.PrevOffset()
 		prev = perfValues(loaded[from:from+n], includeDev)
 	}
-	cards := func(tab string, metrics []string) []wire.StatsWebPerfCard {
-		out := make([]wire.StatsWebPerfCard, len(metrics))
+	cards := func(tab string, metrics []string) []statspage.StatsWebPerfCard {
+		out := make([]statspage.StatsWebPerfCard, len(metrics))
 		for i, m := range metrics {
 			vals := cur[perfKey{tab, m}]
-			card := wire.StatsWebPerfCard{Metric: m, Count: len(vals), P75: p75(vals)}
+			card := statspage.StatsWebPerfCard{Metric: m, Count: len(vals), P75: p75(vals)}
 			_, card.HasThreshold = cutoffs[m]
 			card.Status = statusOf(m, card.P75, card.Count)
 			card.ChangePct = pctChange(vals, prev[perfKey{tab, m}])
@@ -195,16 +195,16 @@ func buildWebPerformance(src WebPerf, win limits.StatsWindow, includeDev bool) (
 		})
 	}
 	for _, m := range trendMetrics {
-		pts := make([]wire.StatsWebPerfPoint, n)
+		pts := make([]statspage.StatsWebPerfPoint, n)
 		for i, vals := range trend[m] {
-			pts[i] = wire.StatsWebPerfPoint{P75: p75(vals), Count: len(vals)}
+			pts[i] = statspage.StatsWebPerfPoint{P75: p75(vals), Count: len(vals)}
 		}
-		out.Trend = append(out.Trend, wire.StatsWebPerfTrend{Metric: m, Days: pts})
+		out.Trend = append(out.Trend, statspage.StatsWebPerfTrend{Metric: m, Days: pts})
 	}
 	for r, vals := range routes {
-		out.SlowestRoutes = append(out.SlowestRoutes, wire.StatsWebPerfRoute{Route: r, P75: *p75(vals), Count: len(vals)})
+		out.SlowestRoutes = append(out.SlowestRoutes, statspage.StatsWebPerfRoute{Route: r, P75: *p75(vals), Count: len(vals)})
 	}
-	slices.SortFunc(out.SlowestRoutes, func(a, b wire.StatsWebPerfRoute) int {
+	slices.SortFunc(out.SlowestRoutes, func(a, b statspage.StatsWebPerfRoute) int {
 		return cmp.Or(cmp.Compare(b.P75, a.P75), cmp.Compare(a.Route, b.Route))
 	})
 	out.SlowestRoutes = out.SlowestRoutes[:min(len(out.SlowestRoutes), slowestRoutes)]
@@ -215,10 +215,10 @@ func buildWebPerformance(src WebPerf, win limits.StatsWindow, includeDev bool) (
 
 // newStatsWebPerformance is the empty section: every list is empty, not nil,
 // so it encodes as [].
-func newStatsWebPerformance() wire.StatsWebPerformance {
-	return wire.StatsWebPerformance{
-		HardLoads: []wire.StatsWebPerfCard{}, RouteChanges: []wire.StatsWebPerfCard{},
-		Trend: []wire.StatsWebPerfTrend{}, SlowestRoutes: []wire.StatsWebPerfRoute{},
-		WhySlow: []wire.StatsWebPerfWhySlow{}, PoorINP: wire.StatsWebPerfPoorINP{TopActions: []wire.StatsWebPerfAction{}},
+func newStatsWebPerformance() statspage.StatsWebPerformance {
+	return statspage.StatsWebPerformance{
+		HardLoads: []statspage.StatsWebPerfCard{}, RouteChanges: []statspage.StatsWebPerfCard{},
+		Trend: []statspage.StatsWebPerfTrend{}, SlowestRoutes: []statspage.StatsWebPerfRoute{},
+		WhySlow: []statspage.StatsWebPerfWhySlow{}, PoorINP: statspage.StatsWebPerfPoorINP{TopActions: []statspage.StatsWebPerfAction{}},
 	}
 }

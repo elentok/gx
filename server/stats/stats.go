@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/wire"
 	spendwire "github.com/elentok/gx/server/wire/spendlimit"
+	"github.com/elentok/gx/server/wire/statspage"
 	"github.com/elentok/gx/tickets/ticketmigrate"
 	"github.com/elentok/gx/tokenledger"
 )
@@ -24,7 +25,7 @@ type Ledger interface {
 
 // Burns gives the limit-burn series and the Claude spend block.
 type Burns interface {
-	BurnStats(win limits.StatsWindow, now time.Time) wire.StatsLimitBurns
+	BurnStats(win limits.StatsWindow, now time.Time) statspage.StatsLimitBurns
 	SpendStats(win limits.StatsWindow, now time.Time) spendwire.StatsSpend
 }
 
@@ -68,10 +69,10 @@ func New(d Deps) *Stats {
 	return &Stats{Deps: d, epics: epics, namer: newNameResolver(epics, d)}
 }
 
-var statsRanges = []int{wire.StatsRangeTwoWeeks, wire.StatsRangeMonth, wire.StatsRangeQuarter}
+var statsRanges = []int{statspage.StatsRangeTwoWeeks, statspage.StatsRangeMonth, statspage.StatsRangeQuarter}
 
 func (s *Stats) read(w http.ResponseWriter, r *http.Request) {
-	n := wire.StatsDefaultRange
+	n := statspage.StatsDefaultRange
 	if raw := r.URL.Query().Get("range"); raw != "" {
 		var err error
 		if n, err = strconv.Atoi(raw); err != nil || !slices.Contains(statsRanges, n) {

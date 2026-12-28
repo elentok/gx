@@ -278,6 +278,9 @@ func (f sessionSeeder) settleSession(s sessionSpec, id string) error {
 		}); err != nil {
 			return err
 		}
+		if err := f.closeChat(id, s); err != nil {
+			return err
+		}
 	}
 	if s.Failure != "" {
 		if err := f.waitFor(id, "failure "+s.Failure, func(si wire.SessionInfo, _ wire.SessionChatResponse) bool {

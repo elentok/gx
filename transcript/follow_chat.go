@@ -8,11 +8,11 @@ type ClaudeChat struct {
 	InFlight []InFlightTool
 }
 
-// NewClaudeChatFollower follows Claude transcripts whose pasted images are saved
-// in imagesDir. onLine, when set, is called for each line parsed.
-func NewClaudeChatFollower(imagesDir string, onLine func()) *Follower[ClaudeChat] {
+// NewClaudeChatFollower follows Claude transcripts whose pasted images are
+// found as images says. onLine, when set, is called for each line parsed.
+func NewClaudeChatFollower(images Images, onLine func()) *Follower[ClaudeChat] {
 	return NewFollower(func() FollowState[ClaudeChat] {
-		return &claudeChatState{chat: newChatParser(imagesDir, false), tasks: newTaskScanner(false), onLine: onLine}
+		return &claudeChatState{chat: newChatParser(images, false), tasks: newTaskScanner(false), onLine: onLine}
 	})
 }
 

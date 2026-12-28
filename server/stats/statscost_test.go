@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/limits"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 	"github.com/elentok/gx/spendstore"
 	"github.com/elentok/gx/tokenledger"
 )
@@ -26,7 +26,7 @@ type fakeClaude []tokenledger.ClaudeDay
 func (f fakeClaude) Range(from, to string) ([]tokenledger.ClaudeDay, error) { return f, nil }
 
 func TestBuildClaudeUsage(t *testing.T) {
-	win := limits.NewStatsWindow(wire.StatsRangeMonth, time.Date(2026, 12, 12, 9, 0, 0, 0, time.Local))
+	win := limits.NewStatsWindow(statspage.StatsRangeMonth, time.Date(2026, 12, 12, 9, 0, 0, 0, time.Local))
 	days := win.Labels()
 	b := func(project, group, reason string, out int64, dollars float64) tokenledger.ClaudeBucket {
 		return tokenledger.ClaudeBucket{Project: project, Group: group, Reason: reason, Output: out, Dollars: dollars}
@@ -84,7 +84,7 @@ func TestBuildClaudeUsage_ReadsTheSpendStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	win := limits.NewStatsWindow(wire.StatsRangeMonth, time.Date(2026, 12, 12, 9, 0, 0, 0, time.Local))
+	win := limits.NewStatsWindow(statspage.StatsRangeMonth, time.Date(2026, 12, 12, 9, 0, 0, 0, time.Local))
 	days := win.Labels()
 	add := func(id, day, project, group string, out int64, dollars float64) {
 		t.Helper()
@@ -137,7 +137,7 @@ func TestBuildClaudeUsage_ReadsTheSpendStore(t *testing.T) {
 
 func TestSpendRead_RefusesAWindowWithADifferentSpan(t *testing.T) {
 	now := time.Date(2026, 12, 12, 9, 0, 0, 0, time.Local)
-	month := limits.NewStatsWindow(wire.StatsRangeMonth, now)
+	month := limits.NewStatsWindow(statspage.StatsRangeMonth, now)
 	sp, err := readSpend(t.TempDir(), month)
 	if err != nil {
 		t.Fatal(err)

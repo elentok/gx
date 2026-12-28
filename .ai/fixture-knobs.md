@@ -158,7 +158,7 @@ Each entry says what a shape seeds and where it is defined.
 - `one-offs-page`
   - Seeds: One-offs in every status, old ones for the first age-out sweep, an old Schedule's runs
   - Shapes: `full` (default), `empty`
-  - Defined in: `spec/oneoffspage.go`
+  - Defined in: `spec/oneoffspage/`
 - `env-vars`
   - Seeds: global and `web-app` `agents.env` lists, `web-app` epics (build and clash per harness,
     spare), an `other-app` epic, a Codex login; nothing queued
@@ -285,7 +285,7 @@ Scenarios with their own outputs:
 
 - `cache-gate`, `cache-gate-custom` (`catalog/cachegate.go`) output `gate_dir`:
   fake `go` and `ps` in `bin/` (first on PATH), `go-hold` holds a fake build, `go-clean.log`
-- `pr-flow-draft-ci-running`, `pr-flow-fixing`, `pr-flow-ready` (`spec/prflow.go`, `fakegh.go`)
+- `pr-flow-draft-ci-running`, `pr-flow-fixing`, `pr-flow-ready` (`spec/prflow.go`, `fakegh/`)
   seed epic `ticket-search` with PR 412 in a `pr`-delivery project;
   `gh` is `testutil/ghfake` (first on PATH, `--fakegh` overrides), `origin` a bare repo.
   `pr-flow-ci-failing`, `pr-flow-merge-blocked`, `pr-flow-awaiting`, `pr-flow-merge-project`

@@ -1,4 +1,5 @@
-package servertest
+// Package diskrig is a test server whose disks are faked.
+package diskrig
 
 import (
 	"context"
@@ -16,6 +17,7 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/server"
+	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -24,15 +26,12 @@ const (
 	GB = 1_000_000_000
 	// DiskInterval is the watcher's poll interval in a DiskRig.
 	DiskInterval = 10 * time.Millisecond
-	// FlushInterval stands in for the chat batcher's 6s tick in tests that
-	// count sends but never assert two notices share one batch.
-	FlushInterval = 100 * time.Millisecond
 )
 
 // DiskRig is a server whose projects are watched by a fake free-space source.
 type DiskRig struct {
-	H     *Harness
-	Disks *FakeDisks
+	H     *servertest.Harness
+	Disks *servertest.FakeDisks
 	Store string
 	// WarnBodies are the chat bodies of the warn notices sent so far.
 	WarnBodies func() []string
@@ -50,7 +49,7 @@ func StartDiskRig(t *testing.T, projects map[string]string, warn config.ByteSize
 		if err := os.MkdirAll(filepath.Join(store, name), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := WriteProjectRepo(store, name, repo, ""); err != nil {
+		if err := servertest.WriteProjectRepo(store, name, repo, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -63,7 +62,7 @@ func StartDiskRig(t *testing.T, projects map[string]string, warn config.ByteSize
 		mu.Unlock()
 	}))
 	t.Cleanup(chat.Close)
-	rig := &DiskRig{Disks: &FakeDisks{}, Store: store}
+	rig := &DiskRig{Disks: &servertest.FakeDisks{}, Store: store}
 	rig.WarnBodies = func() []string {
 		mu.Lock()
 		defer mu.Unlock()
@@ -79,9 +78,9 @@ func StartDiskRig(t *testing.T, projects map[string]string, warn config.ByteSize
 		c.FreeSpace = rig.Disks.Read
 		c.DiskPollInterval = DiskInterval
 		c.DiskSpace = config.DiskSpaceConfig{WarnBelow: warn, CleanBelow: 10 * GB}
-		c.Chat = notify.ServerChatConfig{SlackWebhookURL: chat.URL, GateStatePath: filepath.Join(t.TempDir(), "gate.json"), FlushInterval: FlushInterval}
+		c.Chat = notify.ServerChatConfig{SlackWebhookURL: chat.URL, GateStatePath: filepath.Join(t.TempDir(), "gate.json"), FlushInterval: servertest.FlushInterval}
 	}}, opts...)
-	rig.H = StartWithStore(t, store, all...)
+	rig.H = servertest.StartWithStore(t, store, all...)
 	return rig
 }
 
@@ -89,7 +88,7 @@ func StartDiskRig(t *testing.T, projects map[string]string, warn config.ByteSize
 func (r *DiskRig) DisksWhen(t *testing.T, what string, pred func([]wire.DiskStatus) bool) []wire.DiskStatus {
 	t.Helper()
 	var last []wire.DiskStatus
-	WaitFor(t, 10*time.Second, "snapshot disks "+what, func() bool {
+	servertest.WaitFor(t, 10*time.Second, "snapshot disks "+what, func() bool {
 		snap, err := r.H.Client.Snapshot(context.Background())
 		if err != nil {
 			t.Fatal(err)
@@ -103,7 +102,7 @@ func (r *DiskRig) DisksWhen(t *testing.T, what string, pred func([]wire.DiskStat
 // WaitNotices waits until n warn notices were sent.
 func (r *DiskRig) WaitNotices(t *testing.T, n int) {
 	t.Helper()
-	WaitFor(t, 10*time.Second, fmt.Sprintf("%d warn notices", n), func() bool { return r.Notice() >= n })
+	servertest.WaitFor(t, 10*time.Second, fmt.Sprintf("%d warn notices", n), func() bool { return r.Notice() >= n })
 }
 
 // WaitReading waits until the watcher has read the disk id with free bytes, so
@@ -111,7 +110,7 @@ func (r *DiskRig) WaitNotices(t *testing.T, n int) {
 // disk, warned or not.
 func (r *DiskRig) WaitReading(t *testing.T, id string, free uint64) {
 	t.Helper()
-	WaitFor(t, 10*time.Second, fmt.Sprintf("a reading of %s at %d bytes", id, free), func() bool {
+	servertest.WaitFor(t, 10*time.Second, fmt.Sprintf("a reading of %s at %d bytes", id, free), func() bool {
 		rep, err := r.H.Client.Admin.DiskStatus(context.Background())
 		if err != nil {
 			t.Fatal(err)
@@ -149,7 +148,7 @@ func HealthEvents(ch <-chan wire.Event) int {
 func (r *DiskRig) DiskMeterWhen(t *testing.T, what string, pred func(wire.MeterHealth) bool) wire.MeterHealth {
 	t.Helper()
 	var last wire.MeterHealth
-	if !Poll(10*time.Second, func() bool {
+	if !servertest.Poll(10*time.Second, func() bool {
 		snap, err := r.H.Client.Snapshot(context.Background())
 		if err != nil {
 			t.Fatal(err)
@@ -160,10 +159,4 @@ func (r *DiskRig) DiskMeterWhen(t *testing.T, what string, pred func(wire.MeterH
 		t.Fatalf("snapshot disk meter = %+v, want %s", last, what)
 	}
 	return last
-}
-
-// Await is WaitFor with the 15s limit most tests use.
-func Await(t *testing.T, ok func() bool) {
-	t.Helper()
-	WaitFor(t, 15*time.Second, "the condition", ok)
 }

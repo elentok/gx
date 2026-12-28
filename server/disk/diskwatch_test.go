@@ -10,12 +10,13 @@ import (
 
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/diskrig"
 	"github.com/elentok/gx/server/wire"
 )
 
 const (
-	gb           = servertest.GB
-	diskInterval = servertest.DiskInterval
+	gb           = diskrig.GB
+	diskInterval = diskrig.DiskInterval
 )
 
 // quiet is how long a negative check waits for something that must not
@@ -30,7 +31,7 @@ func noDisks(d []wire.DiskStatus) bool { return len(d) == 0 }
 func TestDiskWatch_LowDiskShowsInSnapshotWithNoQueue(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
-	r := servertest.StartDiskRig(t, map[string]string{"proj": repo}, 20*gb)
+	r := diskrig.StartDiskRig(t, map[string]string{"proj": repo}, 20*gb)
 	r.Disks.Put(repo, "d1", "/vol1", 5*gb)
 	got := r.DisksWhen(t, "one warned disk", oneDisk)[0]
 	if got.ID != "d1" || got.Name != "/vol1" || got.FreeBytes != 5*gb || !slices.Equal(got.Projects, []string{"proj"}) {
@@ -42,7 +43,7 @@ func TestDiskWatch_LowDiskShowsInSnapshotWithNoQueue(t *testing.T) {
 func TestDiskWatch_GoCacheDiskAloneNamesTheProject(t *testing.T) {
 	t.Parallel()
 	repo, goCache := t.TempDir(), t.TempDir()
-	r := servertest.StartDiskRig(t, map[string]string{"proj": repo}, 20*gb, func(c *server.Config) {
+	r := diskrig.StartDiskRig(t, map[string]string{"proj": repo}, 20*gb, func(c *server.Config) {
 		c.GoCacheDir = func() (string, error) { return goCache, nil }
 	})
 	r.Disks.Put(goCache, "gc", "/gocache", 1*gb)
@@ -57,7 +58,7 @@ func TestDiskWatch_GoCacheDiskAloneNamesTheProject(t *testing.T) {
 func TestDiskWatch_TwoProjectsOnOneDiskShareEntryAndNotice(t *testing.T) {
 	t.Parallel()
 	a, b := t.TempDir(), t.TempDir()
-	r := servertest.StartDiskRig(t, map[string]string{"a": a, "b": b}, 20*gb)
+	r := diskrig.StartDiskRig(t, map[string]string{"a": a, "b": b}, 20*gb)
 	r.Disks.Put(a, "d1", "/vol1", 5*gb)
 	r.Disks.Put(b, "d1", "/vol1", 5*gb)
 	got := r.DisksWhen(t, "one entry for both projects", func(d []wire.DiskStatus) bool {
@@ -77,7 +78,7 @@ func TestDiskWatch_TwoProjectsOnOneDiskShareEntryAndNotice(t *testing.T) {
 func TestDiskWatch_CrossingSendsNoticeWithDiskAndFreeSpace(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
-	r := servertest.StartDiskRig(t, map[string]string{"proj": repo}, 20*gb)
+	r := diskrig.StartDiskRig(t, map[string]string{"proj": repo}, 20*gb)
 	r.Disks.Put(repo, "d1", "/vol1", 5*gb)
 	r.WaitNotices(t, 1)
 	bodies := r.WarnBodies()
@@ -95,7 +96,7 @@ func TestDiskWatch_CrossingSendsNoticeWithDiskAndFreeSpace(t *testing.T) {
 func TestDiskWatch_HysteresisSendsOneNoticePerDrop(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
-	r := servertest.StartDiskRig(t, map[string]string{"proj": repo}, 20*gb)
+	r := diskrig.StartDiskRig(t, map[string]string{"proj": repo}, 20*gb)
 	r.Disks.Put(repo, "d1", "/vol1", 19*gb)
 	r.DisksWhen(t, "warned", oneDisk)
 	for range 3 {
@@ -119,7 +120,7 @@ func TestDiskWatch_HysteresisSendsOneNoticePerDrop(t *testing.T) {
 func TestDiskWatch_ZeroWarnThresholdSendsNothing(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
-	r := servertest.StartDiskRig(t, map[string]string{"proj": repo}, 0, func(c *server.Config) { c.DiskSpace.CleanBelow = 0 })
+	r := diskrig.StartDiskRig(t, map[string]string{"proj": repo}, 0, func(c *server.Config) { c.DiskSpace.CleanBelow = 0 })
 	r.Disks.Put(repo, "d1", "/vol1", 1)
 	time.Sleep(quiet) // negative wait: no disk is ever marked
 	if d := r.DisksWhen(t, "no disks", noDisks); len(d) != 0 || r.Notice() != 0 {
@@ -132,7 +133,7 @@ func TestDiskWatch_ReloadAppliesAtNextReading(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
 	cfgPath := filepath.Join(t.TempDir(), "config.json")
-	r := servertest.StartDiskRig(t, map[string]string{"proj": repo}, 20*gb, servertest.WithConfigFile(cfgPath))
+	r := diskrig.StartDiskRig(t, map[string]string{"proj": repo}, 20*gb, servertest.WithConfigFile(cfgPath))
 	r.Disks.Put(repo, "d1", "/vol1", 30*gb)
 	r.WaitReading(t, "d1", 30*gb)
 	r.DisksWhen(t, "no disks under 20G", noDisks)

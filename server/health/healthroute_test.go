@@ -10,13 +10,14 @@ import (
 
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/diskrig"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/syshealth"
 	"github.com/elentok/gx/testutil"
 )
 
-const routeGB = servertest.GB
+const routeGB = diskrig.GB
 
 // startHealthRoute starts a server with one watched disk and a steerable system source.
 func startHealthRoute(t *testing.T, fake *servertest.FakeSystem) *servertest.Harness {
@@ -122,7 +123,7 @@ func TestHealthRoute_UnknownCarriesItsReason(t *testing.T) {
 func TestHealthRoute_DisksReportNamesTheWorstDisk(t *testing.T) {
 	t.Parallel()
 	repo, goCache := t.TempDir(), t.TempDir()
-	r := servertest.StartDiskRig(t, map[string]string{"proj": repo}, 20*routeGB, func(c *server.Config) {
+	r := diskrig.StartDiskRig(t, map[string]string{"proj": repo}, 20*routeGB, func(c *server.Config) {
 		c.GoCacheDir = func() (string, error) { return goCache, nil }
 	})
 	// d1 is small and normal, d2 is large and under the warn size.
@@ -139,7 +140,7 @@ func TestHealthRoute_DisksReportNamesTheWorstDisk(t *testing.T) {
 
 func TestHealthRoute_NoDisksMeterIsUnknownWithAReason(t *testing.T) {
 	t.Parallel()
-	r := servertest.StartDiskRig(t, nil, 20*routeGB, func(c *server.Config) {
+	r := diskrig.StartDiskRig(t, nil, 20*routeGB, func(c *server.Config) {
 		c.FreeSpace = func(string) (wire.DiskReading, error) { return wire.DiskReading{}, errors.New("no disk") }
 	})
 	rep := healthRouteWhen(t, r.H, "an unknown disk meter", func(ops.HealthReport) bool { return true })

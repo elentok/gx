@@ -379,6 +379,7 @@ func TestWeb_WebPerformanceStoresValidSamplesAndDropsTheRest(t *testing.T) {
 	body := perfBatch(1,
 		perfSample("good-lcp", "lcp", 900, `,"ttfb":50,"input_delay":3,"action":"open-menu","data_source":"cache"`),
 		perfSample("poor-inp", "inp", 300, `,"input_delay":10,"action":"open-menu"`),
+		perfSample("closed", "route_ready", 5, `,"route":"closed-chats"`),
 		perfSample("bad-metric", "nope", 1, ""),
 		perfSample("neg", "lcp", -1, ""),
 		perfSample("route", "route_ready", 5, `,"route":"ticket/gx:epic/01"`),
@@ -389,12 +390,12 @@ func TestWeb_WebPerformanceStoresValidSamplesAndDropsTheRest(t *testing.T) {
 		old,
 	)
 	code, out := servertest.WebPostJSON(t, url, body, cookie, "", servertest.JSONPost(base))
-	if code != http.StatusOK || !strings.Contains(out, `"stored":2`) || !strings.Contains(out, `"dropped":8`) {
-		t.Fatalf("status %d body %q, want 2 stored and 8 dropped", code, out)
+	if code != http.StatusOK || !strings.Contains(out, `"stored":3`) || !strings.Contains(out, `"dropped":8`) {
+		t.Fatalf("status %d body %q, want 3 stored and 8 dropped", code, out)
 	}
 	lines := perfDayLines(t, h.StateDir)
-	if len(lines) != 2 {
-		t.Fatalf("%d stored lines, want 2: %v", len(lines), lines)
+	if len(lines) != 3 {
+		t.Fatalf("%d stored lines, want 3: %v", len(lines), lines)
 	}
 	if strings.Contains(lines[0], "input_delay") || strings.Contains(lines[0], "action") || !strings.Contains(lines[0], `"ttfb":50`) || !strings.Contains(lines[0], `"data_source":"cache"`) {
 		t.Errorf("good sample kept attribution or lost a field: %s", lines[0])

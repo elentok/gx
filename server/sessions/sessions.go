@@ -251,18 +251,22 @@ func (mg *Manager) AddSessionWorktree(project, name string) (string, string) {
 // saveNewSession gives meta its id and, when it has no name, the lowest free
 // `<project>-<n>`, then saves it. Holding metaMu keeps two creates from
 // taking the same name. With unique, a live session that already has the name
-// refuses the save with errSessionNameTaken; an Exited one does not.
+// refuses the save with errSessionNameTaken; an Exited one does not. A given
+// automatic name (AutoName) that any session has is replaced by a free one.
 func (mg *Manager) saveNewSession(meta *Meta, unique bool) (string, error) {
 	mg.Watches.MetaMu.Lock()
 	defer mg.Watches.MetaMu.Unlock()
-	if meta.Name == "" || unique {
+	if meta.Name == "" || meta.AutoName || unique {
 		list, err := mg.ListSessions()
 		if err != nil {
 			return "", err
 		}
+		if meta.AutoName && slices.ContainsFunc(list, func(si wire.SessionInfo) bool { return si.Name == meta.Name }) {
+			meta.Name = ""
+		}
 		if meta.Name == "" {
 			meta.Name, meta.AutoName = freeSessionName(meta.Project, list), true
-		} else if slices.ContainsFunc(list, func(si wire.SessionInfo) bool {
+		} else if unique && slices.ContainsFunc(list, func(si wire.SessionInfo) bool {
 			return si.Name == meta.Name && si.Status.State != wire.SessionExited
 		}) {
 			return "", errSessionNameTaken
@@ -757,6 +761,8 @@ func (mg *Manager) RemoveSession(req wire.SessionRequest) (wire.SessionResult, e
 	if meta.Status.State != wire.SessionExited {
 		return Refusal(wire.ReasonNeedsYes, fmt.Sprintf("session %s is live; removing it stops it, so confirm", req.ID)), nil
 	}
+	// Again at Remove: the chat may have been renamed since it exited.
+	mg.recordClose(meta)
 	if err := os.RemoveAll(dir); err != nil {
 		return wire.SessionResult{}, err
 	}

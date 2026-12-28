@@ -724,7 +724,8 @@ test("removing the open chat from its row confirms, then leaves its page", async
   fireEvent.click(within(chat.closest("li")!).getByRole("button", { name: "More actions" }))
   fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" }))
   expect(
-    (await screen.findByText("Stop and remove talk? Its chat is deleted.")).textContent,
+    (await screen.findByText("Stop and remove talk? You can restore it later from Closed chats."))
+      .textContent,
   ).toBeTruthy()
   expect(fetchMock.mock.calls.some(([u]) => String(u).includes("/v1/sessions/remove"))).toBe(false)
   expect(screen.getByRole("alertdialog")).toBeTruthy()
@@ -836,9 +837,10 @@ test("Alt with a chat's Remove confirmation open leaves it open", async () => {
   const chat = await body().findByRole("link", { name: /^Chat talk/ })
   fireEvent.click(within(chat.closest("li")!).getByRole("button", { name: "More actions" }))
   fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" }))
-  await screen.findByText("Stop and remove talk? Its chat is deleted.")
+  const words = "Stop and remove talk? You can restore it later from Closed chats."
+  await screen.findByText(words)
   altDown()
-  expect(screen.getByText("Stop and remove talk? Its chat is deleted.")).toBeTruthy()
+  expect(screen.getByText(words)).toBeTruthy()
   altUp()
 })
 

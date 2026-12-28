@@ -5,11 +5,13 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/sessions/convrecord"
+	"github.com/elentok/gx/transcript"
 )
 
 type fakeHost struct{ claude, codex string }
@@ -50,6 +52,22 @@ func TestRecord_MarkerOnlyOnTicketlessRecord(t *testing.T) {
 	entries, _ := os.ReadDir(root)
 	if len(entries) != 2 {
 		t.Errorf("%d files written, want 2 (none for an empty conversation id)", len(entries))
+	}
+}
+
+func TestClose_LogsAFailedWrite(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(root, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	rec := &convrecord.Recorder{Dir: root, Log: slog.New(slog.NewTextHandler(&logs, nil)), Host: fakeHost{}}
+
+	rec.Close(convrecord.Session{ID: "s1", ConversationID: "c1"}, conversations.Closed{PlainChat: true})
+
+	if !strings.Contains(logs.String(), "record conversation") {
+		t.Errorf("log = %q, want the failed write", logs.String())
 	}
 }
 
@@ -114,6 +132,33 @@ func TestSweepDesignCounts_SkipsMarkedRecords(t *testing.T) {
 	}
 	if logs.Len() != 0 {
 		t.Errorf("sweep logged %q, want nothing", logs.String())
+	}
+}
+
+func TestSaveTotals_TranscriptUnderAnotherProjectFolder(t *testing.T) {
+	t.Parallel()
+	claudeHome := t.TempDir()
+	root := t.TempDir()
+	s := convrecord.Session{ID: "s1", Dir: "/moved", Ticket: "p:epic/01", ConversationID: "c1"}
+	rec := &convrecord.Recorder{Dir: root, Log: slog.New(slog.DiscardHandler), Host: fakeHost{claude: claudeHome}}
+	rec.Record(s)
+
+	path := transcript.PathIn(claudeHome, "/first", "c1")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"type":"assistant","timestamp":"2026-01-02T03:04:05Z","message":{"id":"m1","usage":{"input_tokens":10,"output_tokens":5}}}` + "\n"
+	if err := os.WriteFile(path, []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	rec.SaveTotals(s, s.ConversationID)
+	got, err := conversations.Read(root, s.ConversationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Totals == nil || got.Totals.TotalTokens != 15 {
+		t.Errorf("Totals = %+v, want 15 tokens", got.Totals)
 	}
 }
 

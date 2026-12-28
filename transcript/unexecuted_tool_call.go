@@ -39,6 +39,8 @@ type contentBlock struct {
 	ToolUseID string `json:"tool_use_id"`
 	// Input is a tool_use block's arguments.
 	Input json.RawMessage `json:"input"`
+	// Source is an image block's bytes.
+	Source json.RawMessage `json:"source"`
 }
 
 // isRealUserTurn reports whether l is the "user" line that opens a turn: a

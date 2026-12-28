@@ -255,6 +255,29 @@ func (p *Registry) WorktreeDir(project string) string {
 	return dir
 }
 
+// Folders maps each registered project's repo and linked worktree folders to
+// its name.
+func (p *Registry) Folders() (map[string]string, error) {
+	cache := p.cache()
+	dirs, err := cache.Dirs()
+	if err != nil {
+		return nil, err
+	}
+	folders := map[string]string{}
+	for _, dir := range dirs {
+		pf, err := cache.File(dir)
+		if err != nil || pf.Repo == nil {
+			continue
+		}
+		name := cache.Name(dir)
+		folders[*pf.Repo] = name
+		if worktrees := p.WorktreeDir(filepath.Base(dir)); worktrees != "" {
+			folders[worktrees] = name
+		}
+	}
+	return folders, nil
+}
+
 // DepsWith is addr's default deps talking to runner.
 func (p *Registry) DepsWith(runner agentrunner.Runner, addr tickets.Address) deps.Deps {
 	d := p.DefaultDepsFor(addr)

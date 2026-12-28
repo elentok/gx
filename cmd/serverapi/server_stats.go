@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/server/wire/statspage"
 	"github.com/elentok/gx/server/wire/statsspend"
 	"github.com/spf13/cobra"
 )
@@ -27,10 +28,10 @@ func newServerStatsCmd(d Deps) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, args []string) error {
 			return cmdbase.ServerRead(d.Dial(), c.Context(), jsonOut, c.OutOrStdout(),
-				func(ctx context.Context, cl *apiclient.Client) (wire.Stats, error) {
+				func(ctx context.Context, cl *apiclient.Client) (statspage.Stats, error) {
 					return cl.Reads.Stats(ctx, days, project, includeDev)
 				},
-				func(w io.Writer, s wire.Stats) error { return printStats(w, s, includeDev) })
+				func(w io.Writer, s statspage.Stats) error { return printStats(w, s, includeDev) })
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit structured JSON instead of human-readable text")
@@ -154,7 +155,7 @@ func printStatsPins(w io.Writer, p ops.StatsPins) error {
 	return nil
 }
 
-func printStats(w io.Writer, s wire.Stats, includeDev bool) error {
+func printStats(w io.Writer, s statspage.Stats, includeDev bool) error {
 	if _, err := fmt.Fprintln(w, "date\ttickets_merged\tepics_merged\tdesigns_completed"); err != nil {
 		return err
 	}
@@ -180,9 +181,9 @@ func printStats(w io.Writer, s wire.Stats, includeDev bool) error {
 	return printDesigns(w, s.Designs, s.Range)
 }
 
-func printWebPerformance(w io.Writer, s wire.Stats, includeDev bool) error {
+func printWebPerformance(w io.Writer, s statspage.Stats, includeDev bool) error {
 	p := s.WebPerformance
-	cards := append(append([]wire.StatsWebPerfCard{}, p.HardLoads...), p.RouteChanges...)
+	cards := append(append([]statspage.StatsWebPerfCard{}, p.HardLoads...), p.RouteChanges...)
 	samples := p.BuildStrip != nil
 	for _, c := range cards {
 		samples = samples || c.Count > 0
@@ -200,7 +201,7 @@ func printWebPerformance(w io.Writer, s wire.Stats, includeDev bool) error {
 	}
 	for _, tab := range []struct {
 		name  string
-		cards []wire.StatsWebPerfCard
+		cards []statspage.StatsWebPerfCard
 	}{{"hard loads", p.HardLoads}, {"route changes", p.RouteChanges}} {
 		for _, c := range tab.cards {
 			if _, err := fmt.Fprintf(w, "  %s %s: p75 %s, count %d, %s\n",

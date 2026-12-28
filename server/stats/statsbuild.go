@@ -8,8 +8,8 @@ import (
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/server/limits"
-	"github.com/elentok/gx/server/wire"
 	spendwire "github.com/elentok/gx/server/wire/spendlimit"
+	"github.com/elentok/gx/server/wire/statspage"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
@@ -31,24 +31,24 @@ func emptyCounts(n int) []map[string]int {
 }
 
 // newStats is an all-zero payload with one point per window day in every series.
-func newStats(win limits.StatsWindow) wire.Stats {
+func newStats(win limits.StatsWindow) statspage.Stats {
 	n := len(win.Days)
 	ints := func() []int { return make([]int, n) }
-	return wire.Stats{
+	return statspage.Stats{
 		Range: win.Range,
-		Throughput: wire.StatsThroughput{
+		Throughput: statspage.StatsThroughput{
 			TicketsMerged: ints(), EpicsMerged: ints(), DesignsCompleted: ints(),
 			LinesAdded: ints(), LinesRemoved: ints(),
 			FollowUpsCreated: ints(), FollowUpsFinished: ints(),
 			WaitingForDesign: ints(),
 			ForksCodeReview:  ints(), ForksVerify: ints(), ForksOther: ints(),
 		},
-		Friction: wire.StatsFriction{
+		Friction: statspage.StatsFriction{
 			PauseReasons:   []string{},
 			PausesByReason: emptyCounts(n), RunEvents: emptyCounts(n), PauseEndings: emptyCounts(n),
 		},
-		Launch: wire.StatsLaunch{
-			Days: make([]wire.StatsAmount, n), StepMedianMs: map[string]int64{},
+		Launch: statspage.StatsLaunch{
+			Days: make([]statspage.StatsAmount, n), StepMedianMs: map[string]int64{},
 		},
 		WebPerformance: newStatsWebPerformance(),
 		MentalHealth:   newStatsMentalHealth(n),
@@ -63,11 +63,11 @@ type statsInput struct {
 	Ledger   costLedger
 	Records  []conversations.Record
 	IsDesign func(ticket string) bool
-	Burn     wire.StatsLimitBurns
+	Burn     statspage.StatsLimitBurns
 	Spend    spendwire.StatsSpend
 }
 
-func buildStats(in statsInput) wire.Stats {
+func buildStats(in statsInput) statspage.Stats {
 	win, project, led := in.Window, in.Project, in.Ledger
 	n := len(win.Days)
 	out := newStats(win)
@@ -111,7 +111,7 @@ func buildStats(in statsInput) wire.Stats {
 // statsBuilder sums every series while the epics are walked once.
 type statsBuilder struct {
 	win      limits.StatsWindow
-	tp       *wire.StatsThroughput
+	tp       *statspage.StatsThroughput
 	design   costSeries
 	impl     costSeries
 	friction frictionTally
@@ -349,8 +349,8 @@ func (c costSeries) addMapRemainder(win limits.StatsWindow, e tickets.Epic) {
 
 // amounts returns the tokens and spend series. Stamps are all or nothing, so
 // both share the same "no data" days.
-func (c costSeries) amounts() (tokens, spend []wire.StatsAmount) {
-	tokens, spend = make([]wire.StatsAmount, len(c)), make([]wire.StatsAmount, len(c))
+func (c costSeries) amounts() (tokens, spend []statspage.StatsAmount) {
+	tokens, spend = make([]statspage.StatsAmount, len(c)), make([]statspage.StatsAmount, len(c))
 	for i, d := range c {
 		if d.finished && !d.stamped {
 			tokens[i].NoData, spend[i].NoData = true, true
@@ -390,7 +390,7 @@ func (f *frictionTally) addTicket(i int, tk tickets.Ticket) {
 
 // fill writes the tally into the payload: the top reasons of the range plus
 // "other", and the headline values over person-ended pauses only.
-func (f *frictionTally) fill(out *wire.StatsFriction) {
+func (f *frictionTally) fill(out *statspage.StatsFriction) {
 	reasons := make([]string, 0, len(f.reasonTotal))
 	for k := range f.reasonTotal {
 		reasons = append(reasons, k)
@@ -462,7 +462,7 @@ func (l *launchTally) addTicket(win limits.StatsWindow, tk tickets.Ticket) {
 	}
 }
 
-func (l *launchTally) fill(out *wire.StatsLaunch) {
+func (l *launchTally) fill(out *statspage.StatsLaunch) {
 	out.Count, out.TargetMs = len(l.totals), LaunchTargetMs
 	for i, d := range l.days {
 		if len(d) == 0 {

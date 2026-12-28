@@ -144,6 +144,7 @@ func (rs *Resumer) restartConversation(dir string, meta *Meta, old string, chang
 	if err != nil {
 		return err
 	}
+	meta.ChatID = meta.ChatIdentity()
 	meta.ConversationID = conv
 	change(meta, meta.Run+1)
 	meta.Actionable = wire.SessionActionable{}

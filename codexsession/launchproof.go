@@ -41,8 +41,13 @@ func FirstPrompt(path string, offset int64) (prompt LaunchPrompt, ok bool, err e
 	if _, err := f.Seek(offset, io.SeekStart); err != nil {
 		return LaunchPrompt{}, false, err
 	}
+	return readPrompt(f)
+}
+
+// readPrompt is FirstPrompt over an open rollout.
+func readPrompt(r io.Reader) (prompt LaunchPrompt, ok bool, err error) {
 	var texts []string
-	err = transcript.ForEachLine(f, func(raw []byte) {
+	err = transcript.ForEachLine(r, func(raw []byte) {
 		if len(texts) >= 2 {
 			return
 		}
@@ -68,6 +73,19 @@ func FirstPrompt(path string, offset int64) (prompt LaunchPrompt, ok bool, err e
 		prompt.Skill = texts[1]
 	}
 	return prompt, true, nil
+}
+
+// FirstPromptLine is the first line of the first person message in the rollout
+// at path, compressed or not; "" when it has none.
+func FirstPromptLine(path string) (string, error) {
+	f, err := OpenRollout(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	prompt, _, err := readPrompt(f)
+	line, _, _ := strings.Cut(prompt.Text, "\n")
+	return strings.TrimSpace(line), err
 }
 
 type metaLine struct {

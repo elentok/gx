@@ -410,7 +410,7 @@ func (l *Limits) interactiveTokenSession(m InteractiveSession) (tokenSession, bo
 		key:     "session/" + m.ID + "@" + m.ConversationID,
 		project: m.Project,
 		harness: m.Harness,
-		ref:     metrics.SessionRef{Agent: agent.AgentFor(m.Harness), Cwd: m.Dir, SessionID: m.ConversationID},
+		ref:     metrics.SessionRef{Agent: agent.AgentFor(m.Harness), Cwd: m.Dir, SessionID: m.ConversationID, AnyFolder: true},
 	}
 	if agentrunner.Kind(m.Harness) == harness.Codex {
 		home, err := l.projects.CodexHome()
@@ -427,7 +427,7 @@ func (l *Limits) interactiveTokenSession(m InteractiveSession) (tokenSession, bo
 		if err != nil {
 			return tokenSession{}, false
 		}
-		ts.path = transcript.PathIn(home, m.Dir, m.ConversationID)
+		ts.path = transcript.Resolve(transcript.PathIn(home, m.Dir, m.ConversationID))
 	}
 	ts.group = l.tokenPoll.groupOf(ts.key, func() string {
 		if m.Flow == tickets.FlowTriage {

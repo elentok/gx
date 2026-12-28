@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 )
 
 func TestStatsQuotaReadingsKeepIntradayDrops(t *testing.T) {
@@ -18,7 +19,7 @@ func TestStatsQuotaReadingsKeepIntradayDrops(t *testing.T) {
 		ls(1, reset, 2026, 12, 1, 18, 0),
 	}
 	got := buildLimitBurn(samples, nil, NewStatsWindow(1, day), day).Readings
-	want := []wire.StatsQuotaReading{
+	want := []statspage.StatsQuotaReading{
 		{DayOffset: 0.5, UsedPercentage: 100},
 		{DayOffset: 0.75, UsedPercentage: 1},
 	}

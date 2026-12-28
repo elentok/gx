@@ -7,8 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/server/wire/statspage"
 )
 
 func sum(v []int) (n int) {
@@ -74,7 +74,7 @@ func TestStatsPageFixture_EveryCardHasData(t *testing.T) {
 				withTokens[g.Group] = true
 			}
 		}
-		if g.Tokens[quiet] != (wire.StatsAmount{}) || g.Spend[quiet] != (wire.StatsAmount{}) {
+		if g.Tokens[quiet] != (statspage.StatsAmount{}) || g.Spend[quiet] != (statspage.StatsAmount{}) {
 			t.Errorf("%s 4 days ago = %+v / %+v, want zero with data", g.Group, g.Tokens[quiet], g.Spend[quiet])
 		}
 	}
@@ -88,14 +88,14 @@ func TestStatsPageFixture_EveryCardHasData(t *testing.T) {
 	}
 
 	lb := s.LimitBurn
-	for name, b := range map[string]wire.StatsLimitBurn{"claude_5h": lb.Claude5h, "claude_weekly": lb.ClaudeWeekly} {
+	for name, b := range map[string]statspage.StatsLimitBurn{"claude_5h": lb.Claude5h, "claude_weekly": lb.ClaudeWeekly} {
 		for _, d := range b.Days[first:] {
 			if d.NoData {
 				t.Errorf("%s %s has no data", name, d.Date)
 			}
 		}
 	}
-	for name, b := range map[string]wire.StatsLimitBurn{"codex_5h": lb.Codex5h, "codex_weekly": lb.CodexWeekly} {
+	for name, b := range map[string]statspage.StatsLimitBurn{"codex_5h": lb.Codex5h, "codex_weekly": lb.CodexWeekly} {
 		for i := first; i < len(b.Days); i++ {
 			// Codex history starts 3 days ago.
 			if want := i <= quiet; b.Days[i].NoData != want {
@@ -121,7 +121,7 @@ func keys(days []map[string]int) []string {
 	return slices.Sorted(maps.Keys(all))
 }
 
-func total(v []wire.StatsAmount) (n float64) {
+func total(v []statspage.StatsAmount) (n float64) {
 	for _, a := range v {
 		n += a.Value
 	}
@@ -137,7 +137,7 @@ func TestStatsPageFixture_FrictionLaunchGrillingAndHealthHaveData(t *testing.T) 
 	if words := total(g.Words); words <= 100_000 {
 		t.Errorf("grilling words = %v, want over 100000", words)
 	}
-	if !slices.ContainsFunc(g.Words, func(a wire.StatsAmount) bool { return a.Value > 1000 }) {
+	if !slices.ContainsFunc(g.Words, func(a statspage.StatsAmount) bool { return a.Value > 1000 }) {
 		t.Error("no day has over 1000 grilling words")
 	}
 	if q := total(g.Questions); q <= 0 || q >= 1000 {
@@ -191,7 +191,7 @@ func TestStatsPageFixture_FrictionLaunchGrillingAndHealthHaveData(t *testing.T) 
 	if n := len(f.PausesByReason[quiet]) + len(f.PauseEndings[quiet]); n != 0 {
 		t.Errorf("pauses 4 days ago = %v / %v, want none", f.PausesByReason[quiet], f.PauseEndings[quiet])
 	}
-	if g.Words[quiet] != (wire.StatsAmount{}) || g.Questions[quiet] != (wire.StatsAmount{}) {
+	if g.Words[quiet] != (statspage.StatsAmount{}) || g.Questions[quiet] != (statspage.StatsAmount{}) {
 		t.Errorf("grilling 4 days ago = %+v / %+v, want zero with data", g.Words[quiet], g.Questions[quiet])
 	}
 	if m.BreakStarts[quiet] != 0 || m.BreakUnlocks[quiet] != 0 {
@@ -244,7 +244,7 @@ func TestStatsPageFixture_DataSurvivesWebRestart(t *testing.T) {
 	}
 	// Only the days: a forecast moves with the clock.
 	b, a := before.LimitBurn, after.LimitBurn
-	for name, p := range map[string][2]wire.StatsLimitBurn{
+	for name, p := range map[string][2]statspage.StatsLimitBurn{
 		"claude_5h": {b.Claude5h, a.Claude5h}, "claude_weekly": {b.ClaudeWeekly, a.ClaudeWeekly},
 		"codex_5h": {b.Codex5h, a.Codex5h}, "codex_weekly": {b.CodexWeekly, a.CodexWeekly},
 	} {

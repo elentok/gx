@@ -77,7 +77,7 @@ func TestClaudeChatFollower_AnySplitEqualsAFullRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	parsed := 0
-	f := NewClaudeChatFollower(imagesDir, func() { parsed++ })
+	f := NewClaudeChatFollower(Images{Dir: imagesDir}, func() { parsed++ })
 
 	var reads []claudeChatRead
 	for i, line := range lines {
@@ -121,7 +121,7 @@ func TestClaudeChatFollower_ShrunkFileGivesOnlyTheNewContent(t *testing.T) {
 	imagesDir := t.TempDir()
 	lines := claudeChatFixture(t, imagesDir)
 	path := writeTranscript(t, lines...)
-	f := NewClaudeChatFollower(imagesDir, nil)
+	f := NewClaudeChatFollower(Images{Dir: imagesDir}, nil)
 	if _, err := f.Read(path); err != nil {
 		t.Fatal(err)
 	}

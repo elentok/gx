@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
 	"github.com/elentok/gx/testutil/gxfixture/perfdata"
 )
@@ -16,18 +16,18 @@ func TestMain(m *testing.M) {
 }
 
 // perf reads the web performance section through `gx server stats --json`.
-func perf(t *testing.T, r *fixturetest.Running, days int, extra ...string) wire.StatsWebPerformance {
+func perf(t *testing.T, r *fixturetest.Running, days int, extra ...string) statspage.StatsWebPerformance {
 	t.Helper()
 	args := append([]string{"server", "stats", "--json", "--range", strconv.Itoa(days)}, extra...)
-	var s wire.Stats
+	var s statspage.Stats
 	if err := json.Unmarshal([]byte(r.Gx(t, args...)), &s); err != nil {
 		t.Fatal(err)
 	}
 	return s.WebPerformance
 }
 
-func cards(p wire.StatsWebPerformance) []wire.StatsWebPerfCard {
-	return append(append([]wire.StatsWebPerfCard{}, p.HardLoads...), p.RouteChanges...)
+func cards(p statspage.StatsWebPerformance) []statspage.StatsWebPerfCard {
+	return append(append([]statspage.StatsWebPerfCard{}, p.HardLoads...), p.RouteChanges...)
 }
 
 func TestWebPerformanceFixture_HasTwoBuildsAndBothTabs(t *testing.T) {
@@ -92,7 +92,7 @@ func TestWebPerformanceFixture_VolumeSpansTheSampleThreshold(t *testing.T) {
 	r := fixturetest.Start(t, "web-performance")
 	p := perf(t, r, 30)
 
-	var lcp []wire.StatsWebPerfPoint
+	var lcp []statspage.StatsWebPerfPoint
 	for _, tr := range p.Trend {
 		if tr.Metric == "lcp" {
 			lcp = tr.Days

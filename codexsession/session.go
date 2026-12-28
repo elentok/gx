@@ -233,7 +233,7 @@ type sessionLine struct {
 
 // isMetaOf reports a session_meta line of sessionID launched in cwd.
 func (l sessionLine) isMetaOf(cwd, sessionID string) bool {
-	return l.Type == "session_meta" && l.Payload.ID == sessionID && sameDir(l.Payload.Cwd, cwd)
+	return l.Type == "session_meta" && l.Payload.ID == sessionID && (cwd == anyFolder || sameDir(l.Payload.Cwd, cwd))
 }
 
 func (l sessionLine) isTokenCount() bool {

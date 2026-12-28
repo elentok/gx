@@ -271,6 +271,7 @@ func TestClaudeStartRefusal_LiveSessionIsAllowed(t *testing.T) {
 				cfg.AgentsResumeOnStart = true
 			})
 			h, id := f.H, f.ID
+			rigs.RegisterProj(t, h)
 			dir := filepath.Join(h.SessionsDir, id)
 			// waitUp waits for the session's current run to be past starting.
 			waitUp := func() {

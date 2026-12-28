@@ -234,19 +234,21 @@ export function SidebarBulkActions({
       })
       if (!bulkConfirms(bulkDecl(v.action), entities)) return write()
       const live = sessions.filter((s) => !isExited(s))
+      const agents = entities.filter((e) => !isDraftEntity(e))
+      const plain = agents.filter(isPlainChat).length
+      const sessionsLine =
+        plain === 0
+          ? "Their chats and agents are deleted."
+          : plain === agents.length
+            ? "You can restore them later from Closed chats."
+            : "You can restore the chats later from Closed chats. The agents are deleted."
       const req = request(v, anchor, () => void run(v, write))
       openConfirm({
         ...req,
         body: {
           ...req.body,
           lines: [
-            ...(sessions.length > 0
-              ? [
-                  entities.every((e) => isDraftEntity(e) || isPlainChat(e))
-                    ? "Their chats are deleted."
-                    : "Their chats and agents are deleted.",
-                ]
-              : []),
+            ...(sessions.length > 0 ? [sessionsLine] : []),
             ...(live.length > 0
               ? [`Live and stopped first: ${live.map((s) => sel.nameOf(s.id)).join(", ")}.`]
               : []),

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/transcript"
 )
 
 func TestRead_CodexParsesEachAppendedLineOnce(t *testing.T) {
@@ -58,7 +59,7 @@ func TestRead_CodexParsesEachAppendedLineOnce(t *testing.T) {
 // away in between reaches the loader.
 func TestLoader_AMissingCodexRolloutIsAnEmptyChat(t *testing.T) {
 	t.Parallel()
-	followers := newFollowers(t.TempDir(), nil)
+	followers := newFollowers(transcript.Images{Dir: t.TempDir()}, nil)
 	snap, err := Loader(harness.Codex, FlowRef{}, false, followers)(filepath.Join(t.TempDir(), "gone.jsonl"))
 	if err != nil || len(snap.Msgs) != 0 || snap.InFlight == nil || len(snap.InFlight) != 0 {
 		t.Fatalf("snap = %+v, err = %v; want an empty chat with empty open calls", snap, err)

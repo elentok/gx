@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 )
 
 // View is a shared fixture seen read-only. It has named read methods only and
@@ -160,7 +161,7 @@ func (v *View) WaitPermissionBlock(t *testing.T, address string) wire.TicketDeta
 }
 
 // Stats reads the served stats page data.
-func (v *View) Stats(t *testing.T, days int, project string) wire.Stats {
+func (v *View) Stats(t *testing.T, days int, project string) statspage.Stats {
 	t.Helper()
 	return v.r.Stats(t, days, project)
 }

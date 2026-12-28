@@ -4,7 +4,7 @@ import (
 	"slices"
 
 	"github.com/elentok/gx/server/limits"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 	"github.com/elentok/gx/tokenledger"
 )
 
@@ -27,8 +27,8 @@ type costSourceInput struct {
 // groupCost is one agent group's day. Harness is empty on stamp days: stamps
 // do not record it.
 type groupCost struct {
-	Tokens, Dollars wire.StatsAmount
-	Harness         map[string]wire.StatsHarnessAmount
+	Tokens, Dollars statspage.StatsAmount
+	Harness         map[string]statspage.StatsHarnessAmount
 }
 
 // costLedger is the ledger as the stats build reads it: the rows of the
@@ -54,14 +54,14 @@ func (s *Stats) readCostLedger(win limits.StatsWindow) (costLedger, error) {
 
 // statsCostOf turns the picked days into the payload. Partial is set when any
 // day is rebuilt or stamp-only.
-func statsCostOf(days []dayCost) wire.StatsCost {
-	out := wire.StatsCost{Sources: make([]string, len(days))}
+func statsCostOf(days []dayCost) statspage.StatsCost {
+	out := statspage.StatsCost{Sources: make([]string, len(days))}
 	for _, g := range costGroups {
-		out.Groups = append(out.Groups, wire.StatsCostGroup{
+		out.Groups = append(out.Groups, statspage.StatsCostGroup{
 			Group:   g,
-			Tokens:  make([]wire.StatsAmount, len(days)),
-			Spend:   make([]wire.StatsAmount, len(days)),
-			Harness: make([]map[string]wire.StatsHarnessAmount, len(days)),
+			Tokens:  make([]statspage.StatsAmount, len(days)),
+			Spend:   make([]statspage.StatsAmount, len(days)),
+			Harness: make([]map[string]statspage.StatsHarnessAmount, len(days)),
 		})
 	}
 	for i, d := range days {
@@ -72,7 +72,7 @@ func statsCostOf(days []dayCost) wire.StatsCost {
 			out.Groups[gi].Tokens[i], out.Groups[gi].Spend[i] = c.Tokens, c.Dollars
 			out.Groups[gi].Harness[i] = c.Harness
 			if c.Harness == nil {
-				out.Groups[gi].Harness[i] = map[string]wire.StatsHarnessAmount{}
+				out.Groups[gi].Harness[i] = map[string]statspage.StatsHarnessAmount{}
 			}
 		}
 	}
@@ -132,7 +132,7 @@ func pickCostSource(in costSourceInput) []dayCost {
 func ledgerGroups(rows []tokenledger.Row) map[string]groupCost {
 	groups := make(map[string]groupCost, len(costGroups))
 	for _, g := range costGroups {
-		groups[g] = groupCost{Harness: map[string]wire.StatsHarnessAmount{}}
+		groups[g] = groupCost{Harness: map[string]statspage.StatsHarnessAmount{}}
 	}
 	for _, r := range rows {
 		g, ok := groups[r.Group]

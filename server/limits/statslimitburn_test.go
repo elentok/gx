@@ -10,11 +10,12 @@ import (
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 )
 
 // limitBurnStats seeds five days of history for the Claude weekly limit (10
 // points a day) and returns a getter for /v1/stats.
-func limitBurnStats(t *testing.T) func(query string) wire.Stats {
+func limitBurnStats(t *testing.T) func(query string) statspage.Stats {
 	t.Helper()
 	h := servertest.StartWithStore(t, t.TempDir(), func(c *server.Config) { c.WebAddr = "127.0.0.1:0" })
 	seedLimitHistory(t, h, []string{wire.LimitIDClaudeWeekly}, 0)
@@ -22,13 +23,13 @@ func limitBurnStats(t *testing.T) func(query string) wire.Stats {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return func(query string) wire.Stats {
+	return func(query string) statspage.Stats {
 		t.Helper()
 		code, body := servertest.WebDo(t, h, http.MethodGet, hs.WebURL+"/v1/stats"+query)
 		if code != http.StatusOK {
 			t.Fatalf("GET /v1/stats%s = %d: %s", query, code, body)
 		}
-		var s wire.Stats
+		var s statspage.Stats
 		if err := json.Unmarshal([]byte(body), &s); err != nil {
 			t.Fatalf("body %q: %v", body, err)
 		}
@@ -41,7 +42,7 @@ func TestStatsLimitBurn_WeeklyCarriesSeriesHeadlineAndForecast(t *testing.T) {
 	for _, n := range []int{14, 30, 90} {
 		s := get("?range=" + strconv.Itoa(n))
 		lb := s.LimitBurn
-		for name, series := range map[string]wire.StatsLimitBurn{
+		for name, series := range map[string]statspage.StatsLimitBurn{
 			"claude5h": lb.Claude5h, "claudeWeekly": lb.ClaudeWeekly, "codex5h": lb.Codex5h, "codexWeekly": lb.CodexWeekly,
 		} {
 			if len(series.Days) != len(s.Days) {

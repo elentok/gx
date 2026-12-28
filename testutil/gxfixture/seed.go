@@ -16,10 +16,12 @@ import (
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/elentok/gx/testutil/gxfixture/closedchatsseed"
 	"github.com/elentok/gx/testutil/gxfixture/coreseed"
 	"github.com/elentok/gx/testutil/gxfixture/historyseed"
 	"github.com/elentok/gx/testutil/gxfixture/imageseed"
 	"github.com/elentok/gx/testutil/gxfixture/presentationsseed"
+	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/storeseed"
 )
 
@@ -90,7 +92,7 @@ func (f *fixture) seed(sc scenario, now time.Time) error {
 		}
 	}
 	if sc.FakeGH != nil {
-		if err := (fakeGH{f}).addOrigin(repo, sc.FakeGH); err != nil {
+		if err := f.gh().AddOrigin(repo, sc.FakeGH); err != nil {
 			return err
 		}
 	}
@@ -114,6 +116,9 @@ func (f *fixture) seed(sc scenario, now time.Time) error {
 				return err
 			}
 		}
+	}
+	if err := closedchatsseed.Seed(f.root, spec.RootToken, now, sc.RemovedChats); err != nil {
+		return err
 	}
 	for _, p := range sc.Projects {
 		if err := servertest.WriteEpic(f.store, p, ""); err != nil {
@@ -227,7 +232,7 @@ func (f *fixture) seed(sc scenario, now time.Time) error {
 		return err
 	}
 	if sc.FakeGH != nil {
-		return fakeGH{f}.seedPRFlow(sc)
+		return f.gh().SeedPRFlow(f.store, sc)
 	}
 	return nil
 }

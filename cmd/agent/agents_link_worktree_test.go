@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
@@ -64,5 +66,36 @@ func TestAgentsLinkWorktree(t *testing.T) {
 	}
 	if err := run("not-this-one", "--session", id, wt); err != nil || linked() != wt {
 		t.Fatalf("--session link: err = %v, linked %q, want %q", err, linked(), wt)
+	}
+}
+
+func TestAgentsResume_RestoresARemovedChat(t *testing.T) {
+	store := t.TempDir()
+	testutil.WriteFile(t, store, "proj/project.json", `{"name":"proj"}`)
+	h := servertest.StartWithStore(t, store, servertest.WithTestHolder())
+	conv := agentfake.NewConversationID(t)
+	if err := conversations.Save(h.ConversationsDir, conversations.Record{
+		ID: conv, Kind: conversations.KindSession, Harness: string(agentfake.HarnessKind),
+		Dir: t.TempDir(), ChatID: conv, RecordedAt: time.Now(),
+		Closed: &conversations.Closed{PlainChat: true, At: time.Now(), Project: "proj", Name: "chat", Tier: "worker"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	err := runAgentsSessionWrite(context.Background(), h.Client, &out, false, (*apiclient.Sessions).Resume, conv)
+
+	if err != nil {
+		t.Fatalf("resume of a removed chat = %v, %q; want exit 0", err, out.String())
+	}
+	list, err := h.Client.Sessions.List(t.Context())
+	if err != nil || len(list) != 1 || list[0].Status.State == wire.SessionExited {
+		t.Errorf("sessions = %+v, %v; want the restored chat", list, err)
+	}
+	if err := runAgentsSessionWrite(context.Background(), h.Client, &out, false, (*apiclient.Sessions).Resume, conv); err != nil {
+		t.Errorf("second resume = %v, %q; want exit 0", err, out.String())
+	}
+	if again, err := h.Client.Sessions.List(t.Context()); err != nil || len(again) != 1 || again[0].ID != list[0].ID {
+		t.Errorf("sessions = %+v, %v; want the same one", again, err)
 	}
 }

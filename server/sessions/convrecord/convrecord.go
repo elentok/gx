@@ -33,6 +33,7 @@ type Session struct {
 	Flow           string
 	Initiative     string
 	InitiativeStep string
+	ChatID         string
 }
 
 // Recorder writes conversation records under Dir.
@@ -46,12 +47,22 @@ type Recorder struct {
 // its current Session ticket. A session with no ticket gets a record marked
 // conversations.KindSession; a session with no conversation id records nothing.
 func (r *Recorder) Record(s Session) {
+	r.save(s, time.Now(), nil)
+}
+
+// Close keeps what the plain chat was on its current conversation's record.
+func (r *Recorder) Close(s Session, c conversations.Closed) {
+	r.save(s, c.At, &c)
+}
+
+func (r *Recorder) save(s Session, usedAt time.Time, closed *conversations.Closed) {
 	if s.ConversationID == "" {
 		return
 	}
 	rec := conversations.Record{
 		ID: s.ConversationID, Dir: s.Dir, Harness: s.Harness, Ticket: s.Ticket, Design: s.Design, RecordedAt: time.Now(),
 		Name: s.Name, Flow: s.Flow, Initiative: s.Initiative, InitiativeStep: s.InitiativeStep,
+		ChatID: s.ChatID, LastUsedAt: usedAt, Closed: closed,
 	}
 	if s.Ticket == "" {
 		rec.Kind = conversations.KindSession
@@ -87,7 +98,7 @@ func (r *Recorder) SaveTotals(s Session, conversation string) {
 		return
 	}
 	codexHome, _ := r.Host.CodexHome()
-	tokens, cost, err := metrics.SessionsTotals(metrics.SessionHomes{Claude: home, Codex: codexHome}, []metrics.SessionRef{{Agent: agent, Cwd: s.Dir, SessionID: conversation}})
+	tokens, cost, err := metrics.SessionsTotals(metrics.SessionHomes{Claude: home, Codex: codexHome}, []metrics.SessionRef{{Agent: agent, Cwd: s.Dir, SessionID: conversation, AnyFolder: true}})
 	if err != nil {
 		r.Log.Warn("read conversation totals", "session", s.ID, "conversation", conversation, "err", err)
 		return

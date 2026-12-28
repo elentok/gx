@@ -103,6 +103,8 @@ const READY_WIRING: Record<
   "/cleanup": "useFetched",
   "/backlog": "useFetched",
   "/one-offs": "useFetched",
+  "/closed-chats": "useFetched",
+  "/closed-chats/:chat": "useFetched",
   "/presentations/:address": "useFetched",
   "/follow-ups": "useFetched",
   "/projects": "useFetched",

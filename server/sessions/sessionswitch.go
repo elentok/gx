@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/elentok/gx/modelrules"
@@ -12,85 +11,9 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/agent/agenttier"
 	"github.com/elentok/gx/server/sessions/modelrows"
+	"github.com/elentok/gx/server/sessions/switchstate"
 	"github.com/elentok/gx/server/wire"
 )
-
-// switchState is a hand switch whose new agent is not idle yet. run is the run
-// that agent will have.
-type switchState struct {
-	run           int
-	model, effort string
-	// back marks the relaunch on the old record after a failed switch; model
-	// is then the old model and attempted the one that failed.
-	back      bool
-	attempted string
-}
-
-// switchFailure is the outcome of a failed switch, shown until the next one.
-type switchFailure struct{ attempted, old string }
-
-// switchStates keeps the running switches in memory only, so a crash leaves
-// no trace of one and the record stays the old one.
-type switchStates struct {
-	mu     sync.Mutex
-	m      map[string]switchState
-	failed map[string]switchFailure
-}
-
-func (s *switchStates) failure(id string) (switchFailure, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	f, ok := s.failed[id]
-	return f, ok
-}
-
-// setFailure records a failed switch; the zero switchFailure clears it.
-func (s *switchStates) setFailure(id string, f switchFailure) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if f == (switchFailure{}) {
-		delete(s.failed, id)
-		return
-	}
-	if s.failed == nil {
-		s.failed = map[string]switchFailure{}
-	}
-	s.failed[id] = f
-}
-
-func (s *switchStates) set(id string, st switchState) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.m == nil {
-		s.m = map[string]switchState{}
-	}
-	s.m[id] = st
-}
-
-func (s *switchStates) get(id string) (switchState, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	st, ok := s.m[id]
-	return st, ok
-}
-
-// take removes and returns the switch of id when its new agent is run.
-func (s *switchStates) take(id string, run int) (switchState, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	st, ok := s.m[id]
-	if !ok || st.run != run {
-		return switchState{}, false
-	}
-	delete(s.m, id)
-	return st, true
-}
-
-func (s *switchStates) clear(id string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.m, id)
-}
 
 // SwitchSession relaunches an idle session's conversation with a new model and
 // effort. gx checks neither: the harness decides what is valid. It stops the old
@@ -114,11 +37,11 @@ func (rs *Resumer) SwitchSession(req wire.SessionSwitchRequest) (wire.SessionRes
 	defer m.Watches.MetaMu.Unlock()
 	meta, err := ReadMeta(dir)
 	if err != nil {
-		m.switches.clear(req.ID)
+		m.switches.Clear(req.ID)
 		return wire.SessionResult{}, fmt.Errorf("switch session %s: %w", req.ID, err)
 	}
 	if meta.Status.State == wire.SessionExited {
-		m.switches.clear(req.ID)
+		m.switches.Clear(req.ID)
 		return Refusal(wire.ReasonSessionNotLive, fmt.Sprintf("session %s ended during the switch", req.ID)), nil
 	}
 	launch := meta
@@ -141,10 +64,10 @@ func (rs *Resumer) SwitchSession(req wire.SessionSwitchRequest) (wire.SessionRes
 // Switches 10 and 11 call it from their own triggers. The caller holds metaMu.
 func (rs *Resumer) rollbackSwitchLocked(dir string, meta *Meta, attempted string) error {
 	m := rs.mg
-	m.switches.clear(meta.ID)
-	m.switches.set(meta.ID, switchState{run: meta.Run + 1, model: meta.Model, effort: meta.Effort, back: true, attempted: attempted})
+	m.switches.Clear(meta.ID)
+	m.switches.Set(meta.ID, switchstate.State{Run: meta.Run + 1, Model: meta.Model, Effort: meta.Effort, Back: true, Attempted: attempted})
 	if err := rs.startResumedHolderAs(dir, meta, nil, time.Time{}); err != nil {
-		m.switches.clear(meta.ID)
+		m.switches.Clear(meta.ID)
 		m.endFailedStart(dir, meta)
 		return err
 	}
@@ -153,7 +76,7 @@ func (rs *Resumer) rollbackSwitchLocked(dir string, meta *Meta, attempted string
 
 // failSwitch handles the exit of a switched agent that never reached idle. The
 // old record is relaunched; an exit of that relaunch ends the session crashed.
-func (rs *Resumer) failSwitch(dir, id string, run int, sw switchState) {
+func (rs *Resumer) failSwitch(dir, id string, run int, sw switchstate.State) {
 	mg := rs.mg
 	if mg.Watches.IsStopped() {
 		return
@@ -164,11 +87,11 @@ func (rs *Resumer) failSwitch(dir, id string, run int, sw switchState) {
 	if err != nil || meta.Run != run || meta.Status.State == wire.SessionExited {
 		return
 	}
-	if sw.back {
+	if sw.Back {
 		mg.endFailedStart(dir, &meta)
 		return
 	}
-	if err := rs.rollbackSwitchLocked(dir, &meta, sw.model); err != nil {
+	if err := rs.rollbackSwitchLocked(dir, &meta, sw.Model); err != nil {
 		mg.log.Warn("switch: old agent did not start", "session", id, "err", err)
 	}
 }
@@ -193,7 +116,7 @@ func (rs *Resumer) beginSwitch(req wire.SessionSwitchRequest) (string, wire.Sess
 	if meta.Status.State == wire.SessionExited {
 		return "", Refusal(wire.ReasonSessionNotLive, fmt.Sprintf("session %s is not live", req.ID)), nil
 	}
-	if _, switching := m.switches.get(req.ID); switching || meta.Status.State != wire.SessionIdle {
+	if _, switching := m.switches.Get(req.ID); switching || meta.Status.State != wire.SessionIdle {
 		return "", Refusal(wire.ReasonSessionNotIdle, fmt.Sprintf("session %s is %s, not idle", req.ID, meta.Info().Status.State)), nil
 	}
 	if _, err := holder.DialHolder(dir); err != nil {
@@ -214,8 +137,8 @@ func (rs *Resumer) beginSwitch(req wire.SessionSwitchRequest) (string, wire.Sess
 	if err := WriteMeta(dir, meta); err != nil {
 		return "", wire.SessionResult{}, fmt.Errorf("switch session %s: %w", req.ID, err)
 	}
-	m.switches.setFailure(req.ID, switchFailure{})
-	m.switches.set(req.ID, switchState{run: meta.Run + 1, model: req.Model, effort: req.Effort})
+	m.switches.SetFailure(req.ID, switchstate.Failure{})
+	m.switches.Set(req.ID, switchstate.State{Run: meta.Run + 1, Model: req.Model, Effort: req.Effort})
 	// An accepted switch stops both countdowns, as typing does; a refused one
 	// returned above and left them running.
 	const why = "Countdown stopped: you switched the model"

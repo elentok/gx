@@ -3,12 +3,12 @@ package chat
 import (
 	"net/http"
 	"os"
-	"path/filepath"
 	"slices"
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/chatreader"
+	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/chatlink"
@@ -100,7 +100,7 @@ func (c *Chat) read(w http.ResponseWriter, r *http.Request) {
 	if !found {
 		_, out.Archived = c.codexArchive(id, meta)
 	} else {
-		snap, err := c.ReadSnapshot(path, kind, meta.Flow, dir)
+		snap, err := readSnapshot(c, path, kind, meta.Flow, sessionImages(dir, meta))
 		switch {
 		case os.IsNotExist(err): // vanished since the lookup: no chat yet
 		case err != nil:
@@ -122,8 +122,81 @@ func (c *Chat) read(w http.ResponseWriter, r *http.Request) {
 	wire.WriteJSON(w, out)
 }
 
+// ClosedTranscript is every message of the conversations, in their order, as one
+// read-only list with a break between each two. A conversation whose file is
+// gone is left out; found is false when none has a file.
+func (c *Chat) ClosedTranscript(held []conversations.Record, imagesDir string) (res wire.SessionChatResponse, found bool, err error) {
+	res.Messages = []wire.SessionChatMessage{}
+	res.Questions = []wire.QuestionCard{}
+	res.Links = sessionLinks(Meta{}, Snapshot{})
+	for _, r := range held {
+		meta := Meta{ConversationID: r.ID, Harness: r.Harness, Dir: r.Dir}
+		read, ok, err := readWhole(c, meta, transcript.Images{Dir: imagesDir, Conversation: r.ID})
+		if err != nil {
+			return wire.SessionChatResponse{}, false, err
+		}
+		if !ok {
+			continue
+		}
+		found = true
+		res.ConversationID = r.ID
+		if read.Unreadable {
+			res.Unreadable, res.CodexVersion = true, read.CodexVersion
+		}
+		msgs := wireMessages(read.Messages)
+		if len(msgs) == 0 {
+			continue
+		}
+		// Codex numbers its messages per rollout, so two conversations repeat ids.
+		for i := range msgs {
+			msgs[i].ID = r.ID + ":" + msgs[i].ID
+		}
+		if len(res.Messages) > 0 {
+			res.Messages = append(res.Messages, wire.SessionChatMessage{ID: "conversation:" + r.ID, Kind: transcript.ChatKindConversation, Text: "New conversation"})
+		}
+		// No task records: no subagent of a closed chat runs or links.
+		res.Messages = append(res.Messages, withCallStates(msgs, nil, meta, c.clock())...)
+	}
+	return res, found, nil
+}
+
+// readWhole reads a conversation's file, plain or compressed. ok is false when
+// it has none. It is no method: Chat is at its method limit.
+func readWhole(c *Chat, meta Meta, images transcript.Images) (chatreader.Result, bool, error) {
+	path, kind, archived, ok := conversationFile(c, meta)
+	if !ok {
+		return chatreader.Result{}, false, nil
+	}
+	if !archived {
+		return chatreader.ReadFile(kind, path, images)
+	}
+	read, err := chatreader.ReadZstdFile(kind, path, images)
+	return read, err == nil, err
+}
+
+// ConversationImage is the bytes of an image inside the file of meta's
+// conversation; ok is false when there is no such file or image.
+func ConversationImage(c *Chat, meta Meta, messageID string, pos int) (data []byte, ok bool, err error) {
+	path, kind, _, ok := conversationFile(c, meta)
+	if !ok {
+		return nil, false, nil
+	}
+	return chatreader.ConversationImage(kind, path, messageID, pos)
+}
+
+// conversationFile finds meta's conversation file: the transcript, else the
+// compressed rollout, which archived reports.
+func conversationFile(c *Chat, meta Meta) (path string, kind agentrunner.Kind, archived, ok bool) {
+	c.ForgetMiss(meta.ConversationID)
+	if path, kind, ok := c.Transcript(meta.ConversationID, meta); ok {
+		return path, kind, false, true
+	}
+	path, ok = c.codexArchive(meta.ConversationID, meta)
+	return path, harness.Codex, true, ok
+}
+
 func (c *Chat) archiveSnapshot(path, dir string, meta Meta) (Snapshot, error) {
-	read, err := chatreader.ReadZstdFile(harness.Codex, path, filepath.Join(dir, ImagesDir))
+	read, err := chatreader.ReadZstdFile(harness.Codex, path, sessionImages(dir, meta))
 	if err != nil {
 		return Snapshot{}, err
 	}

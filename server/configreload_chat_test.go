@@ -209,9 +209,9 @@ func TestConfigReloadChannelSwitch_AppliesWithoutRestart(t *testing.T) {
 	defer s.chat.Close()
 	outcomes := func() map[string]string {
 		return map[string]string{
-			"desktop":   preflight(s, notify.ChannelDesktop, notifykind.SessionAlert, true),
-			"web-toast": preflight(s, notify.ChannelWebToast, notifykind.SessionAlert, true),
-			"push":      preflight(s, notify.ChannelPush, notifykind.SessionAlert, true),
+			"desktop":   s.channels.Preflight(notify.ChannelDesktop, notifykind.SessionAlert, true),
+			"web-toast": s.channels.Preflight(notify.ChannelWebToast, notifykind.SessionAlert, true),
+			"push":      s.channels.Preflight(notify.ChannelPush, notifykind.SessionAlert, true),
 		}
 	}
 

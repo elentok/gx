@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/epicwaiting"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
+	"github.com/elentok/gx/testutil/gxfixture/spec/oneoffspage"
 	"github.com/elentok/gx/testutil/gxfixture/spec/slicepages"
 	"github.com/elentok/gx/testutil/gxfixture/spec/statspage"
 )
@@ -54,7 +55,7 @@ func scenarios(t *testing.T) []named {
 			add(prefix+"-"+shape, sc)
 		}
 	}
-	shaped("one-offs-page", spec.OneOffsPageShapes, func(s string) (spec.Scenario, bool) { return spec.OneOffsPageScenario(s, fixedNow) })
+	shaped("one-offs-page", oneoffspage.OneOffsPageShapes, func(s string) (spec.Scenario, bool) { return oneoffspage.OneOffsPageScenario(s, fixedNow) })
 	shaped("schedules", spec.SchedulesShapes, func(s string) (spec.Scenario, bool) { return spec.SchedulesScenario(s, fixedNow) })
 	shaped("epic-waiting", epicwaiting.Shapes, epicwaiting.Scenario)
 	shaped("slice-pages", slicepages.Shapes, slicepages.Scenario)

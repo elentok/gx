@@ -2,6 +2,7 @@ package banners_test
 
 import (
 	"context"
+	"github.com/elentok/gx/server/servertest/rigs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -127,6 +128,7 @@ func TestSessionFailure_StalledWhenTheTranscriptIsOldWhileWorking(t *testing.T) 
 func TestSessionFailure_ARestoreCrashingWithinAMinuteIsReported(t *testing.T) {
 	t.Parallel()
 	h, ctx, _, id, conv, _ := startFailureSession(t, true, time.Hour)
+	rigs.RegisterProj(t, h)
 	exitFake(t, conv, 1)
 	if got := waitForFailure(ctx, t, h, id, "crashed"); got.Recrashed {
 		t.Fatalf("failure = %+v, want the first crash not to be a re-crash", got)

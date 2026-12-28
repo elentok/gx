@@ -1,6 +1,8 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
-import { useState, type ComponentProps } from "react"
+import { useRef, useState, type ComponentProps } from "react"
 import type { SignInApi } from "../../claude/api"
+import { FolderDialog, type FolderChoice } from "../../closedchats/FolderDialog"
+import { useConnectionContext } from "../../connection"
 import { ClaudeFixButton } from "../claude/ClaudeFixButton"
 import { ClaudeGateNote } from "../claude/ClaudeGateNote"
 import { useClaudeGate, type ClaudeFix } from "../../claude/useClaudeGate"
@@ -15,6 +17,7 @@ import {
   FailureKindRateLimit,
   FailureKindStalled,
   ReasonSessionDirGone,
+  ReasonSessionNoProject,
   ReasonSessionNoResume,
   type SessionFailure,
   type SessionInfo,
@@ -22,6 +25,7 @@ import {
 } from "../../generated/server"
 import { ReasonStale } from "../../ticket/answer"
 import { Button } from "../../ui/button/Button"
+import { refusalText } from "../../useWrite"
 import { BannerFrame, WHITE_PRIMARY } from "../../design/BannerFrame"
 import { BlockedNotice, isBlockedWhy } from "../../design/BlockedNotice"
 import { postKeys, type PostKeys } from "../../design/keys"
@@ -30,7 +34,7 @@ import { postResumeSession, stateToken, type OpenFlow, type ResumeSession } from
 import { postPrompt, type PostPrompt } from "../../design/prompt"
 import type { FetchScreen } from "../../design/screen"
 import { ScreenModal } from "./ScreenModal"
-import { startNew, useDesignWrite } from "./SessionControls"
+import { Failure, startNew, useDesignWrite } from "./SessionControls"
 
 /** Crashed and ended sessions are gone: the banner takes the composer's place. */
 export const replacesComposer = (f?: SessionFailure) =>
@@ -89,9 +93,16 @@ const isScreenOnly = (f: SessionFailure, s: SessionInfo) =>
 
 /** Why the session needs the person, with a button named after what they do about it. */
 export function FailureBanner(props: ComponentProps<typeof FailureRow>) {
-  // Keyed so that a "Check again" message does not outlive the login state it was about.
-  return <FailureRow key={props.failure.login} {...props} />
+  // Keyed so that a "Check again" message or a Restore error does not outlive the session
+  // and login state it was about.
+  return <FailureRow key={`${props.session.id} ${props.failure.login}`} {...props} />
 }
+
+const UNRETRYABLE: (string | undefined)[] = [
+  ReasonSessionDirGone,
+  ReasonSessionNoResume,
+  ReasonSessionNoProject,
+]
 
 function FailureRow({
   failure,
@@ -123,21 +134,35 @@ function FailureRow({
   const recheck = useClaudeRecheck(check)
   const loginFix = failure.login && LOGIN_FIXES[failure.login]
   const { run, pending } = useDesignWrite()
+  // Restore has its own write: its error shows in the box, not in a toast.
+  const restoring = useDesignWrite<SessionResult>({ toastRefusal: false, toastError: false })
+  // A gone folder is not a failure to report: the dialog asks for a new one.
+  const refusal = restoring.refusal?.gone_dir ? undefined : restoring.refusal
+  const restoreError = restoring.error ?? (refusal && refusalText(refusal))
+  const busy = pending || restoring.pending
   const [clicked, setClicked] = useState<ButtonName>()
   const [screen, setScreen] = useState(false)
   // A refusal that no retry can fix: the page stops offering Restore, as it does after a quick re-crash.
   const [cannotRestore, setCannotRestore] = useState(false)
+  /** Set while the folder dialog is open: the chat's folder that is gone. */
+  const [goneDir, setGoneDir] = useState<string>()
+  const restoreButton = useRef<HTMLButtonElement>(null)
+  const conn = useConnectionContext()
   const sessionId = session.id
   const restoreHidden = failure.recrashed || cannotRestore
 
+  const resumeIn = async (folder?: FolderChoice) => {
+    const res = await resume({ id: sessionId, state: stateToken(session), ...folder })
+    // With `gone_dir` the folder dialog can still get past "dir is gone".
+    if (res.refused && !res.gone_dir && UNRETRYABLE.includes(res.reason)) setCannotRestore(true)
+    return res
+  }
+
   const restore = () =>
-    run(async () => {
-      const res = await resume({ id: sessionId, state: stateToken(session) })
-      if (
-        res.refused &&
-        (res.reason === ReasonSessionDirGone || res.reason === ReasonSessionNoResume)
-      )
-        setCannotRestore(true)
+    restoring.run(async () => {
+      const res = await resumeIn()
+      // Set here: a refused write never reaches onDone.
+      setGoneDir(res.gone_dir)
       return res
     })
 
@@ -228,6 +253,7 @@ function FailureRow({
               </Text>
             )}
             {recheck.message && <Text fontSize="sm">{recheck.message}</Text>}
+            <Failure>{restoreError ?? ""}</Failure>
           </Box>
           {/* A login failure already has its fix button here, so the box takes no second one. */}
           {newGate && !loginFix && <ClaudeGateNote gate={newGate} check={check} />}
@@ -239,6 +265,7 @@ function FailureRow({
                   <Button
                     key={name}
                     type="button"
+                    ref={name === "Restore" ? restoreButton : undefined}
                     emphasis={onlyWayOn || name === "Restore" ? "main" : "secondary"}
                     tone={onlyWayOn ? "running" : undefined}
                     h="36px"
@@ -246,18 +273,16 @@ function FailureRow({
                     borderRadius="control"
                     {...(name === "Restore" ? WHITE_PRIMARY : {})}
                     disabled={
-                      pending ||
-                      (name === "Retry" && !!loginFix) ||
-                      (name === "Restart" && !!newGate)
+                      busy || (name === "Retry" && !!loginFix) || (name === "Restart" && !!newGate)
                     }
                     onClick={() => click(name)}
                   >
-                    {pending && clicked === name && <Spinner size="sm" />}
+                    {busy && clicked === name && <Spinner size="sm" />}
                     {name}
                   </Button>
                 )
               })}
-              {loginFix && <ClaudeFixButton fix={loginFix} recheck={recheck} disabled={pending} />}
+              {loginFix && <ClaudeFixButton fix={loginFix} recheck={recheck} disabled={busy} />}
             </Box>
           )}
         </BannerFrame>
@@ -268,6 +293,20 @@ function FailureRow({
           fetcher={fetchScreen}
           session={session}
           onClose={() => setScreen(false)}
+        />
+      )}
+      {goneDir && (
+        <FolderDialog
+          title={session.name || session.id}
+          dir={goneDir}
+          project={session.project}
+          restore={resumeIn}
+          onRestored={() => {
+            conn.refresh()
+            setGoneDir(undefined)
+          }}
+          onClose={() => setGoneDir(undefined)}
+          opener={restoreButton}
         />
       )}
     </>

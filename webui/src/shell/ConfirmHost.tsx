@@ -216,6 +216,7 @@ function Confirm({ request }: { request: ConfirmRequest }) {
         p="0"
         borderRadius="box"
         data-part="confirm-modal"
+        data-mock-part={request.mockPart}
       >
         {card}
       </Modal>

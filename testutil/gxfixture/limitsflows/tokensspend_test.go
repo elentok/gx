@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/apiclient"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
 )
 
@@ -25,7 +25,7 @@ func TestLimitBurnFixtureLive_CodexTokensSpend(t *testing.T) {
 	}
 	ts := all.TokensSpend
 	days := limitseed.CodexStatsDaysAt(time.Now())
-	at := func(ago int) wire.StatsTokenSpendDay { return ts.Days[len(ts.Days)-1-ago] }
+	at := func(ago int) statspage.StatsTokenSpendDay { return ts.Days[len(ts.Days)-1-ago] }
 
 	if d := at(days.NoBar); !d.NoBar {
 		t.Errorf("no-bar day = %+v, want no bar", d)

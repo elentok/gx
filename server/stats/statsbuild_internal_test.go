@@ -6,13 +6,13 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/limits"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 )
 
 func TestBuildStats_TwoWeeksNamesTheComingDays(t *testing.T) {
 	t.Parallel()
 	// A Tuesday: ten data days, four coming ones.
-	win := limits.NewStatsWindow(wire.StatsRangeTwoWeeks, time.Date(2026, 12, 1, 12, 0, 0, 0, time.Local))
+	win := limits.NewStatsWindow(statspage.StatsRangeTwoWeeks, time.Date(2026, 12, 1, 12, 0, 0, 0, time.Local))
 
 	out := buildStats(statsInput{Window: win, IsDesign: func(string) bool { return false }})
 

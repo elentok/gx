@@ -3,6 +3,7 @@ package sessions
 import (
 	"log/slog"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
@@ -26,6 +27,7 @@ import (
 	"github.com/elentok/gx/server/sessions/claudegate"
 	"github.com/elentok/gx/server/sessions/convrecord"
 	"github.com/elentok/gx/server/sessions/mapepics"
+	"github.com/elentok/gx/server/sessions/switchstate"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/sound"
@@ -104,8 +106,8 @@ type Manager struct {
 	login ClaudeLogin
 	// Gate refuses new Claude sessions while the login blocks.
 	claudegate.Gate
-	switches switchStates     // hand switches that have not reached idle yet
-	diffDirs *diffdir.Checker // marks the chats whose directory can show a diff
+	switches switchstate.States // hand switches that have not reached idle yet
+	diffDirs *diffdir.Checker   // marks the chats whose directory can show a diff
 	// Models caches the harnesses' model lists; Serve runs it to keep them fresh.
 	Models *commandlist.ModelCache
 }
@@ -226,6 +228,8 @@ func (h convHost) OnMapEpic(address string) bool { return h.maps.OnMapEpic(addre
 type Resumer struct {
 	mg    *Manager
 	guard RelaunchGuard
+	// restoreMu makes the Person's Restores one at a time.
+	restoreMu sync.Mutex
 }
 
 // RelaunchGuard decides whether meta's session may start a new agent. A refused

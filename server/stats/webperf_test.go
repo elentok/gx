@@ -12,7 +12,7 @@ import (
 
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 	"github.com/elentok/gx/webperf"
 )
 
@@ -35,7 +35,7 @@ func perfRepeat(daysAgo, count int, s webperf.Sample) []perfSeed {
 	return out
 }
 
-func perfStats(t *testing.T, seeds ...[]perfSeed) (get func(query string) wire.Stats) {
+func perfStats(t *testing.T, seeds ...[]perfSeed) (get func(query string) statspage.Stats) {
 	t.Helper()
 	h, base := rigs.StartEpicDetail(t, func(string) {})
 	byDay := map[int][]string{}
@@ -58,13 +58,13 @@ func perfStats(t *testing.T, seeds ...[]perfSeed) (get func(query string) wire.S
 			t.Fatal(err)
 		}
 	}
-	return func(query string) wire.Stats {
+	return func(query string) statspage.Stats {
 		t.Helper()
 		code, body := servertest.WebDo(t, h, http.MethodGet, base+"/v1/stats"+query)
 		if code != http.StatusOK {
 			t.Fatalf("GET /v1/stats%s = %d: %s", query, code, body)
 		}
-		var s wire.Stats
+		var s statspage.Stats
 		if err := json.Unmarshal([]byte(body), &s); err != nil {
 			t.Fatalf("body %q: %v", body, err)
 		}
@@ -72,9 +72,9 @@ func perfStats(t *testing.T, seeds ...[]perfSeed) (get func(query string) wire.S
 	}
 }
 
-func perfCard(t *testing.T, cards []wire.StatsWebPerfCard, metric string) wire.StatsWebPerfCard {
+func perfCard(t *testing.T, cards []statspage.StatsWebPerfCard, metric string) statspage.StatsWebPerfCard {
 	t.Helper()
-	i := slices.IndexFunc(cards, func(c wire.StatsWebPerfCard) bool { return c.Metric == metric })
+	i := slices.IndexFunc(cards, func(c statspage.StatsWebPerfCard) bool { return c.Metric == metric })
 	if i < 0 {
 		t.Fatalf("no %s card in %+v", metric, cards)
 	}
@@ -137,7 +137,7 @@ func TestStats_WebPerformanceCardsCarryP75StatusAndChange(t *testing.T) {
 	}
 
 	for _, c := range []struct {
-		cards  []wire.StatsWebPerfCard
+		cards  []statspage.StatsWebPerfCard
 		metric string
 		want   bool
 	}{
@@ -264,7 +264,7 @@ func TestStats_WebPerformanceTrendIsDailyAcrossBothTabs(t *testing.T) {
 		perfRepeat(0, 5, perfSample("lcp", "hard", 2000)),
 	)
 	s := get("?range=14")
-	var inp, lcp wire.StatsWebPerfTrend
+	var inp, lcp statspage.StatsWebPerfTrend
 	for _, tr := range s.WebPerformance.Trend {
 		switch tr.Metric {
 		case "inp":

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server"
-	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/diskrig"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -20,7 +20,7 @@ func diskIs(state wire.HealthState, level int) func(wire.MeterHealth) bool {
 func TestDiskHealth_StateAgreesWithTheDiskStatusFlags(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
-	r := servertest.StartDiskRig(t, map[string]string{"proj": repo}, 20*gb)
+	r := diskrig.StartDiskRig(t, map[string]string{"proj": repo}, 20*gb)
 	r.Disks.PutSized(repo, "d1", "/vol1", 30*gb, 100*gb)
 	// 70% used.
 	r.DiskMeterWhen(t, "normal at level 3", diskIs(wire.HealthStateNormal, 3))
@@ -31,7 +31,7 @@ func TestDiskHealth_StateAgreesWithTheDiskStatusFlags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := servertest.DiskByID(rep, "d1"); !d.Warned || d.Held {
+	if d := diskrig.DiskByID(rep, "d1"); !d.Warned || d.Held {
 		t.Fatalf("disk = %+v, want warned, not held", d)
 	}
 
@@ -41,7 +41,7 @@ func TestDiskHealth_StateAgreesWithTheDiskStatusFlags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := servertest.DiskByID(rep, "d1"); !d.Held {
+	if d := diskrig.DiskByID(rep, "d1"); !d.Held {
 		t.Fatalf("disk = %+v, want held", d)
 	}
 }
@@ -50,7 +50,7 @@ func TestDiskHealth_StateAgreesWithTheDiskStatusFlags(t *testing.T) {
 func TestDiskHealth_WorstDiskWins(t *testing.T) {
 	t.Parallel()
 	repo, goCache := t.TempDir(), t.TempDir()
-	r := servertest.StartDiskRig(t, map[string]string{"proj": repo}, 20*gb, func(c *server.Config) {
+	r := diskrig.StartDiskRig(t, map[string]string{"proj": repo}, 20*gb, func(c *server.Config) {
 		c.GoCacheDir = func() (string, error) { return goCache, nil }
 	})
 	r.Disks.PutSized(repo, "d1", "/vol1", 50*gb, 100*gb)
@@ -63,7 +63,7 @@ func TestDiskHealth_WorstDiskWins(t *testing.T) {
 // Seam: no disk read yet is unknown and waiting.
 func TestDiskHealth_NoDiskIsWaiting(t *testing.T) {
 	t.Parallel()
-	r := servertest.StartDiskRig(t, nil, 20*gb, func(c *server.Config) {
+	r := diskrig.StartDiskRig(t, nil, 20*gb, func(c *server.Config) {
 		c.FreeSpace = func(string) (wire.DiskReading, error) { return wire.DiskReading{}, errors.New("no disk") }
 	})
 	time.Sleep(quiet) // negative wait: failed readings never leave the waiting state
@@ -77,14 +77,14 @@ func TestDiskHealth_NoDiskIsWaiting(t *testing.T) {
 func TestDiskStatus_ListsTotalBytes(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
-	r := servertest.StartDiskRig(t, map[string]string{"proj": repo}, 20*gb)
+	r := diskrig.StartDiskRig(t, map[string]string{"proj": repo}, 20*gb)
 	r.Disks.PutSized(repo, "d1", "/vol1", 30*gb, 100*gb)
 	r.DiskMeterWhen(t, "a disk", diskIs(wire.HealthStateNormal, 3))
 	rep, err := r.H.Client.Admin.DiskStatus(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := servertest.DiskByID(rep, "d1"); d.TotalBytes != 100*gb {
+	if d := diskrig.DiskByID(rep, "d1"); d.TotalBytes != 100*gb {
 		t.Fatalf("disk = %+v, want total 100G", d)
 	}
 }
@@ -93,7 +93,7 @@ func TestDiskStatus_ListsTotalBytes(t *testing.T) {
 func TestDiskHealth_EventOnlyOnLevelOrStateChange(t *testing.T) {
 	t.Parallel()
 	repo := t.TempDir()
-	r := servertest.StartDiskRig(t, map[string]string{"proj": repo}, 20*gb)
+	r := diskrig.StartDiskRig(t, map[string]string{"proj": repo}, 20*gb)
 	r.Disks.PutSized(repo, "d1", "/vol1", 30*gb, 100*gb)
 	r.DiskMeterWhen(t, "normal at level 3", diskIs(wire.HealthStateNormal, 3))
 	snap, err := r.H.Client.Snapshot(context.Background())
@@ -110,7 +110,7 @@ func TestDiskHealth_EventOnlyOnLevelOrStateChange(t *testing.T) {
 	r.WaitReading(t, "d1", 28*gb)
 	r.Disks.SetFree(repo, 15*gb) // 85% used and warned
 	r.DiskMeterWhen(t, "high at level 4", diskIs(wire.HealthStateHigh, 4))
-	if n := servertest.HealthEvents(ch); n != 1 {
+	if n := diskrig.HealthEvents(ch); n != 1 {
 		t.Fatalf("health events = %d, want 1", n)
 	}
 }

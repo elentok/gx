@@ -414,7 +414,7 @@ test("a non-empty draft brings the confirm back", async () => {
   expect(ctl.calls).toHaveLength(0)
 })
 
-test("a chat and an agent together say their chats and agents are deleted", async () => {
+test("a chat and an agent together say only the chats can be restored", async () => {
   setup()
   await enterSelect()
   fireEvent.click(body().getByRole("button", { name: "Expand Blog" }))
@@ -422,8 +422,9 @@ test("a chat and an agent together say their chats and agents are deleted", asyn
   fireEvent.click(box("Select builder"))
   fireEvent.click(bar().getByRole("button", { name: "Remove 2" }))
   const dialog = await screen.findByRole("alertdialog")
-  expect(dialog.textContent).toContain("Their chats and agents are deleted.")
-  expect(dialog.textContent).not.toContain("Their chats are deleted.")
+  expect(dialog.textContent).toContain(
+    "You can restore the chats later from Closed chats. The agents are deleted.",
+  )
 })
 
 test("a nested agent with no queue or fix mark says its agent is deleted too", async () => {
@@ -443,7 +444,7 @@ test("a chat and a draft share one confirmation, and Remove calls both removes o
   fireEvent.click(box("Select Landing page"))
   fireEvent.click(bar().getByRole("button", { name: "Remove 2" }))
   const dialog = await screen.findByRole("alertdialog")
-  expect(dialog.textContent).toContain("Their chats are deleted.")
+  expect(dialog.textContent).toContain("You can restore them later from Closed chats.")
   expect(dialog.textContent).toContain("A draft's prompt and images are deleted.")
   fireEvent.click(within(dialog).getByRole("button", { name: /^Remove 2/ }))
   await waitFor(() => expect(ctl.calls).toHaveLength(2))

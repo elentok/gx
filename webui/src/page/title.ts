@@ -8,6 +8,7 @@ export type PageTitle =
         | "Cleanup"
         | "Tips"
         | "Backlog"
+        | "Closed chats"
         | "One-offs"
         | "Follow-ups"
         | "Initiatives"

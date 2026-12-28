@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/limits"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 	"github.com/elentok/gx/webperf"
 )
 
@@ -40,7 +40,7 @@ func lcpChange(t *testing.T, now time.Time, batches ...lcpBatch) *float64 {
 	}
 	store.Close()
 
-	out, err := buildWebPerformance(store, limits.NewStatsWindow(wire.StatsRangeTwoWeeks, now), false)
+	out, err := buildWebPerformance(store, limits.NewStatsWindow(statspage.StatsRangeTwoWeeks, now), false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,7 +12,7 @@ import (
 
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/server/servertest"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 )
 
 func grillItem(id string, at time.Time, q, w int) conversations.GrillingItem {
@@ -21,7 +21,7 @@ func grillItem(id string, at time.Time, q, w int) conversations.GrillingItem {
 
 // grillingStats serves /v1/stats with the given records seeded straight into
 // the conversations dir.
-func grillingStats(t *testing.T, recs []conversations.Record) (get func(query string) wire.Stats) {
+func grillingStats(t *testing.T, recs []conversations.Record) (get func(query string) statspage.Stats) {
 	t.Helper()
 	h, base := rigs.StartEpicDetail(t, func(store string) {
 		rigs.WriteProjectEpic(t, store, "proj", "design", "---\nkind: map\nstatus: open\n---\n", nil)
@@ -35,13 +35,13 @@ func grillingStats(t *testing.T, recs []conversations.Record) (get func(query st
 			t.Fatal(err)
 		}
 	}
-	return func(query string) wire.Stats {
+	return func(query string) statspage.Stats {
 		t.Helper()
 		code, body := servertest.WebDo(t, h, http.MethodGet, base+"/v1/stats"+query)
 		if code != http.StatusOK {
 			t.Fatalf("GET /v1/stats%s = %d: %s", query, code, body)
 		}
-		var s wire.Stats
+		var s statspage.Stats
 		if err := json.Unmarshal([]byte(body), &s); err != nil {
 			t.Fatalf("body %q: %v", body, err)
 		}
@@ -49,7 +49,7 @@ func grillingStats(t *testing.T, recs []conversations.Record) (get func(query st
 	}
 }
 
-func amountAt(t *testing.T, s wire.Stats, series []wire.StatsAmount, n int) wire.StatsAmount {
+func amountAt(t *testing.T, s statspage.Stats, series []statspage.StatsAmount, n int) statspage.StatsAmount {
 	t.Helper()
 	i := slices.Index(s.Days, statsDate(n))
 	if i < 0 {
@@ -115,7 +115,7 @@ func TestStats_GrillingNothingCountedIsAllNoData(t *testing.T) {
 		{ID: "impl", Ticket: "proj:loop/01", Grilling: []conversations.GrillingItem{grillItem("m1", statsNoon(2), 1, 9)}},
 	})
 	s := get("?range=30")
-	for _, series := range [][]wire.StatsAmount{s.Grilling.Words, s.Grilling.Questions} {
+	for _, series := range [][]statspage.StatsAmount{s.Grilling.Words, s.Grilling.Questions} {
 		if len(series) != len(s.Days) {
 			t.Fatalf("series has %d points, want %d", len(series), len(s.Days))
 		}
@@ -208,8 +208,8 @@ func TestStats_GrillingQuestionsPerEpic(t *testing.T) {
 		{day: 1, avg: 5, max: 5},   // b has left the window
 	} {
 		avg, most := amountAt(t, s, s.Grilling.EpicAvg, tc.day), amountAt(t, s, s.Grilling.EpicMax, tc.day)
-		wantAvg := wire.StatsAmount{Value: tc.avg, NoData: tc.noData}
-		wantMax := wire.StatsAmount{Value: tc.max, NoData: tc.noData}
+		wantAvg := statspage.StatsAmount{Value: tc.avg, NoData: tc.noData}
+		wantMax := statspage.StatsAmount{Value: tc.max, NoData: tc.noData}
 		if avg != wantAvg || most != wantMax {
 			t.Errorf("day %d = %+v / %+v, want %+v / %+v", tc.day, avg, most, wantAvg, wantMax)
 		}

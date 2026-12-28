@@ -25,20 +25,20 @@ func RetroLinksTwoSliceScenario() Scenario {
 	const design, first, second = "rl-two", "rl-two-impl", "rl-two-part-2"
 	built := []Ticket{{"01", "built", servertest.TicketOpts{Status: "done", DoneAt: stamp(created)}}}
 
-	var retros oneOffs
+	var retros OneOffs
 	retro := func(epicName string, opts servertest.TicketOpts) string {
 		opts.Type, opts.Unique = "evolve", oneoff.RetroKey(project, epicName)
-		return retros.add("evolve-"+epicName, opts)
+		return retros.Add("evolve-"+epicName, opts)
 	}
-	firstRetro := retro(first, done("evolve", created, time.Minute, "Proposed one skill change."))
-	retro(second, pending("draft", "evolve", created))
+	firstRetro := retro(first, Done("evolve", created, time.Minute, "Proposed one skill change."))
+	retro(second, Pending("draft", "evolve", created))
 
 	return Scenario{
 		Epics: []Epic{
 			{project, design, nil},
 			{project, first, built},
 			{project, second, built},
-			{project, tickets.OneOffsEpic, retros.tickets},
+			{project, tickets.OneOffsEpic, retros.Tickets},
 		},
 		EpicMeta: map[string]string{
 			project + ":" + design:              "status: open\nkind: map\n" + SlicesMeta(first, second) + stamped,
@@ -63,13 +63,13 @@ func RetroLinksScenario() Scenario {
 	const design = "status: open\nkind: map\n"
 	const skipped = "evolve_skipped: true\n"
 
-	var retros, quiet, moved oneOffs
+	var retros, quiet, moved OneOffs
 	// retro adds a Retro of project:epic to list and returns its id.
-	retro := func(list *oneOffs, proj, epicName string, opts servertest.TicketOpts) string {
+	retro := func(list *OneOffs, proj, epicName string, opts servertest.TicketOpts) string {
 		opts.Type, opts.Unique = "evolve", oneoff.RetroKey(proj, epicName)
-		return list.add("evolve-"+epicName, opts)
+		return list.Add("evolve-"+epicName, opts)
 	}
-	doneRetro := done("evolve", created, time.Minute, "Proposed one skill change.")
+	doneRetro := Done("evolve", created, time.Minute, "Proposed one skill change.")
 	// link is the epic stamp pointing at the ticket id of a one-offs epic.
 	link := func(proj, epicName, id string) string {
 		return stamped + "evolve_ticket: " + proj + ":" + epicName + "/" + id + "\n"
@@ -79,15 +79,15 @@ func RetroLinksScenario() Scenario {
 
 	// The paused Retro comes first: every queued one waits for it. Hold keeps the
 	// only unblocked open one running.
-	needsYou := retro(&retros, project, "rl-needs-you", paused("self-reported", created))
-	retro(&retros, project, "rl-running", pending("open", "evolve", created))
+	needsYou := retro(&retros, project, "rl-needs-you", Paused("self-reported", created))
+	retro(&retros, project, "rl-running", Pending("open", "evolve", created))
 	queued := func(epicName string) {
-		retro(&retros, project, epicName, pending("open", "evolve", created, needsYou))
+		retro(&retros, project, epicName, Pending("open", "evolve", created, needsYou))
 	}
 	queued("rl-queued")
 	queued("rl-done-impl")
 	queued("rl-cleanup-queued")
-	retro(&retros, project, "rl-cleanup-draft", pending("draft", "evolve", created))
+	retro(&retros, project, "rl-cleanup-draft", Pending("draft", "evolve", created))
 
 	meta := map[string]string{
 		project + ":" + tickets.OneOffsEpic:                "status: open\n",
@@ -120,7 +120,7 @@ func RetroLinksScenario() Scenario {
 	loop("rl-rerun", "status: open\n"+ownDone("rl-rerun"))
 	queued("rl-rerun")
 	loop("rl-dropped", "status: open\n"+ownDone("rl-dropped")+skipped)
-	retro(&retros, project, "rl-dropped", finished("cancelled", "evolve", created, time.Minute, "Not needed."))
+	retro(&retros, project, "rl-dropped", Finished("cancelled", "evolve", created, time.Minute, "Not needed."))
 
 	quietID := retro(&quiet, RetroLinksQuietProject, "rl-quiet", doneRetro)
 	pair(RetroLinksQuietProject, "rl-quiet", link(RetroLinksQuietProject, tickets.OneOffsEpic, quietID), "")
@@ -160,9 +160,9 @@ func RetroLinksScenario() Scenario {
 	loop("rl-old-address", "status: open\n"+own("81"))
 
 	epics = append(epics,
-		Epic{project, tickets.OneOffsEpic, retros.tickets},
-		Epic{project, tickets.ArchivedOneOffsEpic, moved.tickets},
-		Epic{RetroLinksQuietProject, tickets.OneOffsEpic, quiet.tickets},
+		Epic{project, tickets.OneOffsEpic, retros.Tickets},
+		Epic{project, tickets.ArchivedOneOffsEpic, moved.Tickets},
+		Epic{RetroLinksQuietProject, tickets.OneOffsEpic, quiet.Tickets},
 	)
 	return Scenario{
 		Epics:             epics,

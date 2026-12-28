@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elentok/gx/server/servertest/rigs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -178,7 +179,7 @@ func TestSessionStateTokenBindsCodexTurn(t *testing.T) {
 // webui/src/design/rowToken.test.ts reads the same fixture.
 func TestSessionRowToken_MatchesTheSharedWebFixture(t *testing.T) {
 	t.Parallel()
-	raw, err := os.ReadFile(filepath.Join("..", "wire", "testdata", "row_tokens.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "wire", "testdata", "row_tokens.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,6 +231,7 @@ func TestWebSessions_WriteChecksStillApply(t *testing.T) {
 func TestSessions_NonWebStopAndRestoreTakeNoToken(t *testing.T) {
 	t.Parallel()
 	h, ctx, evs, id, _ := startFakeSession(t)
+	rigs.RegisterProj(t, h)
 	waitForHolder(t, filepath.Join(h.SessionsDir, id))
 	if res, err := h.Client.Sessions.Stop(ctx, id); err != nil || res.Refused {
 		t.Fatalf("stop = %+v, %v", res, err)

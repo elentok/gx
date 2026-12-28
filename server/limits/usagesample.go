@@ -354,7 +354,7 @@ func readCodexSample(reg *projects.Registry, project, agentDir string) (codexses
 	if err != nil {
 		return codexsession.UsageSample{}, false
 	}
-	return readCodexUsage(home, d.Meta.Cwd, sessionID)
+	return readCodexUsage(codexsession.LatestUsageIn, home, d.Meta.Cwd, sessionID)
 }
 
 // agentCodexHome is the Codex home of a Queue agent: its ticket's, or the
@@ -387,11 +387,14 @@ func readCodexSessionSample(reg *projects.Registry, sessionDir string) (codexses
 	if err != nil {
 		return codexsession.UsageSample{}, false
 	}
-	return readCodexUsage(home, meta.Dir, sessionID)
+	return readCodexUsage(codexsession.LatestChatUsageIn, home, meta.Dir, sessionID)
 }
 
-func readCodexUsage(home, cwd, sessionID string) (codexsession.UsageSample, bool) {
-	sample, ok, err := codexsession.LatestUsageIn(home, cwd, sessionID)
+func readCodexUsage(
+	latest func(home, cwd, sessionID string) (codexsession.UsageSample, bool, error),
+	home, cwd, sessionID string,
+) (codexsession.UsageSample, bool) {
+	sample, ok, err := latest(home, cwd, sessionID)
 	if err != nil || !ok || sample.SeenAt.IsZero() {
 		return codexsession.UsageSample{}, false
 	}

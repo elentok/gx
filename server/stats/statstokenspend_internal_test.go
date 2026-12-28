@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/limits"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 	"github.com/elentok/gx/spendstore"
 )
 
@@ -46,13 +46,13 @@ func tokenSpendRig(t *testing.T, rng int) (*Stats, limits.StatsWindow) {
 	return &Stats{Deps: Deps{StateDir: dir}}, limits.NewStatsWindow(rng, now)
 }
 
-func groupNamed(ts wire.StatsTokenSpend, name string) (wire.StatsCostGroup, bool) {
+func groupNamed(ts statspage.StatsTokenSpend, name string) (statspage.StatsCostGroup, bool) {
 	for _, g := range ts.Groups {
 		if g.Group == name {
 			return g, true
 		}
 	}
-	return wire.StatsCostGroup{}, false
+	return statspage.StatsCostGroup{}, false
 }
 
 func TestTokenSpend_AllProjectsSumsBothHarnessesByStoredGroup(t *testing.T) {
@@ -109,7 +109,7 @@ func TestTokenSpend_CoverageMarksDays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	day := func(l string) wire.StatsTokenSpendDay { return ts.Days[slices.Index(win.Labels(), l)] }
+	day := func(l string) statspage.StatsTokenSpendDay { return ts.Days[slices.Index(win.Labels(), l)] }
 	if d := day("2026-03-10"); d.NoBar || len(d.Incomplete) != 0 {
 		t.Errorf("both observed: %+v", d)
 	}

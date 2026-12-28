@@ -2,6 +2,7 @@ package claudehistory
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -58,6 +59,23 @@ const fixtureAcknowledgementLastPrompt = `{"type":"mode","mode":"normal","sessio
 {"type":"last-prompt","lastPrompt":"scan apps recursively","sessionId":"sess-007"}
 {"type":"last-prompt","lastPrompt":"agree","sessionId":"sess-007"}
 `
+
+func TestTitle(t *testing.T) {
+	// longer than any fixed line buffer, as a pasted image is
+	huge := `{"type":"assistant","x":"` + strings.Repeat("a", 300*1024) + `"}`
+	for name, tc := range map[string]struct{ content, want string }{
+		"no usable title":      {`{"type":"user","sessionId":"abc","message":{"content":"/clear"}}`, ""},
+		"after a huge line":    {huge + "\n" + `{"type":"custom-title","customTitle":"named"}`, "named"},
+		"ai title over prompt": {`{"type":"ai-title","aiTitle":"ai"}` + "\n" + `{"type":"last-prompt","lastPrompt":"p"}`, "ai"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := Title(writeFixture(t, tc.content+"\n"))
+			if err != nil || got != tc.want {
+				t.Errorf("Title() = %q, %v; want %q", got, err, tc.want)
+			}
+		})
+	}
+}
 
 func TestConversationMetaAITitle(t *testing.T) {
 	path := writeFixture(t, fixtureWithAITitle)

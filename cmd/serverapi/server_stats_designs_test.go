@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/statsdesigns"
+	"github.com/elentok/gx/server/wire/statspage"
 )
 
 func TestServerStats_TextShowsTheDesignSection(t *testing.T) {
@@ -22,7 +22,7 @@ func TestServerStats_TextShowsTheDesignSection(t *testing.T) {
 		Quality:          statsdesigns.StatsDesignQuality{PausedShare: f64(0), DeviationShare: f64(0.5), FixesPerTicket: f64(0.5)},
 	}
 	writer := statsdesigns.StatsDesignWriter{Writer: 2, Tickets: f64(3), Seconds: f64(40), PeakContext: f64(90000), ToolCalls: f64(17)}
-	s := wire.Stats{Range: 7, Designs: statsdesigns.StatsDesigns{
+	s := statspage.Stats{Range: 7, Designs: statsdesigns.StatsDesigns{
 		Rows: []statsdesigns.StatsDesignRow{
 			{Project: "demo", Map: "alpha", GxVersion: "v1.2.3", Values: values, Writers: []statsdesigns.StatsDesignWriter{writer}},
 			{Project: "demo", Map: "bare", BeforeChange: true},
@@ -86,7 +86,7 @@ func TestServerStats_TextShowsTheDesignSection(t *testing.T) {
 }
 
 func TestServerStats_TextSaysOneDesignForABaselineOfOne(t *testing.T) {
-	s := wire.Stats{Range: 7, Designs: statsdesigns.StatsDesigns{
+	s := statspage.Stats{Range: 7, Designs: statsdesigns.StatsDesigns{
 		BeforeChange: statsdesigns.StatsDesignBaseline{Designs: 1},
 	}}
 	var buf bytes.Buffer
@@ -99,7 +99,7 @@ func TestServerStats_TextSaysOneDesignForABaselineOfOne(t *testing.T) {
 }
 
 func TestServerStats_TextShowsBeforeTheChangeWhenTheRangeHasNoDesign(t *testing.T) {
-	s := wire.Stats{Range: 7, Designs: statsdesigns.StatsDesigns{
+	s := statspage.Stats{Range: 7, Designs: statsdesigns.StatsDesigns{
 		BeforeChange: statsdesigns.StatsDesignBaseline{Designs: 2},
 	}}
 	var buf bytes.Buffer

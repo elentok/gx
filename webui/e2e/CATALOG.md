@@ -26,6 +26,22 @@ reading timeout. `--shape` takes `fresh` (default), `no-number`, `fail-claude`, 
 Rewrite `limits_timed.control_file` by temp file plus rename to change the next reading; `limits_timed.launch_log`
 gets one JSON line per reading.
 
+The `closed-chats` scenario is `mixed` plus six closed chats, newest first. The fake Claude and Codex can resume.
+The two Stopped chats sit in the `closed chats` Workspace, which is not active, so the sidebar matches `mixed`.
+A live, actionable chat `fix-login` sits there too: it opens the Remove dialog and is not listed in Closed chats.
+Only chats 1 and 2 hold "cookie" in their messages, and none holds "zebra".
+
+1. "Fix the login redirect loop": Removed, Claude, `demo`, folder gone, two conversations.
+2. "Why is the disk strip flickering?": Stopped, Codex, `demo`.
+3. "Plan the newsletter archive page": Removed, Claude, `website`, folder exists.
+4. "gx-1": Removed, Claude, `dotfiles`, no conversation file.
+5. "Rename the theme tokens": Removed, Claude, `old-site`, which is not a registered project.
+6. "Try the new fish prompt": Stopped, Codex, `dotfiles`, folder gone.
+
+- **282. Restore a removed chat** (`closed-chats.e2e.ts`; scenario `closed-chats`)
+  - Epics menu > Closed chats, search "cookie", open "Fix the login redirect loop", Restore, create a worktree in the
+    folder dialog. The running chat shows the old messages and is in the sidebar; Closed chats no longer lists it.
+
 The `spend-limit` scenario is a gateway machine: a scripted `claude` answers `/usage` with a Spend limit text and no
 usage report, acts as the normal fake claude otherwise, and no `codex` is on PATH (do not pass `--hide-codex`).
 `--shape` takes `low` (default, $215.13 of $250.00, monthly, resets in 12 days), `hold` (100%),

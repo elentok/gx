@@ -72,6 +72,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/spec/chatprogress"
 	"github.com/elentok/gx/testutil/gxfixture/spec/epicdiff"
 	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
+	"github.com/elentok/gx/testutil/gxfixture/spec/oneoffspage"
 	"github.com/elentok/gx/testutil/gxfixture/spec/slicepages"
 	"github.com/elentok/gx/testutil/gxfixture/stableroot"
 	"github.com/elentok/gx/testutil/gxfixture/usageseed"
@@ -129,7 +130,7 @@ func run(args []string) (err error) {
 		sc, _ = spec.SchedulesScenario(shape, time.Now())
 	}
 	if sc.OneOffsPageShaped {
-		sc, _ = spec.OneOffsPageScenario(shape, time.Now())
+		sc, _ = oneoffspage.OneOffsPageScenario(shape, time.Now())
 	}
 	if sc.JudgeShaped {
 		sc, _ = judgeseed.Scenario(shape)

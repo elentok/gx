@@ -97,7 +97,7 @@ func (w *codexWatcher) errorStatus() Status {
 	if w.home == "" || payload.SessionID == "" {
 		return status
 	}
-	reading, ok, err := codexsession.LastTurnErrorIn(w.home, payload.Cwd, payload.SessionID, w.switchedAt)
+	reading, ok, err := codexsession.LastChatTurnErrorIn(w.home, payload.Cwd, payload.SessionID, w.switchedAt)
 	if err != nil || !ok {
 		return status
 	}

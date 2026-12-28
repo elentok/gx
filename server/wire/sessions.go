@@ -42,8 +42,12 @@ const (
 	ReasonSessionBadName = "bad-name"
 	// ReasonSessionCodexV1 refuses a Codex Design whose writer or own model is a v1 multi-agent model; the result names the Role and the Model.
 	ReasonSessionCodexV1 = "codex-v1-model"
+	// ReasonSessionNoProject refuses a Restore of a chat whose project is not registered.
+	ReasonSessionNoProject = "project-not-registered"
 	// ReasonSessionWorktreeExists refuses a taken worktree name (folder or branch); only that, as the skill retries on it.
 	ReasonSessionWorktreeExists = "worktree-exists"
+	// ReasonSessionUnarchiveFailed refuses a Restore whose `codex unarchive` failed; a later try may work.
+	ReasonSessionUnarchiveFailed = "unarchive-failed"
 )
 
 // SessionResult.Role of a ReasonSessionCodexV1 refusal.
@@ -631,12 +635,18 @@ type SessionRequest struct {
 
 // SessionResumeRequest is the body of POST /v1/sessions/resume. State is the
 // web token of SessionRequest. A Model is saved on the session as hand-chosen;
-// Effort needs a Model.
+// Effort needs a Model. Workspace is where a restored removed chat goes: the
+// active workspace is known only to the client, and missing means Default.
 type SessionResumeRequest struct {
-	ID     string `json:"id"`
-	State  string `json:"state,omitempty"`
-	Model  string `json:"model,omitempty"`
-	Effort string `json:"effort,omitempty"`
+	ID        string `json:"id"`
+	State     string `json:"state,omitempty"`
+	Model     string `json:"model,omitempty"`
+	Effort    string `json:"effort,omitempty"`
+	Workspace string `json:"workspace,omitempty"`
+	// Dir or Worktree is where a plain chat whose folder is gone continues, with
+	// the meaning they have on a web create: Worktree replaces Dir.
+	Dir      string `json:"dir,omitempty"`
+	Worktree string `json:"worktree,omitempty"`
 }
 
 // SessionTarget is one session of a stop or remove. State is the web-only row

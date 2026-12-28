@@ -1,4 +1,4 @@
-package sessions
+package focus
 
 import (
 	"os"
@@ -35,13 +35,13 @@ func TestWatchedSession(t *testing.T) {
 			}
 			focus := NewFocusReports()
 			focus.Connect(r.Client)
-			focus.report(r)
+			focus.Report(r)
 			if tc.closed {
 				focus.Disconnect(r.Client)
 			}
-			got, ok := focus.watchedSession(r.Client)
+			got, ok := focus.WatchedSession(r.Client)
 			if got != tc.want || ok != (tc.want != "") {
-				t.Errorf("watchedSession = %q, %t; want %q", got, ok, tc.want)
+				t.Errorf("WatchedSession = %q, %t; want %q", got, ok, tc.want)
 			}
 		})
 	}
@@ -82,7 +82,7 @@ func TestOpenOnScreen(t *testing.T) {
 					continue
 				}
 				focus.Connect(client)
-				focus.report(wire.FocusReport{Client: client, Focused: true, Session: "s1", Web: web})
+				focus.Report(wire.FocusReport{Client: client, Focused: true, Session: "s1", Web: web})
 			}
 			banners := alerting.New(alerting.Deps{Focus: focus, AFK: afk})
 			if got := banners.OpenOnScreen("s1"); got != tc.want {

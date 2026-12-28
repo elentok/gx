@@ -110,6 +110,13 @@ test("the Epics icon opens a menu with Epics and Archive, and Archive navigates 
   await waitFor(() => expect(router.state.location.pathname).toBe("/archive"))
 })
 
+test("the Epics menu's Closed chats item navigates to /closed-chats", async () => {
+  const router = setupWithRouter()
+  fireEvent.click(screen.getByRole("button", { name: "Epics" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Closed chats" }))
+  await waitFor(() => expect(router.state.location.pathname).toBe("/closed-chats"))
+})
+
 test("the Epics menu lists Backlog and Initiatives before the one separator and Scheduled prompts after it, and it navigates to /schedules", async () => {
   const router = setupWithRouter()
   fireEvent.click(screen.getByRole("button", { name: "Epics" }))
@@ -121,6 +128,7 @@ test("the Epics menu lists Backlog and Initiatives before the one separator and 
   expect(names).toEqual([
     "Epics",
     "Archive",
+    "Closed chats",
     "Backlog",
     "One-offs",
     "Presentations",

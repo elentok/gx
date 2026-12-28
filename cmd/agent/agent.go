@@ -44,16 +44,16 @@ func DefaultDeps(dirs config.Dirs, roots sessionlookup.Roots) Deps {
 			return transcript.LastAssistantOccupancyIn(roots.Home, cwd, sessionID)
 		},
 		VerifyCodexSession: func(cwd, sessionID string) (bool, error) {
-			return codexsession.VerifyIdentityIn(roots.CodexHome, cwd, sessionID)
+			return codexsession.VerifyChatIdentityIn(roots.CodexHome, cwd, sessionID)
 		},
 		ReadCodexContext: func(cwd, sessionID string) (int, bool, error) {
-			return codexsession.LastContextTokensIn(roots.CodexHome, cwd, sessionID)
+			return codexsession.ChatContextTokensIn(roots.CodexHome, cwd, sessionID)
 		},
 		ReadFirstContext: func(agent, cwd, sessionID string) (int, bool, error) {
 			if agent == agentsession.Claude {
 				return transcript.FirstCallOccupancyIn(roots.Home, cwd, sessionID)
 			}
-			stats, ok, err := codexsession.ReadStatsIn(roots.CodexHome, cwd, sessionID)
+			stats, ok, err := codexsession.ReadChatStatsIn(roots.CodexHome, cwd, sessionID)
 			return stats.FirstContext, ok && stats.FirstContext > 0, err
 		},
 		ReadAutoAdvance:    func(sessionID string) (bool, error) { return readServerAutoAdvance(dirs, sessionID) },

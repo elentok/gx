@@ -15,6 +15,7 @@ import (
 
 	"github.com/elentok/gx/server/sessions/alerting"
 	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/sessions/switchstate"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/subagent"
 
@@ -100,7 +101,7 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 	defer func() { stopCodex() }()
 	recordExit := func(exit string) {
 		// A switched agent that ends before idle has failed its switch.
-		if sw, ok := mg.switches.take(id, run); ok {
+		if sw, ok := mg.switches.Take(id, run); ok {
 			NewResumer(mg, nil).failSwitch(dir, id, run, sw)
 			return
 		}
@@ -111,7 +112,7 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 		NoteLoginError(mg, dir, id)
 	}
 	// A switch that never reached idle ends with its run.
-	defer mg.switches.take(id, run)
+	defer mg.switches.Take(id, run)
 	stream, err := mg.openSessionWatch(dir)
 	if err != nil {
 		if !mg.Watches.IsStopped() {
@@ -207,11 +208,11 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 					changed = true
 					// A switched agent that is idle is alive: the record takes the switch.
 					if st.State == wire.SessionIdle {
-						if sw, ok := mg.switches.take(id, run); ok {
-							if sw.back {
-								mg.switches.setFailure(id, switchFailure{attempted: sw.attempted, old: sw.model})
+						if sw, ok := mg.switches.Take(id, run); ok {
+							if sw.Back {
+								mg.switches.SetFailure(id, switchstate.Failure{Attempted: sw.Attempted, Old: sw.Model})
 							} else {
-								mg.recordSwitchNow(m, sw.model, sw.effort)
+								mg.recordSwitchNow(m, sw.Model, sw.Effort)
 							}
 						}
 					}
@@ -243,6 +244,7 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 				if msg.ConversationID != "" && msg.ConversationID != m.ConversationID {
 					mg.Conv.SaveTotals(m.ConvSession(), m.ConversationID)
 					harness.CarryEditorOverride(m.ConversationID, msg.ConversationID)
+					m.ChatID = m.ChatIdentity()
 					m.ConversationID = msg.ConversationID
 					m.CodexTurnID = ""
 					mg.Conv.Record(m.ConvSession())
@@ -448,6 +450,14 @@ func (mg *Manager) markExited(m *Meta, exit string) {
 	m.Status, m.StatusChangedAt, m.Exit = wire.SessionStatus{State: wire.SessionExited}, time.Now(), exit
 	m.AutoAdvanceWaiting = false
 	m.RestoreCrashed = exit == wire.SessionExitCrashed && !m.RestoredAt.IsZero() && time.Since(m.RestoredAt) < chat.RestoreCrashWindow
+	mg.recordClose(*m)
+}
+
+// recordClose keeps what an Exited plain chat was on its conversation record.
+func (mg *Manager) recordClose(m Meta) {
+	if m.IsPlainChat() {
+		mg.Conv.Close(m.ConvSession(), m.CloseRecord())
+	}
 }
 
 // raisesUnread reports whether a move from one live state to another needs
@@ -614,7 +624,7 @@ func (p *PageWatches) syncCardWatch(client string) {
 	mg := p.mg
 	c, release := p.cardWatches.lock(client)
 	defer release()
-	session, watching := p.focus.watchedSession(client)
+	session, watching := p.focus.WatchedSession(client)
 	if c.w != nil {
 		if watching && c.session == session {
 			return
@@ -658,7 +668,7 @@ func (p *PageWatches) openSubagentWatch(req subagent.WatchRequest) wire.SessionR
 	if res.Refused || err != nil {
 		return res
 	}
-	if !p.focus.connected(req.Client) {
+	if !p.focus.Connected(req.Client) {
 		return Refusal(wire.ReasonSubagentWatchUnknownClient, "client "+req.Client+" has no open event stream")
 	}
 	watch, known := chat.WatchSubagent(mg.chat, req.Session, dir, req.CallID, func() {
@@ -673,7 +683,7 @@ func (p *PageWatches) openSubagentWatch(req subagent.WatchRequest) wire.SessionR
 	}
 	p.subagentWatches.put(req.Client, key, watch)
 	// The stream may have closed while the watch started.
-	if !p.focus.connected(req.Client) {
+	if !p.focus.Connected(req.Client) {
 		p.subagentWatches.endClient(req.Client)
 	}
 	return wire.SessionResult{}

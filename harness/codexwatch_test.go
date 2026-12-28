@@ -201,6 +201,20 @@ func TestCodexWatcher_ErrorShowsTheRolloutsText(t *testing.T) {
 	}
 }
 
+func TestCodexWatcher_ErrorFromARolloutOfAnotherFolder(t *testing.T) {
+	t.Parallel()
+	sessionFile, home := errorRollout(t, "model_not_found", 0)
+	if err := os.WriteFile(sessionFile, []byte(`{"session_id":"s1","cwd":"/moved"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	w := harness.NewCodexWatcherIn(sessionFile, home, func() bool { return false })
+	w.Program(osc("error", "", "osc text"))
+	want := harness.Status{State: harness.Blocked, Blocked: harness.BlockedError, Message: "codex says no"}
+	if got := w.Status(); got != want {
+		t.Fatalf("Status = %+v, want %+v", got, want)
+	}
+}
+
 func TestCodexWatcher_UsageLimitErrorIsRateLimitedWithItsReset(t *testing.T) {
 	t.Parallel()
 	resetsAt := time.Now().Add(time.Hour).Unix()

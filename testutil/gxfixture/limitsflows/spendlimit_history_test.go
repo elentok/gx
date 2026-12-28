@@ -5,14 +5,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/spendlimit"
+	"github.com/elentok/gx/server/wire/statspage"
 )
 
 func near(got, want float64) bool { return math.Abs(got-want) < 0.01 }
 
 // spendDays is the amount of each day of the stats, by date.
-func spendDays(s wire.Stats) map[string]float64 {
+func spendDays(s statspage.Stats) map[string]float64 {
 	out := map[string]float64{}
 	for _, d := range s.ClaudeSpend.Days {
 		out[d.Date] = d.Amount

@@ -60,6 +60,33 @@ func TestSessionFieldsRoundTripAndMarkerIsOmittedWhenEmpty(t *testing.T) {
 	}
 }
 
+func TestLaterWritesKeepTheCloseFields(t *testing.T) {
+	root := t.TempDir()
+	closed := &conversations.Closed{PlainChat: true, At: at, Project: "p"}
+	if err := conversations.Save(root, conversations.Record{ID: "c1", ChatID: "c0", LastUsedAt: at, Closed: closed, Kind: conversations.KindSession}); err != nil {
+		t.Fatal(err)
+	}
+	for name, write := range map[string]func() error{
+		"Save": func() error {
+			return conversations.Save(root, conversations.Record{ID: "c1", Kind: conversations.KindSession})
+		},
+		"AppendHuh":    func() error { return conversations.AppendHuh(root, "c1", []conversations.HuhItem{{Title: "t"}}) },
+		"SaveGrilling": func() error { return conversations.SaveGrilling(root, "c1", nil) },
+		"SaveTotals":   func() error { return conversations.SaveTotals(root, "c1", conversations.Totals{TotalTokens: 1}) },
+	} {
+		if err := write(); err != nil {
+			t.Fatal(err)
+		}
+		got, err := conversations.Read(root, "c1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.ChatID != "c0" || !got.LastUsedAt.Equal(at) || !reflect.DeepEqual(got.Closed, closed) {
+			t.Errorf("after %s: record = %+v, want chat c0, last use and %+v", name, got, *closed)
+		}
+	}
+}
+
 func TestOldJSONReadsWithEmptySessionFields(t *testing.T) {
 	root := t.TempDir()
 	old := `{"id":"c3","dir":"/d","harness":"claude","ticket":"p:e/01","recorded_at":"2026-01-02T03:04:05Z","grilling":null}`

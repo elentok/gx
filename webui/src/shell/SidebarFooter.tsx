@@ -151,6 +151,7 @@ function EpicsMenu({ needsYou, workspace }: { needsYou: number; workspace?: stri
           onSelect: go("/epics"),
         },
         { value: "archive", label: "Archive", onSelect: go("/archive") },
+        { value: "closed-chats", label: "Closed chats", onSelect: go("/closed-chats") },
         { value: "backlog", label: "Backlog", onSelect: go("/backlog") },
         { value: "one-offs", label: "One-offs", onSelect: go("/one-offs") },
         { value: "presentations", label: "Presentations", onSelect: go("/presentations") },

@@ -321,16 +321,14 @@ export function useActions(entity: Entity | undefined, ctx: ActionContext) {
     if (!s) return
     const name = s.name || s.id
     const exited = s.status.state === "exited"
-    const gone = isPlainChat(e) ? "chat" : "agent"
+    const plain = isPlainChat(e)
+    const after = plain ? "You can restore it later from Closed chats." : "Its agent is deleted."
     ask(decl, e, {
       confirmLabel: "Remove",
       title: `Remove ${name}`,
+      mockPart: plain ? "remove-dialog" : undefined,
       body: {
-        lines: [
-          exited
-            ? `Remove ${name}? Its ${gone} is deleted.`
-            : `Stop and remove ${name}? Its ${gone} is deleted.`,
-        ],
+        lines: [exited ? `Remove ${name}? ${after}` : `Stop and remove ${name}? ${after}`],
       },
       onConfirm: () =>
         void run(() => removeSession(s, { remove: w.remove }), {

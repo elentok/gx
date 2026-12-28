@@ -19,6 +19,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/devbuildseed"
 	"github.com/elentok/gx/testutil/gxfixture/envvarsseed"
 	"github.com/elentok/gx/testutil/gxfixture/fakebin"
+	"github.com/elentok/gx/testutil/gxfixture/fakegh"
 	"github.com/elentok/gx/testutil/gxfixture/limitstimed"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/perfdata"
@@ -217,9 +218,11 @@ func (f *fixture) prepareStore(sc scenario, shape string, port int, configs []st
 		}
 	}
 	if sc.FakeGH != nil {
-		if err := (fakeGH{f}).setupFakeGH(sc.FakeGH); err != nil {
+		env, err := f.gh().Setup(sc.FakeGH)
+		if err != nil {
 			return err
 		}
+		f.env = append(f.env, env...)
 	}
 	if sc.FakeNpm {
 		if err := f.setupFakeNpm(sc.FailingNpm); err != nil {
@@ -301,6 +304,8 @@ func (f *fixture) prepareStore(sc scenario, shape string, port int, configs []st
 	return nil
 }
 
+func (f *fixture) gh() fakegh.GH { return fakegh.GH{Root: f.root, Git: f.git} }
+
 // forkHookDir sits outside the project repo, so the trunk stays clean.
 func forkHookDir(f *fixture) string { return filepath.Join(f.root, "fork-hooks") }
 
@@ -313,7 +318,7 @@ func (f *fixture) addScenarioOutput(res *output.Output, sc scenario, transcripts
 		res.ForkHookDir = forkHookDir(f)
 	}
 	if sc.FakeGH != nil {
-		res.GHState, res.Origin = fakeGH{f}.ghState(), fakeGH{f}.origin()
+		res.GHState, res.Origin = f.gh().State(), f.gh().Origin()
 	}
 	res.ConfigFile = configFile(f.root)
 	res.DevControlFile = f.devControl

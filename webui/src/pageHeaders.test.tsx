@@ -337,6 +337,20 @@ const rows: Row[] = [
     marker: "No one-offs yet.",
   },
   {
+    name: "closed chats",
+    pattern: "/closed-chats",
+    path: "/closed-chats",
+    fetchers: { closedChats: async () => [] },
+    marker: "Chats you stopped or removed",
+  },
+  {
+    name: "closed chat failed",
+    pattern: "/closed-chats/:chat",
+    path: "/closed-chats/chat-1",
+    fetchers: {},
+    marker: "Could not load the chat",
+  },
+  {
     name: "follow-ups loading",
     pattern: "/follow-ups",
     path: "/follow-ups",

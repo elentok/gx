@@ -6,6 +6,7 @@ package chatreader
 import (
 	"io"
 	"os"
+	"strings"
 
 	"github.com/klauspost/compress/zstd"
 
@@ -26,15 +27,15 @@ type Result struct {
 
 // Read reads a conversation of harness kind from r. Every kind but Codex
 // writes the Claude format.
-func Read(kind agentrunner.Kind, r io.Reader, imagesDir string) (Result, error) {
+func Read(kind agentrunner.Kind, r io.Reader, images transcript.Images) (Result, error) {
 	if kind == harness.Codex {
-		chat, err := codexsession.ReadChat(r, imagesDir)
+		chat, err := codexsession.ReadChatImages(r, images)
 		if err != nil {
 			return Result{}, err
 		}
 		return Result{Messages: chat.Messages, Unreadable: chat.Unreadable(), CodexVersion: chat.Version}, nil
 	}
-	msgs, err := transcript.ReadChatFrom(r, imagesDir)
+	msgs, err := transcript.ReadChatImages(r, images)
 	return Result{Messages: msgs}, err
 }
 
@@ -43,23 +44,57 @@ const maxArchiveBytes = 256 << 20
 
 // ReadZstdFile decodes the zstd file at path in memory and reads it as Read
 // does. A corrupt file is an error; a decode stops at maxArchiveBytes.
-func ReadZstdFile(kind agentrunner.Kind, path, imagesDir string) (Result, error) {
+func ReadZstdFile(kind agentrunner.Kind, path string, images transcript.Images) (Result, error) {
+	r, closeFile, err := openZstd(path)
+	if err != nil {
+		return Result{}, err
+	}
+	defer closeFile()
+	return Read(kind, r, images)
+}
+
+func openZstd(path string) (io.Reader, func(), error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return Result{}, err
+		return nil, nil, err
 	}
-	defer f.Close()
 	dec, err := zstd.NewReader(f, zstd.WithDecoderMaxMemory(maxArchiveBytes))
 	if err != nil {
-		return Result{}, err
+		f.Close()
+		return nil, nil, err
 	}
-	defer dec.Close()
-	return Read(kind, io.LimitReader(dec, maxArchiveBytes), imagesDir)
+	return io.LimitReader(dec, maxArchiveBytes), func() { dec.Close(); f.Close() }, nil
+}
+
+// ConversationImage reads image pos of the message messageID out of the
+// conversation file at path, which may be a zstd archive. ok is false when there
+// is no such image.
+func ConversationImage(kind agentrunner.Kind, path, messageID string, pos int) (data []byte, ok bool, err error) {
+	var r io.Reader
+	if strings.HasSuffix(path, ".zst") {
+		zr, closeFile, err := openZstd(path)
+		if err != nil {
+			return nil, false, err
+		}
+		defer closeFile()
+		r = zr
+	} else {
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, false, err
+		}
+		defer f.Close()
+		r = f
+	}
+	if kind == harness.Codex {
+		return codexsession.ConversationImage(r, messageID, pos)
+	}
+	return transcript.ConversationImage(r, messageID, pos)
 }
 
 // ReadFile is Read over the file at path. ok is false if the file doesn't
 // exist yet.
-func ReadFile(kind agentrunner.Kind, path, imagesDir string) (res Result, ok bool, err error) {
+func ReadFile(kind agentrunner.Kind, path string, images transcript.Images) (res Result, ok bool, err error) {
 	f, err := os.Open(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -68,6 +103,6 @@ func ReadFile(kind agentrunner.Kind, path, imagesDir string) (res Result, ok boo
 		return Result{}, false, err
 	}
 	defer f.Close()
-	res, err = Read(kind, f, imagesDir)
+	res, err = Read(kind, f, images)
 	return res, err == nil, err
 }

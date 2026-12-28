@@ -7,8 +7,8 @@ import (
 	"sort"
 
 	"github.com/elentok/gx/server/limits"
-	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/claudeusage"
+	"github.com/elentok/gx/server/wire/statspage"
 	"github.com/elentok/gx/spendstore"
 )
 
@@ -56,10 +56,10 @@ func readSpend(stateDir string, win limits.StatsWindow) (spendRead, error) {
 
 // readTokenSpend reads spend.db once and builds the Tokens and Spend (est.)
 // cards from it. The read is returned for the Claude usage block.
-func (s *Stats) readTokenSpend(win limits.StatsWindow, project string) (wire.StatsTokenSpend, spendRead, error) {
+func (s *Stats) readTokenSpend(win limits.StatsWindow, project string) (statspage.StatsTokenSpend, spendRead, error) {
 	sp, err := readSpend(s.StateDir, win)
 	if err != nil {
-		return wire.StatsTokenSpend{}, spendRead{}, err
+		return statspage.StatsTokenSpend{}, spendRead{}, err
 	}
 	return buildTokenSpend(win.Labels(), sp.byHarness, project), sp, nil
 }
@@ -77,8 +77,8 @@ func (r spendRead) claudeUsage(win limits.StatsWindow, project string) (claudeus
 
 // buildTokenSpend sums the records of the picked project (every record for All
 // projects). Coverage ignores the project: it describes the harness's day.
-func buildTokenSpend(labels []string, in map[string]harnessSums, project string) wire.StatsTokenSpend {
-	out := wire.StatsTokenSpend{Days: make([]wire.StatsTokenSpendDay, len(labels)), Groups: []wire.StatsCostGroup{}}
+func buildTokenSpend(labels []string, in map[string]harnessSums, project string) statspage.StatsTokenSpend {
+	out := statspage.StatsTokenSpend{Days: make([]statspage.StatsTokenSpendDay, len(labels)), Groups: []statspage.StatsCostGroup{}}
 	at := map[string]int{}
 	for i, l := range labels {
 		at[l] = i
@@ -90,7 +90,7 @@ func buildTokenSpend(labels []string, in map[string]harnessSums, project string)
 		return spendstore.CoverageUnavailable
 	}
 	for i, day := range labels {
-		d := wire.StatsTokenSpendDay{Claude: cov(spendstore.HarnessClaude, day), Codex: cov(spendstore.HarnessCodex, day)}
+		d := statspage.StatsTokenSpendDay{Claude: cov(spendstore.HarnessClaude, day), Codex: cov(spendstore.HarnessCodex, day)}
 		d.NoBar = d.Claude == spendstore.CoverageUnavailable && d.Codex == spendstore.CoverageUnavailable
 		if !d.NoBar {
 			if d.Claude != spendstore.CoverageObserved {
@@ -103,8 +103,8 @@ func buildTokenSpend(labels []string, in map[string]harnessSums, project string)
 		out.Days[i] = d
 	}
 
-	groups := map[string]*wire.StatsCostGroup{}
-	var unassigned wire.StatsHarnessAmount
+	groups := map[string]*statspage.StatsCostGroup{}
+	var unassigned statspage.StatsHarnessAmount
 	for _, h := range tokenSpendHarnesses {
 		for _, sum := range in[h].sums {
 			i, ok := at[sum.Day]
@@ -121,14 +121,14 @@ func buildTokenSpend(labels []string, in map[string]harnessSums, project string)
 			}
 			g := groups[sum.Group]
 			if g == nil {
-				g = &wire.StatsCostGroup{
+				g = &statspage.StatsCostGroup{
 					Group:   sum.Group,
-					Tokens:  make([]wire.StatsAmount, len(labels)),
-					Spend:   make([]wire.StatsAmount, len(labels)),
-					Harness: make([]map[string]wire.StatsHarnessAmount, len(labels)),
+					Tokens:  make([]statspage.StatsAmount, len(labels)),
+					Spend:   make([]statspage.StatsAmount, len(labels)),
+					Harness: make([]map[string]statspage.StatsHarnessAmount, len(labels)),
 				}
 				for j := range g.Harness {
-					g.Harness[j] = map[string]wire.StatsHarnessAmount{}
+					g.Harness[j] = map[string]statspage.StatsHarnessAmount{}
 				}
 				groups[sum.Group] = g
 			}
@@ -152,7 +152,7 @@ func buildTokenSpend(labels []string, in map[string]harnessSums, project string)
 	return out
 }
 
-func groupHasSpend(g wire.StatsCostGroup) bool {
+func groupHasSpend(g statspage.StatsCostGroup) bool {
 	for i := range g.Tokens {
 		if g.Tokens[i].Value != 0 || g.Spend[i].Value != 0 {
 			return true

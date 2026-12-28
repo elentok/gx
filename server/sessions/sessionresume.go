@@ -1,21 +1,29 @@
 package sessions
 
 import (
+	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/codexsession"
+	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner/holder"
+	"github.com/elentok/gx/ralphloop/agent"
 )
 
 // resumeSpacing staggers the resumes of a server start with
@@ -26,23 +34,55 @@ const resumeSpacing = 100 * time.Millisecond
 // count as crashed, whatever its exit code.
 const resumeCrashWindow = 10 * time.Second
 
-// ResumeSession runs the harness's Resume of an Exited session's newest
-// conversation in a new holder, in the same dir. The gx session carries on:
-// id, name, Unread, Actionable and Session ticket are kept.
+// ResumeSession is the Person's Restore. req.ID names a session or, for a plain
+// chat, its chat identity. A plain chat follows restorePlainChat's rules; a
+// Design or ticket session is resumed on its own saved conversation.
 func (rs *Resumer) ResumeSession(req wire.SessionResumeRequest) (wire.SessionResult, error) {
-	res, unlock := rs.guardRelaunch(req.ID)
+	// Held over "find the session, else make it", so that two Restores of one
+	// chat at once give one session.
+	rs.restoreMu.Lock()
+	defer rs.restoreMu.Unlock()
+	_, meta, res, err := rs.mg.SessionDir(req.ID)
+	switch {
+	case res.Reason == wire.ReasonSessionUnknown:
+		return rs.restorePlainChat(req, req.ID, "", res)
+	case err == nil && !res.Refused && meta.IsPlainChat():
+		return rs.restorePlainChat(req, cmp.Or(meta.ChatIdentity(), meta.ID), meta.ID, res)
+	}
+	return rs.resumeSession(req, req.ID, conversations.Record{})
+}
+
+// resumeSession runs the harness's Resume of the Exited session id in a new
+// holder, in the same dir. The gx session carries on: id, name, Unread,
+// Actionable and Session ticket are kept. A conv with an id is one found to
+// have a file, and replaces the saved conversation.
+func (rs *Resumer) resumeSession(req wire.SessionResumeRequest, id string, conv conversations.Record) (wire.SessionResult, error) {
+	res, unlock := rs.guardRelaunch(id)
 	defer unlock()
 	if res.Refused {
 		return res, nil
 	}
 	rs.mg.Watches.MetaMu.Lock()
 	defer rs.mg.Watches.MetaMu.Unlock()
-	dir, meta, res, err := rs.mg.SessionDir(req.ID)
+	dir, meta, res, err := rs.mg.SessionDir(id)
 	if res.Refused || err != nil {
 		return res, err
 	}
 	if meta.Status.State != wire.SessionExited {
-		return Refusal(wire.ReasonSessionLive, fmt.Sprintf("session %s is live", req.ID)), nil
+		if meta.IsPlainChat() {
+			info := meta.Info()
+			return wire.SessionResult{Session: &info}, nil
+		}
+		return Refusal(wire.ReasonSessionLive, fmt.Sprintf("session %s is live", id)), nil
+	}
+	if conv.ID != "" && conv.ID != meta.ConversationID {
+		// Saved first, or the identity would follow the conversation.
+		meta.ChatID = meta.ChatIdentity()
+		meta.ConversationID = conv.ID
+		if conv.Harness != meta.Harness {
+			meta.Harness = conv.Harness
+			rs.mg.Launcher.applyTier(&meta, cmp.Or(meta.Tier, agent.TierWorker))
+		}
 	}
 	// Before the refusals, so the model they check is the one launched.
 	if meta.HandoffTier && meta.Exit == wire.SessionExitCrashed {
@@ -54,8 +94,15 @@ func (rs *Resumer) ResumeSession(req wire.SessionResumeRequest) (wire.SessionRes
 		meta.HandoffTier, meta.SwitchUnconfirmed, meta.SwitchPrev = false, false, nil
 		meta.SwitchedAt = time.Now()
 	}
-	if res := rs.resumeRefusal(meta); res.Refused {
+	if res, err := rs.restoreRefusal(req, meta, conv.ID != ""); res.Refused || err != nil {
+		return res, err
+	}
+	moved, res := rs.prepareRestore(req, &meta)
+	if res.Refused {
 		return res, nil
+	}
+	if moved {
+		rs.mg.Conv.Record(meta.ConvSession())
 	}
 	meta.RestoredAt = time.Now()
 	chat.HoldNext(meta.NextPrompt)
@@ -80,7 +127,8 @@ func (rs *Resumer) sessionResumeWrite(web bool) http.HandlerFunc {
 		if web {
 			res, err = rs.mg.checkInterruptWrite(wire.SessionRequest{ID: req.ID, State: req.State})
 		}
-		if err == nil && !res.Refused {
+		// A removed chat has no session to check a token against.
+		if err == nil && (!res.Refused || res.Reason == wire.ReasonSessionUnknown) {
 			res, err = rs.ResumeSession(req)
 		}
 		if err != nil {
@@ -91,11 +139,34 @@ func (rs *Resumer) sessionResumeWrite(web bool) http.HandlerFunc {
 	}
 }
 
-// resumeRefusal is why meta's session cannot be resumed, if it cannot.
-func (rs *Resumer) resumeRefusal(meta Meta) wire.SessionResult {
-	if fi, err := os.Stat(meta.Dir); err != nil || !fi.IsDir() {
-		return Refusal(wire.ReasonSessionDirGone, "dir is gone")
+// resumeRefusal is why meta's session cannot be resumed where it is, if it
+// cannot.
+func (rs *Resumer) resumeRefusal(meta Meta, hasFile bool) wire.SessionResult {
+	if !isDir(meta.Dir) {
+		return dirGoneRefusal(meta)
 	}
+	return rs.relaunchRefusal(meta, hasFile)
+}
+
+func isDir(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.IsDir()
+}
+
+// dirGoneRefusal names the old folder only for a plain chat, the one kind that
+// Restore can move.
+func dirGoneRefusal(meta Meta) wire.SessionResult {
+	res := Refusal(wire.ReasonSessionDirGone, "dir is gone")
+	if meta.IsPlainChat() {
+		res.GoneDir = meta.Dir
+	}
+	return res
+}
+
+// relaunchRefusal is resumeRefusal for any folder. hasFile says the caller found
+// the conversation's file, which also counts when it is one the rollout check
+// does not read.
+func (rs *Resumer) relaunchRefusal(meta Meta, hasFile bool) wire.SessionResult {
 	h, err := harness.Lookup(agentrunner.Kind(meta.Harness))
 	if err != nil {
 		return Refusal(wire.ReasonSessionUnknownHarness, err.Error())
@@ -103,13 +174,91 @@ func (rs *Resumer) resumeRefusal(meta Meta) wire.SessionResult {
 	if _, ok := h.Resume(meta.ConversationID, harness.LaunchOptions{}); !ok {
 		return Refusal(wire.ReasonSessionNoResume, fmt.Sprintf("harness %s cannot resume", meta.Harness))
 	}
-	if agentrunner.Kind(meta.Harness) == harness.Codex && !rs.mg.rollouts.CodexRolloutExists(meta.Dir, meta.ConversationID) {
-		return Refusal(wire.ReasonSessionNoResume, fmt.Sprintf("no Codex rollout for conversation %q in %s", meta.ConversationID, meta.Dir))
+	if agentrunner.Kind(meta.Harness) == harness.Codex && !hasFile {
+		if res := rs.rolloutRefusal(meta); res.Refused {
+			return res
+		}
 	}
 	if msg := rs.mg.harness.InteractiveMissingReason(meta.Harness, meta.Project, "the session's harness"); msg != "" {
 		return Refusal(wire.ReasonSessionHarnessMissing, msg)
 	}
 	return rs.mg.Launcher.codexV1Refusal(meta)
+}
+
+// rolloutRefusal refuses a Codex conversation with no rollout. A plain chat's
+// counts from any folder; a Design or ticket session's only from its own.
+func (rs *Resumer) rolloutRefusal(meta Meta) wire.SessionResult {
+	if meta.IsPlainChat() {
+		_, ok, err := rs.plainChatRollout(meta)
+		if err != nil {
+			return Refusal(wire.ReasonSessionNoResume, err.Error())
+		}
+		if ok {
+			return wire.SessionResult{}
+		}
+		return Refusal(wire.ReasonSessionNoResume, fmt.Sprintf("no Codex rollout for conversation %q", meta.ConversationID))
+	}
+	if rs.mg.rollouts.CodexRolloutExists(meta.Dir, meta.ConversationID) {
+		return wire.SessionResult{}
+	}
+	return Refusal(wire.ReasonSessionNoResume, fmt.Sprintf("no Codex rollout for conversation %q in %s", meta.ConversationID, meta.Dir))
+}
+
+// unarchiveTimeout bounds `codex unarchive`, which runs with MetaMu held.
+const unarchiveTimeout = 15 * time.Second
+
+// plainChatRollout finds the rollout of meta's conversation from any folder.
+func (rs *Resumer) plainChatRollout(meta Meta) (archived, ok bool, err error) {
+	home, err := rs.mg.projects.CodexHome()
+	if err != nil {
+		return false, false, err
+	}
+	_, archived, ok, err = codexsession.RolloutByID(home, meta.ConversationID)
+	return archived, ok, err
+}
+
+// archivedCodexChat reports a Codex plain chat whose rollout Codex archived.
+func (rs *Resumer) archivedCodexChat(meta Meta) (bool, error) {
+	if agentrunner.Kind(meta.Harness) != harness.Codex || !meta.IsPlainChat() {
+		return false, nil
+	}
+	archived, _, err := rs.plainChatRollout(meta)
+	return archived, err
+}
+
+// unarchiveRefusal runs `codex unarchive` when meta's chat is archived, since
+// Codex resumes no archived conversation. Only a Person's Restore calls it.
+func (rs *Resumer) unarchiveRefusal(meta Meta) wire.SessionResult {
+	refuse := func(msg string) wire.SessionResult {
+		return Refusal(wire.ReasonSessionUnarchiveFailed, "codex unarchive: "+msg)
+	}
+	archived, err := rs.archivedCodexChat(meta)
+	if err != nil {
+		return refuse(err.Error())
+	}
+	if !archived {
+		return wire.SessionResult{}
+	}
+	h, err := harness.Lookup(harness.Codex)
+	if err != nil {
+		return refuse(err.Error())
+	}
+	env := slices.Concat(rs.mg.cfg.Env, rs.mg.projects.LaunchVariablesLogged(meta.Project))
+	launch := h.Launch(harness.LaunchOptions{Env: env})
+	program, err := brief.LookPath(launch.Env, launch.Name)
+	if err != nil {
+		return refuse(err.Error())
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), unarchiveTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, program, "unarchive", meta.ConversationID)
+	cmd.Env = launch.Env
+	// A child Codex left behind would otherwise hold the output open.
+	cmd.WaitDelay = time.Second
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return refuse(fmt.Sprintf("%v\n%s", err, out))
+	}
+	return wire.SessionResult{}
 }
 
 // startResumedHolder starts the session's next run on its saved
@@ -269,7 +418,16 @@ func (rs *Resumer) autoResumeSession(id string) {
 	if !ok {
 		return
 	}
-	reason := rs.resumeRefusal(meta).Message
+	reason := rs.resumeRefusal(meta, false).Message
+	if reason == "" {
+		// Only a Person's Restore unarchives.
+		switch archived, err := rs.archivedCodexChat(meta); {
+		case err != nil:
+			reason = err.Error()
+		case archived:
+			reason = "the Codex conversation is archived"
+		}
+	}
 	if reason == "" {
 		ended := meta
 		meta.RestoredAt = time.Time{}

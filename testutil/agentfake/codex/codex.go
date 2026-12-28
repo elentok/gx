@@ -85,6 +85,12 @@ func CodexReleasePath(codexHome, sessionID string) string {
 	return filepath.Join(codexHome, "agentfake", sessionID+".release")
 }
 
+// CodexUnarchiveErrorPath is the file whose text, when it exists, the fake's
+// unarchive fails with.
+func CodexUnarchiveErrorPath(codexHome string) string {
+	return filepath.Join(codexHome, "agentfake", "unarchive-error")
+}
+
 // ReadCodexArgs is the argv the Codex fake running sessionID was started with.
 func ReadCodexArgs(codexHome, sessionID string) ([]string, error) {
 	data, err := os.ReadFile(CodexArgsPath(codexHome, sessionID))
@@ -208,6 +214,9 @@ func runCodex() (int, error) {
 	if len(args) == 1 && args[0] == "app-server" {
 		return agentfake.RunCodexProbe()
 	}
+	if len(args) == 2 && args[0] == "unarchive" {
+		return 0, runUnarchive(args[1])
+	}
 	opts, err := parseCodexArgs(args)
 	if err != nil {
 		return 0, err
@@ -225,7 +234,9 @@ func runCodex() (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	id := cmp.Or(opts.resume, os.Getenv(CodexIDEnv), fmt.Sprintf("fakecodex-%d-%d", time.Now().UnixNano(), os.Getpid()))
+	// A UUID like real Codex ids: the closed-chat list finds no rollout named otherwise.
+	freshID := fmt.Sprintf("%08x-c0de-4000-8000-%012x", os.Getpid(), time.Now().UnixNano()&0xffffffffffff)
+	id := cmp.Or(opts.resume, os.Getenv(CodexIDEnv), freshID)
 	argv, err := json.Marshal(args)
 	if err != nil {
 		return 0, err
@@ -356,7 +367,8 @@ func (c *codexFake) openRollout(home string, resume bool) error {
 			if err != nil {
 				return err
 			}
-			if !e.IsDir() && c.rollout == "" && strings.HasSuffix(e.Name(), ".jsonl") && strings.Contains(e.Name(), c.id) {
+			name := strings.TrimSuffix(e.Name(), ".zst")
+			if !e.IsDir() && c.rollout == "" && strings.HasSuffix(name, ".jsonl") && strings.Contains(name, c.id) {
 				c.rollout = path
 			}
 			return nil
@@ -364,6 +376,11 @@ func (c *codexFake) openRollout(home string, resume bool) error {
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
+	}
+	// The fake cannot unpack, so a compressed rollout stays untouched and unread.
+	if plain, compressed := strings.CutSuffix(c.rollout, ".zst"); compressed {
+		c.rollout = plain
+		return nil
 	}
 	if c.rollout != "" {
 		data, err := os.ReadFile(c.rollout)

@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/wire/initiative"
 	"github.com/elentok/gx/server/wire/oneofflist"
 	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/server/wire/statspage"
 	"github.com/elentok/gx/server/wire/statsspend"
 )
 
@@ -228,7 +229,7 @@ func (r *Reads) ArchivedEpicDetail(ctx context.Context, address string) (wire.Ep
 // Stats returns the per-day stats for one range in days (0 is the server's
 // default) and one project (empty means all). includeDev also counts dev
 // web performance samples.
-func (r *Reads) Stats(ctx context.Context, days int, project string, includeDev bool) (wire.Stats, error) {
+func (r *Reads) Stats(ctx context.Context, days int, project string, includeDev bool) (statspage.Stats, error) {
 	q := url.Values{}
 	if days > 0 {
 		q.Set("range", strconv.Itoa(days))
@@ -239,7 +240,7 @@ func (r *Reads) Stats(ctx context.Context, days int, project string, includeDev 
 	if project != "" {
 		q.Set("project", project)
 	}
-	var s wire.Stats
+	var s statspage.Stats
 	err := r.t.get(ctx, "/v1/stats?"+q.Encode(), &s)
 	return s, err
 }

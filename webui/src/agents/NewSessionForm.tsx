@@ -1,5 +1,5 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
-import { useEffect, useState, type FormEvent, type ReactNode } from "react"
+import { useState, type FormEvent, type ReactNode } from "react"
 import { ComposerImages } from "../page/design/ComposerImages"
 import { StartButton } from "../page/design/StartButton"
 import type { ComposerImages as ComposerState } from "../design/useComposerImages"
@@ -8,7 +8,6 @@ import type { FetchCommands, ProjectTarget } from "../commands/useCommandList"
 import { DEFAULT_TIER, type TierId } from "../tiers"
 import { useWide } from "../useWide"
 import { useConnectionContext, useConnectionState } from "../connection"
-import type { ProjectWorktrees } from "../generated/server"
 import { BottomSheet } from "../ui/modal/BottomSheet"
 import { useFocusFirstField } from "../ui/modal/useFocusFirstField"
 import { refusalText, useWrite } from "../useWrite"
@@ -30,11 +29,10 @@ import { ClaudeGateNote } from "../page/claude/ClaudeGateNote"
 import { useClaudeGate } from "../claude/useClaudeGate"
 import type { Harness } from "./tierOptions"
 import { trimmed, useNewSessionDraft, type NewSessionDraft } from "./useNewSessionDraft"
-import { baseName, WorktreePicker, type Option } from "../page/agents/WorktreePicker"
+import { WorktreePicker, type Option } from "../page/agents/WorktreePicker"
 import { setLastProject, type DraftsClient } from "../design/drafts"
 import { useDefaultProject } from "../workspaces/defaultProject"
-
-const TRUNK_NAMES = ["main", "master"]
+import { PROJECTS_LOAD_ERROR, useWorktrees, worktreeRows } from "./worktreeRows"
 
 /** The First prompt textarea with the `/` menu. The list is read for the chosen worktree, or the project root when one is being created. */
 function PromptField({
@@ -155,9 +153,8 @@ export function NewSessionForm({
   /** Closing keeps the draft. */
   onClose: () => void
 }) {
-  const [trees, setTrees] = useState<ProjectWorktrees[]>()
+  const { trees, loadError } = useWorktrees(fetchTrees)
   const focusFirst = useFocusFirstField()
-  const [loadError, setLoadError] = useState(false)
   const [tier, setTier] = useState<TierId>(DEFAULT_TIER)
   const [launch, setLaunch] = useState({ model: "", effort: "" })
   const [pickedHarness, setHarness] = useState<Harness>()
@@ -166,17 +163,6 @@ export function NewSessionForm({
   const { run, pending, refusal, error } = useWrite()
   const workspace = useShell()?.workspace
 
-  useEffect(() => {
-    let live = true
-    fetchTrees().then(
-      (list) => live && setTrees(list),
-      () => live && setLoadError(true),
-    )
-    return () => {
-      live = false
-    }
-  }, [fetchTrees])
-
   const projects = trees?.map((p) => p.project) ?? []
   const fallback = useDefaultProject(projects, drafts)
   const project = projects.includes(draft.project) ? draft.project : fallback
@@ -184,15 +170,8 @@ export function NewSessionForm({
   const harness = pickedHarness ?? defaultHarness
   const gate = useClaudeGate(harness)
   const current = trees?.find((p) => p.project === project)
-  const rows: Option[] = current
-    ? [
-        { key: "root", label: "Project root", path: current.root },
-        ...current.worktrees.map((path) => ({ key: path, label: baseName(path), path })),
-      ]
-    : []
-  // No saved choice: the trunk worktree (main or master), else the project root.
-  const trunk = rows.find((r) => r.key !== "root" && TRUNK_NAMES.includes(r.label))
-  const picked = rows.find((r) => r.path === draft.dir) ?? trunk ?? rows[0]
+  const { rows, preselected } = worktreeRows(current)
+  const picked = rows.find((r) => r.path === draft.dir) ?? preselected
 
   const patch = (p: Partial<NewSessionDraft>) => update({ project, ...p })
   const pick = (o: Option) =>
@@ -286,9 +265,7 @@ export function NewSessionForm({
         gap="4.5"
       >
         {!trees ? (
-          <Text color="text.muted">
-            {loadError ? "Could not load the projects." : "Loading projects…"}
-          </Text>
+          <Text color="text.muted">{loadError ? PROJECTS_LOAD_ERROR : "Loading projects…"}</Text>
         ) : (
           <>
             <WorktreePicker

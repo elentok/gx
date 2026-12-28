@@ -9,7 +9,7 @@ import { askForModel, type CodexRefusal } from "../../shell/modelPickerOpen"
 import { Button } from "../../ui/button/Button"
 import type { MenuEntry } from "../../ui/menu/Menu"
 import { agentDetails } from "../../design/agentDetails"
-import { useWrite } from "../../useWrite"
+import { useWrite, type Refusable } from "../../useWrite"
 import {
   postOpenDesign,
   stateToken,
@@ -18,9 +18,11 @@ import {
 } from "../../design/open"
 
 /** The shared write hook, with a connection refresh after every accepted write. */
-export function useDesignWrite() {
+export function useDesignWrite<Refused extends Refusable = Refusable>(
+  options?: Parameters<typeof useWrite>[0],
+) {
   const conn = useConnectionContext()
-  const { run, pending } = useWrite()
+  const { run, pending, refusal, error } = useWrite<Refused>(options)
   const runThenRefresh: typeof run = (call, opts) =>
     run(call, {
       ...opts,
@@ -29,7 +31,7 @@ export function useDesignWrite() {
         opts?.onDone?.(res)
       },
     })
-  return { run: runThenRefresh, pending }
+  return { run: runThenRefresh, pending, refusal, error }
 }
 
 export const Failure = ({ children }: { children: string }) =>

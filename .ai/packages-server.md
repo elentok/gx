@@ -10,7 +10,12 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
 - `server/serverflows/`: black-box tests of `server` (dev mode, heartbeat, runner options, unavailable, parallel)
 - `server/servertest/`: test helpers; `server/servertest/rigs/`:
   leaf scenario rigs and the design, grilling, advancing and prompt session fixtures (`promptsession.go`)
+  - `server/servertest/diskrig/`: `DiskRig`, a test server with faked disks
+- `server/notifyadapters/`: the Desktop and Web toast notification channels, the chat policy and the
+  gates every server channel shares (`Deps`, filled by the root)
 - `server/wire/`: wire types, consts, pure methods (no behaviour, no import of `server`)
+- `server/wire/statspage/`: the `/v1/stats` payload (generated to `webui/src/generated/statspage.ts`,
+  re-exported by `server.ts`)
 - `server/wire/ops/`: data-only wire types (schedules, cleanup, settings page, restart, web info, design drafts),
   generated to `webui/src/generated/ops.ts`, re-exported by `server.ts`;
   also ask-hook and Default harness types (web-unused, not generated)
@@ -75,6 +80,11 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
   Imports `chat`, never the reverse;
   root implements `Host`, `Prompter`, back-calls, and calls `Watches.Close()`
   at the `session-watches-close` shutdown step
+  - `server/sessions/sessmeta/`: `Meta`, the record a session's state dir keeps (`sessions.Meta`
+    is an alias), and `SwitchTarget`
+  - `server/sessions/focus/`: `FocusReports`, which clients are connected and what they have on screen
+  - `server/sessions/switchstate/`: the running and failed hand switches (`States`)
+  - `server/sessions/webflows/`: test-only: web session create and focus, commands, grilling
   - `server/sessions/mapepics/`: `MapEpics` (map epic of an address, design-start stamp, launch
     tier) and the claim of a Design's next map ticket
   - `server/sessions/chat/`: session chat:
@@ -95,10 +105,12 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
   - `server/sessions/prompt/promptimages/`: Prompt images, their routes, Draft history pick
   - `server/sessions/prompt/countdown/`: per-session countdown set
   - `server/sessions/prompt/dialogkeys/`: claude dialog answers: keys and held-call input
+  - `server/sessions/prompt/keyinput/`: checks session keys, plans Codex question answers
   - `server/sessions/prompt/answerflows/`: test-only: keys, question, plan, permission and Codex cards
   - `server/sessions/banners/`: test-only: banner, failure, AFK, draft, link
   - `server/sessions/convflows/`: test-only: conversation sweep, conversations, grilling conversation, handoff
   - `server/sessions/infoflows/`: test-only: session info (context, model, usage, run end)
+  - `server/sessions/restoreflows/`: test-only: Restore of Codex plain chats whose rollout is compressed or archived
   - `server/sessions/watchflows/`: test-only: session, chat, subagent watches, switch confirm
   - `server/sessions/convrecord/`: conversation record: token and cost totals, Grilling round counts
   - `server/sessions/fixagent/`: `/gx-investigate` fix agent for a paused ticket or failed migration
@@ -162,6 +174,8 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
   routes `iterations`, `queue`, `tickets/explain`.
   Root implements `ReclaimHost`; `Scheduler` implements `LaunchHost` and the root `Launch` hook (`LiveIteration`);
   `Explainer` reads `Scheduler` directly and the claim pass asks it for holds
+  - `server/sched/deadlocks/`: the roots now in deadlock
+  - `server/sched/notefiles/`: names and removes a ticket's launch note files
 - `server/lifecycle/`: start, stop, restart plumbing:
   state-dir lock, log file, start-up steps, restart check, config-reload apply order
   (root implements `StartupHost`, `ReloadHost`)

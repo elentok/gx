@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/transcript"
 )
 
 // codexUsageRig is a usageRig with a Codex home the server reads rollouts from.
@@ -270,6 +271,66 @@ func TestUsageOverride_CodexLiftsOnlyCodexAndSurvivesRestart(t *testing.T) {
 	res, err = s.usageOverride(now, agent.AgentCodex)
 	if err != nil || !res.Refused || res.Reason != wire.ReasonNotGated {
 		t.Errorf("second Codex override = %+v, %v; want refused %s", res, err, wire.ReasonNotGated)
+	}
+}
+
+func TestReadCodexSessionSample_RolloutFromAnotherFolder(t *testing.T) {
+	t.Parallel()
+	r := newCodexUsageRig(t)
+	r.writeCodexSession("chat", time.Now(), codexWindowJSON(50, 10080, time.Now().Add(time.Hour)), "")
+	dir := filepath.Join(r.sessionsDir, "chat")
+	meta := `{"id":"chat","harness":"codex","dir":"/moved","conversation_id":"sess-chat"}`
+	if err := os.WriteFile(filepath.Join(dir, "meta.json"), []byte(meta), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok := readCodexSessionSample(r.server().projects, dir); !ok {
+		t.Fatal("no usage sample for a rollout from another folder")
+	}
+}
+
+func TestInteractiveTokens_ConversationFromAnotherFolder(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		harness string
+		path    func(home string) string
+		body    string
+	}{
+		"claude": {
+			harness: string(harness.Claude),
+			path:    func(home string) string { return transcript.PathIn(home, "/first", "conv") },
+			body:    `{"type":"assistant","timestamp":"2026-01-02T03:04:05Z","message":{"id":"m1","usage":{"input_tokens":10,"output_tokens":5}}}`,
+		},
+		"codex": {
+			harness: string(harness.Codex),
+			path: func(home string) string {
+				return filepath.Join(home, ".codex", "sessions", "2026", "01", "01", "rollout-2026-01-01T00-00-00-conv.jsonl")
+			},
+			body: `{"timestamp":"2026-01-02T03:04:05Z","type":"session_meta","payload":{"id":"conv","cwd":"/first"}}` + "\n" +
+				`{"timestamp":"2026-01-02T03:04:06Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":15},"last_token_usage":{"input_tokens":10}}}}`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			home := t.TempDir()
+			path := tc.path(home)
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(tc.body+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			l := newUsageRig(t).limits([]string{"HOME=" + home}, 0)
+
+			ts, ok := l.interactiveTokenSession(InteractiveSession{ID: "s1", Harness: tc.harness, Dir: "/moved", ConversationID: "conv"})
+			if !ok || ts.path != path {
+				t.Fatalf("interactiveTokenSession = %q, %v; want %q", ts.path, ok, path)
+			}
+			tokens, _, err := l.readTokens(ts)
+			if err != nil || tokens != 15 {
+				t.Errorf("readTokens = %d, %v; want 15", tokens, err)
+			}
+		})
 	}
 }
 

@@ -32,8 +32,11 @@ export interface RunOptions<R> {
  */
 export function useWrite<Refused extends Refusable = Refusable>({
   toastRefusal = true,
+  toastError = true,
 }: {
   toastRefusal?: boolean
+  /** Off for a caller that shows `error` inline. */
+  toastError?: boolean
 } = {}) {
   const [pending, setPending] = useState(false)
   const inFlight = useRef(false)
@@ -62,7 +65,7 @@ export function useWrite<Refused extends Refusable = Refusable>({
     } catch (err) {
       const title = writeErrorText(err)
       setError(title)
-      showToast({ type: "error", title })
+      if (toastError) showToast({ type: "error", title })
     } finally {
       inFlight.current = false
       setPending(false)

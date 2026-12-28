@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/limits"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 	"github.com/elentok/gx/webperf"
 )
 
@@ -61,8 +61,8 @@ func pctChange(cur, prev []float64) *float64 {
 	return &v
 }
 
-func buildSide(b *buildVals) wire.StatsWebPerfBuild {
-	return wire.StatsWebPerfBuild{BuildID: b.id, WebVersion: b.webVersion, LCPP75: p75(b.lcp), INPP75: p75(b.inp), JSP75: p75(b.js)}
+func buildSide(b *buildVals) statspage.StatsWebPerfBuild {
+	return statspage.StatsWebPerfBuild{BuildID: b.id, WebVersion: b.webVersion, LCPP75: p75(b.lcp), INPP75: p75(b.inp), JSP75: p75(b.js)}
 }
 
 // allDays are the stored days up to the last day of the window.
@@ -80,12 +80,12 @@ func allDays(oldest string, last time.Time) []string {
 }
 
 // topCount is the keys by count, ties by name, at most limit of them.
-func topCount(counts map[string]int, limit int) []wire.StatsWebPerfAction {
-	out := make([]wire.StatsWebPerfAction, 0, len(counts))
+func topCount(counts map[string]int, limit int) []statspage.StatsWebPerfAction {
+	out := make([]statspage.StatsWebPerfAction, 0, len(counts))
 	for k, n := range counts {
-		out = append(out, wire.StatsWebPerfAction{Action: k, Count: n})
+		out = append(out, statspage.StatsWebPerfAction{Action: k, Count: n})
 	}
-	slices.SortFunc(out, func(a, b wire.StatsWebPerfAction) int {
+	slices.SortFunc(out, func(a, b statspage.StatsWebPerfAction) int {
 		return cmp.Or(cmp.Compare(b.Count, a.Count), cmp.Compare(a.Action, b.Action))
 	})
 	return out[:min(len(out), limit)]
@@ -93,9 +93,9 @@ func topCount(counts map[string]int, limit int) []wire.StatsWebPerfAction {
 
 // webPerfBuilds are the build strip, Why slow? rows and poor-INP block.
 type webPerfBuilds struct {
-	strip   *wire.StatsWebPerfBuildStrip
-	whySlow []wire.StatsWebPerfWhySlow
-	poorINP wire.StatsWebPerfPoorINP
+	strip   *statspage.StatsWebPerfBuildStrip
+	whySlow []statspage.StatsWebPerfWhySlow
+	poorINP statspage.StatsWebPerfPoorINP
 }
 
 // buildWebPerfBuilds reads every loaded day for build order; values count only
@@ -157,7 +157,7 @@ func buildWebPerfBuilds(loaded []*webperf.Day, win limits.StatsWindow, includeDe
 	if cur == nil {
 		return out
 	}
-	strip := &wire.StatsWebPerfBuildStrip{Current: buildSide(cur)}
+	strip := &statspage.StatsWebPerfBuildStrip{Current: buildSide(cur)}
 	var prevVals buildVals
 	if prev != nil {
 		p := buildSide(prev)
@@ -177,7 +177,7 @@ func buildWebPerfBuilds(loaded []*webperf.Day, win limits.StatsWindow, includeDe
 		{"js_bytes", cur.js, prevVals.js},
 		{"css_bytes", cur.css, prevVals.css},
 	} {
-		out.whySlow = append(out.whySlow, wire.StatsWebPerfWhySlow{
+		out.whySlow = append(out.whySlow, statspage.StatsWebPerfWhySlow{
 			Metric: r.metric, Count: len(r.cur), P75: p75(r.cur), PreviousP75: p75(r.prev),
 			ChangePct: pctChange(r.cur, r.prev),
 		})

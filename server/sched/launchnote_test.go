@@ -10,6 +10,7 @@ import (
 
 	"github.com/elentok/gx/ralphloop/ticketops"
 	"github.com/elentok/gx/server/projects"
+	"github.com/elentok/gx/server/sched/notefiles"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
@@ -40,13 +41,13 @@ func TestApplyLaunchNote_TrunkConflictNoteIsWrittenToTheStore(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		files := launchNoteFiles(filepath.Join(store, "proj"), a)
-		got, err := os.ReadFile(files.note)
+		files := notefiles.LaunchNoteFiles(filepath.Join(store, "proj"), a)
+		got, err := os.ReadFile(files.Note)
 		if err != nil || string(got) != trunkConflictNote+"\n" {
 			t.Errorf("codex=%v: note file = %q (%v)", codex, got, err)
 		}
-		if codex && noteFile != files.note {
-			t.Errorf("codex note file = %q, want %q", noteFile, files.note)
+		if codex && noteFile != files.Note {
+			t.Errorf("codex note file = %q, want %q", noteFile, files.Note)
 		}
 	}
 }
@@ -89,29 +90,5 @@ func TestLaunchNote_TellsAboutAnUnansweredQuestion(t *testing.T) {
 	note := launchNote(tickets.Ticket{Type: string(schema.TypeImplement), Path: path}, t.TempDir())
 	if !strings.Contains(note, "no answer") {
 		t.Errorf("note lacks the no-answer sentence:\n%s", note)
-	}
-}
-
-func TestLaunchNoteFiles_LiveInTheStoreBesideTheEpic(t *testing.T) {
-	t.Parallel()
-	got := launchNoteFiles("/store/proj", tickets.Address{Project: "proj", Epic: "e", ID: "03"})
-	if got.note != "/store/proj/e/launch/03-note.md" || got.prompt != "/store/proj/e/launch/03-prompt.md" {
-		t.Errorf("files = %+v", got)
-	}
-}
-
-func TestNoteFilesRemove_DropsBothAndToleratesMissing(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	f := noteFiles{note: filepath.Join(dir, "n.md"), prompt: filepath.Join(dir, "p.md")}
-	if err := os.WriteFile(f.note, []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	f.remove()
-	f.remove()
-	for _, p := range []string{f.note, f.prompt} {
-		if _, err := os.Stat(p); !os.IsNotExist(err) {
-			t.Errorf("%s still there: %v", p, err)
-		}
 	}
 }

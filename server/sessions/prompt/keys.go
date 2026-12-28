@@ -7,14 +7,12 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat/livereads"
+	"github.com/elentok/gx/server/sessions/prompt/keyinput"
 	"github.com/elentok/gx/server/wire"
-	"github.com/elentok/gx/server/wire/prompttext"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/agentrunner/deliver"
@@ -22,28 +20,6 @@ import (
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/ralphloop/runlog"
 )
-
-// sessionKeyBytes maps the named keys to the terminal sequences both
-// harnesses read. Names are matched without case.
-var sessionKeyBytes = map[string]string{
-	"esc":       "\x1b",
-	"enter":     "\r",
-	"tab":       "\t",
-	"shift+tab": "\x1b[Z",
-	"backspace": "\x7f",
-	"up":        "\x1b[A",
-	"down":      "\x1b[B",
-	"right":     "\x1b[C",
-	"left":      "\x1b[D",
-	"ctrl+c":    "\x03",
-}
-
-func init() {
-	// Digits pick a numbered dialog option.
-	for d := '0'; d <= '9'; d++ {
-		sessionKeyBytes[string(d)] = string(d)
-	}
-}
 
 // keysSender holds the session keys methods, keeping Prompt's own method count down.
 type keysSender struct{ *Prompt }
@@ -127,7 +103,7 @@ func lockLiveSession(mg *sessions.Manager, id string, need livereads.Need) (live
 }
 
 // sendSessionKeys checks the session and sends it the keys, under metaMu.
-func (p keysSender) sendSessionKeys(in keyInput, source string) (sentKeys, error) {
+func (p keysSender) sendSessionKeys(in keyinput.KeyInput, source string) (sentKeys, error) {
 	req := in.SessionKeysRequest
 	need := livereads.NeedLive
 	if req.OnlyBlocked {
@@ -142,11 +118,11 @@ func (p keysSender) sendSessionKeys(in keyInput, source string) (sentKeys, error
 	if req.Key != "" && req.OnlyBlocked {
 		// A guarded key (Close dialog) is no one typing into the session: a person's keys would wake
 		// its stream and stop a design session's countdown.
-		err = c.SendKeys(in.seq)
+		err = c.SendKeys(in.Seq)
 	} else if req.Key != "" {
-		err = c.SendPersonKeys(in.seq)
+		err = c.SendPersonKeys(in.Seq)
 	} else {
-		err = c.TypePersonTextBy(in.seq, false)
+		err = c.TypePersonTextBy(in.Seq, false)
 	}
 	if err != nil {
 		return sentKeys{dir: dir}, fmt.Errorf("send keys to session %s: %w", req.ID, err)
@@ -157,7 +133,7 @@ func (p keysSender) sendSessionKeys(in keyInput, source string) (sentKeys, error
 	}
 	ev := runlog.Event{
 		Time: time.Now(), Type: string(events.SessionKeyed),
-		Session: req.ID, Source: source, Action: action, Bytes: in.n,
+		Session: req.ID, Source: source, Action: action, Bytes: in.N,
 	}
 	if err := runlog.AppendServerEvent(p.cfg.TicketStore, ev); err != nil {
 		p.log.Warn("logging session keys", "session", req.ID, "err", err)
@@ -246,18 +222,10 @@ func (p keysSender) waitLeftBlocked(id, dir string) (wire.SessionResult, error) 
 	}
 }
 
-// keyInput is a request whose shape was checked: the bytes to send and how many
-// keys or bytes the event counts.
-type keyInput struct {
-	wire.SessionKeysRequest
-	seq string
-	n   int
-}
-
-// checkedKeys is validateSessionKeys for a request about to be sent: an id that
+// checkedKeys is keyinput.ValidateSessionKeys for a request about to be sent: an id that
 // names no session is refused as that, ahead of a bad shape.
-func checkedKeys(mg *sessions.Manager, req wire.SessionKeysRequest) (keyInput, wire.SessionResult, error) {
-	in, bad := validateSessionKeys(req)
+func checkedKeys(mg *sessions.Manager, req wire.SessionKeysRequest) (keyinput.KeyInput, wire.SessionResult, error) {
+	in, bad := keyinput.ValidateSessionKeys(req)
 	if !bad.Refused {
 		return in, bad, nil
 	}
@@ -265,46 +233,6 @@ func checkedKeys(mg *sessions.Manager, req wire.SessionKeysRequest) (keyInput, w
 		return in, res, err
 	}
 	return in, bad, nil
-}
-
-// validateSessionKeys checks the request's shape.
-func validateSessionKeys(req wire.SessionKeysRequest) (keyInput, wire.SessionResult) {
-	ok := func(seq string, n int) (keyInput, wire.SessionResult) {
-		return keyInput{SessionKeysRequest: req, seq: seq, n: n}, wire.SessionResult{}
-	}
-	bad := func(reason, msg string) (keyInput, wire.SessionResult) {
-		return keyInput{}, sessions.Refusal(reason, msg)
-	}
-	inputs := 0
-	for _, set := range []bool{req.Key != "", req.Text != "", req.Permission != ""} {
-		if set {
-			inputs++
-		}
-	}
-	switch {
-	case inputs != 1:
-		return bad(wire.ReasonSessionBadRequest, "want exactly one of key, text or permission")
-	case req.Permission != "":
-		if req.Permission != string(agentrunner.DecisionAllow) && req.Permission != string(agentrunner.DecisionDeny) {
-			return bad(wire.ReasonSessionBadRequest, fmt.Sprintf("permission is %q, want allow or deny", req.Permission))
-		}
-		return ok("", 1)
-	case req.Key != "":
-		seq, known := sessionKeyBytes[strings.ToLower(req.Key)]
-		if !known {
-			return bad(wire.ReasonSessionBadRequest, fmt.Sprintf("unknown key %q", req.Key))
-		}
-		return ok(seq, 1)
-	case strings.IndexFunc(req.Text, func(r rune) bool { return r < ' ' || r == 0x7f }) >= 0:
-		return bad(wire.ReasonSessionBadRequest, "text may not hold a control character")
-	case strings.HasPrefix(req.Text, "!"):
-		return bad(wire.ReasonPromptPrefixNotAllowed, "text may not start with !")
-	case len(req.Text) > prompttext.MaxSessionPromptBytes:
-		return bad(wire.ReasonPromptTextTooLong, fmt.Sprintf("text is over %d bytes", prompttext.MaxSessionPromptBytes))
-	case !utf8.ValidString(req.Text):
-		return bad(wire.ReasonSessionBadRequest, "text is not valid UTF-8")
-	}
-	return ok(req.Text, len(req.Text))
 }
 
 // SettleScreen reads the screen every step until two consecutive reads match,

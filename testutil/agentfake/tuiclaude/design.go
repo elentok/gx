@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/elentok/gx/transcript"
 )
 
 // designMessage is the assistant message for the turn-th prompt (from zero).
@@ -206,5 +208,5 @@ func (t *tui) transcriptPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return TUITranscriptPath(home, t.pid.Cwd, t.pid.SessionID), nil
+	return transcript.Resolve(TUITranscriptPath(home, t.pid.Cwd, t.pid.SessionID)), nil
 }

@@ -27,6 +27,7 @@ import type {
 import { appRoutes } from "../../routes"
 import { renderThemed } from "../../ui/render"
 import { system } from "../../ui/theme"
+import { WriteError } from "../../useWrite"
 import { FailureBanner } from "./FailureBanner"
 import type { PostKeys } from "../../design/keys"
 import { roundCards } from "../../design/roundFixture"
@@ -38,6 +39,7 @@ import type { FetchScreen } from "../../design/screen"
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 const session = (state: string, failure?: SessionFailure, harness = "claude"): SessionInfo => ({
@@ -94,6 +96,7 @@ function render(
     getState: () => state,
     subscribe: () => () => {},
     onEvent: () => () => {},
+    refresh: () => {},
   } as unknown as Connection
   const router = createMemoryRouter(
     appRoutes({
@@ -304,8 +307,8 @@ test("a quick re-crash hides Restore and makes New session primary", async () =>
   )
 })
 
-test.each(["dir-gone", "no-resume"])(
-  "a %s refusal hides Restore and makes New session primary",
+test.each(["dir-gone", "no-resume", "project-not-registered"])(
+  "a %s refusal hides Restore, says why and makes New session primary",
   async (reason) => {
     const resume = vi.fn<ResumeSession>(async () => refusal(reason))
     render(crashed(), { resume })
@@ -315,15 +318,141 @@ test.each(["dir-gone", "no-resume"])(
         "Restart",
       ]),
     )
+    expect(within(await banner()).getByRole("alert").textContent).toBe(`refused ${reason}`)
+    expect(screen.queryByRole("dialog")).toBeNull()
   },
 )
 
-test("another refusal keeps Restore and shows its message", async () => {
-  const resume = vi.fn<ResumeSession>(async () => refusal("session-live"))
+test("an unarchive-failed refusal keeps Restore for a second try", async () => {
+  const resume = vi.fn<ResumeSession>(async () => ok)
+  resume.mockResolvedValueOnce(refusal("unarchive-failed"))
   render(crashed(), { resume })
   fireEvent.click(await screen.findByRole("button", { name: "Restore" }))
-  expect(await screen.findByText("refused session-live")).toBeTruthy()
-  expect(buttonsOf(await banner())).toEqual(["Restore", "Restart"])
+  const el = await banner()
+  await waitFor(() =>
+    expect(within(el).getByRole("alert").textContent).toBe("refused unarchive-failed"),
+  )
+
+  await act(async () => void fireEvent.click(within(el).getByRole("button", { name: "Restore" })))
+
+  expect(resume).toHaveBeenCalledTimes(2)
+  expect(within(el).queryByRole("alert")).toBeNull()
+})
+
+const goneRefusal = { ...refusal("dir-gone"), gone_dir: "/src/gone" }
+
+/** Restore of a plain chat whose folder is gone, up to the open folder dialog. */
+async function openFolderDialog(afterPick: SessionResult[] = [ok]) {
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL) =>
+    String(input).startsWith("/v1/projects/worktrees")
+      ? new Response(
+          JSON.stringify([
+            { project: "gx", root: "/src/gx", worktrees: ["/src/wt/feature", "/src/wt/main"] },
+          ]),
+        )
+      : new Response("not found", { status: 404 }),
+  )
+  const resume = vi.fn<ResumeSession>(async () => afterPick.shift() ?? ok)
+  resume.mockResolvedValueOnce(goneRefusal)
+  render({ ...crashed(), name: "Fish prompt" }, { resume })
+  fireEvent.click(await screen.findByRole("button", { name: "Restore" }))
+  const dialog = await screen.findByRole("dialog", { name: "Restore Fish prompt" })
+  const submit = () => within(dialog).getByRole<HTMLButtonElement>("button", { name: "Restore" })
+  await waitFor(() => expect(submit().disabled).toBe(false))
+  return { resume, dialog, submit }
+}
+
+// The open dialog hides the page from the accessibility tree.
+const pageBanner = () => screen.getByRole("region", { name: "Session failure", hidden: true })
+
+test("a plain chat with a gone folder picks a new one in a dialog and keeps Restore", async () => {
+  const { resume, dialog } = await openFolderDialog()
+  expect(
+    within(dialog).getByText("Its folder /src/gone is gone. Pick where the chat continues."),
+  ).toBeTruthy()
+  expect(within(pageBanner()).queryByRole("alert", { hidden: true })).toBeNull()
+  expect(within(pageBanner()).getByRole("button", { name: "Restore", hidden: true })).toBeTruthy()
+
+  const picker = within(dialog).getByRole("combobox", { name: "Worktree" })
+  await act(async () => picker.focus())
+  fireEvent.change(picker, { target: { value: "feature" } })
+  fireEvent.click(screen.getByRole("option", { name: /feature/ }))
+  fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }))
+
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  expect(resume.mock.calls[1][0]).toEqual({
+    id: "s-a",
+    state: expect.stringMatching(/^s-a:exited:\d+$/),
+    dir: "/src/wt/feature",
+  })
+})
+
+test("a refusal shows in the folder dialog only, and a second try works", async () => {
+  const { resume, dialog, submit } = await openFolderDialog([refusal("session-live")])
+  fireEvent.click(submit())
+  await waitFor(() =>
+    expect(within(dialog).getByRole("alert").textContent).toBe("refused session-live"),
+  )
+  expect(within(pageBanner()).queryByRole("alert", { hidden: true })).toBeNull()
+
+  fireEvent.click(submit())
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  expect(resume).toHaveBeenCalledTimes(3)
+})
+
+test("a refusal in the folder dialog that no retry can fix hides the page's Restore", async () => {
+  const { dialog, submit } = await openFolderDialog([refusal("no-resume")])
+  fireEvent.click(submit())
+  await waitFor(() =>
+    expect(within(dialog).getByRole("alert").textContent).toBe("refused no-resume"),
+  )
+  expect(within(pageBanner()).queryByRole("button", { name: "Restore", hidden: true })).toBeNull()
+})
+
+test.each(["Cancel", "Escape"])(
+  "%s closes the folder dialog, changes nothing and focuses Restore",
+  async (how) => {
+    const { resume, dialog } = await openFolderDialog()
+    if (how === "Cancel") fireEvent.click(within(dialog).getByRole("button", { name: how }))
+    else fireEvent.keyDown(document.body, { key: how })
+    expect(screen.queryByRole("dialog")).toBeNull()
+    const el = await banner()
+    expect(buttonsOf(el)).toEqual(["Restore", "Restart"])
+    expect(within(el).queryByRole("alert")).toBeNull()
+    expect(document.activeElement).toBe(within(el).getByRole("button", { name: "Restore" }))
+    expect(resume).toHaveBeenCalledTimes(1)
+  },
+)
+
+test("another refusal stays in the banner, and a second try clears it", async () => {
+  let answer: (res: SessionResult) => void = () => {}
+  const resume = vi.fn<ResumeSession>(() => new Promise((resolve) => (answer = resolve)))
+  render(crashed(), { resume })
+  const restore = () => screen.getByRole<HTMLButtonElement>("button", { name: "Restore" })
+  fireEvent.click(await screen.findByRole("button", { name: "Restore" }))
+  await act(async () => answer(refusal("session-live")))
+
+  expect(within(await banner()).getByRole("alert").textContent).toBe("refused session-live")
+  expect(restore().disabled).toBe(false)
+
+  fireEvent.click(restore())
+  expect(restore().disabled).toBe(true)
+  expect(within(await banner()).queryByRole("alert")).toBeNull()
+  await act(async () => answer(ok))
+
+  expect(resume).toHaveBeenCalledTimes(2)
+  expect(within(await banner()).queryByRole("alert")).toBeNull()
+})
+
+test("a failed launch shows the server's error in the banner", async () => {
+  render(crashed(), {
+    resume: async () => {
+      throw new WriteError("claude did not start")
+    },
+  })
+  fireEvent.click(await screen.findByRole("button", { name: "Restore" }))
+  const alert = await within(await banner()).findByRole("alert")
+  expect(alert.textContent).toBe("claude did not start")
 })
 
 test("Show screen shows the rows and Refresh fetches them again", async () => {

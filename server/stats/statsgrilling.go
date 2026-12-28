@@ -6,7 +6,7 @@ import (
 
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/server/limits"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 	"github.com/elentok/gx/tickets/oneoff"
 )
 
@@ -18,17 +18,17 @@ type epicQuestions struct {
 	last  time.Time // of the last item with a question
 }
 
-func newStatsGrilling(n int) wire.StatsGrilling {
-	return wire.StatsGrilling{
-		Words: make([]wire.StatsAmount, n), Questions: make([]wire.StatsAmount, n),
-		EpicAvg: make([]wire.StatsAmount, n), EpicMax: make([]wire.StatsAmount, n),
+func newStatsGrilling(n int) statspage.StatsGrilling {
+	return statspage.StatsGrilling{
+		Words: make([]statspage.StatsAmount, n), Questions: make([]statspage.StatsAmount, n),
+		EpicAvg: make([]statspage.StatsAmount, n), EpicMax: make([]statspage.StatsAmount, n),
 	}
 }
 
 // buildGrilling sums the counted items of the Design records. isDesign is asked
 // for records that lack the Design flag. The hatching boundary is the earliest
 // counted item of any project, so it does not move with the project filter.
-func buildGrilling(recs []conversations.Record, isDesign func(ticket string) bool, win limits.StatsWindow, project string) wire.StatsGrilling {
+func buildGrilling(recs []conversations.Record, isDesign func(ticket string) bool, win limits.StatsWindow, project string) statspage.StatsGrilling {
 	out := newStatsGrilling(len(win.Days))
 	var dedupe conversations.GrillingDedupe
 	var earliest time.Time
@@ -67,8 +67,8 @@ func buildGrilling(recs []conversations.Record, isDesign func(ticket string) boo
 		// time.Date, not Add, counts calendar days across a DST change.
 		from := time.Date(day.Year(), day.Month(), day.Day()-(epicWindowDays-1), 0, 0, 0, 0, time.Local)
 		avg, most, ok := questionsPerEpic(epics, from, day)
-		out.EpicAvg[i] = wire.StatsAmount{Value: avg, NoData: !ok}
-		out.EpicMax[i] = wire.StatsAmount{Value: most, NoData: !ok}
+		out.EpicAvg[i] = statspage.StatsAmount{Value: avg, NoData: !ok}
+		out.EpicMax[i] = statspage.StatsAmount{Value: most, NoData: !ok}
 	}
 	if n := len(win.Days); n > 0 {
 		if avg, most, ok := questionsPerEpic(epics, win.Days[0], win.Days[n-1]); ok {

@@ -171,6 +171,7 @@ func TestResumeSession_FailedHolderStartEndsCrashed(t *testing.T) {
 	t.Parallel()
 	holder := newLinkedHolder(t)
 	h, ctx, evs, id, _ := startFakeSessionWith(t, wire.CreateSessionRequest{}, resumeOnStart, holder.opt)
+	registerProj(t, h)
 	stopFakeSession(ctx, t, h, evs, id)
 	holder.brk(t)
 

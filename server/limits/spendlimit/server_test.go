@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/spendlimit"
+	"github.com/elentok/gx/server/wire/statspage"
 )
 
 // gateway is a server whose claude prints what the test last wrote with say.
@@ -375,7 +376,7 @@ func TestSummaryCarriesChipAndForecastOnTheSpendLimit(t *testing.T) {
 }
 
 // stats reads /v1/stats of g's server.
-func (g *gateway) stats(t *testing.T, query string) wire.Stats {
+func (g *gateway) stats(t *testing.T, query string) statspage.Stats {
 	t.Helper()
 	hs, err := g.Client.Handshake(context.Background())
 	if err != nil {
@@ -385,7 +386,7 @@ func (g *gateway) stats(t *testing.T, query string) wire.Stats {
 	if code != http.StatusOK {
 		t.Fatalf("GET /v1/stats%s = %d: %s", query, code, body)
 	}
-	var s wire.Stats
+	var s statspage.Stats
 	if err := json.Unmarshal([]byte(body), &s); err != nil {
 		t.Fatalf("body %q: %v", body, err)
 	}

@@ -321,6 +321,10 @@ func TestEnvVarsReachSessions(t *testing.T) {
 			if harness == "codex" {
 				conv, _ := servertest.ReadMeta(t, h, id)["conversation_id"].(string)
 				rigs.WriteCodexRollout(t, codexHome, conv, dirs["proj"])
+			} else {
+				// Restore needs the transcript, which the fake claude does not write.
+				conv, _ := servertest.ReadMeta(t, h, id)["conversation_id"].(string)
+				testutil.WriteFile(t, home, ".claude/projects/p/"+conv+".jsonl", "{}\n")
 			}
 			if !servertest.Poll(30*time.Second, func() bool {
 				res, err := h.Client.Sessions.Resume(ctx, id)

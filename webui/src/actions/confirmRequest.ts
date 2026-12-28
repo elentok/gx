@@ -25,6 +25,8 @@ export interface ConfirmRequest {
   title: string
   body: ConfirmBody
   surface: SurfaceContext
+  /** The mock check's `data-mock-part` name for the modal form. */
+  mockPart?: string
   /** Runs when the confirm opens (the Archive dry run); the confirm button stays off until it ends. */
   prepare?: () => Promise<ConfirmBody | PrepareRefusal>
   /** Set when the action removes the page the person is on: focus goes to the main heading of the page they land on. */

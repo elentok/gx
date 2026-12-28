@@ -479,11 +479,17 @@ func TestCodex_VersionIsFixed(t *testing.T) {
 }
 
 func TestCodex_UnknownFlagIsRejected(t *testing.T) {
-	cmd := exec.Command(os.Args[0], "--no-such-flag")
-	cmd.Env = append(os.Environ(), agentfake.CodexEnv+"=1", "CODEX_HOME="+t.TempDir())
-	if err := cmd.Run(); err == nil {
+	if _, err := runFake(t.TempDir(), "--no-such-flag"); err == nil {
 		t.Error("an unknown flag exited 0")
 	}
+}
+
+// runFake runs the fake to its exit and returns its output.
+func runFake(home string, args ...string) (string, error) {
+	cmd := exec.Command(os.Args[0], args...)
+	cmd.Env = append(os.Environ(), agentfake.CodexEnv+"=1", "CODEX_HOME="+home)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
 }
 
 func TestCodex_ArgvIsRecorded(t *testing.T) {
@@ -530,6 +536,51 @@ func TestCodex_ResumeKeepsTheIDAndAppendsToTheRollout(t *testing.T) {
 	args, err := ReadCodexArgs(home, "resume-1")
 	if err != nil || args[0] != "resume" {
 		t.Errorf("recorded argv = %q, %v; want the resume launch", args, err)
+	}
+}
+
+func TestCodex_Unarchive(t *testing.T) {
+	t.Parallel()
+	for _, suffix := range []string{".jsonl", ".jsonl.zst"} {
+		t.Run(suffix, func(t *testing.T) {
+			t.Parallel()
+			home := t.TempDir()
+			name := "rollout-2026-03-04T05-06-07-arch-1" + suffix
+			testutil.WriteFile(t, home, "archived_sessions/"+name, "body")
+
+			if out, err := runFake(home, "unarchive", "arch-1"); err != nil {
+				t.Fatalf("unarchive: %v\n%s", err, out)
+			}
+			if data, err := os.ReadFile(filepath.Join(home, "sessions", "2026", "03", "04", name)); err != nil || string(data) != "body" {
+				t.Errorf("active rollout = %q, %v; want it moved there unchanged", data, err)
+			}
+			if _, err := os.Stat(filepath.Join(home, "archived_sessions", name)); !os.IsNotExist(err) {
+				t.Errorf("archived rollout stat = %v, want it gone", err)
+			}
+			if out, err := runFake(home, "unarchive", "arch-1"); err == nil {
+				t.Errorf("unarchive of an active rollout exited 0: %s", out)
+			}
+		})
+	}
+	if out, err := runFake(t.TempDir(), "unarchive", "nobody"); err == nil {
+		t.Errorf("unarchive of an unknown id exited 0: %s", out)
+	}
+}
+
+func TestCodex_UnarchiveFailsWhenTold(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	rollout := "archived_sessions/rollout-2026-03-04T05-06-07-arch-1.jsonl"
+	testutil.WriteFile(t, home, rollout, "body")
+	testutil.WriteFile(t, filepath.Dir(CodexUnarchiveErrorPath(home)), filepath.Base(CodexUnarchiveErrorPath(home)), "the disk is full")
+
+	out, err := runFake(home, "unarchive", "arch-1")
+
+	if err == nil || !strings.Contains(out, "the disk is full") {
+		t.Errorf("unarchive = %q, %v; want a failure with the told text", out, err)
+	}
+	if _, err := os.Stat(filepath.Join(home, rollout)); err != nil {
+		t.Errorf("rollout after a failed unarchive: %v", err)
 	}
 }
 

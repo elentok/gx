@@ -52,6 +52,26 @@ func ArchivedRolloutIn(home, sessionID string) (path string, ok bool, err error)
 	return findRollout(filepath.Join(home, "sessions"), sessionID, ".jsonl.zst")
 }
 
+// RolloutByID returns the rollout of sessionID under home, plain or compressed,
+// and whether it is in the archive folder. Any active rollout wins over any
+// archived one.
+func RolloutByID(home, sessionID string) (path string, archived, ok bool, err error) {
+	if sessionID == "" {
+		return "", false, false, nil
+	}
+	// Each folder in turn, or an archived plain file would beat an active
+	// compressed one.
+	for _, folder := range []string{"sessions", "archived_sessions"} {
+		for _, suffix := range []string{".jsonl", ".jsonl.zst"} {
+			path, ok, err = findRollout(filepath.Join(home, folder), sessionID, suffix)
+			if ok || err != nil {
+				return path, ok && folder == "archived_sessions", ok, err
+			}
+		}
+	}
+	return "", false, false, nil
+}
+
 func findRollout(dir, sessionID, suffix string) (path string, ok bool, err error) {
 	err = filepath.WalkDir(dir, func(p string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -85,12 +105,15 @@ type chatRolloutLine struct {
 		// Output is a JSON string in the real lines.
 		Output     json.RawMessage `json:"output"`
 		CLIVersion string          `json:"cli_version"`
-		Content    []struct {
-			Type     string          `json:"type"`
-			Text     string          `json:"text"`
-			ImageURL json.RawMessage `json:"image_url"`
-		} `json:"content"`
+		Content    []contentItem   `json:"content"`
 	} `json:"payload"`
+}
+
+// contentItem is one part of a message's content.
+type contentItem struct {
+	Type     string          `json:"type"`
+	Text     string          `json:"text"`
+	ImageURL json.RawMessage `json:"image_url"`
 }
 
 // Prefixes of the lines Codex injects as user messages.
@@ -108,14 +131,19 @@ var imageOpenRE = regexp.MustCompile(`^<image\b[^>]*\bpath="([^"]*)"`)
 // line's ordinal ("o20"), or "l<line>" when the line has none. imagesDir is the
 // session's images folder; "" means none.
 func ReadChat(r io.Reader, imagesDir string) (Chat, error) {
-	return readChat(r, imagesDir, chatOpts{})
+	return ReadChatImages(r, transcript.Images{Dir: imagesDir})
+}
+
+// ReadChatImages is ReadChat with a say in where images come from.
+func ReadChatImages(r io.Reader, images transcript.Images) (Chat, error) {
+	return readChat(r, images, chatOpts{})
 }
 
 // ReadChatFromOrdinal reads a Codex child's rollout as the child's own
 // conversation: childGate says which lines are the child's from startOrdinal.
 // The session_meta line is always read, so Version is set.
 func ReadChatFromOrdinal(r io.Reader, imagesDir string, startOrdinal int) (Chat, error) {
-	return readChat(r, imagesDir, chatOpts{child: true, startOrdinal: startOrdinal})
+	return readChat(r, transcript.Images{Dir: imagesDir}, chatOpts{child: true, startOrdinal: startOrdinal})
 }
 
 // chatOpts selects how readChat reads a rollout. The zero value is a root
@@ -128,8 +156,8 @@ type chatOpts struct {
 	startOrdinal int
 }
 
-func readChat(r io.Reader, imagesDir string, opts chatOpts) (Chat, error) {
-	parser := newChatParser(imagesDir, opts)
+func readChat(r io.Reader, images transcript.Images, opts chatOpts) (Chat, error) {
+	parser := newChatParser(images, opts)
 	if err := transcript.ForEachLine(r, func(raw []byte) { parser.add(raw) }); err != nil {
 		return Chat{}, err
 	}
@@ -140,19 +168,27 @@ func readChat(r io.Reader, imagesDir string, opts chatOpts) (Chat, error) {
 type chatParser struct {
 	chat Chat
 	// run is the open tool run, not yet in chat.Messages.
-	run       *transcript.ChatMessage
-	n         int // lines seen, for the "l<line>" ids
-	gate      *childGate
-	opts      chatOpts
-	imagesDir string
+	run    *transcript.ChatMessage
+	n      int // lines seen, for the "l<line>" ids
+	gate   *childGate
+	opts   chatOpts
+	images transcript.Images
 }
 
-func newChatParser(imagesDir string, opts chatOpts) *chatParser {
-	p := &chatParser{opts: opts, imagesDir: imagesDir}
+func newChatParser(images transcript.Images, opts chatOpts) *chatParser {
+	p := &chatParser{opts: opts, images: images}
 	if opts.child {
 		p.gate = newChildGate(opts.startOrdinal)
 	}
 	return p
+}
+
+// messageID is the id of the message on line n.
+func messageID(n int, line chatRolloutLine) string {
+	if line.Ordinal != nil {
+		return fmt.Sprintf("o%d", *line.Ordinal)
+	}
+	return fmt.Sprintf("l%d", n)
 }
 
 // add takes the next line and returns its decoding, so that a caller with a
@@ -188,10 +224,7 @@ func (cp *chatParser) flush() {
 }
 
 func (cp *chatParser) addLine(line chatRolloutLine) {
-	id := fmt.Sprintf("l%d", cp.n)
-	if line.Ordinal != nil {
-		id = fmt.Sprintf("o%d", *line.Ordinal)
-	}
+	id := messageID(cp.n, line)
 	// The gate sees every line first: a session_meta line can reach the start.
 	if !cp.gate.admit(line.Ordinal) && line.Type != "session_meta" {
 		return
@@ -230,28 +263,17 @@ func (cp *chatParser) addLine(line chatRolloutLine) {
 		}
 		run.Calls = append(run.Calls, transcript.SummarizeCall(p.Name, args))
 	case p.Type == "message" && (p.Role == "assistant" || p.Role == "user"):
-		var raw []string
+		raw, items := splitContent(p.Role, p.Content)
 		var images []transcript.ChatImage
-		inImage := false
-		for _, c := range p.Content {
-			if p.Role == "user" {
-				if m := imageOpenRE.FindStringSubmatch(c.Text); m != nil {
-					images = append(images, transcript.SavedImage(m[1], cp.imagesDir))
-					inImage = true
-					continue
-				}
-				if strings.TrimSpace(c.Text) == "</image>" {
-					inImage = false
-					continue
-				}
-				if c.Type == "input_image" {
-					if !inImage {
-						images = append(images, inlineImage(c.ImageURL, cp.imagesDir))
-					}
-					continue
-				}
+		for i, it := range items {
+			var saved transcript.ChatImage
+			if it.wrapped {
+				saved = transcript.SavedImage(it.path, cp.images.Dir)
+			} else {
+				saved = inlineImage(it.url, cp.images.Dir)
 			}
-			raw = append(raw, c.Text)
+			_, hasData := decodeDataURL(it.url)
+			images = append(images, cp.images.Resolve(id, i, saved, hasData))
 		}
 		// A prompt carries images exactly when the loop collected one.
 		var texts []string

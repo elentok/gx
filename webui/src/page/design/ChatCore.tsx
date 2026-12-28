@@ -41,7 +41,15 @@ const GRID_LAYOUT: Record<
 }
 
 // Up to three thumbnails; the rest fold into a separate "+N" tile. A tap opens the full-size view at that image.
-function ChatImageGrid({ images, sessionId }: { images: SessionChatImage[]; sessionId: string }) {
+function ChatImageGrid({
+  images,
+  sessionId,
+  part,
+}: {
+  images: SessionChatImage[]
+  sessionId: string
+  part?: string
+}) {
   const [viewing, setViewing] = useState<number>()
   const shown = images.slice(0, MAX_THUMBS)
   const extra = images.length - shown.length
@@ -60,7 +68,7 @@ function ChatImageGrid({ images, sessionId }: { images: SessionChatImage[]; sess
   }
   return (
     <Box
-      data-mock-part="chat-thumbs"
+      data-mock-part={part}
       display="grid"
       gap="1"
       gridTemplateColumns={layout.cols}
@@ -141,7 +149,14 @@ const shownSubagentCalls = (m: SessionChatMessage) =>
   (m.subagent_calls ?? []).filter((c) => c.state !== SubagentCallRunning)
 
 // Kinds Entry draws whatever their text.
-const ALWAYS_DRAWN = new Set(["compacted", "interrupted", "prompt", "command", "output"])
+const ALWAYS_DRAWN = new Set([
+  "compacted",
+  "interrupted",
+  "conversation",
+  "prompt",
+  "command",
+  "output",
+])
 
 // Whether Entry draws anything; the day dividers skip entries that draw nothing.
 function rendersSomething(m: SessionChatMessage, showTools: boolean): boolean {
@@ -149,18 +164,29 @@ function rendersSomething(m: SessionChatMessage, showTools: boolean): boolean {
   return ALWAYS_DRAWN.has(m.kind) || !!m.text
 }
 
+// The mock capture refuses two rendered parts with one name: the first is bare, the next ones count from 2.
+function partNumbering(name: string) {
+  let n = 0
+  return () => (++n === 1 ? name : `${name}-${n}`)
+}
+
 function Entry({
   m,
   showTools,
   sessionId,
+  textPart,
+  thumbsPart,
 }: {
   m: SessionChatMessage
   showTools: boolean
   sessionId: string
+  textPart?: string
+  thumbsPart?: string
 }) {
   const bionic = useBionicReading()
   if (m.kind === "compacted") return <Separator>Context compacted</Separator>
   if (m.kind === "interrupted") return <Separator>Turn interrupted</Separator>
+  if (m.kind === "conversation") return <Separator>{m.text}</Separator>
   if (m.kind === "tools") {
     if (showTools) return <ToolCalls m={m} sessionId={sessionId} />
     return <SubagentCallList calls={shownSubagentCalls(m)} sessionId={sessionId} />
@@ -183,9 +209,9 @@ function Entry({
         flexDirection="column"
         gap="2"
       >
-        {hasImages && <ChatImageGrid images={images} sessionId={sessionId} />}
+        {hasImages && <ChatImageGrid images={images} sessionId={sessionId} part={thumbsPart} />}
         {m.text && (
-          <Box as="span" data-mock-part="chat-text" whiteSpace="pre-wrap">
+          <Box as="span" data-mock-part={textPart} whiteSpace="pre-wrap">
             <LinkedText bionic={bionic}>{m.text}</LinkedText>
           </Box>
         )}
@@ -506,16 +532,31 @@ export function ChatMessages({
   const shownMessages = hiddenCount > 0 ? messages.slice(hiddenCount) : messages
   // A label goes before the first timed entry that draws something and at each day change after it. Entries
   // that draw nothing or have no valid time neither get a label nor move the current day.
-  const rows: { key: TimedKey; label?: string; time?: ChatTime }[] = []
+  const rows: {
+    key: TimedKey
+    label?: string
+    time?: ChatTime
+    textPart?: string
+    thumbsPart?: string
+  }[] = []
   let day: string | undefined
+  const nextText = partNumbering("chat-text")
+  const nextThumbs = partNumbering("chat-thumbs")
   shownMessages.forEach((m, i) => {
     const key = m.id || hiddenCount + i
     const t = rendersSomething(m, showTools) ? formatChatTime(m.at, now) : undefined
     const label = t && t.dayKey !== day ? t.dayLabel : undefined
     if (t) day = t.dayKey
     // Separators carry a day label but are not timed.
-    const timed = m.kind !== "compacted" && m.kind !== "interrupted"
-    rows.push({ key, label, time: timed ? t : undefined })
+    const timed = m.kind !== "compacted" && m.kind !== "interrupted" && m.kind !== "conversation"
+    const sent = m.kind === "prompt" || m.kind === "command"
+    rows.push({
+      key,
+      label,
+      time: timed ? t : undefined,
+      textPart: sent && m.text ? nextText() : undefined,
+      thumbsPart: sent && m.images?.length ? nextThumbs() : undefined,
+    })
   })
   const timedKeys = rows.flatMap((r) => (r.time ? [r.key] : []))
   const { handlersFor } = useTimedNavigation(timedKeys, windowKey)
@@ -546,8 +587,8 @@ export function ChatMessages({
           </Box>
         )}
         {shownMessages.map((m, i) => {
-          const { label, time, key } = rows[i]
-          const entry = <Entry m={m} showTools={showTools} sessionId={sessionId} />
+          const { label, time, key, ...names } = rows[i]
+          const entry = <Entry m={m} showTools={showTools} sessionId={sessionId} {...names} />
           return (
             <Fragment key={key}>
               {label && <DayDivider>{label}</DayDivider>}

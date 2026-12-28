@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/ralphloop/agent"
@@ -610,23 +611,30 @@ func printSessionResult(w io.Writer, jsonOut bool, res wire.SessionResult, err e
 }
 
 func newAgentsChatCmd(d Deps) *cobra.Command {
-	var jsonOut, archive bool
+	var jsonOut, archive, closed bool
 	var callID string
 	cmd := &cobra.Command{
 		Use:   "chat <session>",
-		Short: "show a session's chat: the visible messages of its newest conversation",
+		Short: "show a session's chat: the visible messages of its newest conversation, or a closed chat's whole transcript",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			cl, err := d.Dial()()
 			if err != nil {
 				return err
 			}
+			if closed {
+				res, err := cl.Sessions.ClosedTranscript(ctxOrBackground(c.Context()), args[0])
+				return writeChat(c.OutOrStdout(), res, err, jsonOut, "")
+			}
 			return runAgentsChat(c.Context(), cl, c.OutOrStdout(), jsonOut, archive, callID, args[0])
 		},
 	}
+	cmd.Flags().BoolVar(&closed, "closed", false, "print every message of a stopped or removed chat; the argument is its chat id (agents list --closed)")
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit structured JSON instead of human-readable text")
 	cmd.Flags().BoolVar(&archive, "archive", false, "decode the session's archived Codex rollout (.jsonl.zst)")
 	cmd.Flags().StringVar(&callID, "subagent", "", "show one subagent's page, by its call id")
+	cmd.MarkFlagsMutuallyExclusive("closed", "archive")
+	cmd.MarkFlagsMutuallyExclusive("closed", "subagent")
 	return cmd
 }
 
@@ -642,6 +650,11 @@ func runAgentsChat(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonO
 		}
 	}
 	chat, err := read(ctx, id)
+	return writeChat(w, chat, err, jsonOut, callID)
+}
+
+// writeChat prints what a chat read answered; callID is set for a subagent page.
+func writeChat(w io.Writer, chat wire.SessionChatResponse, err error, jsonOut bool, callID string) error {
 	if err != nil {
 		var se *apiclient.StatusError
 		if errors.As(err, &se) && se.Code == http.StatusNotFound {
@@ -798,21 +811,51 @@ func runAgentsSessionScreen(ctx context.Context, cl *apiclient.Client, w io.Writ
 }
 
 func newAgentsListCmd(d Deps) *cobra.Command {
-	var jsonOut bool
+	var jsonOut, closed bool
+	var search string
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "list interactive sessions",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
+			if search != "" && !closed {
+				return errors.New("--search needs --closed")
+			}
 			cl, err := d.Dial()()
 			if err != nil {
 				return err
+			}
+			if closed {
+				return runAgentsListClosed(c.Context(), cl, c.OutOrStdout(), search, jsonOut)
 			}
 			return runAgentsList(c.Context(), cl, c.OutOrStdout(), jsonOut)
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit structured JSON instead of human-readable text")
+	cmd.Flags().BoolVar(&closed, "closed", false, "list the stopped and removed chats, newest closed first")
+	cmd.Flags().StringVar(&search, "search", "", "with --closed, only the chats whose title or messages contain this text")
 	return cmd
+}
+
+func runAgentsListClosed(ctx context.Context, cl *apiclient.Client, w io.Writer, search string, jsonOut bool) error {
+	list, err := cl.Sessions.Closed(ctxOrBackground(ctx), search)
+	if err != nil {
+		return cmdbase.ReadError(err)
+	}
+	if jsonOut {
+		return cmdbase.EncodeProvenance(w, list, cmdbase.ViaServer, cmdbase.CallerActor(os.Getwd))
+	}
+	for _, c := range list {
+		cols := []string{c.ID, string(c.State), c.Project, c.Harness, c.Title,
+			c.ClosedAt.Format(time.RFC3339), strings.Join(c.Conversations, ","), c.Reason}
+		if c.Match != "" {
+			cols = append(cols, c.Match)
+		}
+		if _, err := fmt.Fprintln(w, strings.Join(cols, "\t")); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func runAgentsList(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bool) error {

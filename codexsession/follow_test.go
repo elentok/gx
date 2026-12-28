@@ -9,6 +9,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/elentok/gx/transcript"
 )
 
 // newShape stands in for the caller's version rule.
@@ -106,7 +108,7 @@ type followers struct {
 func newFollowers(t *testing.T) *followers {
 	t.Helper()
 	f := &followers{t: t, path: filepath.Join(t.TempDir(), "rollout.jsonl")}
-	chat := NewChatFollower("", newShape, func() { f.lines++ })
+	chat := NewChatFollower(transcript.Images{}, newShape, func() { f.lines++ })
 	usage := NewUsageFollower(nil)
 	f.chat = func() FollowedChat {
 		t.Helper()

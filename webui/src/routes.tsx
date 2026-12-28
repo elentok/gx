@@ -50,6 +50,7 @@ import type {
 import type { FetchBacklog, PostFinishMove, PostStartDesign } from "./backlog/backlog"
 import type { PostFollowUp } from "./followups/followUpWrites"
 import type { FetchFollowUps } from "./followups/followups"
+import type { FetchClosedChats } from "./closedchats/closedchats"
 import type { FetchOneOffs } from "./oneoffs/oneoffs"
 import type { FetchPresentation, FetchPresentations } from "./presentations/presentations"
 import type { FetchProjects } from "./projects/projects"
@@ -114,6 +115,16 @@ const PresentationsPage = lazy(() =>
 )
 const OneOffsPage = lazy(() =>
   import("./oneoffs/OneOffsPage").then(({ OneOffsPage }) => ({ default: OneOffsPage })),
+)
+const ClosedChatPage = lazy(() =>
+  import("./closedchats/ClosedChatPage").then(({ ClosedChatPage }) => ({
+    default: ClosedChatPage,
+  })),
+)
+const ClosedChatsPage = lazy(() =>
+  import("./closedchats/ClosedChatsPage").then(({ ClosedChatsPage }) => ({
+    default: ClosedChatsPage,
+  })),
 )
 const FollowUpsPage = lazy(() =>
   import("./followups/FollowUpsPage").then(({ FollowUpsPage }) => ({ default: FollowUpsPage })),
@@ -323,6 +334,7 @@ export interface RouteFetchers {
   archived?: FetchArchived
   backlog?: FetchBacklog
   oneOffs?: FetchOneOffs
+  closedChats?: FetchClosedChats
   presentation?: FetchPresentation
   presentations?: FetchPresentations
   followUps?: FetchFollowUps
@@ -478,6 +490,8 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
       ),
     },
     { path: "/one-offs", element: <OneOffsPage fetchList={fetchers.oneOffs} /> },
+    { path: "/closed-chats", element: <ClosedChatsPage fetchList={fetchers.closedChats} /> },
+    { path: "/closed-chats/:chat", element: <ClosedChatPage resume={fetchers.resume} /> },
     {
       path: "/presentations",
       element: <PresentationsPage fetchList={fetchers.presentations} />,

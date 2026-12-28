@@ -21,6 +21,44 @@ func writeCodexHome(t *testing.T, name, contents string) string {
 	return home
 }
 
+func TestRolloutByID(t *testing.T) {
+	t.Parallel()
+	const (
+		name     = "rollout-2026-08-01T10-00-00-abc.jsonl"
+		active   = "sessions/2026/08/01/" + name
+		archived = "archived_sessions/" + name
+	)
+	for _, tc := range []struct {
+		state        string
+		files        []string
+		want         string
+		wantArchived bool
+	}{
+		{"compressed", []string{active + ".zst"}, active + ".zst", false},
+		{"archived", []string{archived}, archived, true},
+		{"archived and compressed", []string{archived + ".zst"}, archived + ".zst", true},
+		{"active compressed beats archived plain", []string{archived, active + ".zst"}, active + ".zst", false},
+		{"active plain beats archived", []string{archived, active}, active, false},
+		{"no rollout", nil, "", false},
+	} {
+		t.Run(tc.state, func(t *testing.T) {
+			t.Parallel()
+			home := t.TempDir()
+			for _, f := range tc.files {
+				touch(t, filepath.Join(home, f))
+			}
+			want := ""
+			if tc.want != "" {
+				want = filepath.Join(home, tc.want)
+			}
+			got, gotArchived, ok, err := RolloutByID(home, "abc")
+			if err != nil || got != want || gotArchived != tc.wantArchived || ok != (want != "") {
+				t.Errorf("RolloutByID = %q, %v, %v, %v; want %q, archived %v", got, gotArchived, ok, err, want, tc.wantArchived)
+			}
+		})
+	}
+}
+
 func TestLastContextTokensIn_ReturnsLatestMatchingSessionForWorktree(t *testing.T) {
 	home := writeCodexHome(t, "rollout-2026-08-01T10-00-00-session-1.jsonl", `{"type":"session_meta","payload":{"id":"session-1","cwd":"/repo/iter-01"}}
 {"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":120000}}}}

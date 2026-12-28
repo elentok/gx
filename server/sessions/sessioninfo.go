@@ -52,11 +52,11 @@ func (mg *Manager) SessionInfo(m Meta) wire.SessionInfo {
 	}
 	info.HasHistory = tokens > 0
 	info.CostOrangeLimit, info.CostRedLimit = mg.settings.CostLimits()
-	if sw, ok := mg.switches.get(m.ID); ok {
-		info.SwitchingModel, info.SwitchingEffort, info.SwitchingBack = sw.model, sw.effort, sw.back
+	if sw, ok := mg.switches.Get(m.ID); ok {
+		info.SwitchingModel, info.SwitchingEffort, info.SwitchingBack = sw.Model, sw.Effort, sw.Back
 	}
-	if f, ok := mg.switches.failure(m.ID); ok {
-		info.SwitchFailedModel, info.SwitchFailedOld = f.attempted, f.old
+	if f, ok := mg.switches.Failure(m.ID); ok {
+		info.SwitchFailedModel, info.SwitchFailedOld = f.Attempted, f.Old
 	}
 	mg.setLatestModel(&info, m.Harness)
 	info.ModelSwitched = m.SwitchedByHand || chat.ModelSwitched(m.Model, info.Model)

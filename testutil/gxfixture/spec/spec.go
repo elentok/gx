@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/judgeplay"
 	"github.com/elentok/gx/testutil/gxfixture/bgtx"
+	"github.com/elentok/gx/testutil/gxfixture/closedchatsseed"
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/perfdata"
@@ -177,6 +178,8 @@ type Scenario struct {
 	// (the "started" marker). It is called with the time of seeding, so the days
 	// it picks stay inside the stats range.
 	Conversations func(now time.Time) (started time.Time, recs []conversations.Record)
+	// RemovedChats seeds removed chats: their records and conversation files.
+	RemovedChats []closedchatsseed.Removed
 	// AtSeed builds the scenario to use from the one seed-time now. It runs after
 	// the binaries are installed (which read the unbuilt scenario's flag fields)
 	// and before the scenario env is applied. Nil leaves the scenario as it is.
@@ -547,6 +550,13 @@ type SessionSpec struct {
 	NoProject bool
 	// Finish ends the agent with exit code 0 once the session is idle (Crash exits with 1).
 	Finish bool
+	// Turns replace the messages in the conversation file of a Finish session
+	// once it has exited.
+	Turns []closedchatsseed.Turn
+	// ExitedAgo backdates the exit of a Finish session.
+	ExitedAgo time.Duration
+	// DropDir removes the git worktree at Dir once a Finish session has exited.
+	DropDir bool
 	// Key records the session's transcript path in Output.Transcripts under this
 	// name, and its id and working directory in Output.Filers.
 	Key string

@@ -65,7 +65,7 @@ const SchedulesLoadFile = "schedules/load"
 const UnchangedTrunkText = "Trunk has not changed since the last green run (4a82679)."
 
 var (
-	everyDay = []time.Weekday{time.Sunday, time.Monday, time.Tuesday, time.Wednesday, time.Thursday, time.Friday, time.Saturday}
+	EveryDay = []time.Weekday{time.Sunday, time.Monday, time.Tuesday, time.Wednesday, time.Thursday, time.Friday, time.Saturday}
 	weekdays = []time.Weekday{time.Monday, time.Tuesday, time.Wednesday, time.Thursday, time.Friday}
 )
 
@@ -82,7 +82,7 @@ func SchedulesScenario(shape string, now time.Time) (Scenario, bool) {
 		}
 		return out
 	}
-	weather := ScheduleSeed{Project: project, Name: "Weather check", Prompt: "Check the weather for tomorrow.\nTell me if I need an umbrella.", Days: everyDay, Times: ahead(2, 5), LateLimitHours: 2, On: true}
+	weather := ScheduleSeed{Project: project, Name: "Weather check", Prompt: "Check the weather for tomorrow.\nTell me if I need an umbrella.", Days: EveryDay, Times: ahead(2, 5), LateLimitHours: 2, On: true}
 	three := func(weatherOn, digestOn bool) []ScheduleSeed {
 		w, d := weather, ScheduleSeed{Project: project, Name: "Morning PR digest", Prompt: "Summarise the pull requests opened yesterday.", Days: weekdays, Times: ahead(3), LateLimitHours: 2, On: digestOn}
 		w.On = weatherOn
@@ -128,14 +128,14 @@ func dailySchedules(now time.Time) []ScheduleSeed {
 	skip := now.Add(-2 * day)
 	return []ScheduleSeed{
 		{
-			Project: project, Name: "Nightly full check", Action: daily, Days: everyDay,
+			Project: project, Name: "Nightly full check", Action: daily, Days: EveryDay,
 			Times: []string{now.Add(3 * time.Hour).Format("15:04")}, LateLimitHours: 2, On: true,
 			Green:     &GreenSeed{Commit: "4a826795a3c1f0d9e8b7", At: now.Add(-26 * time.Hour), RunID: "run-900", Output: "full check passed\n"},
 			Skips:     []schedules.Skip{{SetTime: skip, Reason: schedules.ReasonLoadStayedHigh, LoggedAt: skip.Add(2 * time.Hour)}},
 			ShellRuns: []ShellRunSeed{{SetTime: now.Add(-day), Reason: UnchangedTrunkText}},
 		},
 		{
-			Project: project, Name: "Release check", Action: daily, Days: everyDay,
+			Project: project, Name: "Release check", Action: daily, Days: EveryDay,
 			Times: []string{now.Add(-10 * time.Minute).Format("15:04")}, LateLimitHours: 2, On: true,
 			Baseline: now.Add(-30 * time.Minute),
 		},

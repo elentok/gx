@@ -35,10 +35,30 @@ const (
 )
 
 // Reasons holds why an epic's last Open attempt could not go on. It is in
-// memory only: the next success clears it.
+// memory only: the next success clears it. It also lets one attempt per epic
+// run at a time.
 type Reasons struct {
-	mu sync.Mutex
-	m  map[queue.RootRef]string
+	mu      sync.Mutex
+	m       map[queue.RootRef]string
+	opening map[queue.RootRef]*sync.Mutex
+}
+
+// lock waits for any other attempt on root and returns the release. The watcher
+// and a person's Create PR would else push the branch at once, and one push
+// loses on the ref lock.
+func (r *Reasons) lock(root queue.RootRef) (unlock func()) {
+	r.mu.Lock()
+	m := r.opening[root]
+	if m == nil {
+		if r.opening == nil {
+			r.opening = map[queue.RootRef]*sync.Mutex{}
+		}
+		m = &sync.Mutex{}
+		r.opening[root] = m
+	}
+	r.mu.Unlock()
+	m.Lock()
+	return m.Unlock
 }
 
 // Reason is why root's last attempt was blocked, "" when it was not.
@@ -91,6 +111,7 @@ type OpenHost interface {
 // Open runs the open step of the PR flow for root (spec "Opening the PR"). Every
 // failure before the PR exists leaves the epic untouched.
 func Open(h OpenHost, root queue.RootRef) (Outcome, error) {
+	defer h.Reasons().lock(root)()
 	dir := h.EpicDir(root.Project, root.Epic)
 	if !openGate(dir, root) {
 		return OutcomeSkipped, nil

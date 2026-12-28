@@ -4,39 +4,18 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/elentok/gx/server/wire"
 
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/testutil/agentfake"
 )
 
 func resumeOnStart(c *server.Config) { c.AgentsResumeOnStart = true }
 
-// waitForSnapshot polls the snapshot until session id satisfies ok: a
-// restarted server's events may fire before a new stream subscribes.
-func waitForSnapshot(ctx context.Context, t *testing.T, h *servertest.Harness, id string, ok func(wire.SessionInfo) bool) wire.SessionInfo {
-	t.Helper()
-	var last wire.SessionInfo
-	for {
-		if snap, err := h.Client.Snapshot(ctx); err == nil {
-			for _, s := range snap.Sessions {
-				if s.ID == id {
-					if last = s; ok(s) {
-						return s
-					}
-				}
-			}
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatalf("session %s never matched; last %+v", id, last)
-		case <-time.After(20 * time.Millisecond):
-		}
-	}
-}
+var waitForSnapshot = rigs.WaitForSnapshot
 
 func TestRestart_ReattachesLiveHolderAndRaisesMissedDone(t *testing.T) {
 	t.Parallel()
@@ -153,6 +132,26 @@ func TestRestart_StoppedAndExitedSessionsStay(t *testing.T) {
 		if run := readMeta(t, h, id)["run"]; run != nil {
 			t.Errorf("session %s run = %v, want no resume", id, run)
 		}
+	}
+}
+
+func TestRestart_RestoreAgainMakesNoSecondSession(t *testing.T) {
+	t.Parallel()
+	h, ctx, evs, id, conv := idleChat(t, wire.CreateSessionRequest{})
+	registerProj(t, h)
+	stopFakeSession(ctx, t, h, evs, id)
+	removeChat(ctx, t, h, id, false)
+	restored, _ := restoreRemoved(ctx, t, h, wire.SessionResumeRequest{ID: conv})
+	waitForHolder(t, filepath.Join(h.SessionsDir, restored))
+	if err := h.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	h.Restart(t)
+
+	again, _ := restoreRemoved(ctx, t, h, wire.SessionResumeRequest{ID: conv})
+
+	if n := sessionCount(ctx, t, h); again != restored || n != 1 {
+		t.Errorf("second restore = %s with %d sessions, want %s alone", again, n, restored)
 	}
 }
 

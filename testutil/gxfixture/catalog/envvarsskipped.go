@@ -3,6 +3,9 @@ package catalog
 import "github.com/elentok/gx/testutil/gxfixture/spec"
 
 func init() {
+	// See spec.EnvVarsScenario.
+	Scenarios["env-vars"] = spec.EnvVarsScenario()
+
 	// The env-vars world with a hand-typed global list: HOME is never allowed
 	// and DEBUG has no "=". The seed writes config.json directly, so the
 	// server's write refusals do not apply.

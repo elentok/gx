@@ -4,6 +4,7 @@
 package conversations
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,6 +51,30 @@ type Record struct {
 	// Kind is KindSession on a record written for a session with no ticket, and
 	// empty on every other record, including one that later got a ticket.
 	Kind string `json:"kind,omitempty"`
+	// ChatID is the id of the first conversation of the chat that used this one
+	// last, so a chat that moved between conversations stays one chat.
+	ChatID string `json:"chat_id,omitempty"`
+	// LastUsedAt is when that chat last moved here or closed here; it orders the
+	// records of one chat.
+	LastUsedAt time.Time `json:"last_used_at,omitzero"`
+	// Closed is what a plain chat was when it closed on this conversation.
+	Closed *Closed `json:"closed,omitempty"`
+}
+
+// Closed is what a plain chat was when it stopped, exited or was removed.
+type Closed struct {
+	// PlainChat marks a chat tied to no flow, ticket or fix.
+	PlainChat      bool      `json:"plain_chat"`
+	At             time.Time `json:"at"`
+	Project        string    `json:"project"`
+	Name           string    `json:"name,omitempty"`
+	HandNamed      bool      `json:"hand_named,omitempty"`
+	Model          string    `json:"model,omitempty"`
+	Effort         string    `json:"effort,omitempty"`
+	Tier           string    `json:"tier,omitempty"`
+	SwitchedByHand bool      `json:"switched_by_hand,omitempty"`
+	LinkedWorktree string    `json:"linked_worktree,omitempty"`
+	MadeWorktree   bool      `json:"made_worktree,omitempty"`
 }
 
 // KindSession marks the record of a session that has no ticket.
@@ -162,13 +187,27 @@ func Started(root string) (time.Time, bool, error) {
 }
 
 // Save writes r, keeping the RecordedAt and Totals of an earlier save of the
-// same conversation, so a re-link moves it to the new ticket.
+// same conversation, so a re-link moves it to the new ticket. It writes nothing
+// when another chat used the conversation after r.LastUsedAt: a late Remove must
+// not take it back.
 func Save(root string, r Record) error {
 	path, err := recordPath(root, r.ID)
 	if err != nil {
 		return err
 	}
 	if prev, err := read(path); err == nil {
+		sameChat := r.ChatID == "" || prev.ChatID == "" || r.ChatID == prev.ChatID
+		if !sameChat && prev.LastUsedAt.After(r.LastUsedAt) {
+			return nil
+		}
+		r.ChatID = cmp.Or(r.ChatID, prev.ChatID)
+		if r.LastUsedAt.IsZero() {
+			r.LastUsedAt = prev.LastUsedAt
+		}
+		// A ticketed record is no plain chat's any more.
+		if r.Closed == nil && sameChat && r.Ticket == "" {
+			r.Closed = prev.Closed
+		}
 		r.RecordedAt = prev.RecordedAt
 		if r.Totals == nil {
 			r.Totals = prev.Totals
@@ -326,6 +365,16 @@ func write(path string, r Record) error {
 
 // List returns every record, oldest first. A missing root has none.
 func List(root string) ([]Record, error) {
+	out, err := ListReadable(root)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ListReadable is List for a reader that can do without a broken record: it
+// returns every record it could read, with the errors of the others joined.
+func ListReadable(root string) ([]Record, error) {
 	entries, err := os.ReadDir(root)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -334,18 +383,20 @@ func List(root string) ([]Record, error) {
 		return nil, err
 	}
 	var out []Record
+	var bad []error
 	for _, e := range entries {
 		if !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
 		r, err := read(filepath.Join(root, e.Name()))
 		if err != nil {
-			return nil, err
+			bad = append(bad, err)
+			continue
 		}
 		out = append(out, r)
 	}
 	slices.SortFunc(out, func(a, b Record) int { return a.RecordedAt.Compare(b.RecordedAt) })
-	return out, nil
+	return out, errors.Join(bad...)
 }
 
 func read(path string) (Record, error) {

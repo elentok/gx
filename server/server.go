@@ -60,6 +60,7 @@ import (
 	"github.com/elentok/gx/server/merge"
 	"github.com/elentok/gx/server/mockreview"
 	"github.com/elentok/gx/server/mockreview/mockreviewwire"
+	"github.com/elentok/gx/server/notifyadapters"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/sessions/chat/filecache"
@@ -212,6 +213,8 @@ type Server struct {
 	focus        *sessions.FocusReports
 	epics        *epics.Epics
 	detail       *ticketdetail.Details
+	// channels is what the notification channels read from this server.
+	channels *notifyadapters.Deps
 }
 
 // New prepares the state dir, takes the server lock and binds the socket.
@@ -323,13 +326,13 @@ func New(cfg Config) (*Server, error) {
 		return nil, fmt.Errorf("load rest state: %w", err)
 	}
 	cfg.Chat.Quiet = restRunner
-	policy := &chatPolicy{}
+	policy := &notifyadapters.ChatPolicy{}
 	cfg.Chat.Policy = policy
-	desktop := &desktopAdapter{}
+	desktop := &notifyadapters.Desktop{}
 	cfg.Chat.Desktop = desktop
 	pushChannel := &pushAdapter{}
 	cfg.Chat.Push = pushChannel
-	webToast := &webToastAdapter{}
+	webToast := &notifyadapters.WebToast{}
 	cfg.Chat.WebToast = webToast
 	wsStore, err := workspaces.Open(cfg.StateDir, events, func() workspaces.Directory { return workspacesDirectory{s} })
 	if err != nil {
@@ -418,10 +421,9 @@ func New(cfg Config) (*Server, error) {
 
 		focus: sessions.NewFocusReports(),
 	}
-	policy.h = &s.settings
-	desktop.s, desktop.webURL = s, s.WebURL
+	s.channels = newChannelDeps(s)
+	policy.Settings, desktop.Deps, webToast.Deps = &s.settings, s.channels, s.channels
 	pushChannel.s = s
-	webToast.s = s
 	s.restarter = s.newRestarter()
 	s.initProjects()
 	// A project write drops the project cache's snapshot.
@@ -494,6 +496,7 @@ func New(cfg Config) (*Server, error) {
 		s.cfg.Player = sound.NewSystemPlayer(log)
 	}
 	s.cfg.Player = quietPlayer{next: s.cfg.Player, quiet: silent}
+	s.channels.Player = s.cfg.Player
 	s.push = newPush(s, quiet)
 	s.writer = newTicketWriter(s)
 	// s.explain is set further down, so the func reads it when called.

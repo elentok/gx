@@ -22,8 +22,8 @@ export * from './costwire';
 export * from './mentalhealth';
 export * from './startdesign';
 export * from './chatlink';
+export * from './statspage';
 import type { Link } from './chatlink';
-import type { StatsMentalHealth } from './mentalhealth';
 import type { Breakdown } from './costwire';
 import type { EpicSlice, Retro, SliceMembership } from './epicslice';
 import type { StoppingTicket } from './stopping';
@@ -33,10 +33,8 @@ import type { MigrationFailure, MigrationProgress } from './migrationstate';
 import type { SessionSubagent } from './subagent';
 import type { TicketWriting } from './ticketwriting';
 import type { ProgressList } from './progress';
-import type { StatsDesigns } from './statsdesigns';
-import type { SpendLimit, StatsSpend } from './spendlimit';
+import type { SpendLimit } from './spendlimit';
 import type { ClaudeLogin, LoginHold } from './claudelogin';
-import type { Usage } from './claudeusage';
 import type { UnfinishedPromote } from './initiative';
 import type { ComparePicture } from './mockreview';
 
@@ -2648,13 +2646,21 @@ export const ReasonSessionBadName = "bad-name";
  */
 export const ReasonSessionCodexV1 = "codex-v1-model";
 /**
+ * ReasonSessionNoProject refuses a Restore of a chat whose project is not registered.
+ */
+export const ReasonSessionNoProject = "project-not-registered";
+/**
  * ReasonSessionWorktreeExists refuses a taken worktree name (folder or branch); only that, as the skill retries on it.
  */
 export const ReasonSessionWorktreeExists = "worktree-exists";
 /**
+ * ReasonSessionUnarchiveFailed refuses a Restore whose `codex unarchive` failed; a later try may work.
+ */
+export const ReasonSessionUnarchiveFailed = "unarchive-failed";
+/**
  * Refusal reasons of the interactive-session writes.
  */
-export type ReasonSession = typeof ReasonSessionBadRequest | typeof ReasonSessionUnknownHarness | typeof ReasonSessionHarnessMissing | typeof ReasonSessionUnknown | typeof ReasonSessionLive | typeof ReasonSessionNotLive | typeof ReasonSessionNotIdle | typeof ReasonSessionNoAction | typeof ReasonSessionDirGone | typeof ReasonSessionNoResume | typeof ReasonSessionNotDesign | typeof ReasonSessionNameTaken | typeof ReasonSessionQueue | typeof ReasonSessionNotPlain | typeof ReasonSessionNotWorktree | typeof ReasonSessionNoLink | typeof ReasonSessionFirstPromptPending | typeof ReasonSessionNextSlash | typeof ReasonSessionNotDeliveryCard | typeof ReasonSessionNoCard | typeof ReasonSessionBadName | typeof ReasonSessionCodexV1 | typeof ReasonSessionWorktreeExists;
+export type ReasonSession = typeof ReasonSessionBadRequest | typeof ReasonSessionUnknownHarness | typeof ReasonSessionHarnessMissing | typeof ReasonSessionUnknown | typeof ReasonSessionLive | typeof ReasonSessionNotLive | typeof ReasonSessionNotIdle | typeof ReasonSessionNoAction | typeof ReasonSessionDirGone | typeof ReasonSessionNoResume | typeof ReasonSessionNotDesign | typeof ReasonSessionNameTaken | typeof ReasonSessionQueue | typeof ReasonSessionNotPlain | typeof ReasonSessionNotWorktree | typeof ReasonSessionNoLink | typeof ReasonSessionFirstPromptPending | typeof ReasonSessionNextSlash | typeof ReasonSessionNotDeliveryCard | typeof ReasonSessionNoCard | typeof ReasonSessionBadName | typeof ReasonSessionCodexV1 | typeof ReasonSessionNoProject | typeof ReasonSessionWorktreeExists | typeof ReasonSessionUnarchiveFailed;
 export const CodexRoleWorker = "worker";
 export const CodexRoleDesign = "design";
 /**
@@ -3347,13 +3353,21 @@ export interface SessionRequest {
 /**
  * SessionResumeRequest is the body of POST /v1/sessions/resume. State is the
  * web token of SessionRequest. A Model is saved on the session as hand-chosen;
- * Effort needs a Model.
+ * Effort needs a Model. Workspace is where a restored removed chat goes: the
+ * active workspace is known only to the client, and missing means Default.
  */
 export interface SessionResumeRequest {
   id: string;
   state?: string;
   model?: string;
   effort?: string;
+  workspace?: string;
+  /**
+   * Dir or Worktree is where a plain chat whose folder is gone continues, with
+   * the meaning they have on a web create: Worktree replaces Dir.
+   */
+  dir?: string;
+  worktree?: string;
 }
 /**
  * SessionTarget is one session of a stop or remove. State is the web-only row
@@ -3828,327 +3842,11 @@ export interface SessionResult {
    * Rows is the settled screen of a keys request that set Settle.
    */
   rows?: string[];
-}
-
-//////////
-// source: stats.go
-
-/**
- * The ranges the stats page offers, in days. The web UI reads them from the
- * generated types. They stay separate declarations: tygo turns a const block
- * into a union type named after the block.
- */
-export const StatsRangeTwoWeeks = 14;
-export const StatsRangeMonth = 30;
-export const StatsRangeQuarter = 90;
-export const StatsDefaultRange = StatsRangeTwoWeeks;
-/**
- * StatsAmount is one day of a token or spend series. NoData marks a day that
- * had finished items and none carried a stamp; Value is then 0.
- */
-export interface StatsAmount {
-  value: number /* float64 */;
-  no_data?: boolean;
-}
-/**
- * StatsThroughput is the Throughput section. Every series has one point per
- * entry of Stats.Days.
- */
-export interface StatsThroughput {
-  tickets_merged: number /* int */[];
-  epics_merged: number /* int */[];
-  designs_completed: number /* int */[];
-  lines_added: number /* int */[];
-  lines_removed: number /* int */[];
-  follow_ups_created: number /* int */[];
-  follow_ups_finished: number /* int */[];
-  waiting_for_design: number /* int */[];
   /**
-   * The forked tickets created each day, split by the direct parent's type.
+   * GoneDir is the old folder of a plain chat whose Restore was refused with
+   * ReasonSessionDirGone, for the folder picker.
    */
-  forks_code_review: number /* int */[];
-  forks_verify: number /* int */[];
-  forks_other: number /* int */[];
-}
-/**
- * StatsHarnessAmount is one harness's share of a group's day, for tooltips.
- */
-export interface StatsHarnessAmount {
-  tokens: number /* int64 */;
-  dollars: number /* float64 */;
-}
-/**
- * StatsCostGroup is one agent group's series, one point per entry of
- * Stats.Days. Harness is empty on stamp days: stamps do not record it.
- */
-export interface StatsCostGroup {
-  group: string;
-  tokens: StatsAmount[];
-  spend: StatsAmount[];
-  harness: { [key: string]: StatsHarnessAmount}[];
-}
-/**
- * StatsCost is the Tokens and spend section: Queue, Design, Triage, Judge, One-off and Other.
- * Sources names each day's source (live, rebuilt or stamp). Partial is set when
- * any day is not live.
- */
-export interface StatsCost {
-  groups: StatsCostGroup[];
-  sources: string[];
-  partial: boolean;
-}
-/**
- * StatsTokenSpendDay is one day of the Tokens and Spend (est.) cards.
- * Claude and Codex are each harness's coverage: observed, partial or
- * unavailable. NoBar is set when both are unavailable. Incomplete names the
- * harnesses with a gap ("claude", "codex") on a day that still has a bar.
- */
-export interface StatsTokenSpendDay {
-  claude: string;
-  codex: string;
-  no_bar?: boolean;
-  incomplete?: string[];
-}
-/**
- * StatsTokenSpend is the data of the Tokens and Spend (est.) cards, read from
- * spend.db. Groups holds only the Agent groups with spend in the range, and
- * each has one point per entry of Stats.Days; Harness splits a point by
- * harness. Unassigned is set only when a project is picked: the total of the
- * records with no project.
- */
-export interface StatsTokenSpend {
-  days: StatsTokenSpendDay[];
-  groups: StatsCostGroup[];
-  unassigned?: StatsHarnessAmount;
-}
-/**
- * StatsFriction is the Friction section. The per-day maps are keyed by
- * reason, event type or ending source.
- */
-export interface StatsFriction {
-  /**
-   * PauseReasons lists the top reasons of the range, then "other" when more
-   * exist. PausesByReason keeps every reason, so the tooltip can list them and
-   * the chart folds the ones outside PauseReasons into "other".
-   */
-  pause_reasons: string[];
-  pauses_by_reason: { [key: string]: number /* int */}[];
-  run_events: { [key: string]: number /* int */}[];
-  pause_endings: { [key: string]: number /* int */}[];
-  web_share?: number /* float64 */;
-  median_resume_secs?: number /* int */;
-}
-/**
- * StatsLaunch is the Launch section: launches of finished tickets, each on the
- * day of its own claim time. Medians are milliseconds and absent (nil, no_data)
- * when the range holds no launch, never zero. Days has one point per entry of
- * Stats.Days; StepMedianMs is keyed by launch step.
- */
-export interface StatsLaunch {
-  count: number /* int */;
-  median_ms?: number /* int64 */;
-  share_under_target?: number /* float64 */;
-  target_ms: number /* int64 */;
-  days: StatsAmount[];
-  step_median_ms: { [key: string]: number /* int64 */};
-}
-/**
- * Stats is the /v1/stats payload.
- */
-export interface Stats {
-  range: number /* int */;
-  project?: string;
-  days: string[];
-  /**
-   * ComingDays are the days of this week after today, in the format of Days.
-   * Only the two-week range has them, and no series covers them.
-   */
-  coming_days?: string[];
-  throughput: StatsThroughput;
-  cost: StatsCost;
-  /**
-   * TokensSpend feeds the Tokens and Spend (est.) cards, from spend.db.
-   */
-  tokens_spend: StatsTokenSpend;
-  friction: StatsFriction;
-  launch: StatsLaunch;
-  grilling: StatsGrilling;
-  limit_burn: StatsLimitBurns;
-  /**
-   * ClaudeSpend is account-wide: the project filter does not change it.
-   */
-  claude_spend: StatsSpend;
-  designs: StatsDesigns;
-  /**
-   * ClaudeUsage is the corrected, recovered local Claude usage by Agent group.
-   */
-  claude_usage: Usage;
-  web_performance: StatsWebPerformance;
-  mental_health: StatsMentalHealth;
-}
-/**
- * StatsWebPerformance is the Web performance section. It is account-wide: the
- * project filter does not change it. Timings are milliseconds, CLS is unitless.
- * Nil values are absent (no samples, or no change to show).
- */
-export interface StatsWebPerformance {
-  hard_loads: StatsWebPerfCard[];
-  route_changes: StatsWebPerfCard[];
-  trend: StatsWebPerfTrend[];
-  slowest_routes: StatsWebPerfRoute[];
-  /**
-   * BuildStrip is nil when no build has been seen.
-   */
-  build_strip?: StatsWebPerfBuildStrip;
-  why_slow: StatsWebPerfWhySlow[];
-  poor_inp: StatsWebPerfPoorINP;
-  /**
-   * DevHidden is true when include_dev is off and dev samples exist in the
-   * range.
-   */
-  dev_hidden: boolean;
-}
-/**
- * StatsWebPerfBuild is one build with its p75s over the selected range.
- */
-export interface StatsWebPerfBuild {
-  build_id: string;
-  web_version: string;
-  lcp_p75?: number /* float64 */;
-  inp_p75?: number /* float64 */;
-  js_p75?: number /* float64 */;
-}
-/**
- * StatsWebPerfBuildStrip compares the current build (latest first seen in the
- * stored data) with the one first seen just before it. Previous is nil with no
- * earlier build. The changes are percents and nil when either build has fewer
- * than 20 samples of the metric.
- */
-export interface StatsWebPerfBuildStrip {
-  current: StatsWebPerfBuild;
-  previous?: StatsWebPerfBuild;
-  lcp_change_pct?: number /* float64 */;
-  inp_change_pct?: number /* float64 */;
-  js_change_pct?: number /* float64 */;
-}
-/**
- * StatsWebPerfWhySlow is one Why slow? row. Metric is ttfb, api_latency,
- * js_bytes or css_bytes. Count is the current build's samples; the page dims
- * the row below 20. Zero transfer sizes are left out.
- */
-export interface StatsWebPerfWhySlow {
-  metric: string;
-  count: number /* int */;
-  p75?: number /* float64 */;
-  previous_p75?: number /* float64 */;
-  change_pct?: number /* float64 */;
-}
-/**
- * StatsWebPerfAction is one INP action name with its poor-sample count.
- */
-export interface StatsWebPerfAction {
-  action: string;
-  count: number /* int */;
-}
-/**
- * StatsWebPerfPoorINP covers the poor (above 200 ms) INP samples of both tabs
- * over the range, all builds. The page dims everything but Count below 20.
- */
-export interface StatsWebPerfPoorINP {
-  count: number /* int */;
-  input_delay_p75?: number /* float64 */;
-  processing_p75?: number /* float64 */;
-  presentation_delay_p75?: number /* float64 */;
-  top_actions: StatsWebPerfAction[];
-  worst_chunk?: string;
-}
-/**
- * StatsWebPerfCard is one metric on one tab. Status is good,
- * needs-improvement or poor, and empty with fewer than 20 samples or no
- * standard cutoff. ChangePct is the percent change of p75 against the
- * previous window: as many days as the range's, two weeks earlier on the
- * two-week range and just before it otherwise.
- */
-export interface StatsWebPerfCard {
-  metric: string;
-  count: number /* int */;
-  p75?: number /* float64 */;
-  status?: string;
-  change_pct?: number /* float64 */;
-  /**
-   * HasThreshold is true when the metric has a standard good/poor cutoff.
-   */
-  has_threshold: boolean;
-}
-/**
- * StatsWebPerfPoint is one day of a trend: one point per entry of Stats.Days.
- */
-export interface StatsWebPerfPoint {
-  p75?: number /* float64 */;
-  count: number /* int */;
-}
-/**
- * StatsWebPerfTrend is the daily p75 series of one metric, over both tabs.
- */
-export interface StatsWebPerfTrend {
-  metric: string;
-  days: StatsWebPerfPoint[];
-}
-/**
- * StatsWebPerfRoute is one route's p75 of route_ready.
- */
-export interface StatsWebPerfRoute {
-  route: string;
-  p75: number /* float64 */;
-  count: number /* int */;
-}
-/**
- * StatsGrilling is the Grilling section: words and questions per day of the
- * counted Design conversations. Days before the first counted item are
- * no_data.
- * EpicAvg and EpicMax are the average and maximum of questions per
- * epic. A day covers the epics whose last question is in the 7 days ending that
- * day, and is no_data when there is none. RangeEpicAvg and RangeEpicMax cover
- * the epics whose last question is in the range.
- */
-export interface StatsGrilling {
-  words: StatsAmount[];
-  questions: StatsAmount[];
-  epic_avg: StatsAmount[];
-  epic_max: StatsAmount[];
-  range_epic_avg?: number /* float64 */;
-  range_epic_max?: number /* float64 */;
-}
-/**
- * StatsQuotaReading is an observed percentage at a fractional day index in Stats.Days.
- */
-export interface StatsQuotaReading {
-  day_offset: number /* float64 */;
-  used_percentage: number /* float64 */;
-}
-/**
- * StatsLimitBurn is one limit's burn over the range: one Days point per entry
- * of Stats.Days. Sum and Average cover the days with data; StartDay is the first
- * day with data and is set only when the range reaches before it. Forecast is
- * set on weekly limits that have a reading.
- */
-export interface StatsLimitBurn {
-  days: LimitBurnDay[];
-  sum: number /* float64 */;
-  average: number /* float64 */;
-  start_day?: string;
-  forecast?: LimitForecast;
-  readings?: StatsQuotaReading[];
-}
-/**
- * StatsLimitBurns is the Limit burn section. It is account-wide: the project
- * filter does not change it.
- */
-export interface StatsLimitBurns {
-  claude_5h: StatsLimitBurn;
-  claude_weekly: StatsLimitBurn;
-  codex_5h: StatsLimitBurn;
-  codex_weekly: StatsLimitBurn;
+  gone_dir?: string;
 }
 
 //////////

@@ -22,6 +22,7 @@ import (
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/prompt/startclock"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/transcript"
 )
 
 var (
@@ -420,8 +421,10 @@ func (f *firstPrompt) launchSource() func() (string, bool, error) {
 		return nil
 	}
 	return claudeui.NewSessionRecordSource(meta.ConversationID, func() (string, bool, error) {
-		_, err := os.Stat(path)
-		return path, err == nil, nil
+		// Resolved on each read: a new chat's transcript does not exist yet.
+		found := transcript.Resolve(path)
+		_, err := os.Stat(found)
+		return found, err == nil, nil
 	})
 }
 

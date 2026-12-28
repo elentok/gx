@@ -370,4 +370,7 @@ type SessionResult struct {
 	Model string `json:"model,omitempty"`
 	// Rows is the settled screen of a keys request that set Settle.
 	Rows []string `json:"rows,omitempty"`
+	// GoneDir is the old folder of a plain chat whose Restore was refused with
+	// ReasonSessionDirGone, for the folder picker.
+	GoneDir string `json:"gone_dir,omitempty"`
 }

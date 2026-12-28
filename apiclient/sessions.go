@@ -5,6 +5,7 @@ import (
 	"net/url"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/closedchat"
 	"github.com/elentok/gx/server/wire/initiative"
 	"github.com/elentok/gx/server/wire/ops"
 	startwire "github.com/elentok/gx/server/wire/startdesign"
@@ -16,6 +17,7 @@ type Sessions struct {
 	designs
 	progressLists
 	linkStars
+	closedChats
 	t *transport
 }
 
@@ -333,6 +335,28 @@ func (s *Sessions) List(ctx context.Context) ([]wire.SessionInfo, error) {
 	var l []wire.SessionInfo
 	err := s.t.get(ctx, "/v1/sessions", &l)
 	return l, err
+}
+
+// closedChats reads the stopped and removed plain chats.
+type closedChats struct{ t *transport }
+
+// Closed lists them, newest closed first. A non-empty search keeps the chats
+// whose title or messages hold it.
+func (c closedChats) Closed(ctx context.Context, search string) ([]closedchat.Chat, error) {
+	var l []closedchat.Chat
+	path := "/v1/sessions/closed"
+	if search != "" {
+		path += "?q=" + url.QueryEscape(search)
+	}
+	err := c.t.get(ctx, path, &l)
+	return l, err
+}
+
+// ClosedTranscript reads every message of one, by its chat identity.
+func (c closedChats) ClosedTranscript(ctx context.Context, chatID string) (wire.SessionChatResponse, error) {
+	var res wire.SessionChatResponse
+	err := c.t.get(ctx, "/v1/sessions/closed/transcript?chat="+url.QueryEscape(chatID), &res)
+	return res, err
 }
 
 // Chat reads the visible messages of a session's newest conversation.

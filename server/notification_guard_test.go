@@ -22,6 +22,7 @@ import (
 	"github.com/elentok/gx/notifykind"
 	"github.com/elentok/gx/osnotify"
 	"github.com/elentok/gx/ralphloop/notify"
+	"github.com/elentok/gx/server/notifyadapters"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/settingsapi"
 	"github.com/elentok/gx/server/webauth"
@@ -219,7 +220,7 @@ func TestNotificationGuard_NoCallSiteCallsATransportDirectly(t *testing.T) {
 	// adapters and the construction seam; the CLI fallback is the one exception.
 	allowed := map[string]string{
 		"server/server.go":                       "the construction seam",
-		"server/desktop.go":                      "the Desktop and Web toast adapters",
+		"server/notifyadapters/desktop.go":       "the Desktop and Web toast adapters",
 		"server/sessionwire.go":                  "the Push adapter's hand-off to the dispatcher",
 		"server/quiet.go":                        "the decorators that apply the Desktop switch and the Rest period to the notifier and player",
 		"server/webpush/dispatcher.go":           "the Push transport itself: the dispatcher calls its sender",
@@ -349,7 +350,7 @@ func TestDesktop_SwitchOffSendsNothing(t *testing.T) {
 	t.Parallel()
 	s, banners, player := desktopServer(t, settings.NotifyChannel{})
 	overSoftLimit(s)
-	(&desktopAdapter{s: s, webURL: func() string { return "" }}).Show(notify.DesktopNote{Kind: notifykind.SessionAlert, Session: true, Sound: sound.Done})
+	desktopOf(s, "").Show(notify.DesktopNote{Kind: notifykind.SessionAlert, Session: true, Sound: sound.Done})
 	// The decorators drop the system banners and sounds that bypass the adapter.
 	_ = s.cfg.Notifier.Notify(context.Background(), osnotify.Notification{Title: "storm"})
 	s.cfg.Player.Play(context.Background(), config.AgentsSoundsConfig{Enabled: true}, sound.Done)
@@ -376,7 +377,7 @@ func TestDesktop_OnlySessionKindsPlayASoundAndEveryTargetCarriesItsLink(t *testi
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, banners, player := desktopServer(t, defaultOn())
-			a := &desktopAdapter{s: s, webURL: func() string { return "http://web" }}
+			a := desktopOf(s, "http://web")
 			a.Show(tc.note)
 			got := banners.all()
 			if len(got) != 1 || got[0].Link != tc.wantLink {
@@ -392,10 +393,18 @@ func TestDesktop_OnlySessionKindsPlayASoundAndEveryTargetCarriesItsLink(t *testi
 func TestDesktop_NoWebListenerMeansNoLink(t *testing.T) {
 	t.Parallel()
 	s, banners, _ := desktopServer(t, defaultOn())
-	(&desktopAdapter{s: s, webURL: func() string { return "" }}).Show(notify.DesktopNote{Kind: notifykind.Disk, Target: notify.Target{Epic: "p:e"}})
+	desktopOf(s, "").Show(notify.DesktopNote{Kind: notifykind.Disk, Target: notify.Target{Epic: "p:e"}})
 	if got := banners.all(); len(got) != 1 || got[0].Link != "" {
 		t.Errorf("banners = %+v, want one with no Link", got)
 	}
+}
+
+// desktopOf is the Desktop channel of s with webURL in place of the web
+// listener's.
+func desktopOf(s *Server, webURL string) *notifyadapters.Desktop {
+	deps := *s.channels
+	deps.WebURL = func() string { return webURL }
+	return &notifyadapters.Desktop{Deps: &deps}
 }
 
 func webToastServer(t *testing.T, ch settings.NotifyChannel) *Server {
@@ -653,11 +662,11 @@ func TestChannelBreaker_ClearsWithTheShortKnob(t *testing.T) {
 	if got := r.banners.n.Load(); got != 21 {
 		t.Fatalf("banners = %d while tripped, want 21", got)
 	}
-	if got := preflight(r.s, notify.ChannelDesktop, notifykind.BudgetAndUsage, false); got != notify.OutcomeTripped {
+	if got := r.s.channels.Preflight(notify.ChannelDesktop, notifykind.BudgetAndUsage, false); got != notify.OutcomeTripped {
 		t.Fatalf("preflight = %q while tripped, want %q", got, notify.OutcomeTripped)
 	}
 	advance(clear)
-	if got := preflight(r.s, notify.ChannelDesktop, notifykind.BudgetAndUsage, false); got != notify.OutcomeSent {
+	if got := r.s.channels.Preflight(notify.ChannelDesktop, notifykind.BudgetAndUsage, false); got != notify.OutcomeSent {
 		t.Fatalf("preflight = %q after the quiet window, want %q", got, notify.OutcomeSent)
 	}
 	r.desktop(200)
@@ -669,11 +678,11 @@ func TestChannelBreaker_ClearsWithTheShortKnob(t *testing.T) {
 func TestChannelBreaker_NoticeShowsTheConfiguredClearTime(t *testing.T) {
 	t.Parallel()
 	r := newBreakerRig(t, noonClock, func(c *Config) { c.ChannelBreakerClear = 90 * time.Second })
-	if got := breakerNotice(r.s, "Desktop"); !strings.Contains(got, "1m30s") || strings.Contains(got, "5 minutes") {
+	if got := r.s.channels.BreakerNotice("Desktop"); !strings.Contains(got, "1m30s") || strings.Contains(got, "5 minutes") {
 		t.Fatalf("notice = %q, want the configured 1m30s", got)
 	}
 	d := newBreakerRig(t, noonClock)
-	if got := breakerNotice(d.s, "Desktop"); !strings.Contains(got, "5m0s") {
+	if got := d.s.channels.BreakerNotice("Desktop"); !strings.Contains(got, "5m0s") {
 		t.Fatalf("default notice = %q, want 5m0s", got)
 	}
 }

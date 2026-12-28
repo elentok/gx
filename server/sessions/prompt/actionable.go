@@ -242,7 +242,7 @@ func (p *Prompt) grillingRounds(id string, meta sessions.Meta) int {
 	if !ok {
 		return 0
 	}
-	res, ok, err := chatreader.ReadFile(kind, path, "")
+	res, ok, err := chatreader.ReadFile(kind, path, transcript.Images{})
 	if err != nil || !ok {
 		p.log.Warn("design question: read conversation", "session", id, "err", err)
 		return 0

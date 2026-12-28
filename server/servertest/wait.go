@@ -15,6 +15,16 @@ import (
 	"github.com/elentok/gx/tickets"
 )
 
+// FlushInterval stands in for the chat batcher's 6s tick in tests that count
+// sends but never assert two notices share one batch.
+const FlushInterval = 100 * time.Millisecond
+
+// Await is WaitFor with the 15s limit most tests use.
+func Await(t *testing.T, ok func() bool) {
+	t.Helper()
+	WaitFor(t, 15*time.Second, "the condition", ok)
+}
+
 // WaitFor polls cond every few milliseconds until it holds, failing the test
 // with "timed out waiting for <what>" after timeout.
 func WaitFor(t *testing.T, timeout time.Duration, what string, cond func() bool) {

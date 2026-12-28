@@ -19,6 +19,7 @@ import (
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/disk"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/diskrig"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 )
@@ -233,7 +234,7 @@ func TestDiskClean_CleanupOffHoldsAndSaysSo(t *testing.T) {
 
 func (r *cleanRig) disksWhen(t *testing.T, what string, pred func([]wire.DiskStatus) bool) []wire.DiskStatus {
 	t.Helper()
-	return (&servertest.DiskRig{H: r.h}).DisksWhen(t, what, pred)
+	return (&diskrig.DiskRig{H: r.h}).DisksWhen(t, what, pred)
 }
 
 // Story 3.

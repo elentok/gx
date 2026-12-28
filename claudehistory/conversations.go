@@ -1,7 +1,7 @@
 package claudehistory
 
 import (
-	"bufio"
+	"cmp"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/elentok/gx/transcript"
 )
 
 // Conversation holds cheap metadata extracted from a single .jsonl transcript.
@@ -21,8 +23,22 @@ type Conversation struct {
 }
 
 // ConversationMeta parses path cheaply to extract title and last-accessed time.
-// It does not count turns or tokens.
+// It does not count turns or tokens. A transcript with no title to show goes by
+// its session id.
 func ConversationMeta(path string) (Conversation, error) {
+	c, err := readConversation(path)
+	c.Title = cmp.Or(c.Title, c.SessionID)
+	return c, err
+}
+
+// Title is the title of the transcript at path, "" when it has none to show.
+func Title(path string) (string, error) {
+	c, err := readConversation(path)
+	return c.Title, err
+}
+
+// readConversation is ConversationMeta with an empty title left empty.
+func readConversation(path string) (Conversation, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return Conversation{}, err
@@ -38,12 +54,10 @@ func ConversationMeta(path string) (Conversation, error) {
 		lastAccessed  time.Time
 	)
 
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 256*1024), 256*1024)
-	for scanner.Scan() {
+	err = transcript.ForEachLine(f, func(raw []byte) {
 		var rec transcriptLine
-		if err := json.Unmarshal(scanner.Bytes(), &rec); err != nil {
-			continue
+		if err := json.Unmarshal(raw, &rec); err != nil {
+			return
 		}
 
 		if rec.SessionID != "" && sessionID == "" {
@@ -74,14 +88,14 @@ func ConversationMeta(path string) (Conversation, error) {
 				firstUserText = extractUserMessageText(rec.RawMessage)
 			}
 		}
-	}
+	})
 
 	return Conversation{
 		Path:         path,
 		SessionID:    sessionID,
-		Title:        buildConversationTitle(customTitle, aiTitle, lastPrompt, firstUserText, sessionID),
+		Title:        buildConversationTitle(customTitle, aiTitle, lastPrompt, firstUserText),
 		LastAccessed: lastAccessed,
-	}, scanner.Err()
+	}, err
 }
 
 // ListConversations returns all conversations in dir (a project directory),
@@ -223,15 +237,16 @@ func isAcknowledgement(s string) bool {
 	return ok
 }
 
-func buildConversationTitle(customTitle, aiTitle, lastPrompt, firstUser, sessionID string) string {
-	for _, candidate := range []string{customTitle, aiTitle, lastPrompt, firstUser} {
+// buildConversationTitle is the first candidate that says something, else "".
+func buildConversationTitle(candidates ...string) string {
+	for _, candidate := range candidates {
 		t := stripLeadingSlashToken(candidate)
 		if t == "" || isAcknowledgement(t) {
 			continue
 		}
 		return t
 	}
-	return sessionID
+	return ""
 }
 
 // stripLeadingSlashToken strips a leading /command token so that

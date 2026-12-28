@@ -190,7 +190,7 @@ test("bionic reading bolds replies and prompts, leaves the rest plain, and flips
   expect(spans(document.body)).toBe(0)
 
   act(() => setBionicReading(true))
-  const [prompt, command] = document.querySelectorAll('[data-mock-part="chat-text"]')
+  const [prompt, command] = document.querySelectorAll('[data-mock-part^="chat-text"]')
   expect(spans(document.querySelector("p")!)).toBeGreaterThan(0)
   expect(spans(prompt!)).toBeGreaterThan(0)
   expect(spans(command!)).toBeGreaterThan(0)

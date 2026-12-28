@@ -736,6 +736,7 @@ func TestSessionCreate_TierDefaultsToWorkerIsSavedAndResumeKeepsIt(t *testing.T)
 	t.Parallel()
 	for asked, want := range map[agent.Tier]string{"": "worker", "strongest": "strongest"} {
 		h, ctx, evs, id, _ := startFakeSessionWith(t, wire.CreateSessionRequest{Tier: asked})
+		registerProj(t, h)
 		if tier := readMeta(t, h, id)["tier"]; tier != want {
 			t.Fatalf("tier %q: meta tier = %v, want %s", asked, tier, want)
 		}

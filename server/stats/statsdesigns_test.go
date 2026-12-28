@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/server/servertest/rigs"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 )
 
 // withSlices lists the epics as the Slices of the map file md.
@@ -44,7 +44,7 @@ const betaSaved = `design_step_stats:
 design_faults: {failed_writers: 3}
 `
 
-func designStatsStore(t *testing.T) (get func(query string) wire.Stats) {
+func designStatsStore(t *testing.T) (get func(query string) statspage.Stats) {
 	t.Helper()
 	return statsStore(t, func(store string) {
 		const open = "---\nstatus: open\n---\n"
@@ -77,7 +77,7 @@ func designStatsStore(t *testing.T) (get func(query string) wire.Stats) {
 	})
 }
 
-func designRows(s wire.Stats) []string {
+func designRows(s statspage.Stats) []string {
 	out := []string{}
 	for _, r := range s.Designs.Rows {
 		out = append(out, r.Project+"/"+r.Map)

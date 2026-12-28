@@ -32,7 +32,7 @@ export type OpenFlow = (
 ) => Promise<SessionResult>
 export type DeleteDesign = (body: DesignDeleteRequest) => Promise<SessionResult>
 export type StopSession = (body: SessionRequest) => Promise<SessionResult>
-export type ResumeSession = (body: SessionRequest) => Promise<SessionResult>
+export type ResumeSession = (body: SessionResumeRequest) => Promise<SessionResult>
 export type InterruptSession = (body: SessionRequest) => Promise<SessionResult>
 
 // Same-origin, so the browser sends the Origin header the server's CSRF guard checks.

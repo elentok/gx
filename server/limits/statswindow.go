@@ -3,7 +3,7 @@ package limits
 import (
 	"time"
 
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 )
 
 // StatsDayLayout is the day label format of the stats ranges.
@@ -28,7 +28,7 @@ func NewStatsWindow(asked int, now time.Time) StatsWindow {
 		return time.Date(now.Year(), now.Month(), now.Day()+i, 0, 0, 0, 0, time.Local)
 	}
 	back := asked - 1
-	if asked == wire.StatsRangeTwoWeeks {
+	if asked == statspage.StatsRangeTwoWeeks {
 		back = int(now.Weekday()) + 7
 		for i := 1; i <= int(time.Saturday-now.Weekday()); i++ {
 			w.Coming = append(w.Coming, dayFromToday(i))
@@ -46,7 +46,7 @@ func NewStatsWindow(asked int, now time.Time) StatsWindow {
 // The two-week range shifts by two weeks, so weekdays compare with the same
 // weekdays however far into the week today is.
 func (w StatsWindow) PrevOffset() int {
-	if w.Range == wire.StatsRangeTwoWeeks {
+	if w.Range == statspage.StatsRangeTwoWeeks {
 		return 14
 	}
 	return len(w.Days)

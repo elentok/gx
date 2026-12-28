@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/klauspost/compress/zstd"
 )
 
 const (
@@ -50,6 +52,31 @@ func TestFirstPrompt_SkipsInjectedAndPairsSkillRecord(t *testing.T) {
 	}
 	if _, ok, err := FirstPrompt(filepath.Join(home, "missing.jsonl"), 0); err != nil || ok {
 		t.Errorf("FirstPrompt(missing) ok = %t, err = %v; want not delivered", ok, err)
+	}
+}
+
+func TestFirstPromptLine_PlainAndCompressed(t *testing.T) {
+	home := t.TempDir()
+	plain := writeLaunchRollout(t, home, "rollout-p.jsonl",
+		metaLineJSON("p", "/repo", "2026-11-08T10:00:00Z", `"cli"`),
+		developerLine, injectedLine, userLine(`fix the list\nand more`), userLine("later"))
+	data, err := os.ReadFile(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc, err := zstd.NewWriter(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	compressed := filepath.Join(home, "rollout-p.jsonl.zst")
+	if err := os.WriteFile(compressed, enc.EncodeAll(data, nil), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range []string{plain, compressed} {
+		if got, err := FirstPromptLine(path); err != nil || got != "fix the list" {
+			t.Errorf("FirstPromptLine(%s) = %q, %v", filepath.Base(path), got, err)
+		}
 	}
 }
 

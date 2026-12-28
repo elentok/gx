@@ -27,7 +27,7 @@ func Recount(root string, homes Homes, kind agentrunner.Kind, id, dir string) er
 	if err != nil || !ok {
 		return err
 	}
-	res, ok, err := chatreader.ReadFile(kind, path, "")
+	res, ok, err := chatreader.ReadFile(kind, path, transcript.Images{})
 	if err != nil || !ok {
 		return err
 	}
@@ -38,5 +38,5 @@ func conversationPath(homes Homes, kind agentrunner.Kind, id, dir string) (strin
 	if kind == harness.Codex {
 		return codexsession.RolloutPathIn(homes.Codex, id)
 	}
-	return transcript.PathIn(homes.Claude, dir, id), true, nil
+	return transcript.Resolve(transcript.PathIn(homes.Claude, dir, id)), true, nil
 }

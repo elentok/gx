@@ -14,6 +14,7 @@ import (
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/statspage"
 )
 
 // Large: a seeded shape could load differently in the live server, which only a started fixture shows.
@@ -39,7 +40,7 @@ func TestLimitBurnFixture_StatsShape(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for name, b := range map[string]wire.StatsLimitBurn{
+	for name, b := range map[string]statspage.StatsLimitBurn{
 		"claude_5h": st.LimitBurn.Claude5h, "claude_weekly": st.LimitBurn.ClaudeWeekly,
 		"codex_5h": st.LimitBurn.Codex5h, "codex_weekly": st.LimitBurn.CodexWeekly,
 	} {
@@ -80,7 +81,7 @@ func TestLimitBurnFixture_StatsShape(t *testing.T) {
 			t.Errorf("source of day %d = %q, want %q", i, src, want)
 		}
 	}
-	groups := map[string]wire.StatsCostGroup{}
+	groups := map[string]statspage.StatsCostGroup{}
 	for _, g := range st.Cost.Groups {
 		groups[g.Group] = g
 	}

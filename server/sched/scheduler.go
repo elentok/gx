@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/server/queue"
 	srvrecovery "github.com/elentok/gx/server/recovery"
 	"github.com/elentok/gx/server/runs"
+	"github.com/elentok/gx/server/sched/deadlocks"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/ticketwrite"
 	"github.com/elentok/gx/tickets"
@@ -50,7 +51,7 @@ type SchedulerDeps struct {
 // background-task gates, epic deadlocks and finished claims nobody processed.
 type Scheduler struct {
 	SchedulerDeps
-	deadlocks   deadlocks
+	deadlocks   deadlocks.Deadlocks
 	gatesRaised map[gateHold]bool // touched only by the gate watchdog
 	// claimMu keeps one claim pass at a time, from the cap check to the slot
 	// reservation: AdoptMu is released before the reservation, so a second pass

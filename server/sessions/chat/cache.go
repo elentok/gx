@@ -65,11 +65,17 @@ type Snapshot struct {
 // Read returns the cached snapshot of path, or load's result when the file's
 // size or mtime, the harness kind or the final flag changed.
 func (c *Cache) Read(path string, kind agentrunner.Kind, final bool, load func(string) (Snapshot, error)) (Snapshot, error) {
+	return c.readAs(path, path, kind, final, load)
+}
+
+// readAs is Read with its own entry key, for a load that depends on more than
+// the file.
+func (c *Cache) readAs(key, path string, kind agentrunner.Kind, final bool, load func(string) (Snapshot, error)) (Snapshot, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	e := c.entry(path)
+	e := c.entry(key)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.loaded && e.size == info.Size() && e.mtime.Equal(info.ModTime()) && e.kind == kind && e.final == final {
@@ -83,16 +89,16 @@ func (c *Cache) Read(path string, kind agentrunner.Kind, final bool, load func(s
 	return chat, nil
 }
 
-func (c *Cache) entry(path string) *cacheEntry {
+func (c *Cache) entry(key string) *cacheEntry {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.entries == nil {
 		c.entries = map[string]*cacheEntry{}
 	}
-	if c.entries[path] == nil {
-		c.entries[path] = &cacheEntry{}
+	if c.entries[key] == nil {
+		c.entries[key] = &cacheEntry{}
 	}
-	return c.entries[path]
+	return c.entries[key]
 }
 
 // ImagesDir is the folder of a session's Prompt images, inside its state dir.
@@ -146,7 +152,13 @@ func SnapshotOf(read chatreader.Result, kind agentrunner.Kind, ref FlowRef, fina
 	if len(loaded) > maxChatMessages {
 		loaded, snap.Truncated = loaded[len(loaded)-maxChatMessages:], true
 	}
-	snap.Msgs = make([]wire.SessionChatMessage, 0, len(loaded))
+	snap.Msgs = wireMessages(loaded)
+	return snap
+}
+
+// wireMessages turns parsed messages into the ones the chat serves.
+func wireMessages(loaded []transcript.ChatMessage) []wire.SessionChatMessage {
+	msgs := make([]wire.SessionChatMessage, 0, len(loaded))
 	for _, m := range loaded {
 		text := m.Text
 		if m.Role == transcript.ChatRoleAgent && m.Kind == transcript.ChatKindText {
@@ -160,7 +172,7 @@ func SnapshotOf(read chatreader.Result, kind agentrunner.Kind, ref FlowRef, fina
 		for _, s := range m.SubagentCalls {
 			subagents = append(subagents, wire.SessionChatSubagentCall{Index: s.Index, CallID: s.CallID, Type: s.Type, Description: s.Description})
 		}
-		snap.Msgs = append(snap.Msgs, wire.SessionChatMessage{ID: m.ID, Role: m.Role, Kind: m.Kind, Text: text, At: m.At, ToolCount: m.ToolCount, LastTool: m.LastTool, Calls: m.Calls, SubagentCalls: subagents, Images: images})
+		msgs = append(msgs, wire.SessionChatMessage{ID: m.ID, Role: m.Role, Kind: m.Kind, Text: text, At: m.At, ToolCount: m.ToolCount, LastTool: m.LastTool, Calls: m.Calls, SubagentCalls: subagents, Images: images})
 	}
-	return snap
+	return msgs
 }
