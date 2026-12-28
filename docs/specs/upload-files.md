@@ -104,6 +104,8 @@ Attached files:
   use the same block. gx adds it when it types the prompt. Drafts, the held Next prompt, delivery
   cards and Draft history keep the clean text. The block does not count against the prompt's text
   limit.
+- Every delivery card of a first prompt (send failed, still starting, draft would not clear) carries
+  the ids of the session's first attachments, images and files, so Retry and a resend send them.
 - A file is marked sent when gx types the text that holds its path. A sent file cannot be deleted.
 - A Queue agent takes plain text only, so it refuses a file as it refuses an image.
 
@@ -146,6 +148,9 @@ one composer.
   chip uploads it again. "cut off" and "too large" chips offer only remove.
 - A failed or uploading file keeps Send and Start off, as an image does. A "too large" chip does
   not.
+- A file over 20 MB also gives the line "Too large, max 20 MB" under the chips. A refused file does
+  not count in the failed line. One line shows at a time, so the failed and uploading lines win over
+  it, and the chip still says "too large".
 - A file over the count limit gets no chip, only the line "Max 10 files". The line says "files" for
   images too.
 - Remove gives the 5 second Undo of an image, with the words "File removed". After a remove, focus
@@ -232,7 +237,8 @@ Seams, highest first:
 - **Skill text tests** for the two skills' new words.
 - **Existing Playwright flows, extended.** A file takes the same journey as an image.
 
-A scenario with sent files is new test tooling: `agents-images` and `design-images` get them.
+A scenario with sent files is new test tooling: `agents-images`, `design-images` and `map-page` get
+them.
 
 ## New e2e flows
 
@@ -261,7 +267,9 @@ The send, chat draft, Next prompt, New Design and Map page flows are extended wi
 
 - Surface: web prompt box; upload routes.
 - Vitest: "uploading…", "failed, retry" and its retry, "cut off" with no retry, "too large" with
-  Send still on, the 11th file with "Max 10 files", the failed line for one and several files.
+  Send still on and the line "Too large, max 20 MB" with no failed line, the failed line winning
+  when a failed and a too large file are both there, the 11th file with "Max 10 files", the failed
+  line for one and several files.
 - Go: an upload with `name` over 20 MB is refused; an 11th attachment is refused by both draft
   kinds; an empty file is accepted; an upload without `name` still refuses a non-image.
 - Looks: Mock states `uploading`, `upload-failed`, `too-large`, `too-many`.
@@ -294,6 +302,8 @@ The send, chat draft, Next prompt, New Design and Map page flows are extended wi
 - Surface: web chat, Next prompt strip, Map page.
 - Flow: 189. Send images (scenario `agents`), extended: press a sent chip, read name, size and "No
   preview for this file", step with the arrow keys, close with Escape, focus is back on the chip.
+- Flow: 231. Map page (scenario `map-page`, extended with a file): the file chip shows below the
+  thumbnails, press it, the file page opens, close with Escape, focus is back on the chip.
 - Vitest: steps stop at the ends and skip images; Close returns focus.
 - Looks: Mock state `sent-file-opened`.
 
@@ -313,7 +323,8 @@ The send, chat draft, Next prompt, New Design and Map page flows are extended wi
 - Flow: 209. Chat draft page (scenario `chat-draft`), extended: add a file, reload, the chip is
   there, Start, the new chat's first message shows the chip.
 - Go: the first prompt carries the block with a path in the new session's `files` folder after the
-  draft is gone.
+  draft is gone; a first prompt that fails raises a card holding the image and file ids, and Retry
+  types the block.
 
 ### Story 9
 
