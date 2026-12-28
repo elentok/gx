@@ -62,7 +62,7 @@ func CheckKeyString(k pr.CheckKey) string {
 func RunsInFeature(typ schema.TicketType) bool { return typ == schema.TypeCIFix }
 
 func openCIFix(t tickets.Ticket) bool {
-	return t.Type == string(schema.TypeCIFix) && (t.Status == string(schema.StatusOpen) || t.Status == string(schema.StatusClaimed))
+	return OpenOrClaimed(t, schema.TypeCIFix)
 }
 
 // ForkCIFix forks one ci-fix ticket into the epic at epicPath for job.Check and

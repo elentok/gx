@@ -23,6 +23,11 @@ func (p PRFlow) CreatePR(req wire.QueueRequest) (wire.QueueResult, error) {
 	return prflow.Create(prOpenHost{p.s}, req)
 }
 
+// AttachPR links a hand-opened PR to an epic.
+func (p PRFlow) AttachPR(req wire.QueueRequest) (wire.QueueResult, error) {
+	return prflow.Attach(prOpenHost{p.s}, req)
+}
+
 // TryAgain is the Try again route's handler.
 func (p PRFlow) TryAgain(req wire.QueueRequest) (wire.QueueResult, error) {
 	return prflow.TryAgain(prOpenHost{p.s}, req)
@@ -76,6 +81,12 @@ func (h prOpenHost) EpicState(root queue.RootRef, e tickets.Epic) wire.EpicState
 func (h prOpenHost) Kick() { h.s.prWatch.Kick() }
 
 func (h prOpenHost) Queue() *queue.Queue { return h.s.queue }
+
+func (h prOpenHost) CancelPRText(root queue.RootRef) {
+	if e, ok := h.Epic(root.Project, root.Epic); ok {
+		prWatchHost(h).cancelPRText(root.Project, e)
+	}
+}
 
 func (h prOpenHost) Changed(root queue.RootRef) error {
 	return prflow.Changed(h.s.idx.Refresh, prWatchHost(h).ViewChanged, root)

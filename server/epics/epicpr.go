@@ -24,29 +24,6 @@ func (s *Epics) prInfo(root queue.RootRef, e tickets.Epic) (info *wire.PRInfo, l
 	return &i, live
 }
 
-// prActions are the PR buttons of an unmerged loop epic in state. Create PR is
-// only for the pr delivery's Awaiting PR; a merge project never has it.
-func prActions(root queue.RootRef, e tickets.Epic, state wire.EpicListState, delivery string, info *wire.PRInfo) []wire.CardAction {
-	if !root.Mergeable() || !e.MergedAt.IsZero() {
-		return nil
-	}
-	target := root.String()
-	var out []wire.CardAction
-	switch {
-	case info == nil && delivery == prstate.DeliveryPR && state == wire.EpicListAwaitingPR:
-		out = append(out, wire.CardAction{Kind: wire.CardActionCreatePR, Label: "Create PR", Target: target})
-	case state == wire.EpicListCIFailing || state == wire.EpicListPRTextFailed:
-		out = append(out, wire.CardAction{Kind: wire.CardActionTryAgain, Label: "Try again", Target: target})
-	}
-	if info != nil {
-		out = append(out, wire.CardAction{Kind: wire.CardActionMarkMerged, Label: "Mark as merged", Target: target})
-		if info.URL != "" {
-			out = append(out, wire.CardAction{Kind: wire.CardActionOpenPR, Label: "Open on GitHub", Target: target, Link: info.URL})
-		}
-	}
-	return out
-}
-
 // ciFixWords are e's status words for state, counting ci-fix attempts from the
 // newest Try again against the configured cap. A nil prCIFix uses the default cap.
 func ciFixWords(prCIFix func(tickets.Epic) (time.Time, int), state wire.EpicListState, info *wire.PRInfo, live *prstate.Live, e tickets.Epic, openFailed bool) string {
@@ -72,7 +49,7 @@ func (s *Epics) decoratePR(row *wire.EpicListRow, root queue.RootRef, e tickets.
 	if row.State == wire.EpicListOpeningPR && row.PRReason != "" {
 		row.Working, row.WorkingWord, row.WorkKind = false, "", ""
 	}
-	more := prActions(root, e, row.State, s.Delivery(root.Project), row.PR)
+	more := prstate.Actions(root, e, row.State, s.Delivery(root.Project), row.PR, false)
 	if len(more) == 0 {
 		return
 	}
@@ -102,7 +79,7 @@ func (s *Epics) decoratePRDetail(d *wire.EpicDetail, root queue.RootRef, e ticke
 	if w := prstate.RemovedWords(d.Removed, state); w != "" {
 		d.StatusWords = w
 	}
-	d.PRActions = prActions(root, e, state, s.Delivery(root.Project), d.PR)
+	d.PRActions = prstate.Actions(root, e, state, s.Delivery(root.Project), d.PR, true)
 	d.PRNotice = prstate.Notice(e, state, d.PRReason)
 	if s.PRActivity != nil {
 		d.PRActivity = s.PRActivity(root, e)

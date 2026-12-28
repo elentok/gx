@@ -25,10 +25,7 @@ import (
 // prFlowRow is the pr-flow epic's row of /v1/epics.
 func (r *running) prFlowRow(t *testing.T) wire.EpicListRow {
 	t.Helper()
-	var list wire.EpicList
-	if err := json.Unmarshal([]byte(r.Gx(t, "server", "epics", "--json")), &list); err != nil {
-		t.Fatal(err)
-	}
+	list := r.epicList(t)
 	for _, row := range list.Epics {
 		if row.Name == spec.PRFlowEpic {
 			return row
@@ -36,6 +33,23 @@ func (r *running) prFlowRow(t *testing.T) wire.EpicListRow {
 	}
 	t.Fatalf("no epic %s in %+v", spec.PRFlowEpic, list.Epics)
 	return wire.EpicListRow{}
+}
+
+// epicList is /v1/epics with every finished row.
+func (r *running) epicList(t *testing.T) (list wire.EpicList) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(r.Gx(t, "server", "epics", "--all-finished", "--json")), &list); err != nil {
+		t.Fatal(err)
+	}
+	return list
+}
+
+func (r *running) detail(t *testing.T, address string) (d wire.EpicDetail) {
+	t.Helper()
+	if err := json.Unmarshal([]byte(r.Gx(t, "server", "epics", "detail", address, "--json")), &d); err != nil {
+		t.Fatal(err)
+	}
+	return d
 }
 
 // Large: only pr-flow-ci-failing is read by a flow, and the rest need a scripted PR.
@@ -147,10 +161,7 @@ func checkCreatePRRefused(t *testing.T, r *running, row wire.EpicListRow) {
 // checkActivityList:seven entries, newest first, the fix entries linking tickets 11 and 10.
 func checkActivityList(t *testing.T, r *running, row wire.EpicListRow) {
 	t.Helper()
-	var d wire.EpicDetail
-	if err := json.Unmarshal([]byte(r.Gx(t, "server", "epics", "detail", row.Address, "--json")), &d); err != nil {
-		t.Fatal(err)
-	}
+	d := r.detail(t, row.Address)
 	if len(d.PRActivity) != 7 {
 		t.Fatalf("activity = %+v, want 7 entries", d.PRActivity)
 	}

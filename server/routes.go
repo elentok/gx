@@ -133,6 +133,7 @@ var assembleRoutes = func(s *Server) []wire.Route {
 		merge.Routes(func() *merge.Merger { return s.merger }, func() *merge.Landing { return s.landing }),
 		prflow.Routes(
 			func() func(wire.QueueRequest) (wire.QueueResult, error) { return s.PR.CreatePR },
+			func() func(wire.QueueRequest) (wire.QueueResult, error) { return s.PR.AttachPR },
 			func() func(wire.QueueRequest) (wire.QueueResult, error) { return s.PR.TryAgain },
 			func() func(wire.QueueRequest) (wire.QueueResult, error) { return s.merger.EpicMarkMerged },
 			func() func(wire.QueueRequest) (wire.QueueResult, error) { return s.PR.StopOpeningPR },

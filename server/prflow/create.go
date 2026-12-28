@@ -23,10 +23,10 @@ type CreateHost interface {
 	DeliveryIsPR(project string) bool
 }
 
-// Routes lists the Create PR, Try again, Mark as merged and Stop opening PR
-// writes, each with its web variant. The getters are called per request, so a route can be listed
-// before the server has its handler.
-func Routes(create, tryAgain, markMerged, stopOpening func() func(wire.QueueRequest) (wire.QueueResult, error)) []wire.Route {
+// Routes lists the Create PR, Attach PR, Try again, Mark as merged and Stop
+// opening PR writes, each with its web variant. The getters are called per request, so a route can
+// be listed before the server has its handler.
+func Routes(create, attach, tryAgain, markMerged, stopOpening func() func(wire.QueueRequest) (wire.QueueResult, error)) []wire.Route {
 	write := func(pattern string, do func() func(wire.QueueRequest) (wire.QueueResult, error)) wire.Route {
 		return wire.Route{
 			Pattern:    pattern,
@@ -39,6 +39,7 @@ func Routes(create, tryAgain, markMerged, stopOpening func() func(wire.QueueRequ
 	stop.WebHandler = heldInFixture(stop.WebHandler)
 	return []wire.Route{
 		write("POST /v1/epics/create-pr", create),
+		write("POST /v1/epics/attach-pr", attach),
 		write("POST /v1/epics/try-again", tryAgain),
 		write("POST /v1/epics/mark-merged", markMerged),
 		stop,
@@ -54,24 +55,10 @@ func Create(h CreateHost, req wire.QueueRequest) (wire.QueueResult, error) {
 	}
 	root := queue.RootRef{Project: project, Epic: epic}
 	e, ok := h.Epic(project, epic)
-	if ok && e.IsInitiative {
-		return queue.Refusal(wire.ReasonInitiativeEpic, root.String()+" is an Initiative; it never opens a PR"), nil
+	if refused := epicRefusal(root, e, ok); refused != nil {
+		return *refused, nil
 	}
-	if !ok || len(e.Tickets) == 0 {
-		return queue.Refusal(wire.ReasonUnknownTicket, "no epic "+root.String()), nil
-	}
-	switch {
-	case e.IsMap:
-		return queue.Refusal(wire.ReasonMapEpic, root.String()+" is a map epic; its tickets are resolved by hand"), nil
-	case e.IsBacklog:
-		return queue.Refusal(wire.ReasonBacklogEpic, root.String()+" is a backlog; it never opens a PR"), nil
-	case !root.Mergeable():
-		return queue.Refusal(wire.ReasonOneOffsEpic, root.String()+" is the one-offs inbox; it never opens a PR"), nil
-	case !e.MergedAt.IsZero():
-		return queue.Refusal(wire.ReasonAlreadyMerged, root.String()+" is already merged"), nil
-	case e.PRNumber != 0:
-		return queue.Refusal(wire.ReasonHasPR, fmt.Sprintf("%s already has PR #%d", root, e.PRNumber)), nil
-	case !complete(e):
+	if !complete(e) {
 		return queue.Refusal(wire.ReasonNotComplete, root.String()+" is not complete"), nil
 	}
 	if shown := wire.EpicState(req.State); shown != "" {
@@ -112,6 +99,12 @@ func openAtFront(h CreateHost, root queue.RootRef) (Outcome, *wire.QueueResult, 
 		return out, nil, err
 	}
 	return out, &res, nil
+}
+
+// OpenOrClaimed reports a ticket of typ that is open or claimed, by its stored
+// status.
+func OpenOrClaimed(t tickets.Ticket, typ schema.TicketType) bool {
+	return t.Type == string(typ) && (t.Status == string(schema.StatusOpen) || t.Status == string(schema.StatusClaimed))
 }
 
 // complete is openGate's ticket rule: every ticket but pr-text ones is done or

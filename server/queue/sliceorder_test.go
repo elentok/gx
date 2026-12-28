@@ -194,3 +194,15 @@ func TestQueueSliceOrder_GxRemovalIsNotLimited(t *testing.T) {
 	// A queue that already has a gap still takes a move or an unrelated add.
 	addOK(t, h, "proj:b/01")
 }
+
+func TestSliceOrder_Previous(t *testing.T) {
+	t.Parallel()
+	h, _ := slicedRig(t)
+	o := h.Server.Scheduler().Explain.Queue.SliceOrderOf("proj")
+	// Each row is the epic, then the Slice before it and that Slice's listed branch.
+	for _, c := range [][3]string{{"a", "", ""}, {"b", "a", "a"}, {"nope", "", ""}} {
+		if prev, branch := o.Previous(c[0]); prev != c[1] || branch != c[2] {
+			t.Errorf("Previous(%s) = %q, %q; want %q, %q", c[0], prev, branch, c[1], c[2])
+		}
+	}
+}

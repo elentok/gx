@@ -303,6 +303,7 @@ const (
 	CardActionUnhold CardActionKind = "unhold"
 	// The PR actions target the epic. Open on GitHub is a link: its Link is the PR's URL.
 	CardActionCreatePR       CardActionKind = "create-pr"
+	CardActionAttachPR       CardActionKind = "attach-pr"
 	CardActionTryAgain       CardActionKind = "try-again"
 	CardActionMarkMerged     CardActionKind = "mark-merged"
 	CardActionOpenPR         CardActionKind = "open-pr"

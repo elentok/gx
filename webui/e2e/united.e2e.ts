@@ -97,9 +97,9 @@ test("16. Needs you (+63, 28, 29, 30)", async ({ page, start }) => {
   await openEpics(page)
   await expect(page).toHaveURL(/#\/epics$/)
 
-  // Only merge-blocked and awaiting-merge cards offer Merge; an awaiting epic also offers Create PR.
+  // Only merge-blocked and awaiting-merge cards offer Merge. A merge project never offers Create PR.
   await expect(actions(page, "blocked-merge-epic")).toHaveText(["Merge"])
-  await expect(actions(page, "awaiting-epic")).toHaveText(["Create PR", "Merge"])
+  await expect(actions(page, "awaiting-epic")).toHaveText(["Merge"])
   // A dirty trunk offers both ways out and names the cause, but lists no files on the card.
   const dirty = card(page, "dirty-trunk-epic")
   await expect(actions(page, "dirty-trunk-epic")).toHaveText([

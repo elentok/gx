@@ -135,19 +135,22 @@ func TestPreflight(t *testing.T) {
 
 func TestFindByHead(t *testing.T) {
 	t.Parallel()
-	const open = `{"number":3,"url":"u3","state":"OPEN","isDraft":true,"headRefOid":"abc","mergeCommit":null}`
-	const merged = `{"number":2,"url":"u2","state":"MERGED","isDraft":false,"headRefOid":"def","mergeCommit":{"oid":"mc"}}`
-	const closed = `{"number":1,"url":"u1","state":"CLOSED","isDraft":false,"headRefOid":"ghi","mergeCommit":null}`
+	const open = `{"number":3,"url":"u3","state":"OPEN","isDraft":true,"headRefOid":"abc","mergeCommit":null,"baseRefName":"slice-2"}`
+	const merged = `{"number":2,"url":"u2","state":"MERGED","isDraft":false,"headRefOid":"def","mergeCommit":{"oid":"mc"},"baseRefName":"slice-1"}`
+	const closed = `{"number":1,"url":"u1","state":"CLOSED","isDraft":false,"headRefOid":"ghi","mergeCommit":null,"baseRefName":"main"}`
+	const noBase = `{"number":4,"url":"u4","state":"OPEN","isDraft":true,"headRefOid":"abc","mergeCommit":null}`
 	cases := []struct {
 		name, out string
 		want      int
 		state     string
+		base      string
 	}{
-		{"none", `[]`, 0, ""},
-		{"open", `[` + open + `]`, 3, "OPEN"},
-		{"open wins", `[` + closed + `,` + merged + `,` + open + `]`, 3, "OPEN"},
-		{"merged", `[` + closed + `,` + merged + `]`, 2, "MERGED"},
-		{"closed", `[` + closed + `]`, 1, "CLOSED"},
+		{"none", `[]`, 0, "", ""},
+		{"open", `[` + open + `]`, 3, "OPEN", "slice-2"},
+		{"open wins", `[` + closed + `,` + merged + `,` + open + `]`, 3, "OPEN", "slice-2"},
+		{"merged", `[` + closed + `,` + merged + `]`, 2, "MERGED", "slice-1"},
+		{"closed", `[` + closed + `]`, 1, "CLOSED", "main"},
+		{"no base", `[` + noBase + `]`, 4, "OPEN", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -160,6 +163,9 @@ func TestFindByHead(t *testing.T) {
 			if !strings.Contains(readLog(t, log), "-R o/r") {
 				t.Fatalf("no -R in %q", readLog(t, log))
 			}
+			if !strings.Contains(readLog(t, log), "baseRefName") {
+				t.Fatalf("baseRefName not requested in %q", readLog(t, log))
+			}
 			if tc.want == 0 {
 				if got != nil {
 					t.Fatalf("got %+v", got)
@@ -168,6 +174,9 @@ func TestFindByHead(t *testing.T) {
 			}
 			if got == nil || got.Number != tc.want || got.State != tc.state {
 				t.Fatalf("got %+v", got)
+			}
+			if got.BaseRef != tc.base {
+				t.Fatalf("FindByHead base = %q, want %q", got.BaseRef, tc.base)
 			}
 			if tc.state == "MERGED" && got.MergeCommit != "mc" {
 				t.Fatalf("merge commit = %q", got.MergeCommit)

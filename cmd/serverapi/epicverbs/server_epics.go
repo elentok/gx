@@ -70,6 +70,26 @@ func NewCmd(d cmdbase.Env) *cobra.Command {
 	createPR.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
 	cmd.AddCommand(createPR)
 
+	var shownState string
+	var confirm bool
+	attachPR := &cobra.Command{
+		Use:   "attach-pr <project:epic>",
+		Short: "link a pull request opened by hand to an epic",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			if _, _, ok := tickets.ParseEpicAddress(args[0]); !ok {
+				return fmt.Errorf("%s is not an epic address (want project:epic)", args[0])
+			}
+			return cmdbase.ServerQueueWrite(d.Dial(), c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.QueueResult, error) {
+				return cl.Tickets.EpicAttachPR(ctx, args[0], shownState, confirm)
+			})
+		},
+	}
+	attachPR.Flags().StringVar(&shownState, "state", "", "refuse if the epic is no longer in this state")
+	attachPR.Flags().BoolVar(&confirm, "confirm", false, "mark the epic merged when the PR is already merged")
+	attachPR.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
+	cmd.AddCommand(attachPR)
+
 	tryAgain := &cobra.Command{
 		Use:   "try-again <project:epic>",
 		Short: "end a \"CI failing\" or \"PR text failed\" pause: reset the attempt counts and run the failed step again",

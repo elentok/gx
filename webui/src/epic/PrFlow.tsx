@@ -1,11 +1,12 @@
-import { Box, chakra, Spinner, Text, type BoxProps } from "@chakra-ui/react"
+import { Box, chakra, Spinner, Text } from "@chakra-ui/react"
 import type { ReactNode } from "react"
 import { withKeys } from "../uniqueKeys"
 import { epicBadge } from "../view"
+import { AttachPrButton } from "./AttachPrButton"
 import {
+  CardActionAttachPR,
   CardActionCreatePR,
   CardActionMarkMerged,
-  CardActionOpenPR,
   CardActionTryAgain,
   EpicStateOpeningPR,
   EpicStateWritingPRText,
@@ -21,28 +22,6 @@ import { postEpicCreatePR, postEpicStopOpeningPR, postEpicTryAgain } from "../ep
 import { ticketHref } from "../hrefs"
 import { Button } from "../ui/button/Button"
 
-// A mono pill, as the mock draws the PR chip and the entry count.
-function Chip({ children, ...rest }: { children: ReactNode } & Omit<BoxProps, "children">) {
-  return (
-    <Box
-      as="span"
-      fontFamily="mono"
-      fontSize="12px"
-      fontWeight="400"
-      color="text.muted"
-      borderWidth="1px"
-      borderColor="border"
-      bg="surface"
-      borderRadius="full"
-      px="10px"
-      whiteSpace="nowrap"
-      {...rest}
-    >
-      {children}
-    </Box>
-  )
-}
-
 export const action = (detail: EpicDetail, kind: string): CardAction | undefined =>
   detail.pr_actions?.find((a) => a.kind === kind)
 
@@ -50,10 +29,12 @@ function TryAgainButton({
   detail,
   label,
   onChanged,
+  inCard,
 }: {
   detail: EpicDetail
   label: string
   onChanged: () => void
+  inCard?: boolean
 }) {
   return (
     <EpicActionButton
@@ -62,56 +43,38 @@ function TryAgainButton({
       post={postEpicTryAgain}
       label={label}
       tone="muted"
+      emphasis={inCard ? "secondary" : undefined}
+      size={inCard ? "sm" : undefined}
+      mockPart={inCard ? "try-again" : undefined}
       pendingLabel="Trying again…"
       onDone={onChanged}
     />
   )
 }
 
-/** The PR chip, Open on GitHub, Try again and Create PR, in the order the server's pr_actions give them. */
+/** The action row's Create PR and Mark as merged, as the server's pr_actions offer them. */
 export function PrActions({
   detail,
   onChanged,
   onMarkMerged,
   focusCreate,
   onCreateFocused,
+  onAttached,
 }: {
   detail: EpicDetail
   onChanged: () => void
+  onAttached: () => void
   /** Moves focus to Create PR as soon as it is on the page. */
   focusCreate?: boolean
   onCreateFocused?: () => void
   /** The registry's Mark as merged: it confirms on the button it is run from. */
   onMarkMerged?: { disabled: boolean; run: (anchor: HTMLElement) => void }
 }) {
-  const tryAgain = action(detail, CardActionTryAgain)
   const create = action(detail, CardActionCreatePR)
-  const open = action(detail, CardActionOpenPR)
   const markMerged = action(detail, CardActionMarkMerged)
-  const link = open?.link ?? detail.pr?.url
+  const attach = action(detail, CardActionAttachPR)
   return (
     <>
-      {detail.pr && (
-        <Chip
-          data-testid="pr-chip"
-          color={detail.pr.state === "merged" ? "tone.done.fg" : "tone.running.fg"}
-        >
-          {`PR ${detail.pr.chip}`}
-        </Chip>
-      )}
-      {open && link && (
-        <Button
-          tone="muted"
-          emphasis="secondary"
-          onClick={() => window.open(link, "_blank", "noopener,noreferrer")}
-        >
-          {open.label}
-        </Button>
-      )}
-      {/* With no PR yet, only PrNotice offers Try again. */}
-      {tryAgain && detail.pr && (
-        <TryAgainButton detail={detail} label={tryAgain.label} onChanged={onChanged} />
-      )}
       {create && (
         <EpicActionButton
           ref={
@@ -130,11 +93,23 @@ export function PrActions({
           tone="done"
           pendingLabel="Creating PR…"
           onDone={onChanged}
+          mockPart="create-pr"
+        />
+      )}
+      {attach && (
+        <AttachPrButton
+          address={detail.address}
+          state={detail.state ?? ""}
+          label={attach.label}
+          onChanged={onChanged}
+          onAttached={onAttached}
         />
       )}
       {markMerged && onMarkMerged && (
         <Button
           tone="muted"
+          emphasis="secondary"
+          data-mock-part="mark-merged"
           disabled={onMarkMerged.disabled}
           onClick={(e) => onMarkMerged.run(e.currentTarget)}
         >
@@ -188,20 +163,9 @@ export function PrStage({ detail }: { detail: EpicDetail }) {
 
 const PHONE_STOP = { height: "44px", width: "100%", justifyContent: "center" }
 
-/** The red notice: a paused epic's text with its Try again ("CI failing", "PR text failed"), or why the PR did not open. */
-export function PrNotice({
-  detail,
-  wide,
-  onChanged,
-  onStopped,
-}: {
-  detail: EpicDetail
-  wide: boolean
-  onChanged: () => void
-  onStopped: () => void
-}) {
+/** The red notice: a paused epic's text ("CI failing", "PR text failed"), or why the PR did not open. */
+export function PrNotice({ detail, children }: { detail: EpicDetail; children?: ReactNode }) {
   if (!detail.pr_notice) return null
-  const tryAgain = action(detail, CardActionTryAgain)
   return (
     <Box
       role="region"
@@ -218,6 +182,26 @@ export function PrNotice({
       color="tone.paused.text"
     >
       <Text>{detail.pr_notice}</Text>
+      {children}
+    </Box>
+  )
+}
+
+/** The notice's buttons for an epic with no PR. With a PR, the PR card's header holds Try again. */
+export function PrNoticeButtons({
+  detail,
+  wide,
+  onChanged,
+  onStopped,
+}: {
+  detail: EpicDetail
+  wide: boolean
+  onChanged: () => void
+  onStopped: () => void
+}) {
+  const tryAgain = action(detail, CardActionTryAgain)
+  return (
+    <>
       {openFailed(detail) && (
         <Box mt="2" css={wide ? undefined : { "& button": PHONE_STOP }}>
           <EpicActionButton
@@ -242,7 +226,7 @@ export function PrNotice({
           <TryAgainButton detail={detail} label={tryAgain.label} onChanged={onChanged} />
         </Box>
       )}
-    </Box>
+    </>
   )
 }
 
@@ -259,14 +243,100 @@ const clock = (iso: string) => {
     : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })
 }
 
-/** The PR activity panel, newest first as the server sends it. No entries, no panel. */
-export function PrActivity({ entries }: { entries?: PRActivityEntry[] }) {
-  if (!entries || entries.length === 0) return null
+function ActivityList({ entries }: { entries: PRActivityEntry[] }) {
+  return (
+    <Box
+      as="ul"
+      data-mock-part="activity-list"
+      listStyleType="none"
+      mt="2"
+      mb="0"
+      mx="0"
+      p="0"
+      display="flex"
+      flexDirection="column"
+    >
+      {withKeys(entries, (e) => JSON.stringify(e)).map(({ item: e, key }) => (
+        <Box
+          as="li"
+          key={key}
+          display="grid"
+          gridTemplateColumns="64px 14px 1fr"
+          gap="10px"
+          py="6px"
+          fontSize="14px"
+          alignItems="start"
+        >
+          <chakra.time
+            dateTime={e.time}
+            fontFamily="mono"
+            fontSize="12px"
+            color="text.faint"
+            pt="2px"
+          >
+            {clock(e.time)}
+          </chakra.time>
+          <Box
+            data-testid="pr-dot"
+            data-kind={e.kind}
+            w="10px"
+            h="10px"
+            borderRadius="full"
+            mt="5px"
+            bg={DOT[e.kind] ?? "text.muted"}
+          />
+          <span>
+            {e.text}
+            {e.ticket && (
+              <>
+                {" · "}
+                <chakra.a
+                  href={ticketHref(e.ticket)}
+                  color="tone.running.fg"
+                  fontFamily="mono"
+                  fontSize="13px"
+                >
+                  {`ticket ${e.ticket.split("/").pop()}`}
+                </chakra.a>
+              </>
+            )}
+            {e.detail && (
+              <Text as="span" display="block" color="text.dim" fontSize="13px">
+                {e.detail}
+              </Text>
+            )}
+          </span>
+        </Box>
+      ))}
+    </Box>
+  )
+}
+
+/** Every epic with a PR has this card, merged or not. Entries are newest first, as the server sends them. */
+export function PrCard({
+  detail,
+  wide,
+  onChanged,
+  focusButton,
+  onButtonFocused,
+}: {
+  detail: EpicDetail
+  wide: boolean
+  onChanged: () => void
+  /** Moves focus to the PR button as soon as it is on the page. */
+  focusButton?: boolean
+  onButtonFocused?: () => void
+}) {
+  const pr = detail.pr
+  if (!pr) return null
+  const entries = detail.pr_activity ?? []
+  const tryAgain = action(detail, CardActionTryAgain)
   return (
     <Box
       as="section"
       aria-label="PR activity"
       data-testid="pr-activity"
+      data-mock-part="pr-card"
       mt="16px"
       borderWidth="1px"
       borderColor="border"
@@ -275,71 +345,49 @@ export function PrActivity({ entries }: { entries?: PRActivityEntry[] }) {
       px="16px"
       py="14px"
     >
-      <Box
-        as="h3"
-        display="flex"
-        alignItems="center"
-        gap="10px"
-        fontSize="17px"
-        fontWeight="600"
-        mb="2"
-      >
-        PR activity <Chip>{entries.length === 1 ? "1 entry" : `${entries.length} entries`}</Chip>
-      </Box>
-      <Box as="ul" listStyleType="none" m="0" p="0" display="flex" flexDirection="column">
-        {withKeys(entries, (e) => JSON.stringify(e)).map(({ item: e, key }) => (
-          <Box
-            as="li"
-            key={key}
-            display="grid"
-            gridTemplateColumns="64px 14px 1fr"
-            gap="10px"
-            py="6px"
-            fontSize="14px"
-            alignItems="start"
+      <Box display="flex" flexWrap="wrap" alignItems="center" gap="10px">
+        <Box as="h3" fontSize="17px" fontWeight="600" m="0">
+          PR activity
+        </Box>
+        <Box flex="1" />
+        <Box
+          display="flex"
+          gap="10px"
+          // On a phone the buttons take their own line under the title.
+          flexBasis={wide ? undefined : "100%"}
+          css={wide ? undefined : { "& button": { height: "44px" } }}
+        >
+          {tryAgain && (
+            <TryAgainButton detail={detail} label={tryAgain.label} onChanged={onChanged} inCard />
+          )}
+          <Button
+            ref={
+              focusButton
+                ? (button: HTMLButtonElement | null) => {
+                    if (!button) return
+                    button.focus()
+                    onButtonFocused?.()
+                  }
+                : undefined
+            }
+            tone="muted"
+            emphasis="secondary"
+            size="sm"
+            data-mock-part="pr-button"
+            onClick={() => window.open(pr.url, "_blank", "noopener,noreferrer")}
           >
-            <chakra.time
-              dateTime={e.time}
-              fontFamily="mono"
-              fontSize="12px"
-              color="text.faint"
-              pt="2px"
-            >
-              {clock(e.time)}
-            </chakra.time>
-            <Box
-              data-testid="pr-dot"
-              data-kind={e.kind}
-              w="10px"
-              h="10px"
-              borderRadius="full"
-              mt="5px"
-              bg={DOT[e.kind] ?? "text.muted"}
-            />
-            <span>
-              {e.text}
-              {e.ticket && (
-                <>
-                  {" · "}
-                  <chakra.a
-                    href={ticketHref(e.ticket)}
-                    color="tone.running.fg"
-                    fontFamily="mono"
-                    fontSize="13px"
-                  >
-                    {`ticket ${e.ticket.split("/").pop()}`}
-                  </chakra.a>
-                </>
-              )}
-              {e.detail && (
-                <Text as="span" display="block" color="text.dim" fontSize="13px">
-                  {e.detail}
-                </Text>
-              )}
-            </span>
-          </Box>
-        ))}
+            {`PR #${pr.number}`}
+          </Button>
+        </Box>
       </Box>
+      <PrNotice detail={detail} />
+      {entries.length === 0 ? (
+        <Text data-mock-part="empty" mt="2" fontSize="14px" color="text.dim">
+          Nothing yet. gx is watching the PR.
+        </Text>
+      ) : (
+        <ActivityList entries={entries} />
+      )}
     </Box>
   )
 }

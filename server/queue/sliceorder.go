@@ -59,6 +59,23 @@ func (o *SliceOrder) position(epic string) (list []sliceslist.Entry, i int, ok b
 	return list, i, i >= 0
 }
 
+// Previous is the Slice before epic and its listed branch, "" for the first
+// Slice and for an epic that is not a Slice.
+func (o *SliceOrder) Previous(epic string) (prev, branch string) {
+	list, i, ok := o.position(epic)
+	if !ok || i == 0 {
+		return "", ""
+	}
+	prev, branch = list[i-1].Epic, list[i-1].Branch
+	if branch == "" {
+		branch = prev
+		if e, live := o.live[prev]; live {
+			branch = e.Branch()
+		}
+	}
+	return prev, branch
+}
+
 // MustQueueFirst is the Slice that has to be queued before epic can be, or "".
 // It is the Slice before epic, unless that one is queued in items, merged or
 // finished. A Slice found nowhere blocks nothing.

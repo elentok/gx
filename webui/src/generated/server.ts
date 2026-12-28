@@ -1598,6 +1598,7 @@ export const CardActionUnhold: CardActionKind = "unhold";
  * The PR actions target the epic. Open on GitHub is a link: its Link is the PR's URL.
  */
 export const CardActionCreatePR: CardActionKind = "create-pr";
+export const CardActionAttachPR: CardActionKind = "attach-pr";
 export const CardActionTryAgain: CardActionKind = "try-again";
 export const CardActionMarkMerged: CardActionKind = "mark-merged";
 export const CardActionOpenPR: CardActionKind = "open-pr";
@@ -2395,6 +2396,10 @@ export interface QueueRequest {
    */
   front?: boolean;
   /**
+   * Confirm accepts what Attach PR asks about: the PR is already merged.
+   */
+  confirm?: boolean;
+  /**
    * Text is what a nudge types into the live pane.
    */
   text?: string;
@@ -2475,10 +2480,15 @@ export const ReasonHasPR = "has-pr";
 export const ReasonPROpenFailed = "pr-open-failed";
 export const ReasonMergeProject = "merge-project"; // the project merges locally, so no PR
 export const ReasonNotOpeningPR = "not-opening-pr";
+export const ReasonNoPR = "no-pr";
+export const ReasonPRClosed = "pr-closed";
+export const ReasonWrongBase = "wrong-base";
+export const ReasonMergeTicketOpen = "merge-ticket-open";
+export const ReasonConfirmNeeded = "confirm-needed";
 /**
  * Refusal reasons of the queue writes. Stable: clients switch on them.
  */
-export type Reason = typeof ReasonServerNotRunning | typeof ReasonUnknownTicket | typeof ReasonOneOffFinished | typeof ReasonOldAddress | typeof ReasonInvestigateStop | typeof ReasonEpicRemoved | typeof ReasonInvalidAddress | typeof ReasonInvalidAgent | typeof ReasonBlockedByCycle | typeof ReasonAlreadyQueued | typeof ReasonNotQueued | typeof ReasonBadPosition | typeof ReasonTicketLive | typeof ReasonMapEpic | typeof ReasonBacklogEpic | typeof ReasonInitiativeEpic | typeof ReasonNoOpenTickets | typeof ReasonEpicDraft | typeof ReasonEpicNotOpen | typeof ReasonFollowUpsEpic | typeof ReasonAlreadyMerged | typeof ReasonMergePending | typeof ReasonNotComplete | typeof ReasonBranchMissing | typeof ReasonOneOffsEpic | typeof ReasonNotDirtyTrunk | typeof ReasonLocalAhead | typeof ReasonNeedsRebase | typeof ReasonHasPR | typeof ReasonPROpenFailed | typeof ReasonMergeProject | typeof ReasonNotOpeningPR;
+export type Reason = typeof ReasonServerNotRunning | typeof ReasonUnknownTicket | typeof ReasonOneOffFinished | typeof ReasonOldAddress | typeof ReasonInvestigateStop | typeof ReasonEpicRemoved | typeof ReasonInvalidAddress | typeof ReasonInvalidAgent | typeof ReasonBlockedByCycle | typeof ReasonAlreadyQueued | typeof ReasonNotQueued | typeof ReasonBadPosition | typeof ReasonTicketLive | typeof ReasonMapEpic | typeof ReasonBacklogEpic | typeof ReasonInitiativeEpic | typeof ReasonNoOpenTickets | typeof ReasonEpicDraft | typeof ReasonEpicNotOpen | typeof ReasonFollowUpsEpic | typeof ReasonAlreadyMerged | typeof ReasonMergePending | typeof ReasonNotComplete | typeof ReasonBranchMissing | typeof ReasonOneOffsEpic | typeof ReasonNotDirtyTrunk | typeof ReasonLocalAhead | typeof ReasonNeedsRebase | typeof ReasonHasPR | typeof ReasonPROpenFailed | typeof ReasonMergeProject | typeof ReasonNotOpeningPR | typeof ReasonNoPR | typeof ReasonPRClosed | typeof ReasonWrongBase | typeof ReasonMergeTicketOpen | typeof ReasonConfirmNeeded;
 /**
  * EventQueueChanged is emitted once per queue write; Address is the ticket it
  * touched. Clients re-read the queue on it.

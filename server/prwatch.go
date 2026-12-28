@@ -147,14 +147,19 @@ func (h prWatchHost) CancelStalePRText() {
 			if e.PRNumber != 0 || !e.MergedAt.IsZero() {
 				continue
 			}
-			for _, t := range e.Tickets {
-				if t.Type != string(schema.TypePRText) || (t.Status != string(schema.StatusOpen) && t.Status != string(schema.StatusClaimed)) {
-					continue
-				}
-				addr := tickets.Address{Project: cache.Name(dir), Epic: e.Name, ID: t.Identifier}
-				_, _ = h.s.ops.Cancel(wire.QueueRequest{Address: addr.String(), Stop: true, Source: "pr-flow"})
-			}
+			h.cancelPRText(cache.Name(dir), e)
 		}
+	}
+}
+
+// cancelPRText cancels the epic's unfinished pr-text tickets and their agents.
+func (h prWatchHost) cancelPRText(project string, e tickets.Epic) {
+	for _, t := range e.Tickets {
+		if !prflow.OpenOrClaimed(t, schema.TypePRText) {
+			continue
+		}
+		addr := tickets.Address{Project: project, Epic: e.Name, ID: t.Identifier}
+		_, _ = h.s.ops.Cancel(wire.QueueRequest{Address: addr.String(), Stop: true, Source: "pr-flow"})
 	}
 }
 

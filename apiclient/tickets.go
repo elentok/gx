@@ -81,6 +81,12 @@ func (s *Tickets) EpicCreatePR(ctx context.Context, address string) (wire.QueueR
 	return s.t.queueWriteTo(ctx, "/v1/epics/create-pr", wire.QueueRequest{Address: address})
 }
 
+// EpicAttachPR links a hand-opened PR to an epic. A non-empty state refuses the
+// write when the epic has moved on from it; confirm accepts an already merged PR.
+func (s *Tickets) EpicAttachPR(ctx context.Context, address, state string, confirm bool) (wire.QueueResult, error) {
+	return s.t.queueWriteTo(ctx, "/v1/epics/attach-pr", wire.QueueRequest{Address: address, State: state, Confirm: confirm})
+}
+
 // EpicTryAgain ends a "CI failing" or "PR text failed" pause and reruns the failed step.
 func (s *Tickets) EpicTryAgain(ctx context.Context, address string) (wire.QueueResult, error) {
 	return s.t.queueWriteTo(ctx, "/v1/epics/try-again", wire.QueueRequest{Address: address})

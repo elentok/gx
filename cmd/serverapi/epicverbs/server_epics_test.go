@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -32,6 +33,27 @@ func TestServerEpicsCosts_ReadsTheEpicCosts(t *testing.T) {
 	}
 	if costs.Address != "proj:one" || len(costs.Slices) != 1 || costs.Slices[0].Address != "proj:one" {
 		t.Errorf("costs = %+v, want the standalone epic's cost breakdown", costs)
+	}
+}
+
+func TestServerEpicsDetail_OffersAttachPROnAnEligibleEpic(t *testing.T) {
+	store := t.TempDir()
+	servertest.WriteCompleteEpic(t, store, "one")
+	if err := servertest.WriteProjectRepo(store, "proj", t.TempDir(), `,"delivery":"pr"`); err != nil {
+		t.Fatal(err)
+	}
+	h := servertest.StartWithStore(t, store)
+
+	out, err := runServer(t, h, "epics", "detail", "proj:one", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d wire.EpicDetail
+	if err := json.Unmarshal([]byte(out), &d); err != nil {
+		t.Fatalf("decode detail %q: %v", out, err)
+	}
+	if !slices.ContainsFunc(d.PRActions, func(a wire.CardAction) bool { return a.Kind == wire.CardActionAttachPR }) {
+		t.Errorf("pr actions = %+v, want attach-pr", d.PRActions)
 	}
 }
 

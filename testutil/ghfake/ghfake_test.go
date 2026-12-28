@@ -72,6 +72,27 @@ func TestPRCreate_RecordsTitleBodyAndArguments(t *testing.T) {
 	}
 }
 
+func TestPRList_EmitsTheStoredBase(t *testing.T) {
+	o := ghfake.NewOrigin(t, "main")
+	o.GH.Update(func(s *ghfake.State) {
+		s.PRs = []ghfake.PR{{Number: 1, Head: "seeded", Base: "slice-1", State: "OPEN"}}
+	})
+	body := filepath.Join(t.TempDir(), "body.md")
+	if err := os.WriteFile(body, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, code := gh(t, o.GH, o.Local, "pr", "create", "--draft", "--head", "created", "--base", "slice-2",
+		"--title", "t", "--body-file", body, "-R", ghfake.Repo); code != 0 {
+		t.Fatalf("pr create = %d %q", code, stderr)
+	}
+	for head, base := range map[string]string{"seeded": "slice-1", "created": "slice-2"} {
+		out, _, code := gh(t, o.GH, o.Local, "pr", "list", "-R", ghfake.Repo, "--head", head, "--json", "number,baseRefName")
+		if want := `"baseRefName":"` + base + `"`; code != 0 || !strings.Contains(out, want) {
+			t.Errorf("pr list --head %s = %d %s, want %s", head, code, out, want)
+		}
+	}
+}
+
 func TestWatchQuery_AnswersFromState(t *testing.T) {
 	f := ghfake.New(t)
 	f.Update(func(s *ghfake.State) {

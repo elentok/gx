@@ -125,7 +125,7 @@ func (s *State) prList(head string) string {
 	for _, p := range s.PRs {
 		if p.Head == head {
 			list = append(list, map[string]any{"number": p.Number, "url": p.URL, "state": p.State,
-				"isDraft": p.Draft, "headRefOid": p.HeadSHA, "mergeCommit": nullable(p.MergeCommit)})
+				"isDraft": p.Draft, "headRefOid": p.HeadSHA, "baseRefName": p.Base, "mergeCommit": nullable(p.MergeCommit)})
 		}
 	}
 	return mustJSON(list)

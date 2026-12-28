@@ -103,7 +103,7 @@ func jobFromBody(body string) TextJob {
 // none, and reports false, while one is open or claimed.
 func StartPRText(epicPath string, job TextJob) (id string, started bool, err error) {
 	if slices.ContainsFunc(tickets.LoadEpicAt(epicPath).Tickets, func(t tickets.Ticket) bool {
-		return t.Type == string(schema.TypePRText) && (t.Status == string(schema.StatusOpen) || t.Status == string(schema.StatusClaimed))
+		return OpenOrClaimed(t, schema.TypePRText)
 	}) {
 		return "", false, nil
 	}

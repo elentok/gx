@@ -63,6 +63,7 @@ type HeadPR struct {
 	State       string `json:"state"` // OPEN, MERGED or CLOSED
 	IsDraft     bool   `json:"isDraft"`
 	HeadSHA     string `json:"headRefOid"`
+	BaseRef     string `json:"baseRefName"`
 	MergeCommit string `json:"-"`
 }
 
@@ -71,7 +72,7 @@ type HeadPR struct {
 // them apart.
 func (r Runner) FindByHead(repo, branch string) (*HeadPR, error) {
 	out, err := r.Run("pr", "list", "-R", repo, "--head", branch, "--state", "all",
-		"--limit", "30", "--json", "number,url,state,isDraft,headRefOid,mergeCommit")
+		"--limit", "30", "--json", "number,url,state,isDraft,headRefOid,baseRefName,mergeCommit")
 	if err != nil {
 		return nil, classifyPRListError(err)
 	}

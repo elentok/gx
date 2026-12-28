@@ -1793,32 +1793,120 @@ const ciFailing: Partial<EpicDetail> = {
   ],
 }
 
-test("a PR epic shows the chip, Open on GitHub and the activity newest first with the fix link", async () => {
-  render("/e/gx:blog-impl", [], "loop", { detail: ciFailing })
-  expect((await screen.findByTestId("pr-chip")).textContent).toBe("PR #412 · draft")
-  expect(screen.getByRole("button", { name: "Open on GitHub" })).toBeTruthy()
-  const panel = screen.getByTestId("pr-activity")
-  expect(panel.textContent).toContain("2 entries")
-  const items = within(panel).getAllByRole("listitem")
-  expect(items[0].textContent).toContain("Paused: go-test failed 3 times")
-  expect(items[0].textContent).toContain("Limit reached.")
-  expect(items[1].textContent).toContain("Fix pushed")
-  expect(within(items[1]).getByRole("link", { name: "ticket 11" }).getAttribute("href")).toBe(
-    "#/t/gx:blog-impl/11",
-  )
+const prCard = () => screen.findByRole("region", { name: "PR activity" })
+
+test("a PR epic shows the card with one PR button and the activity newest first with the fix link", async () => {
+  const open = vi.fn()
+  vi.stubGlobal("open", open)
+  try {
+    render("/e/gx:blog-impl", [], "loop", { detail: ciFailing })
+    const card = await prCard()
+    fireEvent.click(within(card).getByRole("button", { name: "PR #412" }))
+    expect(open).toHaveBeenCalledWith(
+      "https://github.com/o/r/pull/412",
+      "_blank",
+      "noopener,noreferrer",
+    )
+    expect(screen.queryByTestId("pr-chip")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Open on GitHub" })).toBeNull()
+    expect(card.textContent).not.toMatch(/entries|entry/)
+    const items = within(card).getAllByRole("listitem")
+    expect(items[0].textContent).toContain("Paused: go-test failed 3 times")
+    expect(items[0].textContent).toContain("Limit reached.")
+    expect(items[1].textContent).toContain("Fix pushed")
+    expect(within(items[1]).getByRole("link", { name: "ticket 11" }).getAttribute("href")).toBe(
+      "#/t/gx:blog-impl/11",
+    )
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
-test("a ci-failing epic shows the notice, and both Try again buttons post the epic address", async () => {
+const openPr = {
+  number: 412,
+  url: "https://github.com/o/r/pull/412",
+  state: "draft",
+  chip: "#412 · draft",
+} as const
+
+test("a PR with no entries says gx is watching it", async () => {
+  render("/e/gx:blog-impl", [], "loop", { detail: { state: "running", pr: openPr } })
+  const card = await prCard()
+  expect(card.textContent).toContain("Nothing yet. gx is watching the PR.")
+  expect(within(card).queryByRole("list")).toBeNull()
+})
+
+test.each<[string, Partial<EpicDetail>]>([
+  ["merged", { pr: { ...openPr, state: "merged" } }],
+  ["under merge delivery", { state: "awaiting-merge", pr: openPr }],
+])("a PR that is %s keeps the card and its button", async (_name, detail) => {
+  render("/e/gx:blog-impl", [], "loop", { detail })
+  expect(within(await prCard()).getByRole("button", { name: "PR #412" })).toBeTruthy()
+})
+
+test("the action row of a PR epic keeps its buttons, with Mark as merged outlined", async () => {
+  render("/e/gx:blog-impl", [], "loop", {
+    detail: {
+      state: "running",
+      shows_view_diff: true,
+      pr: openPr,
+      pr_actions: [{ kind: "mark-merged", label: "Mark as merged" }],
+    },
+  })
+  const mark = await screen.findByRole("button", { name: "Mark as merged" })
+  expect(mark.getAttribute("data-emphasis")).toBe("secondary")
+  expect(screen.getByRole("button", { name: "Open design" })).toBeTruthy()
+  expect(screen.getByRole("link", { name: "View diff" })).toBeTruthy()
+  expect(screen.getByRole("link", { name: "Costs" })).toBeTruthy()
+})
+
+test("on a phone the card buttons wrap under the title at 44px", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }))
+  try {
+    render("/e/gx:blog-impl", [], "loop", { detail: ciFailing })
+    const card = within(await prCard())
+    const prButton = card.getByRole("button", { name: "PR #412" })
+    const tryAgain = card.getByRole("button", { name: "Try again" })
+    expect(getComputedStyle(prButton).height).toBe("44px")
+    expect(getComputedStyle(tryAgain).height).toBe("44px")
+    expect(getComputedStyle(prButton.parentElement!).flexBasis).toBe("100%")
+    expect(prButton.parentElement!.contains(tryAgain)).toBe(true)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+const follows = (first: Element, then: Element) =>
+  Boolean(first.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+test("a ci-failing epic with a PR holds Try again and the notice in the card only", async () => {
+  render("/e/gx:blog-impl", [], "loop", { detail: ciFailing })
+  const card = within(await prCard())
+  const tryAgain = card.getByRole("button", { name: "Try again" })
+  const prButton = card.getByRole("button", { name: "PR #412" })
+  const notice = card.getByRole("region", { name: "Paused" })
+  expect(notice.textContent).toContain("CI failing: go-test failed 3 times")
+  expect(follows(tryAgain, prButton)).toBe(true)
+  expect(follows(prButton, notice)).toBe(true)
+  expect(follows(notice, card.getAllByRole("listitem")[0])).toBe(true)
+  expect(screen.getAllByRole("button", { name: "Try again" })).toEqual([tryAgain])
+  expect(screen.getAllByTestId("pr-notice")).toEqual([notice])
+  expect(tryAgain.getAttribute("data-mock-part")).toBe("try-again")
+  expect(getComputedStyle(notice).marginTop).toBe("14px")
+})
+
+test("the card's Try again posts the epic address", async () => {
   const fetchMock = vi
     .fn()
     .mockResolvedValue(new Response(JSON.stringify({ merged: true }), { status: 200 }))
   vi.stubGlobal("fetch", fetchMock)
   try {
     render("/e/gx:blog-impl", [], "loop", { detail: ciFailing })
-    const notice = await screen.findByTestId("pr-notice")
-    expect(notice.textContent).toContain("CI failing: go-test failed 3 times")
-    expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(2)
-    fireEvent.click(within(notice).getByRole("button", { name: "Try again" }))
+    fireEvent.click(within(await prCard()).getByRole("button", { name: "Try again" }))
     const call = () => fetchMock.mock.calls.find(([url]) => url === "/v1/epics/try-again")
     await waitFor(() => expect(call()).toBeTruthy())
     expect(JSON.parse(call()![1].body)).toEqual({ address: "gx:blog-impl", state: "paused" })
@@ -1840,6 +1928,7 @@ test("a PR text failure shows its notice the same way", async () => {
   expect(screen.getAllByRole("button", { name: "Try again" })).toEqual([
     within(notice).getByRole("button", { name: "Try again" }),
   ])
+  expect(screen.queryByRole("region", { name: "PR activity" })).toBeNull()
 })
 
 test("a removed finished epic under pr Delivery has Create PR and no Queue", async () => {
@@ -1883,7 +1972,7 @@ test("with no PR yet the header shows Create PR and the failure reason", async (
   })
   expect(await screen.findByRole("button", { name: "Create PR" })).toBeTruthy()
   expect(screen.getByTestId("pr-reason").textContent).toBe("gh is not signed in")
-  expect(screen.queryByTestId("pr-chip")).toBeNull()
+  expect(screen.queryByRole("region", { name: "PR activity" })).toBeNull()
 })
 
 const TEXT_DIM_LINE = "gx opens the draft PR when the text is ready."
@@ -2117,10 +2206,10 @@ test("a detail with a PR link lists Open PR first in the menu and opens it", asy
   }
 })
 
-test("an epic with no PR activity shows no activity panel", async () => {
+test("an epic with no PR shows no card", async () => {
   render("/e/gx:blog-impl", [], "loop", { detail: { state: "running" } })
   await screen.findByTestId("stats-line")
-  expect(screen.queryByTestId("pr-activity")).toBeNull()
+  expect(screen.queryByRole("region", { name: "PR activity" })).toBeNull()
 })
 
 test("opening an unread epic marks it seen; a read one posts nothing", async () => {
@@ -3347,5 +3436,161 @@ describe("the epic page while a rebase onto main runs", () => {
     expect(panel?.textContent).toBe(`Last rebase on main${failedLines.join("")}–${last}`)
     expect(await statsOf()).toContain("Running")
     expect(exitButtons()).toHaveLength(0)
+  })
+})
+
+describe("Attach PR", () => {
+  const ATTACH = { kind: "attach-pr", label: "Attach PR" }
+  const MERGED_QUESTION = "This PR is already merged. Mark the epic merged?"
+  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
+
+  type Answer = (body: { confirm?: boolean }, detail: Partial<EpicDetail>) => unknown
+
+  // `detail` is read on each page fetch, so a write that changes it shows on the refetch.
+  function show(answer: Answer, over: Partial<EpicDetail> = {}) {
+    const detail: Partial<EpicDetail> = { state: "awaiting-pr", pr_actions: [ATTACH], ...over }
+    const posts: { url: string; body: { confirm?: boolean } }[] = []
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      // The page posts other things on load; only the epic writes are the test's.
+      if (!/^\/v1\/epics\/(attach-pr|mark-merged)$/.test(url)) return json({})
+      if (!init?.body) return json({})
+      const body = JSON.parse(String(init.body))
+      posts.push({ url, body })
+      return json(await answer(body, detail))
+    })
+    render("/e/gx:blog-impl", [], "loop", { detail })
+    return { posts }
+  }
+
+  const merge = (detail: Partial<EpicDetail>) => {
+    detail.pr_actions = []
+  }
+  const alreadyMerged: Answer = (body, detail) => {
+    if (!body.confirm) return { refused: true, reason: "confirm-needed", message: MERGED_QUESTION }
+    merge(detail)
+    return { state: "merged" }
+  }
+
+  const attachButton = () => screen.findByRole<HTMLButtonElement>("button", { name: "Attach PR" })
+  const headingFocused = () =>
+    waitFor(() =>
+      expect(document.activeElement).toBe(document.querySelector("[data-main-heading]")),
+    )
+
+  test("is a secondary button after Create PR, shown only with the attach action", async () => {
+    const create = { kind: "create-pr", label: "Create PR" }
+    render("/e/gx:blog-impl", [], "loop", { detail: { pr_actions: [create, ATTACH] } })
+    const attach = await attachButton()
+    expect(attach.getAttribute("data-emphasis")).toBe("secondary")
+    expect(attach.previousElementSibling?.textContent).toBe("Create PR")
+    cleanup()
+    render("/e/gx:blog-impl", [], "loop", { detail: { pr_actions: [create] } })
+    await screen.findByRole("button", { name: "Create PR" })
+    expect(screen.queryByRole("button", { name: "Attach PR" })).toBeNull()
+  })
+
+  test("posts the address and state, spins while pending, and toasts a refusal", async () => {
+    let answer!: (body: unknown) => void
+    const { posts } = show(() => new Promise((resolve) => (answer = resolve)))
+    const attach = await attachButton()
+    fireEvent.click(attach)
+    await waitFor(() => expect(attach.textContent).toBe("Attaching…"))
+    expect(attach.disabled).toBe(true)
+    expect(attach.querySelector(".chakra-spinner")).toBeTruthy()
+    expect(posts).toEqual([
+      { url: "/v1/epics/attach-pr", body: { address: "gx:blog-impl", state: "awaiting-pr" } },
+    ])
+    const message = "no PR found for branch blog-impl"
+    await act(async () => answer({ refused: true, reason: "no-pr", message }))
+    expect(showToast).toHaveBeenCalledWith({ type: "error", title: message })
+    expect((await attachButton()).disabled).toBe(false)
+    expect(screen.queryByRole("alertdialog")).toBeNull()
+  })
+
+  const adopt: Answer = (_, detail) => {
+    detail.pr = { number: 7, url: "https://github.com/o/r/pull/7" } as EpicDetail["pr"]
+    detail.pr_actions = []
+    return { state: "adopted" }
+  }
+  const prButtonFocused = async () => {
+    const pr = await screen.findByRole("button", { name: "PR #7" })
+    await waitFor(() => expect(document.activeElement).toBe(pr))
+  }
+
+  test("an open PR shows the PR button with the focus on it", async () => {
+    show(adopt)
+    fireEvent.click(await attachButton())
+    await prButtonFocused()
+    expect(screen.queryByRole("button", { name: "Attach PR" })).toBeNull()
+  })
+
+  // A PR opened while the question is up wins over the merged one, so the confirm adopts it.
+  test("a confirmed attach that adopts an open PR focuses the PR button", async () => {
+    const { posts } = show((body, detail) =>
+      body.confirm ? adopt(body, detail) : alreadyMerged(body, detail),
+    )
+    fireEvent.click(await attachButton())
+    const confirm = await screen.findByRole("alertdialog")
+    fireEvent.click(within(confirm).getByRole("button", { name: /^Mark as merged/ }))
+    await prButtonFocused()
+    expect(posts.map((p) => p.body.confirm)).toEqual([undefined, true])
+  })
+
+  test.each(["Escape", "Cancel"])(
+    "a merged PR asks first, and %s returns to Attach PR with no second post",
+    async (how) => {
+      const { posts } = show(alreadyMerged)
+      const attach = await attachButton()
+      fireEvent.click(attach)
+      const confirm = await screen.findByRole("alertdialog")
+      expect(confirm.getAttribute("aria-label")).toBe(MERGED_QUESTION)
+      expect(within(confirm).getByRole("button", { name: /^Mark as merged/ })).toBeTruthy()
+      const cancel = within(confirm).getByRole("button", { name: /^Cancel/ })
+      await waitFor(() => expect(document.activeElement).toBe(cancel))
+      if (how === "Escape") fireEvent.keyDown(cancel, { key: "Escape" })
+      else fireEvent.click(cancel)
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+      await waitFor(() => expect(document.activeElement).toBe(attach))
+      expect(posts).toHaveLength(1)
+    },
+  )
+
+  test("confirming a merged PR posts the confirm flag and focuses the heading", async () => {
+    const { posts } = show(alreadyMerged)
+    fireEvent.click(await attachButton())
+    const confirm = await screen.findByRole("alertdialog")
+    fireEvent.click(within(confirm).getByRole("button", { name: /^Mark as merged/ }))
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Attach PR" })).toBeNull())
+    await headingFocused()
+    expect(posts.map((p) => p.body.confirm)).toEqual([undefined, true])
+  })
+
+  test("after the action row's Mark as merged the focus is on the heading", async () => {
+    show(
+      (_, detail) => {
+        merge(detail)
+        return { merged: true }
+      },
+      { pr_actions: [{ kind: "mark-merged", label: "Mark as merged" }] },
+    )
+    fireEvent.click(await screen.findByRole("button", { name: "Mark as merged" }))
+    const confirm = await screen.findByRole("alertdialog")
+    fireEvent.click(within(confirm).getByRole("button", { name: /^Mark as merged/ }))
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Mark as merged" })).toBeNull())
+    await headingFocused()
+  })
+
+  test("on a phone Attach PR wraps with the action row", async () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+    render("/e/gx:blog-impl", [], "loop", { detail: { pr_actions: [ATTACH] } })
+    const attach = await attachButton()
+    const bar = attach.parentElement!
+    expect(bar.parentElement?.getAttribute("data-mock-part")).toBe("actions")
+    expect(getComputedStyle(bar).flexWrap).toBe("wrap")
+    expect(getComputedStyle(attach).height).toBe("44px")
   })
 })

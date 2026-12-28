@@ -15,7 +15,6 @@ import {
   ActionMerge,
   ActionStashMerge,
   CardActionMarkMerged,
-  CardActionOpenPR,
   HoldQueuedText,
   SectionOnHold,
   type EpicListRow,
@@ -28,6 +27,7 @@ import { BlockedBy } from "./BlockedBy"
 import { EpicRing } from "../page/epic/EpicRing"
 import { MergeButton, StashMergeButton } from "../epics/MergeButton"
 import { archiveHref, designHref, epicHref, EPICS_HREF, routePath } from "../hrefs"
+import { mainHeading } from "../shell/focusMainHeading"
 import { ViewDiffLink } from "../page/diff/ViewDiffLink"
 import { CostsLink } from "../epiccosts/CostsLink"
 import { formatDate } from "../formatDate"
@@ -59,7 +59,7 @@ import { useDetailReady } from "../useReady"
 import { useEpicDetail, type EpicDetail, type FetchEpicDetail } from "./detail"
 import type { FixAgent } from "./fixAgent"
 import { MoreStats } from "./MoreStats"
-import { action, PrActions, PrActivity, PrNotice, PrStage } from "./PrFlow"
+import { action, PrActions, PrCard, PrNotice, PrNoticeButtons, PrStage } from "./PrFlow"
 import { RetroButton } from "./RetroButton"
 import { FollowUpLines } from "./FollowUpLines"
 import { TicketCard } from "./TicketCard"
@@ -281,6 +281,7 @@ function EpicBar({
   partner,
   openDesign,
   onChanged,
+  onAttached,
   onMarkMerged,
   rebaseExits,
 }: {
@@ -290,6 +291,7 @@ function EpicBar({
   partner?: string
   openDesign?: OpenDesign
   onChanged: () => void
+  onAttached: () => void
   onMarkMerged: PageAction
   rebaseExits: { tryAgain: PageAction; resume: PageAction; pushAgain: PageAction }
 }) {
@@ -370,6 +372,7 @@ function EpicBar({
           detail={detail}
           onChanged={onChanged}
           onMarkMerged={onMarkMerged}
+          onAttached={onAttached}
           focusCreate={stopped === detail.address}
           onCreateFocused={() => setStopped(undefined)}
         />
@@ -444,12 +447,16 @@ function EpicBar({
         </Text>
       )}
       <PrStage detail={detail} />
-      <PrNotice
-        detail={detail}
-        wide={wide}
-        onChanged={onChanged}
-        onStopped={() => setStopped(detail.address)}
-      />
+      {!detail.pr && (
+        <PrNotice detail={detail}>
+          <PrNoticeButtons
+            detail={detail}
+            wide={wide}
+            onChanged={onChanged}
+            onStopped={() => setStopped(detail.address)}
+          />
+        </PrNotice>
+      )}
       {mergeBlocked(detail) && (
         <MergeBlockNotice address={address} detail={detail} wide={wide} onChanged={onChanged} />
       )}
@@ -572,7 +579,7 @@ export function useEpicActions(
   const navigate = useNavigate()
   const wrap = useRef<HTMLSpanElement>(null)
   const markMerged = detail ? action(detail, CardActionMarkMerged) : undefined
-  const prLink = detail ? (action(detail, CardActionOpenPR)?.link ?? detail.pr?.url) : undefined
+  const prLink = detail?.pr?.url
   const entity: Entity | undefined = !detail
     ? undefined
     : {
@@ -607,7 +614,10 @@ export function useEpicActions(
             ...body,
             address: markMerged?.target ?? body.address,
           })
-          if (!res.refused) onChanged()
+          if (!res.refused) {
+            onChanged()
+            mainHeading()?.focus()
+          }
           return res
         },
         rebaseTryAgain: thenRefetch(postEpicRebaseTryAgain, onChanged),
@@ -822,6 +832,8 @@ function EpicPageBody({
   // A Starred Design's star lives on the Design key, so its Slice page reads only the star from the joined card.
   const starred = (card ?? joinedCard)?.starred
   const page = useEpicActions(address, detail, card, refetch, [], joinedCard)
+  // The epic whose PR was just attached: its PR button takes the focus Attach PR had.
+  const [attached, setAttached] = useState<string>()
 
   return (
     <FileLinkProvider base={{ project: address.split(":")[0] }}>
@@ -867,6 +879,7 @@ function EpicPageBody({
                   partner={partner}
                   openDesign={openDesign}
                   onChanged={refetch}
+                  onAttached={() => setAttached(address)}
                   onMarkMerged={page.markMerged}
                   rebaseExits={page.rebaseExits}
                 />
@@ -881,7 +894,13 @@ function EpicPageBody({
             readOnly={readOnly}
           />
           {!readOnly && <MockReviewStrip detail={detail} />}
-          <PrActivity entries={detail.pr_activity} />
+          <PrCard
+            detail={detail}
+            wide={wide}
+            onChanged={refetch}
+            focusButton={attached === address}
+            onButtonFocused={() => setAttached(undefined)}
+          />
           {!!detail.stopping?.length && (
             <Text
               data-testid="stopping-note"

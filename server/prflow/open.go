@@ -99,14 +99,8 @@ func Open(h OpenHost, root queue.RootRef) (Outcome, error) {
 	if !ok {
 		return OutcomeSkipped, nil
 	}
-	setReason := func(reason string) {
-		if h.Reasons().set(root, reason) {
-			// A failed re-read leaves the list as it was until the next event.
-			_ = h.Changed(root)
-		}
-	}
 	blocked := func(reason string) (Outcome, error) {
-		setReason(reason)
+		setReason(h, root, reason)
 		return OutcomeBlocked, nil
 	}
 	r := pr.Runner{Env: h.Env(), Dir: repoDir}
@@ -121,15 +115,12 @@ func Open(h OpenHost, root queue.RootRef) (Outcome, error) {
 	if found != nil {
 		switch found.State {
 		case "OPEN":
-			if err := epicstamp.StampEpicFields(dir, map[string]any{"pr_number": found.Number, "pr_url": found.URL}); err != nil {
+			if err := adopt(h, dir, root, *found); err != nil {
 				return OutcomeSkipped, err
 			}
-			setReason("")
-			_ = Append(dir, Entry{Kind: KindPRAdopted, Detail: found.URL, HeadSHA: found.HeadSHA})
-			h.Kick()
 			return OutcomeAdopted, nil
 		case "MERGED":
-			setReason("")
+			setReason(h, root, "")
 			h.PRMerged(root, *found)
 			return OutcomeMerged, nil
 		}
@@ -144,7 +135,7 @@ func Open(h OpenHost, root queue.RootRef) (Outcome, error) {
 		if err != nil {
 			return OutcomeSkipped, err
 		}
-		setReason("")
+		setReason(h, root, "")
 		return OutcomeWriting, nil
 	}
 	trunk, err := h.Trunk(root.Project, repoDir)
@@ -168,10 +159,29 @@ func Open(h OpenHost, root queue.RootRef) (Outcome, error) {
 	if err := epicstamp.StampEpicFields(dir, map[string]any{"pr_number": number, "pr_url": url}); err != nil {
 		return OutcomeSkipped, err
 	}
-	setReason("")
+	setReason(h, root, "")
 	_ = Append(dir, Entry{Kind: KindPROpened, Detail: "draft " + url})
 	h.Kick()
 	return OutcomeOpened, nil
+}
+
+// setReason stores why root is blocked, "" for not, and publishes a change of it.
+func setReason(h OpenHost, root queue.RootRef, reason string) {
+	if h.Reasons().set(root, reason) {
+		// A failed re-read leaves the list as it was until the next event.
+		_ = h.Changed(root)
+	}
+}
+
+// adopt stamps an open PR found on the epic's branch onto the epic.
+func adopt(h OpenHost, dir string, root queue.RootRef, p pr.HeadPR) error {
+	if err := epicstamp.StampEpicFields(dir, map[string]any{"pr_number": p.Number, "pr_url": p.URL}); err != nil {
+		return err
+	}
+	setReason(h, root, "")
+	_ = Append(dir, Entry{Kind: KindPRAdopted, Detail: p.URL, HeadSHA: p.HeadSHA})
+	h.Kick()
+	return nil
 }
 
 // openGate is step 1: a Complete epic (pr-text tickets aside), not a one-off or

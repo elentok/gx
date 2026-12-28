@@ -73,7 +73,7 @@ func TestEpicList_DirtyTrunkBlockEndsWithAPullRequest(t *testing.T) {
 	}
 
 	_, d, body := rigs.GetEpicDetail(t, h, base, "proj:dirty")
-	if d.State != wire.EpicStatePROpen || d.MergeBlockKind != "" || len(d.Actions) != 0 || !slices.Equal(d.PRActions, want) {
+	if d.State != wire.EpicStatePROpen || d.MergeBlockKind != "" || len(d.Actions) != 0 || !slices.Equal(d.PRActions, want[:1]) {
 		t.Errorf("detail = state %q kind %q actions %v pr actions %v, want PR open (%s)", d.State, d.MergeBlockKind, d.Actions, d.PRActions, body)
 	}
 }

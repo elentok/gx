@@ -65,6 +65,8 @@ type QueueRequest struct {
 	Stop bool `json:"stop,omitempty"`
 	// Front makes an add merge at the head of the queue instead of the tail.
 	Front bool `json:"front,omitempty"`
+	// Confirm accepts what Attach PR asks about: the PR is already merged.
+	Confirm bool `json:"confirm,omitempty"`
 	// Text is what a nudge types into the live pane.
 	Text string `json:"text,omitempty"`
 	// Verb is the action a recommend stores; Text carries its diagnosis.
@@ -129,6 +131,11 @@ const (
 	ReasonPROpenFailed     = "pr-open-failed"
 	ReasonMergeProject     = "merge-project" // the project merges locally, so no PR
 	ReasonNotOpeningPR     = "not-opening-pr"
+	ReasonNoPR             = "no-pr"
+	ReasonPRClosed         = "pr-closed"
+	ReasonWrongBase        = "wrong-base"
+	ReasonMergeTicketOpen  = "merge-ticket-open"
+	ReasonConfirmNeeded    = "confirm-needed"
 )
 
 // EventQueueChanged is emitted once per queue write; Address is the ticket it

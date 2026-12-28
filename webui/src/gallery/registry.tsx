@@ -1985,14 +1985,7 @@ export const galleryEntries: GalleryEntry[] = [
                 },
                 pr_notice:
                   "CI failing: go-test failed 3 times (limit 3 per check). Fix it by hand and push, or press Try again to give the agent 3 more attempts.",
-                pr_actions: [
-                  {
-                    kind: "open-pr",
-                    label: "Open on GitHub",
-                    link: "https://github.com/demo/blog/pull/412",
-                  },
-                  { kind: "try-again", label: "Try again" },
-                ],
+                pr_actions: [{ kind: "try-again", label: "Try again" }],
                 pr_activity: [
                   {
                     time: "2026-01-02T14:52:00Z",
@@ -2014,6 +2007,23 @@ export const galleryEntries: GalleryEntry[] = [
                     detail: "Third attempt: guarded the nil case.",
                   },
                   { time: "2026-01-02T14:02:00Z", kind: "good", text: "PR #412 opened as draft" },
+                ],
+              },
+              doneRows,
+            )}
+          />
+        ),
+      },
+      {
+        label: "no PR yet",
+        node: (
+          <EpicPageFrame
+            detail={withRows(
+              {
+                state: "awaiting-pr",
+                pr_actions: [
+                  { kind: "create-pr", label: "Create PR" },
+                  { kind: "attach-pr", label: "Attach PR" },
                 ],
               },
               doneRows,

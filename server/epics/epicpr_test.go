@@ -82,6 +82,9 @@ func TestDecoratePR_WordsActionsAndInfo(t *testing.T) {
 			}
 			d := wire.EpicDetail{State: wire.EpicState(tc.state)}
 			s.decoratePRDetail(&d, root, tc.e)
+			if slices.Contains(kinds(d.PRActions), wire.CardActionOpenPR) {
+				t.Errorf("detail actions = %v, want no open-pr", d.PRActions)
+			}
 			if want := row.PRReason + ". gx tries again on its own."; tc.state == "opening-pr" && d.PRNotice != want {
 				t.Errorf("detail notice = %q, want %q", d.PRNotice, want)
 			}
@@ -110,12 +113,5 @@ func TestDecoratePR_CIFixAttemptCountsFromTryAgainAndShowsConfiguredCap(t *testi
 	s.decoratePRDetail(&d, root, e)
 	if want := "Fixing CI (attempt 1 of 5)"; d.StatusWords != want {
 		t.Errorf("detail words = %q, want %q", d.StatusWords, want)
-	}
-}
-
-func TestDecoratePR_NoCreatePROnAOneOffOrAMergedEpic(t *testing.T) {
-	t.Parallel()
-	if got := prActions(queue.RootRef{Project: "p", Epic: queue.OneOffsEpic}, tickets.Epic{}, wire.EpicListAwaitingPR, "pr", nil); got != nil {
-		t.Errorf("one-off actions = %v", got)
 	}
 }

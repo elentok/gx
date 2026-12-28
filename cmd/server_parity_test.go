@@ -146,6 +146,7 @@ var routeVerbs = map[string]string{
 	"POST /v1/agents/answer":                    "server agents answer",
 	"POST /v1/epics/merge":                      "server epics merge",
 	"POST /v1/epics/create-pr":                  "server epics create-pr",
+	"POST /v1/epics/attach-pr":                  "server epics attach-pr",
 	"POST /v1/epics/try-again":                  "server epics try-again",
 	"POST /v1/epics/mark-merged":                "server epics mark-merged",
 	"POST /v1/epics/stop-opening-pr":            "server epics stop-opening-pr",
