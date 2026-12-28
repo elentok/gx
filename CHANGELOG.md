@@ -1,14 +1,26 @@
 # Changelog
 
-## Unreleased
+## v0.64.1 - 2026-12-28
+
+### Breaking
+
+- Create PR is no longer offered, and is refused, for projects that merge locally, so use Merge there instead.
 
 ### Features
 
-- `gx server epics stop-opening-pr` ends a PR open that keeps failing, so the epic awaits Create PR again.
+- You can now ask any chat for a presentation and get a link to it, using the new `gx-presentation` skill.
+- You can now browse and search presentations on a new Presentations page, and present them in full screen with keys or swipes.
+- You can now stop a PR open that keeps failing, from the epic page or with `gx server epics stop-opening-pr`.
 
 ### Changes
 
+- Create PR now puts the epic first in the queue and opens the draft by itself once the PR text is written.
+- The epic page now shows the PR's three stages (waiting, writing, opening) and says why an open failed.
 - Epics in Awaiting PR that already hold a finished PR text open their draft on the first poll after the update, even with Auto-PR off.
+
+### Fixes
+
+- Cancelling a ticket while its agent is still launching no longer leaves the agent running and marks the ticket done.
 
 ## v0.64.0 - 2026-12-28
 
