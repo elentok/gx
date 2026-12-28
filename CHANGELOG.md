@@ -1,10 +1,28 @@
 # Changelog
 
-## Unreleased
+## v0.64.0 - 2026-12-28
+
+### Breaking
+
+- The `skills.pr-text` setting is retired and can no longer be set, so move your instructions to PR text notes on the Settings page.
+
+### Features
+
+- Chats now show a running skill's steps beside them, `gx-small-task` reports its own, and the new `gx-progress` skill teaches yours to.
+- You can now search and star the links from a chat, using the header button or Leader `u`.
+- You can now write notes that guide PR titles and bodies, for all projects or just one.
+- Claude and Codex agents can now save presentations with `gx presentations`, which checks them and keeps their history in git.
 
 ### Changes
 
-- An old `skills.pr-text` setting is now ignored; use PR text notes instead.
+- A ticket now waits up to 120 minutes, instead of 60, for a background task before it pauses.
+- Mock checks now ignore text that differs only in a time or date, so live ages are no longer asked about in mock reviews.
+- The Questions per epic card on the stats page now shows the maximum instead of p95.
+
+### Fixes
+
+- The question card's Send button no longer stays off when Claude ends a turn with background shells running.
+- Mock repair now compares the whole screen state, so explained differences on unlisted parts no longer reach you as questions.
 
 ## v0.63.1 - 2026-12-27
 
