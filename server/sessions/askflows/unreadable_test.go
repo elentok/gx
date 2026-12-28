@@ -19,21 +19,19 @@ import (
 )
 
 // reportingTo points the follow-ups at target and shortens the block's check.
-func reportingTo(target string, delay time.Duration) func(*server.Config) {
+// It registers project demo before the server starts: a project written later is
+// unknown until the next store scan, and a block reported before it only logs.
+func reportingTo(t *testing.T, target string, delay time.Duration) func(*server.Config) {
 	return func(c *server.Config) {
 		c.Settings.RecoverySettings.FollowUps = target
 		c.BlockReportDelay = delay
-	}
-}
-
-func registerDemo(t *testing.T, h *servertest.Harness) {
-	t.Helper()
-	dir := filepath.Join(h.TicketStore, "demo")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "project.json"), []byte(`{"repo":"/y"}`), 0o644); err != nil {
-		t.Fatal(err)
+		dir := filepath.Join(c.TicketStore, "demo")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "project.json"), []byte(`{"repo":"/y"}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -95,8 +93,7 @@ func (f askFixture) another(t *testing.T) askFixture {
 // Large: dedupe across blocks and sessions needs the real status watcher, ticket store and gx CLI.
 func TestUnreadableBlock_FilesOneDraftPerTitleAndCountsRepeats(t *testing.T) {
 	t.Parallel()
-	f := startAskFixture(t, nil, reportingTo("demo:follow-ups", 300*time.Millisecond))
-	registerDemo(t, f.h)
+	f := startAskFixture(t, nil, reportingTo(t, "demo:follow-ups", 300*time.Millisecond))
 
 	f.block(t, "dialog open", pickerRows("Select model"))
 	body := waitDraft(t, f.h, 1, "- session: "+f.id)
@@ -163,11 +160,10 @@ func cliEnv(t *testing.T, h *servertest.Harness) []string {
 func TestUnreadableBlock_FilesForACodexDialogWithNoCard(t *testing.T) {
 	t.Parallel()
 	f := rigs.StartCodexPromptSessionWith(t, func(c *server.Config) {
-		reportingTo("demo:follow-ups", 300*time.Millisecond)(c)
+		reportingTo(t, "demo:follow-ups", 300*time.Millisecond)(c)
 		// An answer ends the fake's turn, which runs its hooks first.
 		c.PromptGrace = 10 * time.Second
 	})
-	registerDemo(t, f.H)
 	if res := f.Prompt(t, "run it"); res.Refused {
 		t.Fatalf("prompt = %+v", res)
 	}
@@ -190,8 +186,7 @@ func TestUnreadableBlock_ShortBlocksAndAnsweredOnesFileNothing(t *testing.T) {
 		t.Parallel()
 		// Long enough that a loaded machine still ends the block first.
 		const long = 4 * time.Second
-		f := startAskFixture(t, nil, reportingTo("demo:follow-ups", long))
-		registerDemo(t, f.h)
+		f := startAskFixture(t, nil, reportingTo(t, "demo:follow-ups", long))
 		f.block(t, "dialog open", pickerRows("Select model"))
 		f.waitDialog(t, "dialog open")
 		if err := f.esc(); err != nil {
@@ -202,8 +197,7 @@ func TestUnreadableBlock_ShortBlocksAndAnsweredOnesFileNothing(t *testing.T) {
 	})
 	t.Run("a block with a card", func(t *testing.T) {
 		t.Parallel()
-		f := startAskFixture(t, nil, reportingTo("demo:follow-ups", delay))
-		registerDemo(t, f.h)
+		f := startAskFixture(t, nil, reportingTo(t, "demo:follow-ups", delay))
 		f.block(t, "permission prompt", agentfake.BashPermissionDialog("ls"))
 		if card := f.waitCard(t); card.Source != wire.CardSourcePermission {
 			t.Fatalf("card = %+v, want a permission card", card)
@@ -212,8 +206,7 @@ func TestUnreadableBlock_ShortBlocksAndAnsweredOnesFileNothing(t *testing.T) {
 	})
 	t.Run("a released question", func(t *testing.T) {
 		t.Parallel()
-		f := startAskFixture(t, nil, reportingTo("demo:follow-ups", delay))
-		registerDemo(t, f.h)
+		f := startAskFixture(t, nil, reportingTo(t, "demo:follow-ups", delay))
 		f.askLeavingDialog(t)
 		f.waitBlocked(t)
 		if res := f.answer(t, wire.SessionAnswerRequest{Release: true}); res.Refused {
@@ -225,10 +218,9 @@ func TestUnreadableBlock_ShortBlocksAndAnsweredOnesFileNothing(t *testing.T) {
 	t.Run("a Codex turn error", func(t *testing.T) {
 		t.Parallel()
 		f := rigs.StartCodexPromptSessionWith(t, func(c *server.Config) {
-			reportingTo("demo:follow-ups", delay)(c)
+			reportingTo(t, "demo:follow-ups", delay)(c)
 			c.PromptGrace = 10 * time.Second
 		})
-		registerDemo(t, f.H)
 		if res := f.Prompt(t, "run it"); res.Refused {
 			t.Fatalf("prompt = %+v", res)
 		}
@@ -243,8 +235,7 @@ func TestUnreadableBlock_ShortBlocksAndAnsweredOnesFileNothing(t *testing.T) {
 func TestUnreadableBlock_FilesALaterBlockAfterAReleasedQuestionIsAnswered(t *testing.T) {
 	t.Parallel()
 	const delay = 500 * time.Millisecond
-	f := startAskFixture(t, nil, reportingTo("demo:follow-ups", delay))
-	registerDemo(t, f.h)
+	f := startAskFixture(t, nil, reportingTo(t, "demo:follow-ups", delay))
 	out := f.askLeavingDialog(t)
 	f.waitBlocked(t)
 	if res := f.answer(t, wire.SessionAnswerRequest{Release: true}); res.Refused {
@@ -271,7 +262,7 @@ func TestUnreadableBlock_FilesALaterBlockAfterAReleasedQuestionIsAnswered(t *tes
 
 func TestUnreadableBlock_AnUnregisteredTargetOnlyLogs(t *testing.T) {
 	t.Parallel()
-	f := startAskFixture(t, nil, reportingTo("nope:follow-ups", 300*time.Millisecond))
+	f := startAskFixture(t, nil, reportingTo(t, "nope:follow-ups", 300*time.Millisecond))
 	f.block(t, "dialog open", pickerRows("Select model"))
 	testutil.WaitFor(t, 15*time.Second, "the log-only line", func() bool {
 		return strings.Contains(f.h.LogTail(500), "follow-ups project missing, blocked prompt only logged")
