@@ -1,5 +1,6 @@
 import { Box, Text } from "@chakra-ui/react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { attachSvg } from "../../files/attachSvg"
 import { CodeView } from "../../files/CodeView"
 import { renderMermaid } from "../../files/renderMermaid"
 
@@ -51,10 +52,7 @@ export function MermaidDiagram({ source, onSettled }: { source: string; onSettle
 function DoneDiagram({ svg }: { svg: string }) {
   const host = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    // The SVG is rendered by our own Pele renderer, not taken from outside. This insert is not a
-    // sanitiser: DOMParser does not make untrusted markup safe.
-    const doc = new DOMParser().parseFromString(svg, "text/html")
-    host.current?.replaceChildren(...Array.from(doc.body.childNodes))
+    if (host.current) attachSvg(host.current, svg)
   }, [svg])
   return (
     <Box

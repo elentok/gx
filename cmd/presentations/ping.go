@@ -2,6 +2,8 @@ package presentations
 
 import (
 	"context"
+	"net/url"
+	"strings"
 
 	"github.com/elentok/gx/cmd/ticketref"
 )
@@ -17,4 +19,21 @@ func (d Deps) ping() {
 	ctx, cancel := context.WithTimeout(context.Background(), ticketref.PingTimeout)
 	defer cancel()
 	_ = cl.Presentations.Changed(ctx)
+}
+
+// pageLink is the web page of the presentation at "project:name", or the address
+// itself when no server answers or its web UI is off.
+func (d Deps) pageLink(address string) string {
+	cl, err := d.Dial()()
+	if err != nil {
+		return address
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), ticketref.PingTimeout)
+	defer cancel()
+	h, err := cl.Handshake(ctx)
+	if err != nil || h.WebURL == "" {
+		return address
+	}
+	project, name, _ := strings.Cut(address, ":")
+	return strings.TrimRight(h.WebURL, "/") + "/#/presentations/" + project + ":" + url.PathEscape(name)
 }

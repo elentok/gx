@@ -36,6 +36,9 @@ const kindTokens = Object.fromEntries(
   KINDS.map((k) => [k, { fg: { value: kindColors[k].fg }, bg: { value: kindColors[k].bg } }]),
 )
 
+/** The text font by name, for a renderer that takes no theme token (slide diagrams). */
+export const slideFontFamily = "Saira"
+
 export const themeConfig = defineConfig({
   globalCss: {
     "html, body": {
@@ -144,6 +147,8 @@ export const themeConfig = defineConfig({
         hairline: {
           DEFAULT: { value: "#252c36" },
           folded: { value: "#1d232c" },
+          // The dashed edge of a slide part that cannot be shown.
+          note: { value: "#2b333f" },
         },
         text: {
           DEFAULT: { value: "#ffffff" },
@@ -190,7 +195,7 @@ export const themeConfig = defineConfig({
       },
       fonts: {
         condensed: { value: "'Saira Condensed', sans-serif" },
-        text: { value: "'Saira', sans-serif" },
+        text: { value: `'${slideFontFamily}', sans-serif` },
         mono: { value: "ui-monospace, SFMono-Regular, Menlo, monospace" },
       },
       fontSizes: {

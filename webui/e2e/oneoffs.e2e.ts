@@ -1,4 +1,5 @@
-import { epicsButton, expect, nav, test } from "./fixture"
+import { epicsButton, expect, LOADS, nav, test } from "./fixture"
+import { presentationSteps } from "./presentationsSteps"
 
 interface ListJSON {
   total: number
@@ -6,7 +7,12 @@ interface ListJSON {
 
 // Unique facts: the aging sweep, a new one-off arriving through SSE with the loaded rows kept, search reaching an
 // aged-out one-off's Result and opening its read-only page, `back` keeping the search, and no sideways scroll at 390 px.
-test("230. One-offs page journey", async ({ page, start }) => {
+test("230. One-offs and Presentations page journeys", async ({ page, start }) => {
+  await start("presentations", { reloads: 1 })
+  await presentationSteps(page)
+  // The end-of-flow reload check reads only the last fixture's page, so check this one's here.
+  expect(await page.evaluate((key) => sessionStorage.getItem(key), LOADS)).toBe("1")
+
   const fixture = await start("one-offs-page", { shape: "full", reloads: 1 })
   const list = page.locator('[data-mock-part="list"]')
   const rows = list.getByRole("listitem")

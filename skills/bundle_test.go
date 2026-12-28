@@ -155,6 +155,7 @@ var requiredFiles = []string{
 	"gx-prototype/README.md",
 	"gx-prototype/agents/openai.yaml",
 	"gx-pwa/SKILL.md",
+	"gx-presentation/SKILL.md",
 	"gx-wayfinder/SKILL.md",
 	"gx-wayfinder/CHART.md",
 	"gx-wayfinder/LICENSE",
@@ -362,6 +363,7 @@ var wantInvocationPolicy = map[string]bool{
 	"gx-mock-review":                        true,
 	"gx-ui-check":                           false,
 	"gx-playwright-tests":                   false,
+	"gx-presentation":                       false,
 }
 
 func TestSkillMetadataAndInvocationPolicy(t *testing.T) {

@@ -3,6 +3,7 @@ export * from './ops';
 export * from './subagent';
 export * from './initiative';
 export * from './oneofflist';
+export * from './presentationlist';
 export * from './followuplist';
 export * from './ticketwriting';
 export * from './progress';

@@ -99,7 +99,8 @@ for it — e.g. a code-review ticket that needs to spin up follow-up tickets can
 would block. `gx-investigate` likewise carries no flag: a bug report should
 reflexively pull in ralph-loop's log/state inventory without a human having to name the skill.
 `gx-follow-up` carries no flag either: filing a follow-up is a cheap, safe write that a person often
-asks for in passing, and other skills must be able to call it.
+asks for in passing, and other skills must be able to call it. `gx-presentation` carries no flag
+too: a person asks any chat for slides in plain words.
 
 The vendored skills keep their upstream policy. `gx-wayfinder`, `gx-to-spec` and
 `gx-thermo-nuclear-code-quality-review` set `disable-model-invocation: true`, as upstream does: a
@@ -256,6 +257,8 @@ skills/
     SKILL.md
     agents/openai.yaml
   gx-follow-up/
+    SKILL.md
+  gx-presentation/
     SKILL.md
   gx-grilling/            — vendored; each vendored directory also has LICENSE and README.md
     SKILL.md

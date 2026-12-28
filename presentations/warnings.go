@@ -1,8 +1,11 @@
 package presentations
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
+
+	wirelist "github.com/elentok/gx/server/wire/presentationlist"
 )
 
 // maxWords is how many words a slide holds before it is crowded.
@@ -15,7 +18,7 @@ func (p *Presentation) Warnings() []string {
 		warn := func(format string, args ...any) {
 			out = append(out, fmt.Sprintf("slide %d: ", i+1)+fmt.Sprintf(format, args...))
 		}
-		if n := s.words(); n > maxWords {
+		if n := len(s.words()); n > maxWords {
 			warn("%d words, more than %d", n, maxWords)
 		}
 		if len(s.Columns) < 2 {
@@ -35,9 +38,24 @@ func (p *Presentation) Warnings() []string {
 	return out
 }
 
-// words counts the words of the text a slide shows; a diagram's source and an
+// Words are the words of a slide as it is read for a person, the same ones the
+// word warning counts.
+func Words(shown wirelist.PresentationSlide) []string {
+	// The wire form has the file's JSON names, so one walk serves both forms.
+	var s Slide
+	data, err := json.Marshal(shown)
+	if err == nil {
+		err = json.Unmarshal(data, &s)
+	}
+	if err != nil {
+		return nil
+	}
+	return s.words()
+}
+
+// words are the words of the text a slide shows; a diagram's source and an
 // image's alt are not shown as text.
-func (s Slide) words() int {
+func (s Slide) words() []string {
 	texts := []string{s.Title, s.Subtitle}
 	for _, column := range s.Columns {
 		for _, c := range column {
@@ -52,5 +70,5 @@ func (s Slide) words() int {
 			}
 		}
 	}
-	return len(strings.Fields(strings.Join(texts, " ")))
+	return strings.Fields(strings.Join(texts, " "))
 }

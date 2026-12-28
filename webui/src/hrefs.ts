@@ -53,6 +53,11 @@ export const BACKLOG_HREF = "#/backlog"
 
 export const ONE_OFFS_HREF = "#/one-offs"
 
+export const PRESENTATIONS_HREF = "#/presentations"
+
+export const presentationHref = (address: string) =>
+  `${PRESENTATIONS_HREF}/${encodeURIComponent(address)}`
+
 /** The Follow-ups page; `?project=` narrows it to one project. */
 export const FOLLOW_UPS_HREF = "#/follow-ups"
 

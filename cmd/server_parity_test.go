@@ -108,6 +108,8 @@ var routeVerbs = map[string]string{
 	"POST /v1/queue/add":                        "server queue add",
 	"POST /v1/oneoff":                           "server one-off",
 	"POST /v1/presentations/changed":            "server presentations changed",
+	"GET /v1/presentations":                     "server presentations list",
+	"GET /v1/presentations/show":                "server presentations show",
 	"POST /v1/queue/remove":                     "server queue remove",
 	"POST /v1/queue/move":                       "server queue move",
 	"POST /v1/queue/replace":                    "server queue replace",

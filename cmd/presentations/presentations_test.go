@@ -3,6 +3,7 @@ package presentations
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/server/imagestore"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/transcript"
 )
@@ -109,6 +111,60 @@ func runWith(t *testing.T, cwd string, dial func() (*apiclient.Client, error), a
 	}
 	err = cmdtest.Run(t, env, append([]string{"presentations"}, args...), New(Deps{Env: env}))
 	return out.String(), errOut.String(), err
+}
+
+// handshakeServer is a running server whose web UI is at webURL, "" for off.
+func handshakeServer(t *testing.T, webURL string) func() (*apiclient.Client, error) {
+	t.Helper()
+	sock := filepath.Join(cmdtest.ShortTempDir(t), "a.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/handshake", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(wire.Handshake{APIVersion: wire.APIVersion, WebURL: webURL})
+	})
+	srv := &http.Server{Handler: mux}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return func() (*apiclient.Client, error) { return apiclient.New(sock), nil }
+}
+
+func TestCreateAndSave_PrintThePageLinkOrTheAddress(t *testing.T) {
+	const address = "mine:my deck #1"
+	down := func(t *testing.T) func() (*apiclient.Client, error) {
+		sock := filepath.Join(cmdtest.ShortTempDir(t), "none.sock")
+		return func() (*apiclient.Client, error) { return apiclient.New(sock), nil }
+	}
+	tests := []struct {
+		name string
+		dial func(*testing.T) func() (*apiclient.Client, error)
+		want string
+	}{
+		{"web on", func(t *testing.T) func() (*apiclient.Client, error) {
+			return handshakeServer(t, "http://gx.test:1234/")
+		}, "http://gx.test:1234/#/presentations/mine:my%20deck%20%231\n"},
+		{"web off", func(t *testing.T) func() (*apiclient.Client, error) { return handshakeServer(t, "") }, address + "\n"},
+		{"server down", down, address + "\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := setup(t)
+			dial := tt.dial(t)
+
+			out, _, err := runWith(t, f.repo, dial, "create", address, f.input)
+			if err != nil || out != tt.want {
+				t.Errorf("create = %q, %v; want %q", out, err, tt.want)
+			}
+
+			base := fmt.Sprintf("%x", sha256.Sum256([]byte(readFile(t, f.slidesPath("my deck #1")))))
+			out, _, err = runWith(t, f.repo, dial, "save", address, f.input, "--base", base)
+			if err != nil || out != tt.want {
+				t.Errorf("save = %q, %v; want %q", out, err, tt.want)
+			}
+		})
+	}
 }
 
 func revisionLine(content string) string {
@@ -360,6 +416,22 @@ func TestList_PrintsAddressAndTitle(t *testing.T) {
 	out, _, err := run(t, f.repo, "list")
 
 	const want = "mine:demo\t(unreadable)\nmine:other\tTwo lines\n"
+	if err != nil || out != want {
+		t.Errorf("list = %q, %v; want %q", out, err, want)
+	}
+}
+
+func TestList_PrintsTheFolderNameForAFileWithNoTitle(t *testing.T) {
+	f := setup(t)
+	if _, _, err := run(t, f.repo, "create", "mine:demo", f.input); err != nil {
+		t.Fatal(err)
+	}
+	// Only a hand edit can drop the title, as create and save refuse that.
+	writeFile(t, f.slidesPath("demo"), `{"version":1,"slides":[{"layout":"opening","title":"Hi"}]}`)
+
+	out, _, err := run(t, f.repo, "list")
+
+	const want = "mine:demo\tdemo\n"
 	if err != nil || out != want {
 		t.Errorf("list = %q, %v; want %q", out, err, want)
 	}

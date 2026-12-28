@@ -83,7 +83,7 @@ func newSave(d Deps) *cobra.Command {
 				return err
 			}
 			d.ping()
-			return report(c, address, warnings)
+			return d.report(c, address, warnings)
 		},
 	}
 	cmd.Flags().StringVar(&base, "base", "", "revision that `show` printed for the version you changed")
@@ -124,14 +124,14 @@ func newList(d Deps) *cobra.Command {
 	}
 }
 
-// report prints what a write did: each warning on stderr, then the address.
-func report(c *cobra.Command, address string, warnings []string) error {
+// report prints what a write did: each warning on stderr, then the page link.
+func (d Deps) report(c *cobra.Command, address string, warnings []string) error {
 	for _, w := range warnings {
 		if _, err := fmt.Fprintln(c.ErrOrStderr(), "warning: "+w); err != nil {
 			return err
 		}
 	}
-	_, err := fmt.Fprintln(c.OutOrStdout(), address)
+	_, err := fmt.Fprintln(c.OutOrStdout(), d.pageLink(address))
 	return err
 }
 
@@ -164,7 +164,7 @@ func newCreate(d Deps) *cobra.Command {
 				return err
 			}
 			d.ping()
-			return report(c, address, warnings)
+			return d.report(c, address, warnings)
 		},
 	}
 }

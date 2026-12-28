@@ -1511,6 +1511,8 @@ test("every page route pattern has one of the 27 route names", () => {
       "map",
       "mock-review",
       "one-offs",
+      "presentation",
+      "presentations",
       "projects",
       "schedule",
       "schedules",

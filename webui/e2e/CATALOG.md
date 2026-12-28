@@ -499,6 +499,15 @@ Each item gives the route, its page and the page's main labels.
   - one row per one-off, a parent with its child rows below;
   - "Show 50 more" button when there are more rows;
   - opened from the Epics menu item "One-offs"
+- `/presentations`: Presentations (`?search=`)
+  - heading "Presentations", "Filter presentations" searchbox;
+  - one card link per presentation, "Show 50 more" button when there are more;
+  - "No presentations match." with "Clear filter", or "No presentations yet.";
+  - opened from the Epics menu item "Presentations", under "One-offs"
+- `/presentations/*`: Presentation (the splat is `<project>:<name>`, `?n=` is the slide)
+  - heading = the presentation's title, a "Presentations" link;
+  - "Previous slide (left or h)", "Next slide (right or l)" and "Full screen" or "Exit full screen" buttons;
+  - a "3 / 11" counter; `data-mock-part="slide-<number>"` on the shown slide (not in full screen)
 - `/projects`: Projects
   - heading "Projects"; "Add project" button; rows with name, path and a "checks missing" mark (opens the checks
     dialog); the dialog "Add project" has the fields "Folder" and "Label" and a "Folders" list; opened from the
@@ -592,9 +601,13 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 
 ### `oneoffs.e2e.ts`
 
-- **230. One-offs page journey**
-  - (scenario `one-offs-page`, declares one reload): from the Epics menu, the six statuses, second lines, day labels,
-    a "scheduled" row, an indented child and the header total; "Show 50 more" then matches `gx server one-offs`;
+- **230. One-offs and Presentations page journeys**
+  - first, from `presentationsSteps.ts` (scenario `presentations`, one reload): from the Epics menu, filters the list
+    and opens "How gx builds an epic"; `l`, `h` and the arrows move the counter and `?n=`, which a reload keeps;
+  - the full slide keeps its text above the footer, with smaller content than other slides and the same title size;
+  - full screen hides its buttons when idle, and Escape leaves it;
+  - then (scenario `one-offs-page`, declares one reload): from the Epics menu, the six statuses, second lines, day
+    labels, a "scheduled" row, an indented child and the header total; "Show 50 more" then matches `gx server one-offs`;
   - a `gx server one-off` adds a row while the extra rows stay, and the Running duration moves;
   - a different-case search for a Result word finds an aged-out one-off, whose ticket page has its Runs and no write
     action; Back keeps the search;

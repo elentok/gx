@@ -153,6 +153,7 @@ function EpicsMenu({ needsYou, workspace }: { needsYou: number; workspace?: stri
         { value: "archive", label: "Archive", onSelect: go("/archive") },
         { value: "backlog", label: "Backlog", onSelect: go("/backlog") },
         { value: "one-offs", label: "One-offs", onSelect: go("/one-offs") },
+        { value: "presentations", label: "Presentations", onSelect: go("/presentations") },
         { value: "initiatives", label: "Initiatives", onSelect: go("/initiatives") },
         { value: "projects", label: "Projects", onSelect: go("/projects") },
         { kind: "separator" },

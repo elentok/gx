@@ -103,6 +103,7 @@ const READY_WIRING: Record<
   "/cleanup": "useFetched",
   "/backlog": "useFetched",
   "/one-offs": "useFetched",
+  "/presentations/:address": "useFetched",
   "/follow-ups": "useFetched",
   "/projects": "useFetched",
   "/initiatives": "useFetched",
@@ -132,6 +133,7 @@ const READY_WIRING: Record<
   "/e/:address/mock-review": "useFetched",
   "/e/*": "useDetailReady",
   "/diff": "useReadyWhen",
+  "/presentations": "useFetched",
 }
 
 test("a detail ends the span once: cache first, then the network answer adds nothing", () => {

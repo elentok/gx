@@ -302,6 +302,20 @@ const rows: Row[] = [
     marker: "No epics yet.",
   },
   {
+    name: "presentation loading",
+    pattern: "/presentations/:address",
+    path: "/presentations/gx:deck",
+    fetchers: { presentation: never },
+    marker: "Loading presentation",
+  },
+  {
+    name: "presentations ready",
+    pattern: "/presentations",
+    path: "/presentations",
+    fetchers: { presentations: async () => ({ presentations: [], total: 0 }) },
+    marker: "0 presentations",
+  },
+  {
     name: "one-offs loading",
     pattern: "/one-offs",
     path: "/one-offs",

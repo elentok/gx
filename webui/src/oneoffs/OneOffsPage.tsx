@@ -1,14 +1,7 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
-import { useRef, useState } from "react"
-import { useNavigationType, useSearchParams } from "react-router"
+import { useSearchParams } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
-import {
-  DefaultLimit,
-  type OneOffList,
-  type OneOffListRow,
-  type OneOffListStatus,
-} from "../generated/oneofflist"
-import { useOnChange } from "../hooks"
+import { DefaultLimit, type OneOffListRow, type OneOffListStatus } from "../generated/oneofflist"
 import { ticketHref } from "../hrefs"
 import { DetailPage } from "../page/DetailPage"
 import { PageHeader } from "../page/PageHeader"
@@ -20,8 +13,9 @@ import { MultiFilter } from "../ui/multi-filter/MultiFilter"
 import { STATUS_LABELS, StatusIcon, type StatusKind } from "../ui/status-icon/StatusIcon"
 import { TextBox } from "../ui/text-box/TextBox"
 import type { Tone } from "../ui/tone"
-import { useFetched } from "../useFetched"
+import { useCappedList } from "../useCappedList"
 import { useFetchedReady } from "../useReady"
+import { useSearchBox } from "../useSearchBox"
 import { useWide } from "../useWide"
 import { fetchOneOffs, joinDot, timeLine, type FetchOneOffs } from "./oneoffs"
 
@@ -94,37 +88,20 @@ export function OneOffsPage({ fetchList = fetchOneOffs }: { fetchList?: FetchOne
     [...params].filter(([key]) => QUERY_KEYS.includes(key)),
   ).toString()
   const search = params.get("search") ?? ""
-  // The router applies a URL change in a transition, which would move the caret of a box bound to it.
-  // This page only replaces the URL, and such a write can land after the next key press, so the box
-  // takes the URL's text only from Back, Forward or a link.
-  const [typed, setTyped] = useState(search)
-  const navigation = useNavigationType()
-  useOnChange(search, () => void (navigation !== "REPLACE" && setTyped(search)))
-  // The row count "Show more" asked for; it outlives a refetch that overtakes that request.
-  const asked = useRef({ query, rows: 0 })
-  const { data, failed, source, retry } = useFetched(
+  const [typed, setTyped] = useSearchBox(search)
+  // The header and the filter options show `answer`, so they stay while the next query loads.
+  const { data, answer, failed, source, retry, showMore } = useCappedList(
     "one-offs",
-    // Runs after render, so `data` is what is on screen, the cached copy included.
-    (): Promise<OneOffList> => {
-      if (asked.current.query !== query) asked.current = { query, rows: 0 }
-      const onScreen = data?.one_offs.length ?? 0
-      return fetchList(Math.max(DefaultLimit, asked.current.rows, onScreen), query)
-    },
+    query,
+    DefaultLimit,
+    fetchList,
+    (list) => list.one_offs,
     conn,
-    { id: query },
   )
   useFetchedReady({ failed, source }, data?.total === 0)
   const rows = data?.one_offs ?? []
   const loaded = new Set(rows.map((r) => r.address))
   const now = Date.now()
-  // The header and the filter options keep the last answer while the next query loads.
-  const [answer, setAnswer] = useState(data)
-  if (data && data !== answer) setAnswer(data)
-
-  const showMore = () => {
-    asked.current = { query, rows: rows.length + DefaultLimit }
-    retry()
-  }
 
   const replaceParam = (key: string, values: string[]) => {
     const next = new URLSearchParams(params)

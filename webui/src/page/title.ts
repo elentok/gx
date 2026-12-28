@@ -15,7 +15,14 @@ export type PageTitle =
       name?: never
     }
   | {
-      kind: "Epics" | "Diff" | "Chat draft" | "Design draft" | "Settings" | "Scheduled prompts"
+      kind:
+        | "Epics"
+        | "Diff"
+        | "Chat draft"
+        | "Design draft"
+        | "Settings"
+        | "Scheduled prompts"
+        | "Presentations"
       name?: string
     }
   | {

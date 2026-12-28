@@ -24,7 +24,7 @@ const run = promisify(execFile)
 // Every document load of the page adds one to this sessionStorage count, which survives a reload
 // where a window property would not. A test ends with a failure when it counted more reloads than
 // `reloads` allowed (none by default).
-const LOADS = "__gxE2eLoads"
+export const LOADS = "__gxE2eLoads"
 const countedPages = new WeakSet<Page>()
 
 const TOTP_PERIOD_S = 30

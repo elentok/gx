@@ -7,6 +7,7 @@ packages:
       export * from './subagent';
       export * from './initiative';
       export * from './oneofflist';
+      export * from './presentationlist';
       export * from './followuplist';
       export * from './ticketwriting';
       export * from './progress';
@@ -210,6 +211,13 @@ packages:
     output_path: "webui/src/generated/followuplist.ts"
     include_files:
       - followuplist.go
+    type_mappings:
+      time.Time: "string"
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/presentationlist"
+    output_path: "webui/src/generated/presentationlist.ts"
+    include_files:
+      - presentationlist.go
     type_mappings:
       time.Time: "string"
     enum_style: "union"

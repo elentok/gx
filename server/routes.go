@@ -2,6 +2,7 @@ package server
 
 import (
 	"crypto/x509"
+	"log/slog"
 	"net/http"
 	"slices"
 
@@ -122,7 +123,7 @@ var assembleRoutes = func(s *Server) []wire.Route {
 		oneofflist.Routes(func() *oneofflist.Lister {
 			return &oneofflist.Lister{ProjectCache: s.idx.ProjectCache(), Projects: s.projects, Prompts: s.epics, Log: s.log}
 		}),
-		presentationlist.Routes(func() error { return s.settings.FlushDocsCommits() }),
+		presentationlist.Routes(func() error { return s.settings.FlushDocsCommits() }, func() (string, []string) { return s.cfg.TicketStore, s.cfg.Env }, func() *slog.Logger { return s.log }),
 		followuplist.Routes(func() *followuplist.Lister { return followUpLister(s) }),
 		designs.Routes(func() *designs.Designs { return s.designs }),
 		chatdrafts.Routes(func() *chatdrafts.ChatDrafts { return s.chatDrafts }),

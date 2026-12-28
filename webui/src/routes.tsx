@@ -51,6 +51,7 @@ import type { FetchBacklog, PostFinishMove, PostStartDesign } from "./backlog/ba
 import type { PostFollowUp } from "./followups/followUpWrites"
 import type { FetchFollowUps } from "./followups/followups"
 import type { FetchOneOffs } from "./oneoffs/oneoffs"
+import type { FetchPresentation, FetchPresentations } from "./presentations/presentations"
 import type { FetchProjects } from "./projects/projects"
 import type { FetchInitiative, FetchInitiatives } from "./initiatives/initiatives"
 import { EpicsPage } from "./epics/EpicsPage"
@@ -99,6 +100,16 @@ const BacklogPage = lazy(() =>
 const MockReviewPage = lazy(() =>
   import("./mock-review/MockReviewPage").then(({ MockReviewPage }) => ({
     default: MockReviewPage,
+  })),
+)
+const PresentationPage = lazy(() =>
+  import("./presentations/PresentationPage").then(({ PresentationPage }) => ({
+    default: PresentationPage,
+  })),
+)
+const PresentationsPage = lazy(() =>
+  import("./presentations/PresentationsPage").then(({ PresentationsPage }) => ({
+    default: PresentationsPage,
   })),
 )
 const OneOffsPage = lazy(() =>
@@ -312,6 +323,8 @@ export interface RouteFetchers {
   archived?: FetchArchived
   backlog?: FetchBacklog
   oneOffs?: FetchOneOffs
+  presentation?: FetchPresentation
+  presentations?: FetchPresentations
   followUps?: FetchFollowUps
   answerFollowUp?: PostFollowUp
   retryFollowUp?: PostFollowUp
@@ -465,6 +478,14 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
       ),
     },
     { path: "/one-offs", element: <OneOffsPage fetchList={fetchers.oneOffs} /> },
+    {
+      path: "/presentations",
+      element: <PresentationsPage fetchList={fetchers.presentations} />,
+    },
+    {
+      path: "/presentations/:address",
+      element: <PresentationPage fetchPresentation={fetchers.presentation} />,
+    },
     {
       path: "/follow-ups",
       element: (

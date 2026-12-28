@@ -1,11 +1,10 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
-import { useRef, useState, type ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
 import {
   FollowUpDefaultLimit,
   FollowUpUrgentByAgent,
-  type FollowUpList,
   type FollowUpResult,
   type FollowUpRow,
 } from "../generated/followuplist"
@@ -22,7 +21,7 @@ import { Question } from "../ui/question-sheet/Question"
 import type { Answer, QuestionCard } from "../ui/question-sheet/round"
 import { TextBox } from "../ui/text-box/TextBox"
 import type { Tone } from "../ui/tone"
-import { useFetched } from "../useFetched"
+import { useCappedList } from "../useCappedList"
 import { useFetchedReady } from "../useReady"
 import { useWide } from "../useWide"
 import { refusalText, useWrite } from "../useWrite"
@@ -524,18 +523,13 @@ export function FollowUpsPage({
   const search = new URLSearchParams(projects.map((p) => [PROJECT, p]))
   if (text) search.set(TEXT, text)
   const query = search.toString()
-  // The result count "Show 50 more" asked for; it outlives a refetch that overtakes that request.
-  const asked = useRef({ query, results: 0 })
-  const { data, failed, source, retry } = useFetched(
+  const { data, failed, source, retry, showMore } = useCappedList(
     "follow-ups",
-    // Runs after render, so `data` is what is on screen, the cached copy included.
-    (): Promise<FollowUpList> => {
-      if (asked.current.query !== query) asked.current = { query, results: 0 }
-      const onScreen = data?.results.length ?? 0
-      return fetchList(Math.max(FollowUpDefaultLimit, asked.current.results, onScreen), query)
-    },
+    query,
+    FollowUpDefaultLimit,
+    fetchList,
+    (list) => list.results,
     conn,
-    { id: query },
   )
   // The header and the filter options keep the last answer while the next query loads.
   const latest = data && { data, query, text, projects: projects.join() }
@@ -550,10 +544,6 @@ export function FollowUpsPage({
   useFetchedReady({ failed, source }, items.length === 0)
   const now = Date.now()
 
-  const showMore = () => {
-    asked.current = { query, results: (data?.results.length ?? 0) + FollowUpDefaultLimit }
-    retry()
-  }
   const replaceParam = (key: string, values: string[]) => {
     const next = new URLSearchParams(params)
     next.delete(key)
