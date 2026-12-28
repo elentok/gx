@@ -200,6 +200,9 @@ func TestStartSessionHolderAs_RecordsTheAddDirsOfEachLaunch(t *testing.T) {
 	}
 }
 
+// Every Claude chat reports each conversation start, so no source matcher.
+const sessionStartSettings = `{"hooks":{"SessionStart":[{"hooks":[{"command":"gx agent session-start","timeout":10,"type":"command"}]}]}}`
+
 func TestLaunchArgs(t *testing.T) {
 	t.Parallel()
 	claudeArgs := []string{"--verbose"}
@@ -246,6 +249,9 @@ func TestLaunchArgs(t *testing.T) {
 		if tc.meta.Harness == "claude" && tc.meta.Flow == "" {
 			want = append(slices.Clone(want), harness.ClaudeAskHookArgs()...)
 		}
+		if tc.meta.Harness == "claude" {
+			want = append(slices.Clone(want), "--settings", sessionStartSettings)
+		}
 		if tc.meta.Harness == "claude" && !slices.Contains(tc.claudeArgs, "--append-system-prompt") {
 			want = append(slices.Clone(want), "--append-system-prompt-file", testFilesPrompt)
 		}
@@ -282,7 +288,7 @@ func TestLaunchArgs_HandSwitchWinsOverConfiguredFlags(t *testing.T) {
 		{"without the flag a configured flag wins", Meta{Harness: "claude", Model: "opus", Effort: "high"}, []string{"--model", "x"}, []string{"--model", "x", "--effort", "high"}},
 	} {
 		want := append(slices.Clone(tc.want), harness.ClaudeAskHookArgs()...)
-		want = append(want, "--append-system-prompt-file", testFilesPrompt)
+		want = append(want, "--settings", sessionStartSettings, "--append-system-prompt-file", testFilesPrompt)
 		if got := launchArgs(&tc.meta, tc.claudeArgs, nil, testFilesPrompt, false); !slices.Equal(got, want) {
 			t.Errorf("%s: args = %v, want %v", tc.name, got, want)
 		}

@@ -13,4 +13,5 @@ export const chatOf = (messages: SessionChatMessage[]): SessionChatResponse => (
   conversation_id: "c1",
   messages,
   questions: [],
+  links: [],
 })

@@ -410,7 +410,10 @@ func (f *fixture) openDesign(ctx context.Context, sc scenario, addr string) erro
 		// The fixture sends another prompt, so wait for the opening reply and the fake's turn end.
 		err = seeder.waitTurn(id, "idle after its opening Grilling round", true, idleWithGrillingRound)
 	} else {
-		err = seeder.waitFor(id, "past its opening turn", func(si wire.SessionInfo, _ wire.SessionChatResponse) bool {
+		// Idle shows before the opening prompt is sent. A seed appends to the transcript, so it
+		// also needs the turn's reply; a held turn never ends.
+		endsTurn := sc.DesignSeeds[addr] != nil && !sc.DesignHold
+		err = seeder.waitTurn(id, "past its opening turn", endsTurn, func(si wire.SessionInfo, _ wire.SessionChatResponse) bool {
 			return si.Status.State != wire.SessionStarting && (sc.DesignHold || si.Status.State != wire.SessionWorking)
 		})
 	}

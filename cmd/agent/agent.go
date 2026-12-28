@@ -67,7 +67,7 @@ func New(d Deps) *cobra.Command {
 		Use:   "agent",
 		Short: "agent-neutral inspection of the running coding-agent session",
 	}
-	cmd.AddCommand(newAgentContextWindowCmd(d), newAgentActionableCmd(d), newAgentLinkCmd(d), newAgentTranscriptCmd(d), newAgentStepCmd(d), newAgentGuardBashCmd(), newAgentGuardQuestionCmd(), newAgentPermissionRequestCmd(), newAgentAskQuestionCmd(d), newAgentModelCmd(d), newAgentContextNoteCmd(d))
+	cmd.AddCommand(newAgentContextWindowCmd(d), newAgentActionableCmd(d), newAgentLinkCmd(d), newAgentTranscriptCmd(d), newAgentStepCmd(d), newAgentProgressCmd(d), newAgentSessionStartCmd(d, sessionStartTimeout), newAgentGuardBashCmd(), newAgentGuardQuestionCmd(), newAgentPermissionRequestCmd(), newAgentAskQuestionCmd(d), newAgentModelCmd(d), newAgentContextNoteCmd(d))
 	return cmd
 }
 

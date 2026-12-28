@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/server/sessions/chat/filecache"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/chatlink"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/tickets/ticketlog"
 	"github.com/elentok/gx/transcript"
@@ -35,7 +36,9 @@ type Meta struct {
 	FixOf                                             string
 	// RunTicket is the ticket a Queue agent works on. It is not Ticket: that
 	// would make the chat read the agent as a design step.
-	RunTicket      string
+	RunTicket string
+	// PlainChat says the session is a Chat session, the only kind with links.
+	PlainChat      bool
 	Flow           FlowRef
 	Model, Effort  string
 	Status         wire.SessionStatus
@@ -45,6 +48,8 @@ type Meta struct {
 	RunStartedAt time.Time
 	// AddDirs is the --add-dir values the running Claude got.
 	AddDirs []string
+	// LinkStars are the starred links, newest star first.
+	LinkStars []chatlink.Link
 }
 
 // Source is what the chat needs from the sessions that own the metas.

@@ -20,6 +20,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	loginwire "github.com/elentok/gx/server/wire/claudelogin"
 	"github.com/elentok/gx/server/wire/ops"
+	startwire "github.com/elentok/gx/server/wire/startdesign"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/claudefake"
 	"github.com/elentok/gx/tickets"
@@ -75,7 +76,7 @@ func TestClaudeStartRefusal(t *testing.T) {
 			}
 			check("web create", web, nil)
 
-			res, err = f.H.Client.Sessions.StartDesign(f.Ctx, wire.StartDesignRequest{Project: "proj", Backlog: "later-backlog"})
+			res, err = f.H.Client.Sessions.StartDesign(f.Ctx, startwire.StartDesignRequest{Project: "proj", Backlog: "later-backlog"})
 			check("start design", res, err)
 
 			fix, err := f.H.Client.Sessions.FixAgent(f.Ctx, wire.FixAgentRequest{Address: "proj:loop/01"})

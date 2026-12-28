@@ -408,16 +408,14 @@ type Scenario struct {
 	// EpicDiffShaped marks the epic-diff scenario, whose whole content comes
 	// from the --shape value (EpicDiffScenario).
 	EpicDiffShaped bool
-	// EpicWaitingShaped marks the epic-waiting scenario, whose whole content comes
-	// from the --shape value (epicwaiting.Scenario).
+	// EpicWaitingShaped does the same for epicwaiting.Scenario.
 	EpicWaitingShaped bool
-	// SlicePagesShaped does the same for slicepages.Scenario.
-	SlicePagesShaped bool
-	// BgProgressShaped marks the bg-progress scenario, whose whole content comes
-	// from the --shape value (BgProgressScenario).
+	// SlicePagesShaped and ChatProgressShaped do the same for their packages.
+	SlicePagesShaped   bool
+	ChatProgressShaped bool
+	// BgProgressShaped does the same for BgProgressScenario.
 	BgProgressShaped bool
-	// SubagentsShaped marks the subagents scenario, whose whole content comes from
-	// the --shape value (SubagentsScenario).
+	// SubagentsShaped does the same for SubagentsScenario.
 	SubagentsShaped bool
 	// OptionPreviewShaped marks the option-preview scenario, whose whole content
 	// comes from the --shape value (catalog.OptionPreviewScenario).
@@ -560,6 +558,8 @@ type SessionSpec struct {
 	// files; BgTasks is the task count the chat read must then show.
 	BgSeed  func(now time.Time, p bgtx.Paths) bgtx.Seed
 	BgTasks int
+	// Gx are gx commands run as the settled session; "$GX_…" session env in an argument is its id.
+	Gx [][]string
 }
 
 // DeliverStep is one send that ends in a delivery card: Action is the agentfake

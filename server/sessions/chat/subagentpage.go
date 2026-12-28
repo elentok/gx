@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/chatreader"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/chatlink"
 	"github.com/elentok/gx/server/wire/subagent"
 	"github.com/elentok/gx/transcript"
 )
@@ -145,6 +146,7 @@ func pageResponse(meta Meta, head *subagent.SessionSubagent, snap Snapshot) wire
 	out := wire.SessionChatResponse{
 		ConversationID: meta.ConversationID, Questions: []wire.QuestionCard{},
 		Messages: snap.Msgs, Truncated: snap.Truncated, Subagent: head,
+		Links: []chatlink.Link{}, // a subagent's addresses are not the chat's
 	}
 	if head.Status == subagent.SubagentStatusRunning {
 		out.Current, out.Others = currentCalls(snap.InFlight, meta.Dir)

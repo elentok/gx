@@ -5,6 +5,7 @@ export * from './initiative';
 export * from './oneofflist';
 export * from './followuplist';
 export * from './ticketwriting';
+export * from './progress';
 export * from './statsdesigns';
 export * from './statsspend';
 export * from './spendlimit';
@@ -18,6 +19,9 @@ export * from './rebaseprogress';
 export * from './claudeusage';
 export * from './costwire';
 export * from './mentalhealth';
+export * from './startdesign';
+export * from './chatlink';
+import type { Link } from './chatlink';
 import type { StatsMentalHealth } from './mentalhealth';
 import type { Breakdown } from './costwire';
 import type { EpicSlice, Retro, SliceMembership } from './epicslice';
@@ -27,6 +31,7 @@ import type { ViewDiff } from './diffwire';
 import type { MigrationFailure, MigrationProgress } from './migrationstate';
 import type { SessionSubagent } from './subagent';
 import type { TicketWriting } from './ticketwriting';
+import type { ProgressList } from './progress';
 import type { StatsDesigns } from './statsdesigns';
 import type { SpendLimit, StatsSpend } from './spendlimit';
 import type { ClaudeLogin, LoginHold } from './claudelogin';
@@ -2629,6 +2634,7 @@ export const ReasonSessionNameTaken = "name-taken";
 export const ReasonSessionQueue = "queue-session";
 export const ReasonSessionNotPlain = "not-plain-session";
 export const ReasonSessionNotWorktree = "not-a-worktree";
+export const ReasonSessionNoLink = "link-not-listed";
 /**
  * ReasonSessionFirstPromptPending refuses Send next while gx still holds the first prompt.
  */
@@ -2660,7 +2666,7 @@ export const ReasonSessionWorktreeExists = "worktree-exists";
 /**
  * Refusal reasons of the interactive-session writes.
  */
-export type ReasonSession = typeof ReasonSessionBadRequest | typeof ReasonSessionUnknownHarness | typeof ReasonSessionHarnessMissing | typeof ReasonSessionUnknown | typeof ReasonSessionLive | typeof ReasonSessionNotLive | typeof ReasonSessionNotIdle | typeof ReasonSessionNoAction | typeof ReasonSessionDirGone | typeof ReasonSessionNoResume | typeof ReasonSessionNotDesign | typeof ReasonSessionNameTaken | typeof ReasonSessionQueue | typeof ReasonSessionNotPlain | typeof ReasonSessionNotWorktree | typeof ReasonSessionFirstPromptPending | typeof ReasonSessionNextSlash | typeof ReasonSessionNotDeliveryCard | typeof ReasonSessionNoCard | typeof ReasonSessionBadName | typeof ReasonSessionCodexV1 | typeof ReasonSessionWorktreeExists;
+export type ReasonSession = typeof ReasonSessionBadRequest | typeof ReasonSessionUnknownHarness | typeof ReasonSessionHarnessMissing | typeof ReasonSessionUnknown | typeof ReasonSessionLive | typeof ReasonSessionNotLive | typeof ReasonSessionNotIdle | typeof ReasonSessionNoAction | typeof ReasonSessionDirGone | typeof ReasonSessionNoResume | typeof ReasonSessionNotDesign | typeof ReasonSessionNameTaken | typeof ReasonSessionQueue | typeof ReasonSessionNotPlain | typeof ReasonSessionNotWorktree | typeof ReasonSessionNoLink | typeof ReasonSessionFirstPromptPending | typeof ReasonSessionNextSlash | typeof ReasonSessionNotDeliveryCard | typeof ReasonSessionNoCard | typeof ReasonSessionBadName | typeof ReasonSessionCodexV1 | typeof ReasonSessionWorktreeExists;
 export const CodexRoleWorker = "worker";
 export const CodexRoleDesign = "design";
 /**
@@ -2808,8 +2814,7 @@ export interface SessionChatResponse {
   unsupported?: boolean;
   truncated?: boolean;
   /**
-   * Questions lists the Question cards the session shows, live blocker first;
-   * never null.
+   * Questions lists the Question cards shown, live blocker first; never null.
    */
   questions: QuestionCard[];
   next?: SessionNext;
@@ -2818,11 +2823,11 @@ export interface SessionChatResponse {
    */
   tasks?: SessionTask[];
   /**
-   * Current is the newest tool call in flight and Others the older ones,
-   * newest first; both are absent when nothing is in flight.
+   * Current is the newest call in flight, Others the older ones, newest first.
    */
   current?: SessionInFlightTool;
   others?: SessionInFlightTool[];
+  links: Link[]; // newest mention first; never null
   /**
    * Failure is the session's, as on its SessionInfo.
    */
@@ -3537,6 +3542,10 @@ export interface SessionInfo {
   reported_step?: string;
   reported_title?: string;
   /**
+   * Progress is the chat's Progress list, which outlives a turn.
+   */
+  progress?: ProgressList;
+  /**
    * FirstPromptPending is set while gx still holds the first prompt, waiting
    * for the agent to be ready to take it.
    */
@@ -3831,46 +3840,6 @@ export interface SessionResult {
    * Rows is the settled screen of a keys request that set Settle.
    */
   rows?: string[];
-}
-
-//////////
-// source: startdesign.go
-
-export const ReasonStartDesignUnknownProject = "unknown-project";
-export const ReasonStartDesignNotBacklog = "not-backlog";
-export const ReasonStartDesignNoOpenTickets = "no-open-tickets";
-export const ReasonStartDesignMoveFailed = "move-failed";
-/**
- * Refusal reasons of the start-design routes, beside the session ones.
- */
-export type ReasonStartDesign = typeof ReasonStartDesignUnknownProject | typeof ReasonStartDesignNotBacklog | typeof ReasonStartDesignNoOpenTickets | typeof ReasonStartDesignMoveFailed;
-/**
- * StartDesignRequest is the body of POST /v1/backlog/start-design. Hint is the
- * person's optional steer for the theme.
- */
-export interface StartDesignRequest {
-  project: string;
-  backlog: string;
-  hint?: string;
-}
-/**
- * FinishMoveRequest is the body of POST /v1/backlog/finish-move: carry on the
- * unfinished move into the named charting map.
- */
-export interface FinishMoveRequest {
-  project: string;
-  backlog: string;
-  map: string;
-}
-/**
- * FinishMoveResult answers a finish-move. A refusal is a result: Refused is
- * set with Reason and Message; otherwise Address is the map's address.
- */
-export interface FinishMoveResult {
-  refused?: boolean;
-  reason?: string;
-  message?: string;
-  address?: string;
 }
 
 //////////

@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/chatreader"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/chatlink"
 	"github.com/elentok/gx/transcript"
 )
 
@@ -61,16 +62,16 @@ func (c *Chat) archiveRead(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no archived rollout for this session", http.StatusNotFound)
 		return
 	}
-	read, err := chatreader.ReadZstdFile(harness.Codex, path, filepath.Join(dir, ImagesDir))
+	snap, err := c.archiveSnapshot(path, dir, meta)
 	if err != nil {
 		http.Error(w, "cannot decode the archived rollout: "+err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
-	snap := SnapshotOf(read, harness.Codex, meta.Flow, c.src.StepFinal(meta.Flow))
 	wire.WriteJSON(w, wire.SessionChatResponse{
 		// A decoded archive has no task records.
 		ConversationID: meta.ConversationID, Messages: withCallStates(snap.Msgs, nil, meta, c.clock()), Truncated: snap.Truncated,
 		Questions: SessionCards(meta, snap.Round), Next: snap.Next,
+		Links:      sessionLinks(meta, snap),
 		Failure:    c.Failure(meta),
 		Unreadable: snap.Unreadable, CodexVersion: snap.CodexVersion,
 	})
@@ -82,7 +83,7 @@ func (c *Chat) read(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out := wire.SessionChatResponse{ConversationID: meta.ConversationID, Messages: []wire.SessionChatMessage{}, Questions: c.Cards(dir, meta, Snapshot{}), Failure: c.Failure(meta)}
+	out := wire.SessionChatResponse{ConversationID: meta.ConversationID, Messages: []wire.SessionChatMessage{}, Questions: c.Cards(dir, meta, Snapshot{}), Failure: c.Failure(meta), Links: sessionLinks(meta, Snapshot{})}
 	if !c.src.HasChatReader(meta.Harness) {
 		out.Unsupported = true
 		wire.WriteJSON(w, out)
@@ -110,7 +111,7 @@ func (c *Chat) read(w http.ResponseWriter, r *http.Request) {
 			// finished in the same response.
 			now := c.clock()
 			out.Messages, out.Truncated = withCallStates(snap.Msgs, snap.Records, meta, now), snap.Truncated
-			out.Next = snap.Next
+			out.Next, out.Links = snap.Next, sessionLinks(meta, snap)
 			var open []transcript.InFlightTool
 			out.Tasks, open = c.tasksFor(snap, kind, meta, path, now)
 			out.Questions = c.Cards(dir, meta, snap)
@@ -119,6 +120,49 @@ func (c *Chat) read(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	wire.WriteJSON(w, out)
+}
+
+func (c *Chat) archiveSnapshot(path, dir string, meta Meta) (Snapshot, error) {
+	read, err := chatreader.ReadZstdFile(harness.Codex, path, filepath.Join(dir, ImagesDir))
+	if err != nil {
+		return Snapshot{}, err
+	}
+	return SnapshotOf(read, harness.Codex, meta.Flow, c.src.StepFinal(meta.Flow)), nil
+}
+
+// ListedLinks is the link list a read of the session answers now: the chat read
+// of its transcript, else the archive read.
+func (c *Chat) ListedLinks(id, dir string, meta Meta) ([]chatlink.Link, error) {
+	var snap Snapshot
+	var err error
+	if c.src.HasChatReader(meta.Harness) {
+		c.transcripts.ForgetMiss(meta.ConversationID)
+		if path, kind, found := c.Transcript(id, meta); found {
+			snap, err = c.ReadSnapshot(path, kind, meta.Flow, dir)
+		} else if path, ok := c.codexArchive(id, meta); ok {
+			snap, err = c.archiveSnapshot(path, dir, meta)
+		}
+	}
+	if err != nil && !os.IsNotExist(err) { // vanished: the stars are what is left
+		return nil, err
+	}
+	return sessionLinks(meta, snap), nil
+}
+
+// sessionLinks is the chat read's list: the stars, then the other addresses.
+// Only a Chat session has links.
+func sessionLinks(meta Meta, snap Snapshot) []chatlink.Link {
+	out := []chatlink.Link{}
+	if !meta.PlainChat {
+		return out
+	}
+	out = append(out, meta.LinkStars...)
+	for _, l := range snap.Links {
+		if !slices.ContainsFunc(meta.LinkStars, func(s chatlink.Link) bool { return s.URL == l.URL }) {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // tasksFor assembles the task list of a snapshot and returns the open calls

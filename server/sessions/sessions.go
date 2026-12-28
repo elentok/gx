@@ -182,7 +182,7 @@ func (mg *Manager) CreateSession(req wire.CreateSessionRequest, sc SessionCtx) (
 	}
 	if meta.IsDesign() && meta.Ticket != "" {
 		// Cosmetic: a failed stamp must not fail the session.
-		if err := mg.Maps.stampDesignStart(meta.Ticket, meta.CreatedAt); err != nil {
+		if err := mg.Maps.StampDesignStart(meta.Ticket, meta.CreatedAt); err != nil {
 			mg.log.Warn("stamp design start", "session", meta.ID, "ticket", meta.Ticket, "err", err)
 		}
 	}
@@ -353,7 +353,7 @@ func (l *Launcher) startSessionHolderAs(dir string, meta *Meta, override *launch
 		return err
 	}
 	if meta.IsDesign() && meta.Ticket != "" {
-		mg.Maps.designStarted(meta.Ticket)
+		mg.Maps.DesignStarted(meta.Ticket)
 	}
 	h, err := harness.Lookup(agentrunner.Kind(meta.Harness))
 	if err != nil {
@@ -481,7 +481,7 @@ func claudeLaunchArgs(meta *Meta, claudeArgs []string, filesPromptFile string) [
 		// The other launches ban the tool or never ask a person.
 		args = append(args, harness.ClaudeAskHookArgs()...)
 	}
-	return harness.WithGXFilesPrompt(args, filesPromptFile)
+	return harness.WithGXFilesPrompt(append(args, harness.ClaudeSessionStartHookArgs()...), filesPromptFile)
 }
 
 // isPlainClaude is a Claude chat with no flow, ticket or fix-of.

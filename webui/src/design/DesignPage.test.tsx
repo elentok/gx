@@ -250,7 +250,7 @@ test("the countdown keeps running after Close dialog", async () => {
     {
       chat: async () => ({
         kind: "ok",
-        detail: { conversation_id: "c1", messages: [], questions: [] },
+        detail: { conversation_id: "c1", messages: [], questions: [], links: [] },
       }),
     },
   )

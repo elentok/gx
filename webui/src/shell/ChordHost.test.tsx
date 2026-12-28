@@ -16,6 +16,7 @@ import { getBigPrompt, setBigPrompt } from "../ui/expandable-text/bigPromptStore
 import { chordTable, type Chord } from "./chords"
 import { FOCUS_SIDEBAR_EVENT } from "./focusSidebar"
 import { registerHistoryOpener } from "../history/historyOpener"
+import { registerLinksOpener } from "../agents/linksOpener"
 import { registerChatDraftPage, registerDraftPage } from "./draftPageActions"
 import { WorkspacePickerHost } from "./WorkspacePickerHost"
 import { closeRename, useRenameRequest } from "./renameOpen"
@@ -823,6 +824,23 @@ describe("Leader then h", () => {
     leaderKey()
     expect(item()).toBeNull()
     press("KeyH")
+  })
+
+  test("u opens the registered link list, and the box shows its row only then", () => {
+    const open = vi.fn()
+    const row = () => screen.queryByRole("menuitem", { name: /Links/ })
+    setupChats("/agents/s1", [session("s1", "gamma")])
+    leaderKey()
+    expect(row()).toBeNull()
+    press("KeyU")
+    expect(box()).toBeNull()
+
+    const unregister = registerLinksOpener(open)
+    leaderKey()
+    expect(row()).toBeTruthy()
+    press("KeyU")
+    expect(open).toHaveBeenCalledTimes(1)
+    unregister()
   })
 
   test("a Design page does not offer r, m or x", () => {

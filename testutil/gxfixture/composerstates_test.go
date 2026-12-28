@@ -156,8 +156,8 @@ func TestComposerStates_CoreStates(t *testing.T) {
 	r := start(t, "composer-states")
 	byName := map[string]wire.SessionInfo{}
 	byMap := map[string]wire.SessionInfo{}
-	// A Design settles idle only once its run-end countdown reads; wait for the ones that run one.
-	testutil.WaitFor(t, 30*time.Second, "countdown Design with a countdown", func() bool {
+	// Each Design gets its card on its own, after its turn: wait for the countdown and for Continue.
+	testutil.WaitFor(t, 30*time.Second, "countdown Design with a countdown and Continue Design with Continue", func() bool {
 		byName, byMap = map[string]wire.SessionInfo{}, map[string]wire.SessionInfo{}
 		for _, s := range r.Sessions(t) {
 			byName[s.Name] = s
@@ -165,7 +165,7 @@ func TestComposerStates_CoreStates(t *testing.T) {
 				byMap[s.FlowKey] = s
 			}
 		}
-		return byMap[spec.ComposerCountdownMap].AutoAdvanceAt != nil
+		return byMap[spec.ComposerCountdownMap].AutoAdvanceAt != nil && byMap[spec.ComposerContinueMap].Actionable.DesignContinue
 	})
 	for _, m := range []string{spec.ComposerIdleMap, spec.ComposerContinueMap, spec.ComposerCountdownMap, spec.ComposerNoticeMap} {
 		s, ok := byMap[m]

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -28,6 +29,7 @@ import (
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/elentok/gx/transcript"
 )
 
 func TestAgentsCreateAndList_JSON(t *testing.T) {
@@ -116,6 +118,41 @@ func TestAgentsChat_JSON(t *testing.T) {
 	}
 	if chat.ConversationID == "" || !chat.Unsupported {
 		t.Errorf("chat = %s, want the conversation id and unsupported (fake harness is not claude)", out.String())
+	}
+}
+
+func TestAgentsChat_JSONLinks(t *testing.T) {
+	t.Parallel()
+	h := servertest.StartWithStore(t, t.TempDir(), servertest.WithTestHolder(), servertest.WithChatHarness(string(agentfake.HarnessKind)))
+	ctx := context.Background()
+	res, err := h.Client.Sessions.Create(ctx, wire.CreateSessionRequest{Project: "proj", Dir: t.TempDir(), Harness: string(agentfake.HarnessKind)})
+	if err != nil || res.Session == nil {
+		t.Fatalf("create = %+v, %v", res, err)
+	}
+	read := func() (chat struct {
+		ConversationID string `json:"conversation_id"`
+		Links          []map[string]any
+	}) {
+		var out bytes.Buffer
+		if err := runAgentsChat(ctx, h.Client, &out, true, false, "", res.Session.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(out.Bytes(), &chat); err != nil {
+			t.Fatalf("chat output %q: %v", out.String(), err)
+		}
+		return chat
+	}
+	path := filepath.Join(h.Env("CLAUDE_CONFIG_DIR"), "projects", transcript.Slugify(res.Session.Dir), read().ConversationID+".jsonl")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"type":"user","uuid":"p","message":{"content":"see [docs](https://docs.dev)"}}` + "\n"
+	if err := os.WriteFile(path, []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := []map[string]any{{"url": "https://docs.dev", "label": "docs", "starred": false}}
+	if got := read().Links; !reflect.DeepEqual(got, want) {
+		t.Errorf("links = %v, want %v", got, want)
 	}
 }
 

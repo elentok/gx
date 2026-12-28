@@ -59,6 +59,7 @@ const chatOf = (
   conversation_id: "c1",
   messages,
   questions: roundCards(round),
+  links: [],
   ...over,
 })
 

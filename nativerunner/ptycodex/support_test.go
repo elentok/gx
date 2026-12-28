@@ -26,13 +26,31 @@ func TestMain(m *testing.M) {
 	}
 	builtGx.build()
 	builtFakecodex.build()
+	standIn, err := standInGx()
+	if err != nil {
+		panic(err)
+	}
 	code := m.Run()
+	_ = os.RemoveAll(standIn)
 	for _, b := range []*builtBinary{builtGx, builtFakecodex} {
 		if b.path != "" {
 			_ = os.RemoveAll(filepath.Dir(b.path))
 		}
 	}
 	os.Exit(code)
+}
+
+// standInGx puts a silent `gx` first on PATH: the fake runs the launch's hooks,
+// which would otherwise reach a real gx.
+func standInGx() (string, error) {
+	dir, err := os.MkdirTemp("", "ptycodex-standin")
+	if err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "gx"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		return "", err
+	}
+	return dir, os.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 // builtBinary builds one Go package once per test run, into a directory of its

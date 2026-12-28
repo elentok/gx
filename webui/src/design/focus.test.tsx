@@ -108,7 +108,7 @@ function render(focus: PostFocus) {
       }),
       chat: async () => ({
         kind: "ok",
-        detail: { conversation_id: "c1", messages: [], questions: [] },
+        detail: { conversation_id: "c1", messages: [], questions: [], links: [] },
       }),
       focus,
     }),

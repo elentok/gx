@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { chatEntity, type Entity } from "../actions/entity"
 import { chordLetters, menuActions } from "../actions/registry"
 import type { SessionInfo } from "../generated/server"
+import { registerLinksOpener } from "../agents/linksOpener"
 import { registerHistoryOpener } from "../history/historyOpener"
 import {
   agentIdOf,
@@ -258,6 +259,7 @@ describe("app chords", () => {
       ["d", "New design", true],
       ["b", "Focus sidebar", true],
       ["B", "Big prompt box", true],
+      ["u", "Links", false],
       ["h", "History", false],
     ])
     expect(t.every((c) => c.group !== "entity")).toBe(true)
@@ -317,6 +319,18 @@ describe("chord table h", () => {
     expect(h.available({ path: "/epics" })).toBe(true)
     off()
     expect(h.available({ path: "/drafts/d1" })).toBe(false)
+  })
+})
+
+describe("chord table u", () => {
+  const u = () => tableOf().find((c) => c.key === "u")
+
+  it("is available exactly while a links opener is registered", () => {
+    expect(u()?.available({ path: "/agents/s1" })).toBe(false)
+    const off = registerLinksOpener(() => {})
+    expect(u()?.available({ path: "/agents/s1" })).toBe(true)
+    off()
+    expect(u()?.available({ path: "/agents/s1" })).toBe(false)
   })
 })
 

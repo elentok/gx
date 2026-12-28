@@ -1,4 +1,5 @@
-package wire
+// Package startdesign is the wire shape of the start-design routes.
+package startdesign
 
 // Refusal reasons of the start-design routes, beside the session ones.
 const (

@@ -9,6 +9,7 @@ packages:
       export * from './oneofflist';
       export * from './followuplist';
       export * from './ticketwriting';
+      export * from './progress';
       export * from './statsdesigns';
       export * from './statsspend';
       export * from './spendlimit';
@@ -22,6 +23,9 @@ packages:
       export * from './claudeusage';
       export * from './costwire';
       export * from './mentalhealth';
+      export * from './startdesign';
+      export * from './chatlink';
+      import type { Link } from './chatlink';
       import type { StatsMentalHealth } from './mentalhealth';
       import type { Breakdown } from './costwire';
       import type { EpicSlice, Retro, SliceMembership } from './epicslice';
@@ -31,6 +35,7 @@ packages:
       import type { MigrationFailure, MigrationProgress } from './migrationstate';
       import type { SessionSubagent } from './subagent';
       import type { TicketWriting } from './ticketwriting';
+      import type { ProgressList } from './progress';
       import type { StatsDesigns } from './statsdesigns';
       import type { SpendLimit, StatsSpend } from './spendlimit';
       import type { ClaudeLogin, LoginHold } from './claudelogin';
@@ -57,7 +62,6 @@ packages:
       - rest.go
       - sessions.go
       - sessiontypes.go
-      - startdesign.go
       - stats.go
       - targets.go
       - usagesummary.go
@@ -68,6 +72,8 @@ packages:
       json.RawMessage: "unknown"
       subagent.SessionSubagent: "SessionSubagent"
       ticketwriting.TicketWriting: "TicketWriting"
+      progress.ProgressList: "ProgressList"
+      chatlink.Link: "Link"
       statsdesigns.StatsDesigns: "StatsDesigns"
       spendlimit.SpendLimit: "SpendLimit"
       spendlimit.StatsSpend: "StatsSpend"
@@ -125,6 +131,21 @@ packages:
     output_path: "webui/src/generated/ticketwriting.ts"
     include_files:
       - ticketwriting.go
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/progress"
+    output_path: "webui/src/generated/progress.ts"
+    include_files:
+      - progress.go
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/chatlink"
+    output_path: "webui/src/generated/chatlink.ts"
+    include_files:
+      - chatlink.go
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/startdesign"
+    output_path: "webui/src/generated/startdesign.ts"
+    include_files:
+      - startdesign.go
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/statsdesigns"
     output_path: "webui/src/generated/statsdesigns.ts"

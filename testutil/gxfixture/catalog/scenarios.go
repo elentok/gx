@@ -806,6 +806,8 @@ var Scenarios = map[string]scenario{
 	// agents: eight sessions in demo (4), other (2) and site (2), one per row of
 	// the Agents mock, and a worktree in demo. See spec.AgentsScenario.
 	"agents": spec.AgentsScenario(),
+	// chat-progress: a step list and links on a demo chat. See chatprogress.Scenario.
+	"chat-progress": {ChatProgressShaped: true},
 	// context-window: Claude sessions at each context level, a fresh, a finished, a
 	// no-chat, a /compact and a no-transcript session, Codex, Queue and Design
 	// agents. See spec.ContextWindowScenario.

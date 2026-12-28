@@ -16,7 +16,9 @@ var (
 )
 
 // FakeCodexDir builds fakecodex once per package run. Tests only read it; the
-// package's TestMain calls RemoveFakeCodex after the run.
+// package's TestMain calls RemoveFakeCodex after the run. The dir also holds a
+// silent stand-in `gx`: the fake runs the launch's hooks, which would otherwise
+// reach a real gx on the PATH.
 func FakeCodexDir(t *testing.T) string {
 	t.Helper()
 	fakeCodexOnce.Do(func() {
@@ -26,7 +28,9 @@ func FakeCodexDir(t *testing.T) string {
 		}
 		if out, err := exec.Command("go", "build", "-o", filepath.Join(fakeCodexBin, "codex"), "github.com/elentok/gx/testutil/agentfake/cmd/fakecodex").CombinedOutput(); err != nil {
 			fakeCodexErr = fmt.Errorf("%w\n%s", err, out)
+			return
 		}
+		fakeCodexErr = os.WriteFile(filepath.Join(fakeCodexBin, "gx"), []byte("#!/bin/sh\nexit 0\n"), 0o755)
 	})
 	if fakeCodexErr != nil {
 		t.Fatalf("build fakecodex: %v", fakeCodexErr)

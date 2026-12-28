@@ -60,7 +60,11 @@ func (f sessionSeeder) seedSessions(sc scenario) error {
 		var wg sync.WaitGroup
 		for j, i := range wave {
 			wg.Go(func() {
-				if err := f.settleSession(specs[i], ids[i]); err != nil {
+				err := f.settleSession(specs[i], ids[i])
+				if err == nil {
+					err = f.runAsSession(ids[i], specs[i].Gx...)
+				}
+				if err != nil {
 					errs[j] = fmt.Errorf("session in %s: %w", specs[i].Project, err)
 				}
 			})
@@ -210,10 +214,8 @@ func (f sessionSeeder) settleSession(s sessionSpec, id string) error {
 		}
 	}
 	if s.Actionable != "" {
-		cmd := exec.Command(f.gx, "agent", "actionable", s.Actionable)
-		cmd.Env = append(slices.Clone(f.env), holder.AgentSessionEnv+"="+id)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("actionable %s: %w\n%s", id, err, out)
+		if err := f.runAsSession(id, []string{"agent", "actionable", s.Actionable}); err != nil {
+			return err
 		}
 	}
 	if s.Tokens > 0 && s.Harness != "codex" {
@@ -382,6 +384,22 @@ func (f sessionSeeder) settleSession(s sessionSpec, id string) error {
 	return f.waitFor(id, "an idle session waiting on a Grilling round", func(si wire.SessionInfo, c wire.SessionChatResponse) bool {
 		return si.Status.State == wire.SessionIdle && (si.Actionable.Grilling || idleWithGrillingRound(si, c))
 	})
+}
+
+// runAsSession runs each gx command as the agent of session id.
+func (f sessionSeeder) runAsSession(id string, commands ...[]string) error {
+	for _, args := range commands {
+		args = slices.Clone(args)
+		for i := range args {
+			args[i] = strings.ReplaceAll(args[i], "$"+holder.AgentSessionEnv, id)
+		}
+		cmd := exec.Command(f.gx, args...)
+		cmd.Env = append(slices.Clone(f.env), holder.AgentSessionEnv+"="+id)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("gx %s as %s: %w\n%s", strings.Join(args, " "), id, err, out)
+		}
+	}
+	return nil
 }
 
 // recordTranscript notes the Claude session's transcript path under its Key, and

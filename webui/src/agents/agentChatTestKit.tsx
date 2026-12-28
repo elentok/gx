@@ -49,6 +49,7 @@ export const chat = (over: Partial<SessionChatResponse> = {}): SessionChatRespon
     },
   ],
   questions: [],
+  links: [],
   ...over,
 })
 

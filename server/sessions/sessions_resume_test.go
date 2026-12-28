@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/progress"
 
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
@@ -186,6 +187,9 @@ func TestResumeSession_CodexV1ModelRefusesOnlyADesign(t *testing.T) {
 func TestSwitchSession_RecordsOnlyOnceTheNewAgentIsIdle(t *testing.T) {
 	t.Parallel()
 	h, ctx, evs, id, conv := startIdleSwitchable(t)
+	if res, err := h.Client.Sessions.StartProgress(ctx, progress.ProgressStartRequest{ID: id, Steps: []string{"Build"}}); err != nil || res.Refused {
+		t.Fatalf("start progress = %+v, %v", res, err)
+	}
 	before := readMeta(t, h, id)
 
 	res, err := h.Client.Sessions.Switch(ctx, wire.SessionSwitchRequest{ID: id, Model: "opus", Effort: "high"})
@@ -214,6 +218,9 @@ func TestSwitchSession_RecordsOnlyOnceTheNewAgentIsIdle(t *testing.T) {
 	meta = readMeta(t, h, id)
 	if meta["effort"] != "high" || meta["switched_by_hand"] != true || meta["switch_unconfirmed"] != true || got.SwitchingEffort != "" {
 		t.Errorf("meta after idle = %v, session %+v; want opus high recorded by hand", meta, got)
+	}
+	if got.Progress == nil || len(got.Progress.Steps) != 1 || got.Progress.Steps[0].Name != "Build" {
+		t.Errorf("progress after the switch = %+v, want the Build step kept", got.Progress)
 	}
 }
 

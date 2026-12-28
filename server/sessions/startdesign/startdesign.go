@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/wire"
+	startwire "github.com/elentok/gx/server/wire/startdesign"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/ticketmove"
 )
@@ -63,7 +64,7 @@ func Prompt(harnessName, project, backlog, hint string) string {
 func (s *StartDesign) backlog(project, name string) (tickets.Epic, *wire.SessionResult) {
 	epics, err := s.host.Epics(project)
 	if err != nil {
-		r := refusal(wire.ReasonStartDesignUnknownProject, fmt.Sprintf("no project %s", project))
+		r := refusal(startwire.ReasonStartDesignUnknownProject, fmt.Sprintf("no project %s", project))
 		return tickets.Epic{}, &r
 	}
 	for _, e := range epics {
@@ -71,18 +72,18 @@ func (s *StartDesign) backlog(project, name string) (tickets.Epic, *wire.Session
 			return e, nil
 		}
 	}
-	r := refusal(wire.ReasonStartDesignNotBacklog, fmt.Sprintf("%s is not a backlog of %s", name, project))
+	r := refusal(startwire.ReasonStartDesignNotBacklog, fmt.Sprintf("%s is not a backlog of %s", name, project))
 	return tickets.Epic{}, &r
 }
 
 // Start starts the backlog's chat, or returns the live one.
-func (s *StartDesign) Start(req wire.StartDesignRequest) (wire.SessionResult, error) {
+func (s *StartDesign) Start(req startwire.StartDesignRequest) (wire.SessionResult, error) {
 	e, refused := s.backlog(req.Project, req.Backlog)
 	if refused != nil {
 		return *refused, nil
 	}
 	if e.OpenTicketCount() == 0 {
-		return refusal(wire.ReasonStartDesignNoOpenTickets, fmt.Sprintf("%s has no open ticket", req.Backlog)), nil
+		return refusal(startwire.ReasonStartDesignNoOpenTickets, fmt.Sprintf("%s has no open ticket", req.Backlog)), nil
 	}
 	checkout := s.host.TrunkCheckout(req.Project)
 	if checkout == "" {
@@ -115,25 +116,25 @@ func (s *StartDesign) Start(req wire.StartDesignRequest) (wire.SessionResult, er
 
 // FinishMove carries on an unfinished move into the map, with no ticket list:
 // the map's Notes name them. It starts no chat.
-func (s *StartDesign) FinishMove(req wire.FinishMoveRequest) (wire.FinishMoveResult, error) {
-	fail := func(reason, msg string) (wire.FinishMoveResult, error) {
-		return wire.FinishMoveResult{Refused: true, Reason: reason, Message: msg}, nil
+func (s *StartDesign) FinishMove(req startwire.FinishMoveRequest) (startwire.FinishMoveResult, error) {
+	fail := func(reason, msg string) (startwire.FinishMoveResult, error) {
+		return startwire.FinishMoveResult{Refused: true, Reason: reason, Message: msg}, nil
 	}
 	if _, refused := s.backlog(req.Project, req.Backlog); refused != nil {
 		return fail(refused.Reason, refused.Message)
 	}
 	dir, err := s.host.ProjectDir(req.Project)
 	if err != nil {
-		return fail(wire.ReasonStartDesignUnknownProject, err.Error())
+		return fail(startwire.ReasonStartDesignUnknownProject, err.Error())
 	}
 	name, err := ticketmove.StartDesign(ticketmove.StartDesignOpts{
 		ConversationsDir: s.host.ConversationsDir(), ProjectDir: dir, Project: req.Project,
 		Backlog: req.Backlog, Map: req.Map, Title: req.Map, Active: s.host.Active,
 	})
 	if err != nil {
-		return fail(wire.ReasonStartDesignMoveFailed, err.Error())
+		return fail(startwire.ReasonStartDesignMoveFailed, err.Error())
 	}
-	return wire.FinishMoveResult{Address: req.Project + ":" + name}, nil
+	return startwire.FinishMoveResult{Address: req.Project + ":" + name}, nil
 }
 
 func decode[Req, Res any](call func(Req) (Res, error)) http.HandlerFunc {
@@ -157,8 +158,8 @@ func decode[Req, Res any](call func(Req) (Res, error)) http.HandlerFunc {
 func Routes(sd func() *StartDesign) []wire.Route {
 	return []wire.Route{
 		{Pattern: "POST /v1/backlog/start-design", Web: wire.WebWrite,
-			Handler: decode(func(r wire.StartDesignRequest) (wire.SessionResult, error) { return sd().Start(r) })},
+			Handler: decode(func(r startwire.StartDesignRequest) (wire.SessionResult, error) { return sd().Start(r) })},
 		{Pattern: "POST /v1/backlog/finish-move", Web: wire.WebWrite,
-			Handler: decode(func(r wire.FinishMoveRequest) (wire.FinishMoveResult, error) { return sd().FinishMove(r) })},
+			Handler: decode(func(r startwire.FinishMoveRequest) (startwire.FinishMoveResult, error) { return sd().FinishMove(r) })},
 	}
 }

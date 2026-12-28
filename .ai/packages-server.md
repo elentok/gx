@@ -60,7 +60,13 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
 - `server/wire/judges/`: wire types of a Judge's calls, its tool names, result shape and the part size limit
 - `server/wire/{ticketwriting,epicslice}/`: ticket-writing, Slice types
 - `server/wire/prompttext/`: typed-text checks
+- `server/sessions/progress/`: a chat's Progress list: the report and remove routes and the step rules
+- `server/wire/progress/`: Progress list types, requests and the limit checks the CLI shares
+  (generated)
 - `server/wire/checkstatus/`: project check config types (generated)
+- `server/wire/startdesign/`: start-design and finish-move request, result and refusal reasons
+  (generated)
+- `server/judgeratio/`: the work-to-estimate ratio a Judge is given
 - `server/stats/`: read model behind `GET /v1/stats`: throughput, friction, cost, grilling, pins
   (imports `limits`; root implements `MapEpics`; `WebShare` for epic detail)
 - `server/sessions/`: interactive sessions:
@@ -69,6 +75,8 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
   Imports `chat`, never the reverse;
   root implements `Host`, `Prompter`, back-calls, and calls `Watches.Close()`
   at the `session-watches-close` shutdown step
+  - `server/sessions/mapepics/`: `MapEpics` (map epic of an address, design-start stamp, launch
+    tier) and the claim of a Design's next map ticket
   - `server/sessions/chat/`: session chat:
     `Chat` (reads, failure banner), `Poll`, parsed-chat `Cache`, run-end parser, `ContinueAction`, `AcceptsKeys`;
     reaches sessions through `Source` (root's `chatSource`; tests fake it)

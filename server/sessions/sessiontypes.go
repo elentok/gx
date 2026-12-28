@@ -11,6 +11,8 @@ import (
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/sessions/convrecord"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/chatlink"
+	"github.com/elentok/gx/server/wire/progress"
 )
 
 // SessionCtx carries server-only options beside a CreateSessionRequest.
@@ -90,6 +92,8 @@ type Meta struct {
 	VimRelaunchRun int `json:"vim_relaunch_run,omitempty"`
 	// LinkedWorktree is the worktree folder a person linked to this chat.
 	LinkedWorktree string `json:"linked_worktree,omitempty"`
+	// LinkStars are the chat's starred links, newest star first.
+	LinkStars []chatlink.Link `json:"link_stars,omitempty"`
 	// RemoteControl is the name a Claude fix-agent session was started with
 	// --remote-control under; empty means the flag was never applied.
 	RemoteControl string   `json:"remote_control,omitempty"`
@@ -166,6 +170,8 @@ type Meta struct {
 	// step; the next idle clears them.
 	ReportedStep  string `json:"reported_step,omitempty"`
 	ReportedTitle string `json:"reported_title,omitempty"`
+	// Progress is the agent's Progress list; nothing clears it at idle.
+	Progress *progress.ProgressList `json:"progress,omitempty"`
 	// RestoredAt is when the person last Restored the session; RestoreCrashed
 	// marks that run crashing within restoreCrashWindow.
 	RestoredAt     time.Time `json:"restored_at,omitzero"`
@@ -242,8 +248,8 @@ func (m Meta) ChatMeta() chat.Meta {
 	return chat.Meta{
 		ID: m.ID, Harness: m.Harness, Project: m.Project, Dir: m.Dir, Ticket: m.Ticket, FixOf: m.FixOf, RunTicket: m.RunTicket,
 		Flow: m.FlowRef(), ConversationID: m.ConversationID, Model: m.Model, Effort: m.Effort,
-		Status: m.Status, Exit: m.Exit, RestoreCrashed: m.RestoreCrashed,
-		RunStartedAt: cmp.Or(m.RestoredAt, m.CreatedAt), AddDirs: m.AddDirs,
+		Status: m.Status, Exit: m.Exit, RestoreCrashed: m.RestoreCrashed, PlainChat: m.IsPlainChat() && m.RunTicket == "",
+		RunStartedAt: cmp.Or(m.RestoredAt, m.CreatedAt), AddDirs: m.AddDirs, LinkStars: m.LinkStars,
 	}
 }
 
@@ -275,6 +281,7 @@ func (m Meta) Info() wire.SessionInfo {
 		AutoQueue:          m.AutoQueue,
 		ReportedStep:       m.ReportedStep,
 		ReportedTitle:      m.ReportedTitle,
+		Progress:           m.Progress,
 		RebaseNote:         m.RebaseNote,
 		Tier:               m.Tier,
 		Model:              m.Model,

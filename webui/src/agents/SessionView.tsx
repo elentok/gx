@@ -1,5 +1,5 @@
 import { Box, Link, Spinner, Text } from "@chakra-ui/react"
-import { useEffect, useRef, useState, type ComponentProps } from "react"
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import {
   placementOf,
@@ -24,6 +24,9 @@ import { Modal } from "../ui/modal/Modal"
 import { PageHeader } from "../page/PageHeader"
 import { AgentChat } from "./AgentChat"
 import { AgentComposer } from "./AgentComposer"
+import { ChatLinks } from "./ChatLinks"
+import { useChatProgress } from "./ChatProgress"
+import { isChat } from "./sessionWrites"
 import { focusPrompt, useFocusRequest, useSwitchFocus } from "./promptFocus"
 import { tildePath } from "./homePath"
 import { loginHoldLine, stateLabel } from "./rules"
@@ -42,9 +45,13 @@ function DesignLink({ map, ml }: { map: string; ml?: string }) {
 function SessionHeader({
   session: s,
   promote,
+  links,
+  progress,
 }: {
   session: SessionInfo
   promote: ComponentProps<typeof SessionActions>["promote"]
+  links: ReactNode
+  progress: ReactNode
 }) {
   const navigate = useNavigate()
   const starred = useSnapshotField((snap) => placementOf(snap, s.id)?.starred)
@@ -72,6 +79,8 @@ function SessionHeader({
           <>
             <StatusMark session={s} />
             {map && <DesignLink map={map} />}
+            {links}
+            {progress}
             {actions}
           </>
         }
@@ -224,10 +233,20 @@ export function SessionView({
   const chatView = useAgentChatView({ session, chat: shown ?? undefined, refetch })
   const composer = useRef<HTMLDivElement>(null)
   useSwitchFocus(session.id, composer)
-  // Which one takes focus depends on the view, so the request waits for the chat, unless none will come.
-  useFocusRequest(!chatty || notFound || !!shown, () => {
+  const focusInput = () => {
     if (chatView.view === "questions") chatView.wantAnswer()
     else focusPrompt(composer)
+  }
+  // Which one takes focus depends on the view, so the request waits for the chat, unless none will come.
+  useFocusRequest(!chatty || notFound || !!shown, focusInput)
+  const progress = useChatProgress({
+    sessionId: session.id,
+    name: session.name || session.id,
+    list: chatty && isChat(session) ? session.progress : undefined,
+    chat: shown ?? undefined,
+    refetch,
+    connected,
+    focusFallback: focusInput,
   })
   return (
     <Box display="flex" flexDirection="column" height="100%" minH="0">
@@ -244,88 +263,110 @@ export function SessionView({
               }
             : undefined
         }
+        links={
+          chatty &&
+          isChat(session) && (
+            <ChatLinks
+              key={session.id}
+              sessionId={session.id}
+              chat={chat ?? undefined}
+              notFound={notFound}
+              refetch={refetch}
+              connected={connected}
+              starredOnly={historyCleared}
+            />
+          )
+        }
+        progress={progress.button}
       />
-      {chatty ? (
-        shown ? (
-          <AgentChat
-            session={session}
-            chat={shown}
-            refetch={refetch}
-            onRestart={restart}
-            view={chatView}
-          />
-        ) : (
-          // Fills the chat area while it loads, so the composer stays at the bottom instead of jumping down.
-          <Box
-            flex="1"
-            minH="0"
-            display="flex"
-            alignItems="center"
-            justifyContent="center"
-            role={notFound ? undefined : "progressbar"}
-            aria-label={notFound ? undefined : "Loading chat"}
-          >
-            {!notFound && <Spinner size="xl" borderWidth="3px" color="tone.muted.fg" />}
+      <Box display="flex" flex="1" minH="0">
+        <Box display="flex" flexDirection="column" flex="1" minW="0" minH="0">
+          {chatty ? (
+            shown ? (
+              <AgentChat
+                session={session}
+                chat={shown}
+                refetch={refetch}
+                onRestart={restart}
+                view={chatView}
+              />
+            ) : (
+              // Fills the chat area while it loads, so the composer stays at the bottom instead of jumping down.
+              <Box
+                flex="1"
+                minH="0"
+                display="flex"
+                alignItems="center"
+                justifyContent="center"
+                role={notFound ? undefined : "progressbar"}
+                aria-label={notFound ? undefined : "Loading chat"}
+              >
+                {!notFound && <Spinner size="xl" borderWidth="3px" color="tone.muted.fg" />}
+              </Box>
+            )
+          ) : (
+            <>
+              <NoChat session={session} fetchScreen={fetchScreen} onRestart={restart} />
+              <Box flex="1" />
+            </>
+          )}
+          {confirming && kind && (
+            <UnlockPrompt
+              kind={kind}
+              onCancel={() => setConfirming(false)}
+              onConfirm={() => {
+                unlock()
+                setConfirming(false)
+              }}
+            />
+          )}
+          {progress.line}
+          {progress.sheet}
+          {/* Hidden, not unmounted, so the draft stays. */}
+          <Box ref={composer} display="contents" {...chatView.composerEvents}>
+            <AgentComposer
+              session={historyCleared ? { ...session, usage: undefined } : session}
+              insetActions={insetActions}
+              questions={chatView.view === "questions"}
+              activity={shown ?? undefined}
+              // The Questions view already shows the question, so the card does not say it again.
+              waiting={
+                chatView.view === "chat"
+                  ? waitingOf(shown, () => chatView.onView("questions"))
+                  : undefined
+              }
+              onInterruptConfirm={chatView.onInterruptConfirm}
+              connected={connected && chatty && !locked && !session.login_hold}
+              lastMessage={chat?.messages.at(-1)?.id}
+              onStale={refetch}
+              onSent={(sent, images, queued) => {
+                chatView.toChat()
+                if (queued) return
+                const echo = { text: stripChips(sent), images }
+                if (session.harness === "codex" && echo.text === "/clear" && images.length === 0) {
+                  setCleared({ sessionId: session.id, conversationId: chat?.conversation_id ?? "" })
+                  setEchoed((all) => all.filter((e) => e.sessionId !== session.id))
+                  return
+                }
+                setEchoed((all) => [
+                  ...all,
+                  {
+                    ...echo,
+                    sessionId: session.id,
+                    conversationId: chat?.conversation_id ?? "",
+                    seen: echoMatches(chat?.messages ?? [], echo),
+                    after: chat?.messages.at(-1)?.id,
+                  },
+                ])
+              }}
+              reason={composerReason(session, connected)}
+              // A held agent gets the plain box, off: turning it on would still send nothing.
+              onUnlock={composerLocked ? () => setConfirming(true) : undefined}
+              crashed={session.failure?.kind === FailureKindCrashed}
+            />
           </Box>
-        )
-      ) : (
-        <>
-          <NoChat session={session} fetchScreen={fetchScreen} onRestart={restart} />
-          <Box flex="1" />
-        </>
-      )}
-      {confirming && kind && (
-        <UnlockPrompt
-          kind={kind}
-          onCancel={() => setConfirming(false)}
-          onConfirm={() => {
-            unlock()
-            setConfirming(false)
-          }}
-        />
-      )}
-      {/* Hidden, not unmounted, so the draft stays. */}
-      <Box ref={composer} display="contents" {...chatView.composerEvents}>
-        <AgentComposer
-          session={historyCleared ? { ...session, usage: undefined } : session}
-          insetActions={insetActions}
-          questions={chatView.view === "questions"}
-          activity={shown ?? undefined}
-          // The Questions view already shows the question, so the card does not say it again.
-          waiting={
-            chatView.view === "chat"
-              ? waitingOf(shown, () => chatView.onView("questions"))
-              : undefined
-          }
-          onInterruptConfirm={chatView.onInterruptConfirm}
-          connected={connected && chatty && !locked && !session.login_hold}
-          lastMessage={chat?.messages.at(-1)?.id}
-          onStale={refetch}
-          onSent={(sent, images, queued) => {
-            chatView.toChat()
-            if (queued) return
-            const echo = { text: stripChips(sent), images }
-            if (session.harness === "codex" && echo.text === "/clear" && images.length === 0) {
-              setCleared({ sessionId: session.id, conversationId: chat?.conversation_id ?? "" })
-              setEchoed((all) => all.filter((e) => e.sessionId !== session.id))
-              return
-            }
-            setEchoed((all) => [
-              ...all,
-              {
-                ...echo,
-                sessionId: session.id,
-                conversationId: chat?.conversation_id ?? "",
-                seen: echoMatches(chat?.messages ?? [], echo),
-                after: chat?.messages.at(-1)?.id,
-              },
-            ])
-          }}
-          reason={composerReason(session, connected)}
-          // A held agent gets the plain box, off: turning it on would still send nothing.
-          onUnlock={composerLocked ? () => setConfirming(true) : undefined}
-          crashed={session.failure?.kind === FailureKindCrashed}
-        />
+        </Box>
+        {progress.column}
       </Box>
     </Box>
   )

@@ -4,7 +4,6 @@ import {
   CHEVRON_W,
   IconSlot,
   RowFrame,
-  rowMockPart,
   twoLineRowStyle,
   TwoLineText,
 } from "../page/shell/SidebarRows"
@@ -12,11 +11,17 @@ import { JudgeIcon } from "../ui/judge-icon/JudgeIcon"
 import type { JudgeRow } from "../workspaces/sidebarModel"
 
 /** Judge rows and a project's waiting row: the two-line row's columns, no number and no menu. */
-export function JudgeRows({ judges }: { judges: JudgeRow[] }) {
+export function JudgeRows({
+  judges,
+  mockParts,
+}: {
+  judges: JudgeRow[]
+  mockParts: ReadonlyMap<object, string>
+}) {
   return judges.map((j) => {
     const color = j.tone === "muted" ? "text.faint" : `tone.${j.tone}.fg`
     return (
-      <li key={j.key} data-judge-row={j.key} data-mock-part={rowMockPart(j.project, j.title)}>
+      <li key={j.key} data-judge-row={j.key} data-mock-part={mockParts.get(j)}>
         <RowFrame current={false}>
           <Box w={`${CHEVRON_W}px`} flex="none" />
           <chakra.a

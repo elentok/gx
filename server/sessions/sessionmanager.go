@@ -25,6 +25,7 @@ import (
 	"github.com/elentok/gx/server/sessions/chat/livereads"
 	"github.com/elentok/gx/server/sessions/claudegate"
 	"github.com/elentok/gx/server/sessions/convrecord"
+	"github.com/elentok/gx/server/sessions/mapepics"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/sound"
@@ -85,7 +86,7 @@ type Manager struct {
 	host    Host
 	Watches *sessionWatches
 	Logs    *agentlogs.AgentLogs // prunes the agent logs
-	Maps    *MapEpics            // answers for the map epic of an address
+	Maps    *mapepics.MapEpics   // answers for the map epic of an address
 	// OnSessionGone is told the id of a session that exited or was removed;
 	// OnSessionRemoved, after it, only of a removed one. Nil is a no-op.
 	OnSessionGone, OnSessionRemoved func(id string)
@@ -150,7 +151,7 @@ type WorkspaceMembers interface {
 
 // NewManager builds the Manager from d.
 func NewManager(d ManagerDeps) *Manager {
-	maps := &MapEpics{projects: d.Projects}
+	maps := &mapepics.MapEpics{Projects: d.Projects}
 	if d.Models == nil {
 		// The probes run in the server's own working directory. A failed lookup
 		// leaves Dir empty, which runs them in the process's directory.
@@ -215,7 +216,7 @@ func NewManager(d ManagerDeps) *Manager {
 // convHost is the convrecord.Host over the project registry and the map epics.
 type convHost struct {
 	*projects.Registry
-	maps *MapEpics
+	maps *mapepics.MapEpics
 }
 
 func (h convHost) OnMapEpic(address string) bool { return h.maps.OnMapEpic(address) }

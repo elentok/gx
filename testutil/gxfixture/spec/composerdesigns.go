@@ -92,22 +92,20 @@ const (
 // ComposerDesignUsage gives the Continue Design a context reading and a priced
 // reply, so its band is whole.
 func ComposerDesignUsage(sc *scenario) {
-	sonnet := func(key string) func(time.Time, bgtx.Paths) bgtx.Seed {
+	// The line is appended after the run end, so it has no text: the server would read
+	// text as the Design's last message and drop its Continue card.
+	usage := func(reply bgtx.ClaudeReply, key string) func(time.Time, bgtx.Paths) bgtx.Seed {
+		reply.NoText = true
 		return func(now time.Time, _ bgtx.Paths) bgtx.Seed {
-			return bgtx.Seed{Lines: []string{composerSonnetReply().Line(key, now.Add(-time.Minute))}}
+			return bgtx.Seed{Lines: []string{reply.Line(key, now.Add(-time.Minute))}}
 		}
 	}
 	// The countdown and notice Designs read a small green ring: a near-limit ring would end their run-end line.
-	small := func(key string) func(time.Time, bgtx.Paths) bgtx.Seed {
-		return func(now time.Time, _ bgtx.Paths) bgtx.Seed {
-			return bgtx.Seed{Lines: []string{composerSmallReply().Line(key, now.Add(-time.Minute))}}
-		}
-	}
 	sc.DesignSeeds = map[string]func(time.Time, bgtx.Paths) bgtx.Seed{
-		ComposerIdleMap:      sonnet("composer-idle"),
-		ComposerContinueMap:  sonnet("composer-continue"),
-		ComposerCountdownMap: small("composer-countdown"),
-		ComposerNoticeMap:    small("composer-notice"),
+		ComposerIdleMap:      usage(composerSonnetReply(), "composer-idle"),
+		ComposerContinueMap:  usage(composerSonnetReply(), "composer-continue"),
+		ComposerCountdownMap: usage(composerSmallReply(), "composer-countdown"),
+		ComposerNoticeMap:    usage(composerSmallReply(), "composer-notice"),
 	}
 }
 

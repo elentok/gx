@@ -449,7 +449,7 @@ func TestCodexJudgeArgs_LocksTheJudgeDown(t *testing.T) {
 			`{matcher="Bash",hooks=[{type="command",command="gx agent guard-bash --harness codex"}]},` +
 			`{matcher="send_message_to_user_async|codex_tui.*",hooks=[{type="command",` +
 			`command="echo 'gx: a judge cannot use this tool' >&2; exit 2"}]}]`,
-		"-c", `hooks.SessionStart=[{hooks=[{type="command",command=` + harness.TOMLString(harness.CodexSessionStartCommand) + `}]}]`,
+		"-c", `hooks.SessionStart=[{hooks=[{type="command",command=` + harness.TOMLString(harness.CodexSessionStartCommand) + `,timeout=10}]}]`,
 		"--no-daemon",
 		"-c", `default_permissions="gx-worker"`,
 		"-c", `permissions.gx-worker.filesystem={":minimal"="read",` + quoted + `="read",` +

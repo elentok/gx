@@ -41,6 +41,7 @@ const chat = (
     { id: "m1", role: "agent", kind: "text", text: "looking around", at: "2026-01-01T00:00:00Z" },
   ],
   questions: [],
+  links: [],
   subagent: {
     call_id: "call-1",
     root_session_id: "s-a",

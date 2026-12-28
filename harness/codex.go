@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -40,14 +41,15 @@ func CodexContextNoteArgs() []string {
 
 // Codex has no session-id flag, so a SessionStart hook hands gx the id: it
 // copies the hook payload (JSON with session_id) to the file CodexSessionFileEnv
-// names. The command is a constant, like the guards, and the path travels in
-// the env.
+// names, then reports the saved payload as a session start. Every event reports:
+// the file holds the last one only, so a later compact would hide a clear. The
+// command is a constant, like the guards, and the path travels in the env.
 const (
 	CodexSessionFileEnv = "GX_CODEX_SESSION_FILE"
 	// CodexSessionFile is the file's name in the agent dir.
 	CodexSessionFile = "codex-session.json"
 	// The temp file and rename keep the watcher from reading half a payload.
-	CodexSessionStartCommand = `[ -n "$GX_CODEX_SESSION_FILE" ] && cat > "$GX_CODEX_SESSION_FILE.tmp" && mv "$GX_CODEX_SESSION_FILE.tmp" "$GX_CODEX_SESSION_FILE"`
+	CodexSessionStartCommand = `[ -n "$GX_CODEX_SESSION_FILE" ] && cat > "$GX_CODEX_SESSION_FILE.tmp" && mv "$GX_CODEX_SESSION_FILE.tmp" "$GX_CODEX_SESSION_FILE" && ` + SessionStartHookCommand + ` < "$GX_CODEX_SESSION_FILE"`
 )
 
 // CodexSwitchedAtEnv carries the time of the session's last model switch (RFC
@@ -86,12 +88,13 @@ func CodexWritableRoots(cwd string, extra ...string) []string {
 	return append(roots, extra...)
 }
 
-func codexHookGroup(matcher, command string) string {
+// codexHookGroup adds fields, each with its leading comma, to the hook's table.
+func codexHookGroup(matcher, command string, fields ...string) string {
 	m := ""
 	if matcher != "" {
 		m = "matcher=" + tomlString(matcher) + ","
 	}
-	return "{" + m + "hooks=[{type=\"command\",command=" + tomlString(command) + "}]}"
+	return "{" + m + "hooks=[{type=\"command\",command=" + tomlString(command) + strings.Join(fields, "") + "}]}"
 }
 
 // CodexJudgeThreadGuardCommand refuses a Judge's thread tools. It runs no
@@ -128,9 +131,10 @@ func codexHookArgs(c CodexHookCommands, guardQuestion bool) []string {
 // codexHookConfig puts every PreToolUse group in one value: a second -c for the
 // same key would replace the first.
 func codexHookConfig(session string, preGroups []string) []string {
+	timeout := ",timeout=" + strconv.Itoa(SessionStartHookTimeoutSeconds)
 	return []string{
 		"-c", "hooks.PreToolUse=[" + strings.Join(preGroups, ",") + "]",
-		"-c", "hooks.SessionStart=[" + codexHookGroup("", session) + "]",
+		"-c", "hooks.SessionStart=[" + codexHookGroup("", session, timeout) + "]",
 	}
 }
 

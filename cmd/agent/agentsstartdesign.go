@@ -9,7 +9,7 @@ import (
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
-	"github.com/elentok/gx/server/wire"
+	startwire "github.com/elentok/gx/server/wire/startdesign"
 	"github.com/spf13/cobra"
 )
 
@@ -38,7 +38,7 @@ func newAgentsStartDesignCmd(d Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := cl.Sessions.StartDesign(ctxOrBackground(c.Context()), wire.StartDesignRequest{Project: project, Backlog: backlog, Hint: hint})
+			res, err := cl.Sessions.StartDesign(ctxOrBackground(c.Context()), startwire.StartDesignRequest{Project: project, Backlog: backlog, Hint: hint})
 			return printSessionResult(c.OutOrStdout(), jsonOut, res, err)
 		},
 	}
@@ -48,7 +48,7 @@ func newAgentsStartDesignCmd(d Deps) *cobra.Command {
 }
 
 // runAgentsFinishMove prints the map's address.
-func runAgentsFinishMove(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bool, req wire.FinishMoveRequest) error {
+func runAgentsFinishMove(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bool, req startwire.FinishMoveRequest) error {
 	res, err := cl.Sessions.FinishMove(ctxOrBackground(ctx), req)
 	if err != nil {
 		return mapServerErr(err)
@@ -86,7 +86,7 @@ func newAgentsFinishMoveCmd(d Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runAgentsFinishMove(c.Context(), cl, c.OutOrStdout(), jsonOut, wire.FinishMoveRequest{Project: project, Backlog: backlog, Map: mapName})
+			return runAgentsFinishMove(c.Context(), cl, c.OutOrStdout(), jsonOut, startwire.FinishMoveRequest{Project: project, Backlog: backlog, Map: mapName})
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")

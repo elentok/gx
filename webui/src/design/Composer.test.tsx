@@ -70,6 +70,7 @@ const chatOf = ({
     },
   ],
   questions: roundCards(round),
+  links: [],
   ...over,
 })
 

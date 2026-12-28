@@ -6,6 +6,7 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/wire/claudelogin"
 	"github.com/elentok/gx/server/wire/costwire"
+	"github.com/elentok/gx/server/wire/progress"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -132,6 +133,8 @@ type SessionInfo struct {
 	// when the session goes idle.
 	ReportedStep  string `json:"reported_step,omitempty"`
 	ReportedTitle string `json:"reported_title,omitempty"`
+	// Progress is the chat's Progress list, which outlives a turn.
+	Progress *progress.ProgressList `json:"progress,omitempty"`
 	// FirstPromptPending is set while gx still holds the first prompt, waiting
 	// for the agent to be ready to take it.
 	FirstPromptPending bool `json:"first_prompt_pending,omitempty"`

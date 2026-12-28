@@ -39,7 +39,9 @@ import (
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/sessions/chat/livereads"
 	"github.com/elentok/gx/server/sessions/fixagent"
+	"github.com/elentok/gx/server/sessions/linkstar"
 	"github.com/elentok/gx/server/sessions/linkwt"
+	sessprogress "github.com/elentok/gx/server/sessions/progress"
 	sessprompt "github.com/elentok/gx/server/sessions/prompt"
 	"github.com/elentok/gx/server/sessions/startdesign"
 	"github.com/elentok/gx/server/sessions/startinitiative"
@@ -104,6 +106,10 @@ var assembleRoutes = func(s *Server) []wire.Route {
 		linkwt.Routes(func() *linkwt.Linker {
 			return &linkwt.Linker{Sessions: s.sessions, Store: s.cfg.TicketStore, Changed: func(id string) { s.events.Publish(wire.EventSessionChanged, id) }}
 		}),
+		linkstar.Routes(func() *linkstar.Starrer {
+			return &linkstar.Starrer{Sessions: s.sessions, Chat: s.sessionChat}
+		}),
+		sessprogress.Routes(func() *sessprogress.Reporter { return &sessprogress.Reporter{Sessions: s.sessions} }),
 		fixagent.Routes(func() *fixagent.FixAgent { return s.fixAgent }),
 		startdesign.Routes(func() *startdesign.StartDesign { return s.startDesign }),
 		startinitiative.Routes(func() *startinitiative.Starter { return s.initiativeStarter }),

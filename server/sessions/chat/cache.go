@@ -10,7 +10,9 @@ import (
 	"github.com/elentok/gx/grillround"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner"
+	"github.com/elentok/gx/server/sessions/chat/linkparse"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/chatlink"
 	"github.com/elentok/gx/transcript"
 )
 
@@ -43,6 +45,8 @@ type Snapshot struct {
 	Truncated bool
 	Round     []wire.SessionRoundCard
 	Next      *wire.SessionNext
+	// Links are those of every message, not only of Msgs.
+	Links []chatlink.Link
 	// Records are the parsed tasks of the Task group; AssembleTasks turns them
 	// into rows on every read.
 	Records []transcript.TaskRecord
@@ -135,7 +139,7 @@ func SnapshotOf(read chatreader.Result, kind agentrunner.Kind, ref FlowRef, fina
 	loaded := read.Messages
 	// Read before the cap and the fence strip: both cut what the parsers need.
 	// An open round wins over the run-end line, as in designActionable.
-	snap := Snapshot{Round: chatRound(loaded), Unreadable: read.Unreadable, CodexVersion: read.CodexVersion}
+	snap := Snapshot{Round: chatRound(loaded), Links: linkparse.Links(loaded), Unreadable: read.Unreadable, CodexVersion: read.CodexVersion}
 	if snap.Round == nil {
 		snap.Next = ChatNext(loaded, kind, ref, final)
 	}

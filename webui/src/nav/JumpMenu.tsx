@@ -198,8 +198,11 @@ export function Menu({
   phone,
   floating,
   twoLine,
+  empty,
   onClose,
 }: {
+  /** Shown in place of "No match" while there is nothing to list and no query. */
+  empty?: ReactNode
   sections: ListSection[]
   label: string
   placeholder: string
@@ -318,9 +321,9 @@ export function Menu({
         flex={phone ? "1" : undefined}
       >
         {sections.length === 0 && !footer && (
-          <Text px="3" py="2" color="text.muted">
-            No match
-          </Text>
+          <Box px="3" py="2" color="text.muted">
+            {(!query.trim() && empty) || "No match"}
+          </Box>
         )}
         {sections.map((s) => (
           <Box key={s.key} role="group" aria-label={s.title}>

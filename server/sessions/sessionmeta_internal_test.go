@@ -163,6 +163,24 @@ func TestMeta_FlowReadsAndInfo(t *testing.T) {
 	}
 }
 
+func TestChatMeta_PlainChat(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		meta Meta
+		want bool
+	}{
+		"plain chat":  {Meta{}, true},
+		"flow":        {Meta{Flow: tickets.FlowDesign}, false},
+		"ticket":      {Meta{Ticket: "proj:epic/01"}, false},
+		"fix-of":      {Meta{FixOf: "proj"}, false},
+		"queue agent": {Meta{RunTicket: "proj:epic/01"}, false},
+	} {
+		if got := tc.meta.ChatMeta().PlainChat; got != tc.want {
+			t.Errorf("%s: PlainChat = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
 func TestInfo_OffersHistoryForDesignAndPlainChatOnly(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {

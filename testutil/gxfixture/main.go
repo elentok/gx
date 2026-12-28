@@ -69,6 +69,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/fixturectl"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
+	"github.com/elentok/gx/testutil/gxfixture/spec/chatprogress"
 	"github.com/elentok/gx/testutil/gxfixture/spec/epicdiff"
 	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
 	"github.com/elentok/gx/testutil/gxfixture/spec/slicepages"
@@ -150,6 +151,9 @@ func run(args []string) (err error) {
 	}
 	if sc.SlicePagesShaped {
 		sc, _ = slicepages.Scenario(shape)
+	}
+	if sc.ChatProgressShaped {
+		sc, _ = chatprogress.Scenario(shape)
 	}
 	if sc.BgProgressShaped {
 		var built bool

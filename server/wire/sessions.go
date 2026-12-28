@@ -3,6 +3,7 @@ package wire
 import (
 	"time"
 
+	"github.com/elentok/gx/server/wire/chatlink"
 	"github.com/elentok/gx/server/wire/mockreview"
 	"github.com/elentok/gx/server/wire/subagent"
 )
@@ -28,6 +29,7 @@ const (
 	ReasonSessionQueue          = "queue-session"
 	ReasonSessionNotPlain       = "not-plain-session"
 	ReasonSessionNotWorktree    = "not-a-worktree"
+	ReasonSessionNoLink         = "link-not-listed"
 	// ReasonSessionFirstPromptPending refuses Send next while gx still holds the first prompt.
 	ReasonSessionFirstPromptPending = "first-prompt-pending"
 	// ReasonSessionNextSlash refuses a join with a Next prompt when either text is a slash command.
@@ -172,16 +174,15 @@ type SessionChatResponse struct {
 	Messages       []SessionChatMessage `json:"messages"`
 	Unsupported    bool                 `json:"unsupported,omitempty"`
 	Truncated      bool                 `json:"truncated,omitempty"`
-	// Questions lists the Question cards the session shows, live blocker first;
-	// never null.
+	// Questions lists the Question cards shown, live blocker first; never null.
 	Questions []QuestionCard `json:"questions"`
 	Next      *SessionNext   `json:"next"`
 	// Tasks is the open Task group, ordered by start; absent when none is open.
 	Tasks []SessionTask `json:"tasks,omitempty"`
-	// Current is the newest tool call in flight and Others the older ones,
-	// newest first; both are absent when nothing is in flight.
+	// Current is the newest call in flight, Others the older ones, newest first.
 	Current *SessionInFlightTool  `json:"current,omitempty"`
 	Others  []SessionInFlightTool `json:"others,omitempty"`
+	Links   []chatlink.Link       `json:"links"` // newest mention first; never null
 	// Failure is the session's, as on its SessionInfo.
 	Failure *SessionFailure `json:"failure,omitempty"`
 	// Unreadable marks a Codex conversation that has turns but no message gx

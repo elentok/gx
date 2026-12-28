@@ -64,6 +64,27 @@ const ClaudeAskHookCommand = "gx agent ask-question"
 // terminal dialog takes over.
 const ClaudeAskHookTimeoutSeconds = 600
 
+// SessionStartHookCommand reports a conversation start from the hook payload on
+// stdin, so /clear and /new reach gx with no action from anyone.
+const SessionStartHookCommand = "gx agent session-start"
+
+// SessionStartHookTimeoutSeconds keeps a stuck report from holding up the chat.
+const SessionStartHookTimeoutSeconds = 10
+
+// ClaudeSessionStartHookArgs is the --settings flag that installs that hook. It
+// has no matcher: every source is reported.
+func ClaudeSessionStartHookArgs() []string {
+	settings := map[string]any{"hooks": map[string]any{"SessionStart": []any{map[string]any{
+		"hooks": []any{map[string]any{
+			"type":    "command",
+			"command": SessionStartHookCommand,
+			"timeout": SessionStartHookTimeoutSeconds,
+		}},
+	}}}}
+	data, _ := json.Marshal(settings)
+	return []string{settingsFlag, string(data)}
+}
+
 // ClaudeGuardBashCommand is the PreToolUse hook that rejects shell file edits.
 const ClaudeGuardBashCommand = "gx agent guard-bash"
 

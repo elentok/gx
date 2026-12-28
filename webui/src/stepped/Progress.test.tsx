@@ -73,10 +73,29 @@ it("shows the flow's slot only under Resolve tickets, and only when given", () =
 })
 
 it("shows the count line under its step in the steps sheet", () => {
-  const model = { ...design(), note: { step: "create-tickets", text: "5 of 14 written" } }
+  const model = { ...design(), notes: { "create-tickets": "5 of 14 written" } }
   renderThemed(<StepsSheet model={model} ring={null} onClose={() => {}} />)
   const line = within(screen.getByRole("dialog")).getByText("5 of 14 written")
   expect(line.closest("li")!.dataset.step).toBe("create-tickets")
+})
+
+it("marks skipped and stopped steps, and writes the text under its own step", () => {
+  const model = {
+    ...design(),
+    steps: [
+      { step: "a", label: "A", state: "done" },
+      { step: "b", label: "B", state: "skipped" },
+      { step: "c", label: "C", state: "stopped" },
+    ],
+    notes: { a: "3 files", c: "Stopped: no token" },
+  }
+  renderThemed(<Progress model={model} />)
+  expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+    "✓A3 files",
+    "–B",
+    "■CStopped: no token",
+  ])
+  expect(getComputedStyle(screen.getByText("B")).color).toContain("text-muted")
 })
 
 it("labels the steps sheet by flow", () => {

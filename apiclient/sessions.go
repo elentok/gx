@@ -7,12 +7,15 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/initiative"
 	"github.com/elentok/gx/server/wire/ops"
+	startwire "github.com/elentok/gx/server/wire/startdesign"
 )
 
 // Sessions is the sub-client for interactive sessions, designs and the TUI
 // toggles that ride on them. It shares Client's transport.
 type Sessions struct {
 	designs
+	progressLists
+	linkStars
 	t *transport
 }
 
@@ -34,7 +37,7 @@ func (s *Sessions) FixAgent(ctx context.Context, req wire.FixAgentRequest) (wire
 
 // StartDesign starts the chat that proposes a Design theme for a backlog, or
 // returns the live one. A refusal is a result (Refused set), not an error.
-func (s *Sessions) StartDesign(ctx context.Context, req wire.StartDesignRequest) (wire.SessionResult, error) {
+func (s *Sessions) StartDesign(ctx context.Context, req startwire.StartDesignRequest) (wire.SessionResult, error) {
 	var res wire.SessionResult
 	err := s.t.post(ctx, "/v1/backlog/start-design", req, &res)
 	return res, err
@@ -50,8 +53,8 @@ func (s *Sessions) StartInitiative(ctx context.Context, req initiative.StartSess
 
 // FinishMove carries on an unfinished move into a charting map. A refusal is
 // a result (Refused set), not an error.
-func (s *Sessions) FinishMove(ctx context.Context, req wire.FinishMoveRequest) (wire.FinishMoveResult, error) {
-	var res wire.FinishMoveResult
+func (s *Sessions) FinishMove(ctx context.Context, req startwire.FinishMoveRequest) (startwire.FinishMoveResult, error) {
+	var res startwire.FinishMoveResult
 	err := s.t.post(ctx, "/v1/backlog/finish-move", req, &res)
 	return res, err
 }

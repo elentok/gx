@@ -271,6 +271,15 @@ test("a top-level row link is 46px tall at least; a nested agent link is not", a
   expect(link.closest("li")!.getAttribute("data-mock-part")).toBe("row-p-blog")
 })
 
+test("same-named rows get different mock part names; the first keeps the plain one", async () => {
+  setup("desktop", "/", [row("p:twin-a", { name: "Twin" }), row("p:twin-b", { name: "Twin" })])
+  const links = await body().findAllByRole("link", { name: /Twin/ })
+  expect(links.map((l) => l.closest("li")!.getAttribute("data-mock-part"))).toEqual([
+    "row-p-twin",
+    "row-p-twin--2",
+  ])
+})
+
 test("a chat draft row's menu is Rename, Move to workspace and Remove; Move posts its key", async () => {
   const fetchMock = vi.fn(
     async (url: string, _init?: RequestInit) =>

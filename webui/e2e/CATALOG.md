@@ -567,7 +567,7 @@ worker outcome maps to ticket status, why fixture CLI writes land late, how to s
 and "read `test-results/**/error-context.md` first on a locator failure".
 
 The suite is capped by `maxFlows` in `playwrightguard/budget_test.go`, which equals the number of
-`test(` calls in `*.e2e.ts` (136). Before you add a flow, add a step to a flow on the same scenario
+`test(` calls in `*.e2e.ts` (139). Before you add a flow, add a step to a flow on the same scenario
 (see `gx-only-e2es`) and keep this file and `maxFlows` in step with the code.
 
 A flow's title starts with its plan number. A flow that absorbed others lists their numbers in its
@@ -675,6 +675,14 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - "Try again" runs a second rebase that fails again;
   - "Resume without rebasing" keeps the panel, with "Not rebased: the epic kept the old code";
   - `rebase_state` from `gx tickets show` agrees with the status line at each point.
+
+### `chat-progress.e2e.ts`
+
+- **281. Chat progress and links** (scenario `chat-progress`, one page resized)
+  - At 1280px a `gx agent progress` report changes the open panel; Hide progress and a reload keep it closed.
+  - At 390px the line above the message box opens the steps sheet.
+  - Back at 1280px the line reopens the panel. Leader `u` opens the link list; a starred link shows in the panel.
+  - Remove progress, confirmed, takes the panel and the line away.
 
 ### `judge.e2e.ts`
 

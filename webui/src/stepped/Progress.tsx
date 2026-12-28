@@ -11,11 +11,14 @@ const STEP_MARKS: Record<string, { glyph: string; tone: Tone }> = {
   done: { glyph: "✓", tone: "done" },
   current: { glyph: "▶", tone: "running" },
   todo: { glyph: "○", tone: "muted" },
+  skipped: { glyph: "–", tone: "muted" },
+  stopped: { glyph: "■", tone: "paused" },
 }
 const markOf = (s: MapStep) => STEP_MARKS[s.state] ?? STEP_MARKS.todo
 
 const SHEET_LABELS: Record<Flow, string> = {
   design: "Design progress steps",
+  chat: "Chat progress steps",
 }
 
 // The mark column is one fixed width, so every label in the tree starts at the same x.
@@ -76,20 +79,20 @@ function Steps({
             <Row glyph={glyph} tone={tone}>
               <Text
                 as="span"
-                color={s.state === "todo" ? "text.muted" : "text"}
-                fontWeight={s.state === "current" ? "700" : undefined}
+                color={s.state === "todo" || s.state === "skipped" ? "text.muted" : "text"}
+                fontWeight={s.state === "current" || s.state === "stopped" ? "700" : undefined}
               >
                 {s.label}
               </Text>
             </Row>
-            {model.note?.step === s.step && (
+            {model.notes?.[s.step] && (
               <Text
                 data-mock-part="progress-count"
                 mt="1"
                 pl={`calc(${MARK_W} + {spacing.${GAP}})`}
                 color="text.muted"
               >
-                {model.note.text}
+                {model.notes[s.step]}
               </Text>
             )}
             {s.step === RESOLVE_TICKETS && rows}
@@ -156,18 +159,27 @@ export function StepsSheet({
   ring,
   rows,
   extraStep,
+  label,
+  tools,
+  footer,
   onClose,
 }: {
   model: SteppedModel
   ring: ReactNode
   rows?: ReactNode
   extraStep?: ExtraStep
+  /** The dialog's name, over the flow's own. */
+  label?: string
+  /** Controls in the title row, before Close. */
+  tools?: ReactNode
+  /** Shown under the steps. */
+  footer?: ReactNode
   onClose: () => void
 }) {
   return (
     <BottomSheet
       data-mock-part="steps-sheet"
-      label={SHEET_LABELS[model.flow]}
+      label={label ?? SHEET_LABELS[model.flow]}
       onClose={onClose}
       bg="surface.raised"
     >
@@ -176,11 +188,13 @@ export function StepsSheet({
         <Text fontWeight="700" flex="1">
           Progress · {model.ringPercent}%
         </Text>
+        {tools}
         <Button emphasis="ghost" tone="muted" onClick={onClose}>
           Close
         </Button>
       </Box>
       <Steps model={model} rows={rows} extraStep={extraStep} />
+      {footer}
     </BottomSheet>
   )
 }

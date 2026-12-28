@@ -269,15 +269,36 @@ func TestCodexSessionStartHook_SavesPayloadForTheWatcher(t *testing.T) {
 	if !slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "hooks.SessionStart=") }) {
 		t.Fatalf("CodexArgs has no SessionStart hook: %v", args)
 	}
+	// The fake keeps the test away from the installed gx and its live server.
+	bin := t.TempDir()
+	fake := "#!/bin/sh\necho \"$*\" > \"$0.args\"\ncat > \"$0.stdin\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "gx"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const payload = `{"session_id":"thread-7","hook_event_name":"SessionStart"}`
+	runHook := func(file string) ([]byte, error) {
+		cmd := exec.Command("sh", "-c", harness.CodexSessionStartCommand)
+		cmd.Env = append(os.Environ(), harness.CodexSessionFileEnv+"="+file, "PATH="+bin+":"+os.Getenv("PATH"))
+		cmd.Stdin = strings.NewReader(payload)
+		return cmd.CombinedOutput()
+	}
+
+	_, _ = runHook("") // a Judge has no session file: it fails and reports nothing
+	if _, err := os.Stat(filepath.Join(bin, "gx.args")); !os.IsNotExist(err) {
+		t.Fatalf("gx ran without a session file: %v", err)
+	}
+
 	file := filepath.Join(t.TempDir(), harness.CodexSessionFile)
-	cmd := exec.Command("sh", "-c", harness.CodexSessionStartCommand)
-	cmd.Env = append(os.Environ(), harness.CodexSessionFileEnv+"="+file)
-	cmd.Stdin = strings.NewReader(`{"session_id":"thread-7","hook_event_name":"SessionStart"}`)
-	if out, err := cmd.CombinedOutput(); err != nil {
+	if out, err := runHook(file); err != nil {
 		t.Fatalf("hook failed: %v\n%s", err, out)
 	}
 	if got := watchCodex(t, file, nil).ConversationID(); got != "thread-7" {
 		t.Fatalf("ConversationID = %q, want thread-7", got)
+	}
+	for name, want := range map[string]string{"gx.args": "agent session-start\n", "gx.stdin": payload} {
+		if got, err := os.ReadFile(filepath.Join(bin, name)); string(got) != want {
+			t.Errorf("%s = %q (%v), want %q", name, got, err, want)
+		}
 	}
 }
 

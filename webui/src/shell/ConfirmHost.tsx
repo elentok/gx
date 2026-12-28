@@ -14,6 +14,7 @@ import { MENU_TRIGGER } from "../select/selectKeys"
 import { Button } from "../ui/button/Button"
 import { PromptBox } from "../ui/expandable-text/PromptBox"
 import { BottomSheet } from "../ui/modal/BottomSheet"
+import { useIsTopLayer } from "../ui/modal/layers"
 import { Modal } from "../ui/modal/Modal"
 import { showToast } from "../ui/toaster"
 import { useWide } from "../useWide"
@@ -154,6 +155,9 @@ function Confirm({ request }: { request: ConfirmRequest }) {
     setPlacement({ sheet: !fit.fits, side: fit.side })
   }, [measured, preparing, surface, wide])
 
+  // A modal or sheet registers its own layer; the popover needs one so a dialog under it keeps Escape.
+  const isTop = useIsTopLayer(surface.mode === "anchor" && !sheet)
+
   // The modal puts focus on its panel as it mounts; this runs after it, so Cancel ends up focused.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the sheet remounts the card, so focus again
   useEffect(() => cancelRef.current?.focus(), [sheet])
@@ -161,10 +165,10 @@ function Confirm({ request }: { request: ConfirmRequest }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const { close, canConfirm } = latest.current
-      // A modal closes itself on Escape, top layer only; the popover has no layer of its own.
+      // A modal or sheet closes itself on Escape; here only the popover, when it is the top layer.
       // The large editor is a dialog over the popover; its Escape closes only itself.
       if (e.key === "Escape" && surface.mode === "anchor") {
-        if (inDialog(e.target)) return
+        if (inDialog(e.target) || !isTop()) return
         return close(false)
       }
       const mod = isMac() ? e.metaKey : e.ctrlKey
@@ -184,7 +188,7 @@ function Confirm({ request }: { request: ConfirmRequest }) {
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [surface.mode])
+  }, [surface.mode, isTop])
 
   const card = (
     <ConfirmCard
@@ -402,6 +406,7 @@ function ConfirmCard({
           {...BUTTON_LOOK}
           emphasis="secondary"
           autoFocus
+          disabled={busy}
           onClick={onCancel}
         >
           {request.dismissLabel} <Key>n</Key>

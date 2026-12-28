@@ -11,6 +11,7 @@ import { useActions } from "../actions/useActions"
 import { ConnectionContext } from "../connection"
 import type { RebasePreview } from "../generated/rebaseprogress"
 import { expectViEditor, findLargeEditor, viConnection } from "../ui/expandable-text/testing"
+import { Modal } from "../ui/modal/Modal"
 import { renderThemed } from "../ui/render"
 import { WideContext } from "../useWide"
 import { ConfirmHost } from "./ConfirmHost"
@@ -117,6 +118,36 @@ test("Esc cancels and focus returns to the anchor", async () => {
   await waitFor(() => expect(screen.queryByText("Remove gx bugs")).toBeNull())
   await waitFor(() => expect(document.activeElement).toBe(anchor))
   expect(req.onConfirm).not.toHaveBeenCalled()
+})
+
+test("Escape on a confirm over a dialog closes only the confirm, and nothing while it writes", async () => {
+  const closeDialog = vi.fn()
+  renderThemed(
+    <>
+      <Modal label="Steps" onClose={closeDialog}>
+        steps
+      </Modal>
+      <ConfirmHost />
+    </>,
+  )
+  const pressEscape = () =>
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
+
+  act(() => openConfirm(request({ onConfirm: vi.fn(() => new Promise<undefined>(() => {})) })))
+  fireEvent.click(confirm(/^Remove/))
+  pressEscape()
+  expect(closeDialog).not.toHaveBeenCalled()
+  expect(screen.getByRole("alertdialog")).toBeTruthy()
+  expect((cancel() as HTMLButtonElement).disabled).toBe(true)
+
+  act(() => closeConfirm())
+  act(() => openConfirm(request()))
+  pressEscape()
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+  expect(closeDialog).not.toHaveBeenCalled()
+
+  pressEscape()
+  expect(closeDialog).toHaveBeenCalledTimes(1)
 })
 
 test("with the anchor gone, focus goes to the page's ⋯ button", async () => {

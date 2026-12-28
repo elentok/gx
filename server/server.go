@@ -53,6 +53,7 @@ import (
 	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/health"
 	"github.com/elentok/gx/server/index"
+	"github.com/elentok/gx/server/judgeratio"
 	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/lifecycle"
 	"github.com/elentok/gx/server/limits"
@@ -591,7 +592,7 @@ func New(cfg Config) (*Server, error) {
 		CheckCommand: cfg.CheckCommand, FixBatch: s.projects.FixBatchConfig,
 		// s.epics is built later.
 		EpicBlocker: func(req wire.EpicBlockerRequest) (wire.EpicBlockerResult, error) { return s.epics.EpicBlocker(req) },
-		Ratio:       func(harness string) float64 { return judgeRatio(cfg.TicketStore, s.idx.Loaded(), harness) },
+		Ratio:       func(harness string) float64 { return judgeratio.Ratio(cfg.TicketStore, s.idx.Loaded(), harness) },
 		// s.ops is built later.
 		Cancel: func(req wire.QueueRequest) (wire.QueueResult, error) { return s.ops.Cancel(req) }})
 	s.projects.SetSavedCodexHome(s.judges.Records.SavedCodexHome)

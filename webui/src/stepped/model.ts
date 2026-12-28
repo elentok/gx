@@ -6,12 +6,12 @@ export const RESOLVE_TICKETS = "resolve-tickets"
 const CREATE_TICKETS = "create-tickets"
 const DONE = "done"
 
-export type Flow = "design"
+export type Flow = "design" | "chat"
 
 /** What the step line, Progress tree, steps sheet and Continue read: one shape for every stepped flow. */
 export interface SteppedModel {
   flow: Flow
-  /** A Design's map address. */
+  /** A Design's map address, or a chat's session id. */
   key: string
   steps: MapStep[]
   /** 0 to 100. */
@@ -22,8 +22,8 @@ export interface SteppedModel {
   nextTitle?: string
   /** The map's tickets while Resolve tickets is the current step (Design only); else empty. */
   tickets: EpicDetailRow[]
-  /** A line under one step of the Progress tree. */
-  note?: { step: string; text: string }
+  /** A line under a step of the Progress tree, keyed by step. */
+  notes?: Record<string, string>
 }
 
 const creatingTickets = (detail: EpicDetail) =>
@@ -70,6 +70,6 @@ export function designModel(detail: EpicDetail, planning = false): SteppedModel 
     current,
     nextTitle: (resolving && detail.rows.find((r) => r.current)?.title) || current?.label,
     tickets: resolving ? detail.rows : [],
-    note: noteText ? { step: CREATE_TICKETS, text: noteText } : undefined,
+    notes: noteText ? { [CREATE_TICKETS]: noteText } : undefined,
   }
 }

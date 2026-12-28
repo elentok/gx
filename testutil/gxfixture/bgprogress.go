@@ -37,7 +37,9 @@ func (f sessionSeeder) seedBgProgress(id string, s sessionSpec) error {
 		Subagents: strings.TrimSuffix(path, ".jsonl") + "/subagents",
 		Rollouts:  filepath.Join(f.root, "home", ".codex", "sessions"),
 	})
-	if err := f.backdateSession(id, now.Add(-cmp.Or(seed.Age, bgSessionAge))); err != nil {
+	// From creation, not from now: sessions settle in parallel, and CreatedAt is
+	// the list order.
+	if err := f.backdateSession(id, meta.CreatedAt.Add(-cmp.Or(seed.Age, bgSessionAge))); err != nil {
 		return err
 	}
 	for _, file := range seed.Files {

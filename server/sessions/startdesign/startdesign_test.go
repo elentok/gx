@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/sessions/startdesign"
 	"github.com/elentok/gx/server/wire"
+	startwire "github.com/elentok/gx/server/wire/startdesign"
 	"github.com/elentok/gx/tickets"
 )
 
@@ -60,7 +61,7 @@ func newHost() *fakeHost {
 func TestStart_FlowlessWorkerSessionInTrunkWithSkillPrompt(t *testing.T) {
 	t.Parallel()
 	h := newHost()
-	res, err := startdesign.New(h).Start(wire.StartDesignRequest{Project: "proj", Backlog: "backlog", Hint: "the  retry\nwork"})
+	res, err := startdesign.New(h).Start(startwire.StartDesignRequest{Project: "proj", Backlog: "backlog", Hint: "the  retry\nwork"})
 	if err != nil || res.Refused || res.Session == nil {
 		t.Fatalf("Start = %+v, %v", res, err)
 	}
@@ -84,7 +85,7 @@ func TestStart_SecondCallReturnsTheLiveChat(t *testing.T) {
 		{ID: "old", Name: "start-design-proj-backlog", Status: wire.SessionStatus{State: wire.SessionExited}},
 		{ID: "live", Name: "start-design-proj-backlog", Status: wire.SessionStatus{State: wire.SessionIdle}},
 	}
-	res, err := startdesign.New(h).Start(wire.StartDesignRequest{Project: "proj", Backlog: "backlog"})
+	res, err := startdesign.New(h).Start(startwire.StartDesignRequest{Project: "proj", Backlog: "backlog"})
 	if err != nil || res.Refused || res.Session == nil || res.Session.ID != "live" {
 		t.Fatalf("Start = %+v, %v", res, err)
 	}
@@ -93,13 +94,13 @@ func TestStart_SecondCallReturnsTheLiveChat(t *testing.T) {
 func TestStart_Refusals(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		req    wire.StartDesignRequest
+		req    startwire.StartDesignRequest
 		reason string
 	}{
-		"unknown project": {wire.StartDesignRequest{Project: "nope", Backlog: "backlog"}, wire.ReasonStartDesignUnknownProject},
-		"not a backlog":   {wire.StartDesignRequest{Project: "proj", Backlog: "loop"}, wire.ReasonStartDesignNotBacklog},
-		"missing epic":    {wire.StartDesignRequest{Project: "proj", Backlog: "ghost"}, wire.ReasonStartDesignNotBacklog},
-		"no open ticket":  {wire.StartDesignRequest{Project: "proj", Backlog: "empty"}, wire.ReasonStartDesignNoOpenTickets},
+		"unknown project": {startwire.StartDesignRequest{Project: "nope", Backlog: "backlog"}, startwire.ReasonStartDesignUnknownProject},
+		"not a backlog":   {startwire.StartDesignRequest{Project: "proj", Backlog: "loop"}, startwire.ReasonStartDesignNotBacklog},
+		"missing epic":    {startwire.StartDesignRequest{Project: "proj", Backlog: "ghost"}, startwire.ReasonStartDesignNotBacklog},
+		"no open ticket":  {startwire.StartDesignRequest{Project: "proj", Backlog: "empty"}, startwire.ReasonStartDesignNoOpenTickets},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -117,8 +118,8 @@ func TestStart_Refusals(t *testing.T) {
 
 func TestFinishMove_RefusesNonBacklogWithoutMoving(t *testing.T) {
 	t.Parallel()
-	res, err := startdesign.New(newHost()).FinishMove(wire.FinishMoveRequest{Project: "proj", Backlog: "loop", Map: "m"})
-	if err != nil || !res.Refused || res.Reason != wire.ReasonStartDesignNotBacklog {
+	res, err := startdesign.New(newHost()).FinishMove(startwire.FinishMoveRequest{Project: "proj", Backlog: "loop", Map: "m"})
+	if err != nil || !res.Refused || res.Reason != startwire.ReasonStartDesignNotBacklog {
 		t.Errorf("FinishMove = %+v, %v", res, err)
 	}
 }

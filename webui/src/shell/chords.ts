@@ -1,5 +1,6 @@
 import { useLocation } from "react-router"
 import type { ReadyAction } from "../actions/useActions"
+import { hasLinksOpener, openLinks } from "../agents/linksOpener"
 import { hasHistoryOpener } from "../history/historyOpener"
 import { designSession } from "../design/view"
 import { useConnectionContext, useConnectionState } from "../connection"
@@ -228,6 +229,7 @@ function appChords(history: () => void): Chord[] {
       run: toggleBigPrompt,
       available: () => true,
     },
+    { key: "u", label: () => "Links", run: openLinks, available: hasLinksOpener },
     { key: "h", label: () => "History", run: history, available: canHistory },
   ]
 }

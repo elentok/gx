@@ -1,5 +1,9 @@
 import type { SessionInfo, SessionRequest, SessionResult } from "../generated/server"
-import { postTarget, rowToken, type StopSession } from "../design/open"
+import { postJson, postTarget, rowToken, type StopSession } from "../design/open"
+
+export const postStarLink = postJson("/v1/sessions/star-link")
+export const postUnstarLink = postJson("/v1/sessions/unstar-link")
+export const postRemoveProgress = postJson("/v1/sessions/progress/remove")
 
 export type RemoveSession = (body: SessionRequest) => Promise<SessionResult>
 /** Remove confirms with yes, so the server stops a live session itself. */

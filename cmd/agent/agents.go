@@ -32,13 +32,13 @@ func NewAgents(d Deps) *cobra.Command {
 	cmd.AddCommand(newAgentsCreateCmd(d.Dial()), newAgentsListCmd(d), newAgentsChatCmd(d), newAgentsScreenCmd(d), newAgentsCommandsCmd(d), newAgentsModelsCmd(d), newAgentsPermissionCmd(d), newAgentsKeysCmd(d), newAgentsAnswerCmd(d),
 		newAgentsStopCmd(d),
 		newAgentsSessionCmd(d, "interrupt", "end a Working session's current turn (the session stays)", (*apiclient.Sessions).Interrupt),
-		newAgentsRemoveCmd(d),
+		newAgentsRemoveCmd(d), newAgentsRemoveProgressCmd(d),
 		newAgentsSessionCmd(d, "mark-read", "clear a session's Unread", (*apiclient.Sessions).MarkRead),
 		newAgentsSessionCmd(d, "dismiss", "clear a delivery-failure card", (*apiclient.Sessions).Dismiss),
 		newAgentsSessionCmd(d, "resume", "resume an Exited session's conversation", (*apiclient.Sessions).Resume),
 		newAgentsSessionCmd(d, "run-action", "send an Idle session's Action prompts, one per turn", (*apiclient.Sessions).RunAction),
 		newAgentsSessionCmd(d, "focus", "show a session in the most recently focused TUI", (*apiclient.Sessions).Focus),
-		newAgentsDismissNoticeCmd(d), newAgentsNextPromptCmd(d), newAgentsReportFocusCmd(d), newAgentsPromptCmd(d), newAgentsRenameCmd(d), newAgentsLinkWorktreeCmd(d), newAgentsSwitchCmd(d), newAgentsImageCmd(d), newAgentsAutoAdvanceCmd(d), newAgentsAutoQueueCmd(d), newAgentsFixCmd(d), newAgentsStartDesignCmd(d), newAgentsStartInitiativeCmd(d), newAgentsFinishMoveCmd(d), newAgentsDraftsCmd(d),
+		newAgentsDismissNoticeCmd(d), newAgentsNextPromptCmd(d), newAgentsReportFocusCmd(d), newAgentsPromptCmd(d), newAgentsRenameCmd(d), newAgentsLinkWorktreeCmd(d), newAgentsStarLinkCmd(d), newAgentsUnstarLinkCmd(d), newAgentsSwitchCmd(d), newAgentsImageCmd(d), newAgentsAutoAdvanceCmd(d), newAgentsAutoQueueCmd(d), newAgentsFixCmd(d), newAgentsStartDesignCmd(d), newAgentsStartInitiativeCmd(d), newAgentsFinishMoveCmd(d), newAgentsDraftsCmd(d),
 		newAgentsSessionCmd(d, "auto-advance-cancel", "stop a design session's running auto-advance countdown", (*apiclient.Sessions).CancelAutoAdvance),
 		newAgentsSessionCmd(d, "auto-queue-cancel", "stop a design session's running auto-queue countdown", (*apiclient.Sessions).CancelAutoQueue))
 	return cmd

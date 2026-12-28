@@ -12,6 +12,7 @@ import {
   VerdictClaudeLoginError,
   type CardSource,
   type QuestionCard,
+  type SessionInfo,
   type SessionRoundCard,
 } from "../generated/server"
 import { roundCards } from "../design/roundFixture"
@@ -24,12 +25,14 @@ import {
   session,
   installAgentsPageHooks,
   sendButton,
+  stubPrompt,
   type,
 } from "./agentsTestKit"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import { ModelPickerHost } from "../shell/ModelPickerHost"
 import { openModelPicker } from "../shell/modelPickerOpen"
 import { renderThemed } from "../ui/render"
+import { toaster } from "../ui/toaster"
 import { FOCUS_PROMPT_STATE, switchFocusTarget } from "./promptFocus"
 import { actionableCount } from "./rules"
 
@@ -1223,4 +1226,530 @@ test("a settled model switch focuses the composer; the picker names no composer 
   fireEvent.click(within(other.closest("form")!).getByRole("button", { name: "Switch" }))
   await waitFor(() => expect(switchModel).toHaveBeenCalledTimes(1))
   await waitFor(() => expect(document.activeElement).toBe(box()))
+})
+
+const PR = { url: "https://github.com/acme/web/pull/481", label: "PR #481", starred: true }
+const DOCS = { url: "http://chakra-ui.com/docs/drawer", label: "Drawer docs", starred: false }
+const RUN = { url: "https://ci.example.com/runs/99", label: "", starred: false }
+
+const linkList = () => screen.queryByRole("dialog", { name: "Links" })
+const linksButton = () => screen.queryByRole("button", { name: "Links" })
+const openLinks = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "Links" }))
+  return within(screen.getByRole("dialog", { name: "Links" }))
+}
+/** Each row of a section as its label then its address. */
+const rowsOf = (list: ReturnType<typeof within>, section: string) =>
+  within(list.getByRole("group", { name: section }))
+    .getAllByRole("option")
+    .map((o) => [...o.firstElementChild!.children].map((c) => c.textContent))
+const search = (list: ReturnType<typeof within>, query: string) =>
+  fireEvent.change(list.getByRole("combobox"), { target: { value: query } })
+const renderLinks = (links: (typeof PR)[] = [PR, DOCS, RUN]) =>
+  render([session("s-1", "p", { name: "one" })], "/agents/s-1", true, chatOf(chat({ links })))
+const stubOpen = () => {
+  const open = vi.spyOn(window, "open").mockReturnValue(null)
+  onTestFinished(() => open.mockRestore())
+  return open
+}
+
+test("the Links button lists the chat's links in Starred and Links, and search filters them", async () => {
+  renderLinks()
+  const list = await openLinks()
+  await list.findByRole("group", { name: "Starred" })
+  expect(rowsOf(list, "Starred")).toEqual([["PR #481", "github.com/acme/web/pull/481"]])
+  expect(rowsOf(list, "Links")).toEqual([
+    ["Drawer docs", "chakra-ui.com/docs/drawer"],
+    ["https://ci.example.com/runs/99"],
+  ])
+  expect(list.getByPlaceholderText("Search links…")).toBeTruthy()
+
+  search(list, "drawer docs")
+  expect(rowsOf(list, "Links")).toEqual([["Drawer docs", "chakra-ui.com/docs/drawer"]])
+  expect(list.queryByRole("group", { name: "Starred" })).toBeNull()
+  search(list, "pull/481")
+  expect(rowsOf(list, "Starred")).toHaveLength(1)
+  expect(list.queryByRole("group", { name: "Links" })).toBeNull()
+  search(list, "zzzz")
+  expect(list.getByText("No match")).toBeTruthy()
+})
+
+test("a chat with no links says where they come from", async () => {
+  renderLinks([])
+  const list = await openLinks()
+  expect(
+    await list.findByText("No links yet. Web addresses from the chat show up here."),
+  ).toBeTruthy()
+  expect(list.queryByRole("group")).toBeNull()
+})
+
+test("the link list shows a spinner while the chat loads", async () => {
+  render([session("s-1", "p")], "/agents/s-1", true, {
+    chat: () => new Promise<never>(() => {}),
+  })
+  const list = await openLinks()
+  expect(list.getByRole("progressbar", { name: "Loading links" })).toBeTruthy()
+  expect(list.queryByText("No match")).toBeNull()
+})
+
+test.each<[string, Parameters<typeof session>[2]]>([
+  ["a harness gx cannot read", { harness: "gemini" }],
+  ["a Queue agent", { queue: true }],
+  ["a session of a flow", { flow: "triage", flow_key: "p" }],
+])("only a Chat session gx can read has a Links button, not %s", async (_name, over) => {
+  const { setSessions } = renderLinks()
+  expect(await screen.findByRole("button", { name: "Links" })).toBeTruthy()
+  setSessions([session("s-1", "p", { name: "one", ...over })])
+  expect(linksButton()).toBeNull()
+})
+
+test.each<[string, (row: HTMLElement, list: ReturnType<typeof within>) => void]>([
+  ["a click on the row", (row) => fireEvent.click(row)],
+  ["Enter", (_row, list) => fireEvent.keyDown(list.getByRole("combobox"), { key: "Enter" })],
+])("%s opens the link in a new tab with no opener and closes the list", async (_name, pick) => {
+  const open = stubOpen()
+  renderLinks()
+  const list = await openLinks()
+  pick((await list.findAllByRole("option"))[0]!, list)
+  expect(open.mock.calls).toEqual([[PR.url, "_blank", "noopener"]])
+  expect(linkList()).toBeNull()
+})
+
+test("a star button stars or unstars through the server and keeps the list open", async () => {
+  const open = stubOpen()
+  const posts: [string, unknown][] = []
+  let links = [PR, DOCS]
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: { body: string }) => {
+      if (!url.endsWith("star-link")) return new Response("{}")
+      const body = JSON.parse(init.body)
+      posts.push([url, body])
+      links = links.map((l) =>
+        l.url === body.url ? { ...l, starred: url === "/v1/sessions/star-link" } : l,
+      )
+      return new Response("{}")
+    }),
+  )
+  render([session("s-1", "p")], "/agents/s-1", true, {
+    chat: async () => ({ kind: "ok" as const, detail: chat({ links }) }),
+  })
+  const list = await openLinks()
+
+  fireEvent.click(await list.findByRole("button", { name: "Star Drawer docs" }))
+  expect(await list.findByRole("button", { name: "Unstar Drawer docs" })).toBeTruthy()
+  expect(rowsOf(list, "Starred")).toHaveLength(2)
+  expect(list.queryByRole("group", { name: "Links" })).toBeNull()
+
+  fireEvent.click(list.getByRole("button", { name: "Unstar PR #481" }))
+  expect(await list.findByRole("button", { name: "Star PR #481" })).toBeTruthy()
+  expect(rowsOf(list, "Links")).toEqual([["PR #481", "github.com/acme/web/pull/481"]])
+
+  expect(posts).toEqual([
+    ["/v1/sessions/star-link", { id: "s-1", url: DOCS.url }],
+    ["/v1/sessions/unstar-link", { id: "s-1", url: PR.url }],
+  ])
+  expect(open).not.toHaveBeenCalled()
+})
+
+const starButton = (list: ReturnType<typeof within>, name: string) =>
+  list.getByRole("button", { name }) as HTMLButtonElement
+
+const stubStar = (answer: () => Response | Promise<Response>) => {
+  const post = vi.fn(answer)
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => (url.endsWith("star-link") ? post() : new Response("{}"))),
+  )
+  return post
+}
+
+test("a star button is off while its request runs, and a click on it does not open the link", async () => {
+  const open = stubOpen()
+  let release!: (res: Response) => void
+  const posts = stubStar(() => new Promise<Response>((resolve) => (release = resolve)))
+  renderLinks()
+  const list = await openLinks()
+
+  fireEvent.click(await list.findByRole("button", { name: "Star Drawer docs" }))
+  const button = starButton(list, "Star Drawer docs")
+  expect(button.disabled).toBe(true)
+  expect(starButton(list, "Unstar PR #481").disabled).toBe(false)
+  fireEvent.click(button.parentElement!)
+  expect(posts).toHaveBeenCalledTimes(1)
+  expect(open).not.toHaveBeenCalled()
+  release(new Response("{}"))
+  await waitFor(() => expect(starButton(list, "Star Drawer docs").disabled).toBe(false))
+})
+
+test("offline star buttons are off and say why", async () => {
+  const { update } = renderLinks()
+  const list = await openLinks()
+  await list.findByRole("button", { name: "Star Drawer docs" })
+  update({ connected: false })
+
+  for (const [name, reason] of [
+    ["Star Drawer docs", "Offline. Star turns on when gx reconnects."],
+    ["Unstar PR #481", "Offline. Unstar turns on when gx reconnects."],
+  ]) {
+    expect(starButton(list, name!).disabled).toBe(true)
+    expect(starButton(list, name!).closest("[title]")?.getAttribute("title")).toBe(reason)
+  }
+})
+
+test.each<[string, () => Response | Promise<Response>, string]>([
+  [
+    "a refused",
+    () => new Response(JSON.stringify({ refused: true, message: "The link is gone." })),
+    "The link is gone.",
+  ],
+  ["a failed", () => new Response("disk is full", { status: 500 }), "disk is full"],
+])("%s star toasts the server's message and reads the chat again", async (_name, answer, text) => {
+  const toast = vi.spyOn(toaster, "create")
+  onTestFinished(() => toast.mockRestore())
+  stubStar(answer)
+  const read = vi.fn(async () => ({ kind: "ok" as const, detail: chat({ links: [DOCS] }) }))
+  render([session("s-1", "p")], "/agents/s-1", true, { chat: read })
+  const list = await openLinks()
+  fireEvent.click(await list.findByRole("button", { name: "Star Drawer docs" }))
+
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2))
+  expect(toast).toHaveBeenCalledWith(expect.objectContaining({ type: "error", title: text }))
+  expect(starButton(list, "Star Drawer docs").disabled).toBe(false)
+  expect(list.queryByRole("group", { name: "Starred" })).toBeNull()
+})
+
+test("focus follows a star button to its new place", async () => {
+  let links = [PR, DOCS]
+  stubStar(() => {
+    links = links.map((l) => ({ ...l, starred: true }))
+    return new Response("{}")
+  })
+  render([session("s-1", "p")], "/agents/s-1", true, {
+    chat: async () => ({ kind: "ok" as const, detail: chat({ links }) }),
+  })
+  const list = await openLinks()
+  const before = await list.findByRole("button", { name: "Star Drawer docs" })
+  act(() => before.focus())
+  fireEvent.click(before)
+
+  await focused(() => list.getByRole("button", { name: "Unstar Drawer docs" }))
+})
+
+test("while a web /clear hides a Codex chat's old messages, only starred links are listed", async () => {
+  stubPrompt(accepted)
+  render(
+    [session("s-1", "p", { harness: "codex" })],
+    "/agents/s-1",
+    true,
+    chatOf(chat({ links: [PR, DOCS] })),
+  )
+  await screen.findByText("hello there")
+  await type("/clear ")
+  fireEvent.click(sendButton())
+  await vi.waitFor(() => expect(screen.queryByText("hello there")).toBeNull())
+
+  const list = await openLinks()
+  expect(rowsOf(list, "Starred")).toHaveLength(1)
+  expect(list.queryByRole("group", { name: "Links" })).toBeNull()
+})
+
+test("Escape closes the link list and returns focus to where it was", async () => {
+  renderLinks()
+  const message = await screen.findByRole("textbox", { name: "Message" })
+  act(() => message.focus())
+  const list = await openLinks()
+  expect(document.activeElement).toBe(list.getByRole("combobox"))
+  pressEscape(list.getByRole("combobox"))
+  expect(linkList()).toBeNull()
+  expect(document.activeElement).toBe(message)
+})
+
+test("selecting another chat closes the link list", async () => {
+  const { router } = render(
+    [session("s-1", "p", { name: "one" }), session("s-2", "p", { name: "two" })],
+    "/agents/s-1",
+    true,
+    chatOf(chat({ links: [PR] })),
+  )
+  await openLinks()
+  await act(() => router.navigate("/agents/s-2"))
+  await screen.findByRole("heading", { name: /two/ })
+  expect(linksButton()).toBeTruthy()
+  expect(linkList()).toBeNull()
+})
+
+test("on a phone the link list stays when the keyboard hides the chat header", async () => {
+  const resize = fakeKeyboard("phone")
+  renderLinks()
+  const list = await openLinks()
+  await resize(400)
+  expect(list.getByRole("combobox").closest("header")).toBeNull()
+  expect(linkList()).toBeTruthy()
+  fireEvent.click(list.getByRole("button", { name: "Close" }))
+  expect(linkList()).toBeNull()
+})
+
+const LIST = {
+  steps: [
+    { name: "Plan the work", state: "done" as const },
+    { name: "Ask first", state: "skipped" as const },
+    { name: "Write code", state: "stopped" as const, detail: "no token" },
+    { name: "Ship it", state: "todo" as const, detail: "after review" },
+  ],
+}
+const STARRED = { url: "https://x.test/pr", label: "PR #481", starred: true }
+const PLAIN = { url: "https://x.test/docs", label: "Drawer docs", starred: false }
+const removeProgress = () => screen.queryByRole("button", { name: "Remove progress" })
+const ringButton = () => screen.queryByRole("button", { name: "Hide progress" })
+const listed = (over: Partial<SessionInfo> = {}) =>
+  session("s-1", "p", { name: "one", progress: LIST, ...over })
+const withLinks = (links = [STARRED, PLAIN]) => chatOf(chat({ links }))
+
+test("a chat with a step list shows the Progress column until it gets a ticket", async () => {
+  const one = listed()
+  const { setSessions } = render([one], "/agents/s-1", true, withLinks())
+  await waitFor(() => expect(removeProgress()).toBeTruthy())
+  const column = within(removeProgress()!.closest<HTMLElement>('[data-mock-part="panel"]')!)
+  expect(column.getByText("Progress")).toBeTruthy()
+  const items = column.getAllByRole("listitem")
+  expect(items.map((li) => li.textContent)).toEqual([
+    "✓Plan the work",
+    "–Ask first",
+    "■Write codeStopped: no token",
+    "○Ship itafter review",
+  ])
+  const links = column.getByText("Starred links")
+  expect(items[3]!.compareDocumentPosition(links) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(column.getByRole("link", { name: "PR #481" }).getAttribute("href")).toBe(STARRED.url)
+  expect(column.getByRole("button", { name: "Unstar PR #481" })).toBeTruthy()
+  expect(column.queryByText("Drawer docs")).toBeNull()
+  expect(ringButton()!.querySelector("[data-tone]")!.getAttribute("data-tone")).toBe("paused")
+
+  setSessions([{ ...one, ticket: "gx:m/01" }])
+  expect(removeProgress()).toBeNull()
+  expect(ringButton()).toBeNull()
+})
+
+test.each<[string, Partial<SessionInfo>]>([
+  ["a chat with no step list", { progress: undefined }],
+  ["a Queue agent", { queue: true }],
+])("%s gets no panel and no ring button, unlike a plain chat", async (_name, over) => {
+  render([listed(over)], "/agents/s-1", true, withLinks([STARRED]))
+  await screen.findByText("hello there")
+  expect(removeProgress()).toBeNull()
+  expect(ringButton()).toBeNull()
+  cleanup()
+  render([listed()], "/agents/s-1", true, withLinks([PLAIN]))
+  await waitFor(() => expect(removeProgress()).toBeTruthy())
+  expect(screen.queryByText("Starred links")).toBeNull()
+})
+
+test("Hide progress closes the panel for that chat only, past a remount and a new list", async () => {
+  const other = session("s-2", "p", { name: "two", progress: LIST })
+  const fetchers = withLinks()
+  const { router } = render([listed(), other], "/agents/s-1", true, fetchers)
+  await waitFor(() => expect(removeProgress()).toBeTruthy())
+  fireEvent.keyDown(document.body, { key: "Escape" })
+  expect(removeProgress()).toBeTruthy()
+  click("Hide progress")
+  expect(removeProgress()).toBeNull()
+  expect(ringButton()).toBeNull()
+  await act(() => router.navigate("/agents/s-2"))
+  await waitFor(() => expect(removeProgress()).toBeTruthy())
+
+  cleanup()
+  render([listed({ progress: { steps: [LIST.steps[3]!] } }), other], "/agents/s-1", true, fetchers)
+  await screen.findByText("hello there")
+  expect(removeProgress()).toBeNull()
+})
+
+const stepLine = () => document.querySelector<HTMLElement>('[data-mock-part="step-strip"]')
+const [PLANNED, , STOPPED, SHIP] = LIST.steps
+const current = { name: "Write code", state: "current" as const, detail: "editing" }
+
+test.each<[string, NonNullable<SessionInfo["progress"]>["steps"], string, string]>([
+  ["running", [PLANNED, current, SHIP], "Write codeediting2 of 3", "running"],
+  ["stopped", [PLANNED, current, STOPPED], "Write codeStopped: no token3 of 3", "paused"],
+  ["all-to-do", [SHIP, { name: "Rest", state: "todo" }], "Ship itafter review1 of 2", "running"],
+  ["finished", [PLANNED, { name: "Rest", state: "done" }], "Rest2 of 2", "done"],
+])("a closed panel leaves one line for a %s list", async (name, steps, text, tone) => {
+  localStorage.setItem("gx.chatProgress.closed.s-1", "1")
+  const progress = { steps, finished: name === "finished" }
+  render([listed({ progress })], "/agents/s-1", true, withLinks())
+  await screen.findByText("hello there")
+  expect(stepLine()?.textContent).toBe(text)
+  expect(stepLine()!.querySelector("[data-tone]")!.getAttribute("data-tone")).toBe(tone)
+  const stepName = within(stepLine()!).getByText(steps.find((s) => text.startsWith(s.name))!.name)
+  expect(getComputedStyle(stepName).color.includes("paused")).toBe(tone === "paused")
+  expect(removeProgress()).toBeNull()
+  expect(document.activeElement).toBe(document.body)
+})
+
+test("closing moves focus to the line, and the line opens the panel again", async () => {
+  const one = listed()
+  const { setSessions } = render([one], "/agents/s-1", true, withLinks())
+  await waitFor(() => expect(removeProgress()).toBeTruthy())
+  expect(stepLine()).toBeNull()
+
+  click("Hide progress")
+  expect(document.activeElement).toBe(stepLine())
+  setSessions([{ ...one, progress: { steps: [SHIP] } }])
+  expect(removeProgress()).toBeNull()
+  expect(stepLine()?.textContent).toBe("Ship itafter review1 of 1")
+
+  fireEvent.click(stepLine()!)
+  expect(removeProgress()).toBeTruthy()
+  expect(stepLine()).toBeNull()
+  expect(document.activeElement).toBe(ringButton())
+  expect(localStorage.getItem("gx.chatProgress.closed.s-1")).toBeNull()
+
+  click("Hide progress")
+  setSessions([{ ...one, progress: undefined }])
+  expect(stepLine()).toBeNull()
+})
+
+test("the closed panel's line stays in the Questions view", async () => {
+  localStorage.setItem("gx.chatProgress.closed.s-1", "1")
+  render([listed()], "/agents/s-1", true, chatOf(chat({ questions: [dialogCard()] })))
+  await screen.findByRole("group", { name: "Questions" })
+  expect(stepLine()?.textContent).toBe("Write codeStopped: no token3 of 4")
+})
+
+test("on a phone the steps line goes with the header while the keyboard is up", async () => {
+  const resize = fakeKeyboard()
+  render([listed()], "/agents/s-1", true, withLinks())
+  await screen.findByText("hello there")
+  expect(stepLine()).toBeTruthy()
+  expect(hidden(stepLine()!)).toBe(false)
+  act(() => screen.getByRole("textbox", { name: "Message" }).focus())
+  resize(350)
+  await waitFor(() => expect(hidden(stepLine()!)).toBe(true))
+})
+
+test("only Remove in the confirm calls the remove-progress route", async () => {
+  const posts: [string, unknown][] = []
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: { body: string }) => {
+      if (url.endsWith("progress/remove")) posts.push([url, JSON.parse(init.body)])
+      return new Response("{}")
+    }),
+  )
+  render([listed()], "/agents/s-1", true, withLinks())
+  await waitFor(() => expect(removeProgress()).toBeTruthy())
+  const dialog = () => screen.findByRole("alertdialog", { name: "Remove progress?" })
+
+  click("Remove progress")
+  const asked = within(await dialog())
+  expect(asked.getByText("The step list goes away. Starred links stay.")).toBeTruthy()
+  fireEvent.click(asked.getByRole("button", { name: /^Cancel/ }))
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+  await focused(() => removeProgress()!)
+  expect(posts).toEqual([])
+
+  click("Remove progress")
+  fireEvent.click(within(await dialog()).getByRole("button", { name: /^Remove/ }))
+  await waitFor(() => expect(posts).toEqual([["/v1/sessions/progress/remove", { id: "s-1" }]]))
+})
+
+const removeDialog = () => screen.queryByRole("alertdialog", { name: "Remove progress?" })
+const trash = () => removeProgress() as HTMLButtonElement
+const inDialog = (name: RegExp) =>
+  within(removeDialog()!).getByRole("button", { name }) as HTMLButtonElement
+
+/** Opens a chat with a step list and asks to remove it. */
+async function askRemove(questions: QuestionCard[] = []) {
+  const fetchChat = vi.fn(async () => ({ kind: "ok" as const, detail: chat({ questions }) }))
+  const view = render([listed()], "/agents/s-1", true, { chat: fetchChat })
+  const refresh = vi.spyOn(view.conn, "refresh")
+  await screen.findByRole("textbox", {
+    name: questions.length ? "Answer to question 1" : "Message",
+  })
+  click("Remove progress")
+  await waitFor(() => expect(removeDialog()).toBeTruthy())
+  return { ...view, fetchChat, refresh }
+}
+
+test.each<[string, QuestionCard[], () => Element]>([
+  ["the message box", [], () => screen.getByRole("textbox", { name: "Message" })],
+  [
+    "the question card",
+    [roundCard],
+    () => screen.getByRole("textbox", { name: "Answer to question 1" }),
+  ],
+])(
+  "a confirmed removal holds the confirm until the list is gone, then focuses %s",
+  async (_name, cards, target) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}")),
+    )
+    const { setSessions, refresh } = await askRemove(cards)
+    fireEvent.click(inDialog(/^Remove/))
+    expect(trash().disabled).toBe(true)
+    await waitFor(() => expect(refresh).toHaveBeenCalled())
+    await act(async () => {})
+    expect(inDialog(/^Remove/).disabled).toBe(true)
+    expect(inDialog(/^Cancel/).disabled).toBe(true)
+
+    setSessions([listed({ progress: undefined })])
+    expect(removeDialog()).toBeNull()
+    await focused(target)
+  },
+)
+
+test("leaving the chat page closes a confirm that still waits for the list to go", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response("{}")),
+  )
+  const { router, refresh } = await askRemove()
+  fireEvent.click(inDialog(/^Remove/))
+  await waitFor(() => expect(refresh).toHaveBeenCalled())
+  expect(removeDialog()).toBeTruthy()
+
+  await act(() => router.navigate("/agents/s-1/subagents/c1"))
+  expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull()
+  expect(removeDialog()).toBeNull()
+})
+
+test("a list removed from outside closes the confirm and focuses the message box", async () => {
+  const { setSessions } = await askRemove()
+  setSessions([listed({ progress: undefined })])
+  expect(removeDialog()).toBeNull()
+  await focused(() => screen.getByRole("textbox", { name: "Message" }))
+})
+
+test.each<[string, () => Response, string]>([
+  [
+    "refused",
+    () => new Response(JSON.stringify({ refused: true, message: "No list here." })),
+    "No list here.",
+  ],
+  ["failed", () => new Response("disk full", { status: 500 }), "disk full"],
+])("a %s remove stays in the confirm and reads the session again", async (_n, answer, message) => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => answer()),
+  )
+  const { fetchChat, refresh } = await askRemove()
+  const reads = fetchChat.mock.calls.length
+  fireEvent.click(inDialog(/^Remove/))
+
+  expect((await within(removeDialog()!).findByRole("alert")).textContent).toBe(message)
+  expect(refresh).toHaveBeenCalledTimes(1)
+  expect(fetchChat).toHaveBeenCalledTimes(reads)
+  expect(trash().disabled).toBe(false)
+})
+
+test("offline turns the trash button off and says why", async () => {
+  const { update } = render([listed()], "/agents/s-1", true, withLinks())
+  await waitFor(() => expect(removeProgress()).toBeTruthy())
+  expect(trash().disabled).toBe(false)
+  update({ connected: false })
+  expect(trash().disabled).toBe(true)
+  expect(trash().closest("[title]")?.getAttribute("title")).toBe(
+    "Offline. Remove turns on when gx reconnects.",
+  )
 })

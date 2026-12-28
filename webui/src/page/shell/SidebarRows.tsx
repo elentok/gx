@@ -70,6 +70,19 @@ const mockSlug = (title: string) =>
 export const rowMockPart = (project: string, title: string) =>
   `row-${project || "none"}-${mockSlug(title)}`
 
+/** Mock capture refuses a repeated part name, so a later same-named row in `rows` gets `--2`, `--3`. */
+function rowMockParts(rows: readonly { project: string; title: string }[]) {
+  const seen = new Map<string, number>()
+  return new Map(
+    rows.map((r) => {
+      const name = rowMockPart(r.project, r.title)
+      const n = (seen.get(name) ?? 0) + 1
+      seen.set(name, n)
+      return [r, n === 1 ? name : `${name}--${n}`]
+    }),
+  )
+}
+
 const agentMockPart = (label: string) => `agent-${mockSlug(label)}`
 
 function Status({ status, dim, fixed }: { status: StatusWords; dim?: boolean; fixed?: boolean }) {
@@ -566,11 +579,13 @@ function NumberedMenuSlot({
 
 function Row({
   row,
+  mockPart,
   current,
   active,
   workspaces,
 }: {
   row: SidebarRow
+  mockPart?: string
   current: boolean
   active: string
   workspaces: Workspace[]
@@ -600,7 +615,7 @@ function Row({
   const sel = useSidebarSelect()
   const selecting = sel.state.on
   return (
-    <li data-mock-part={rowMockPart(row.project, row.title)}>
+    <li data-mock-part={mockPart}>
       <RowFrame current={current} selected={selecting && sel.state.keys.includes(row.key)}>
         <Box w={`${CHEVRON_W}px`} flex="none">
           {nested && (
@@ -827,20 +842,34 @@ export function SidebarRows({
   )
   const model = useSidebarModel(fetcher, active, followUps)
   if (!model) return null
-  const renderRow = (r: SidebarRow) => (
-    <Row row={r} current={r.href === `#${pathname}`} active={active} workspaces={workspaces} />
-  )
   const byProject = model.judges.some((j) => j.group !== undefined)
+  const groups = byProject ? projectGroups(model) : []
+  // In page order, so the first of a name on the page keeps the plain one.
+  const parts = rowMockParts([
+    ...(byProject
+      ? groups.flatMap((g) => [...g.rows, ...g.judges])
+      : [...model.rows, ...model.judges]),
+    ...model.held,
+  ])
+  const renderRow = (r: SidebarRow) => (
+    <Row
+      row={r}
+      mockPart={parts.get(r)}
+      current={r.href === `#${pathname}`}
+      active={active}
+      workspaces={workspaces}
+    />
+  )
   return (
     <>
       {byProject ? (
-        projectGroups(model).map((g) => (
+        groups.map((g) => (
           <Fragment key={g.group}>
             <GroupHeader title={g.group} />
             {g.rows.map((r) => (
               <Fragment key={r.key}>{renderRow(r)}</Fragment>
             ))}
-            <JudgeRows judges={g.judges} />
+            <JudgeRows judges={g.judges} mockParts={parts} />
           </Fragment>
         ))
       ) : (
@@ -857,19 +886,13 @@ export function SidebarRows({
           {model.judges.length > 0 && model.rows.some((r) => r.group !== undefined) && (
             <GroupHeader title="Follow-ups" />
           )}
-          <JudgeRows judges={model.judges} />
+          <JudgeRows judges={model.judges} mockParts={parts} />
         </>
       )}
       {model.held.length > 0 && (
         <Section id="hold" group={GROUP_ON_HOLD} title={`On hold (${model.held.length})`}>
           {model.held.map((r) => (
-            <Row
-              key={r.key}
-              row={r}
-              current={r.href === `#${pathname}`}
-              active={active}
-              workspaces={workspaces}
-            />
+            <Fragment key={r.key}>{renderRow(r)}</Fragment>
           ))}
         </Section>
       )}
