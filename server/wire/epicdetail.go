@@ -195,8 +195,8 @@ type EpicDetail struct {
 	// Working is set while the epic works, by the same rule as the card: a map while its Design works, a loop in a state with a working word.
 	Working bool `json:"working,omitempty"`
 	// StatusWords is the card's status line; PR, PRReason, PRActions, PRNotice and
-	// PRActivity are the PR flow's live info, failure reason, buttons, the "CI
-	// failing" notice text and the activity list, newest first.
+	// PRActivity are the PR flow's live info, failure reason, buttons, the red
+	// notice's text (a pause or a failed open) and the activity list, newest first.
 	StatusWords string            `json:"status_words,omitempty"`
 	PR          *PRInfo           `json:"pr,omitempty"`
 	PRReason    string            `json:"pr_reason,omitempty"`

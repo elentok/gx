@@ -10,7 +10,7 @@ export function ViewDiffLink(props: {
   ticket?: string
 }) {
   return (
-    <Button asChild emphasis="secondary" size="sm">
+    <Button asChild emphasis="secondary" size="sm" data-mock-part="view-diff">
       <a href={diffHref(viewDiffUrl(props))}>View diff</a>
     </Button>
   )

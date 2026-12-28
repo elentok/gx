@@ -18,8 +18,8 @@ import (
 )
 
 // Cancel withdraws a ticket and every non-terminal ticket forked from it.
-// A claimed ticket with a live pane refuses ticket-live unless Stop closes the
-// pane first.
+// A claimed ticket with a live pane, or one still launching, refuses
+// ticket-live unless Stop ends it.
 func (o *Ops) Cancel(req wire.QueueRequest) (wire.QueueResult, error) {
 	return o.d.Writer.ResolvedWrite(req, func(ref queue.TicketRef) (wire.QueueResult, error) {
 		if ref.Ticket.Status == string(schema.StatusDone) {
@@ -40,13 +40,20 @@ func (o *Ops) Cancel(req wire.QueueRequest) (wire.QueueResult, error) {
 		anyLive := func(agentrunner.Runner, agentrunner.Session) bool { return true }
 		// A cancelled one-off is over, so its run can't be left alive behind it.
 		stop := req.Stop || ref.Addr.Epic == queue.OneOffsEpic
-		// A Judge's run reads a dead agent on a claimed ticket as a failed
-		// attempt and reopens it, so its status goes first. It never forks. Without
+		launching, isLaunching := launchingRun(o, addrs)
+		if isLaunching && !stop {
+			return queue.Refusal(wire.ReasonTicketLive, launching.String()+" is launching; use --stop"), nil
+		}
+		// The status goes first for a Judge, whose run reads a dead agent on a
+		// claimed ticket as a failed attempt and reopens it, and for a launching
+		// run, whose launch reads the status to drop the agent it starts. Without
 		// stop, SettleLive may still refuse, so nothing is written yet.
-		statusFirst := stop && ref.Ticket.Type == string(schema.TypeJudge)
+		statusFirst := isLaunching || (stop && ref.Ticket.Type == string(schema.TypeJudge))
 		if statusFirst {
-			if err := o.writeCancelled(ref, ref.Ticket, req.Source); err != nil {
-				return wire.QueueResult{}, err
+			for _, t := range targets {
+				if err := o.writeCancelled(ref, t, req.Source); err != nil {
+					return wire.QueueResult{}, err
+				}
 			}
 		}
 		// Marked before SettleLive stops a live resolver, so its hold cannot resume
@@ -85,6 +92,21 @@ func anyLiveSession(o *Ops, addrs []tickets.Address) bool {
 		}
 	}
 	return false
+}
+
+// launchingRun is the first of addrs whose run is still launching: it is live
+// though its agent may have no session yet. A run in a Login hold has no agent
+// to stop, and stopLoginWaits ends it.
+func launchingRun(o *Ops, addrs []tickets.Address) (tickets.Address, bool) {
+	if o.d.Registry == nil {
+		return tickets.Address{}, false
+	}
+	for _, a := range addrs {
+		if t, ok := o.d.Registry.Tracked(a.String()); ok && t.State == runs.Launching && !t.LoginWaiting() {
+			return a, true
+		}
+	}
+	return tickets.Address{}, false
 }
 
 // stopLoginWaits ends the Login hold wait of each tracked run in addrs: it marks

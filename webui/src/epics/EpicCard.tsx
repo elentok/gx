@@ -156,11 +156,8 @@ const footerActions = (row: EpicListRow): CardAction[] => {
   // Queue is on the epic page of a stopping epic.
   const all = (row.actions ?? []).filter((a) => !(isStopping(row) && a.kind === CardActionQueue))
   const create = all.find((a) => a.kind === CardActionCreatePR)
-  // Create PR stands alone in a pr project and sits left of Merge, the main button, in a merge project.
-  if (create) {
-    const merges = all.filter((a) => a.kind === CardActionMerge || a.kind === CardActionStashMerge)
-    return [create, ...merges]
-  }
+  // Create PR stands alone: the server sends Open epic beside it.
+  if (create) return [create]
   const tryAgain = all.find((a) => a.kind === CardActionTryAgain)
   if (tryAgain) {
     const queue = all.filter((a) => a.kind === CardActionQueue)
@@ -264,7 +261,6 @@ function ActionButtons({
           state={row.state}
           post={createPR}
           label={a.label}
-          emphasis={footerActions(row).length > 1 ? "secondary" : undefined}
           pendingLabel="Creating PR…"
           spinner={false}
           onDone={onChanged}

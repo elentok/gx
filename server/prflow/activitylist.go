@@ -28,6 +28,7 @@ var entryWords = map[Kind]struct {
 	KindGitHubDown:      {"GitHub unreachable", wire.PRActivityWarning},
 	KindGitHubUp:        {"GitHub reachable again", wire.PRActivityInfo},
 	KindMarkedMerged:    {"Marked as merged", wire.PRActivityGood},
+	KindPRStopped:       {"You stopped opening the PR", wire.PRActivityInfo},
 }
 
 // List is the epic's PR activity, newest first: the entries of pr-activity.jsonl

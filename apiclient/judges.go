@@ -5,6 +5,7 @@ import (
 	"net/url"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/followuplist"
 	"github.com/elentok/gx/server/wire/judges"
 )
 
@@ -69,15 +70,15 @@ func (j *Judges) ReadyMoveFollowUp(ctx context.Context, address, backlog, note s
 }
 
 // BacklogChoices lists the Backlogs the follow-up at address can move to.
-func (j *Judges) BacklogChoices(ctx context.Context, address string) (wire.BacklogChoices, error) {
-	var res wire.BacklogChoices
+func (j *Judges) BacklogChoices(ctx context.Context, address string) (followuplist.BacklogChoices, error) {
+	var res followuplist.BacklogChoices
 	err := j.t.get(ctx, "/v1/follow-ups/backlogs?"+url.Values{"address": {address}}.Encode(), &res)
 	return res, err
 }
 
 // KeptTickets lists the tickets a Duplicate close of the follow-up at address can keep.
-func (j *Judges) KeptTickets(ctx context.Context, address string) (wire.KeptTickets, error) {
-	var res wire.KeptTickets
+func (j *Judges) KeptTickets(ctx context.Context, address string) (followuplist.KeptTickets, error) {
+	var res followuplist.KeptTickets
 	err := j.t.get(ctx, "/v1/follow-ups/kept?"+url.Values{"address": {address}}.Encode(), &res)
 	return res, err
 }

@@ -195,3 +195,29 @@ export interface ReadyEpicCount {
   address: string;
   follow_ups: number /* int */;
 }
+/**
+ * KeptTicket is one ticket a Duplicate close can keep.
+ */
+export interface KeptTicket {
+  address: string;
+  title: string;
+}
+/**
+ * KeptTickets is what a follow-up's Duplicate close can keep: a read answer.
+ */
+export interface KeptTickets {
+  refused?: boolean;
+  reason?: string;
+  message?: string;
+  tickets: KeptTicket[];
+}
+/**
+ * BacklogChoices is the Backlogs a follow-up can move to, the default one
+ * included when the project has none: a read answer.
+ */
+export interface BacklogChoices {
+  refused?: boolean;
+  reason?: string;
+  message?: string;
+  backlogs: string[];
+}

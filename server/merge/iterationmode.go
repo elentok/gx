@@ -238,6 +238,15 @@ func (m IterationMode) Discard(d deps.Deps, o ralphloop.OneIteration, w ralphloo
 	return ralphloop.DiscardIteration(d, o, w)
 }
 
+// DiscardBranchless is Discard for a run withdrawn from its launch. It leaves an
+// iteration's worktree and branch, which may hold commits of an earlier run.
+func (m IterationMode) DiscardBranchless(d deps.Deps, o ralphloop.OneIteration, w ralphloop.IterationWorktree) error {
+	if m.Commitless || m.Feature {
+		return m.Discard(d, o, w)
+	}
+	return nil
+}
+
 func (m IterationMode) Finish(d deps.Deps, o ralphloop.OneIteration, w ralphloop.IterationWorktree, pane string) (ralphloop.FinishOutcome, error) {
 	switch {
 	case m.Feature:

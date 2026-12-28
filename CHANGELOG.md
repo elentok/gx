@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- `gx server epics stop-opening-pr` ends a PR open that keeps failing, so the epic awaits Create PR again.
+
+### Changes
+
+- Epics in Awaiting PR that already hold a finished PR text open their draft on the first poll after the update, even with Auto-PR off.
+
 ## v0.64.0 - 2026-12-28
 
 ### Breaking

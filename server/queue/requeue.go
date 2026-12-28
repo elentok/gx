@@ -63,3 +63,41 @@ func RequeueRemoved(q *Queue, root RootRef) (wire.QueueResult, error) {
 	}
 	return res, err
 }
+
+// FrontRefusal is the Slice order refusal an AddFront of root would get, or nil.
+// A queued root is never refused: AddFront leaves it where it is. Callers check
+// it before they change anything.
+func FrontRefusal(q *Queue, root RootRef) *wire.QueueResult {
+	q.mu.Lock()
+	items := append([]wire.QueueItem{}, q.items...)
+	q.mu.Unlock()
+	if queuedEpics(items, root.Project)[root.Epic] {
+		return nil
+	}
+	return q.sliceOrderRefusal(items, append([]wire.QueueItem{NewItem(root.String(), "")}, items...))
+}
+
+// AddFront puts an epic that is not queued first in the queue, a removed one
+// too: it clears the removed mark and the hold. Like RequeueRemoved it skips the
+// open-ticket refusal. Never call it while holding LockClaims.
+func AddFront(q *Queue, root RootRef) (wire.QueueResult, error) {
+	unlockClaims := q.LockClaims()
+	addr, added := root.String(), false
+	res, err := q.Write(addr, func(items []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
+		if queuedEpics(items, root.Project)[root.Epic] {
+			return items, nil
+		}
+		next := append([]wire.QueueItem{NewItem(addr, "")}, items...)
+		if r := q.sliceOrderRefusal(items, next); r != nil {
+			return nil, r
+		}
+		added = true
+		return next, nil
+	})
+	unlockClaims()
+	if err == nil && added {
+		q.stampQueuedAt(queueTarget{address: addr, project: root.Project, epic: root.Epic})
+		q.clearHoldOf(addr)
+	}
+	return res, err
+}

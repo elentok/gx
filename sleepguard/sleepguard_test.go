@@ -155,7 +155,7 @@ var allowed = map[string]int{
 	"testutil/gxfixture/limitsflows/disk_test.go":                      2,
 	"testutil/gxfixture/limitsflows/limitburn_test.go":                 2, // poll loop with a deadline; a settle wait so the poll sees the first line
 	"testutil/gxfixture/limitsflows/migrate_test.go":                   2, // poll loop with a deadline; negative wait: the hold must keep the server migrating
-	"testutil/gxfixture/webflows/prflow_test.go":                       1, // negative wait: an open PR epic is not stamped merged after the stamp delay
+	"testutil/gxfixture/prflows/prflow_test.go":                        2, // negative wait: an open PR epic is not stamped merged after the stamp delay; a cancelled PR text opens nothing on the next poll
 	"testutil/gxfixture/webflows/deliverscenarios_test.go":             1, // negative wait: an undecided launch slash prompt raises no card after the grace
 	"testutil/gxfixture/limitsflows/restart_test.go":                   1, // poll loop with a deadline waiting on the running-agent count
 	"testutil/gxfixture/designflows/united_test.go":                    1,

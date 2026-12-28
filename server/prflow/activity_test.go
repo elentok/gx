@@ -42,7 +42,7 @@ func TestEveryKindRoundTrips(t *testing.T) {
 	dir := t.TempDir()
 	kinds := []Kind{KindPROpened, KindPRAdopted, KindMarkedReady, KindReranCheck, KindCIFailed, KindFlaky,
 		KindPausedCIFailing, KindTryAgainReset, KindPRMerged, KindTrunkUpdated, KindPRClosed,
-		KindGitHubDown, KindGitHubUp, KindMarkedMerged}
+		KindGitHubDown, KindGitHubUp, KindMarkedMerged, KindPRStopped}
 	for i, k := range kinds {
 		mustAppend(t, dir, Entry{Time: at(i), Kind: k, Detail: "d", Checks: []string{"lint"}, HeadSHA: "abc", TicketID: "07"})
 	}
@@ -55,6 +55,19 @@ func TestEveryKindRoundTrips(t *testing.T) {
 		if !e.Time.Equal(want.Time) || e.Kind != want.Kind || e.Detail != "d" || e.Checks[0] != "lint" || e.HeadSHA != "abc" || e.TicketID != "07" {
 			t.Fatalf("entry %d: %+v", i, e)
 		}
+	}
+}
+
+func TestLastAbandonedIsTheNewestOfClosedAndStopped(t *testing.T) {
+	dir := t.TempDir()
+	mustAppend(t, dir, Entry{Time: at(1), Kind: KindPRClosed})
+	mustAppend(t, dir, Entry{Time: at(2), Kind: KindPRStopped})
+	if got, err := LastAbandoned(dir); err != nil || !got.Equal(at(2)) {
+		t.Fatalf("LastAbandoned = %v, %v; want the stop entry", got, err)
+	}
+	mustAppend(t, dir, Entry{Time: at(3), Kind: KindPRClosed})
+	if got, _ := LastAbandoned(dir); !got.Equal(at(3)) {
+		t.Errorf("LastAbandoned = %v, want the newer close", got)
 	}
 }
 
@@ -94,8 +107,8 @@ func TestCountsRespectNewestReset(t *testing.T) {
 	if n, _ := CIFailedAttempts(dir); n != 2 {
 		t.Fatalf("per PR: %d", n)
 	}
-	if c, _ := LastClosed(dir); !c.IsZero() {
-		t.Fatalf("closed before reset counted: %v", c)
+	if c, _ := LastAbandoned(dir); !c.Equal(at(2)) {
+		t.Fatalf("closed before reset: %v", c)
 	}
 	if o, _ := LastOpened(dir); !o.Equal(at(6)) {
 		t.Fatalf("opened: %v", o)
@@ -115,7 +128,7 @@ func TestCountsWithoutReset(t *testing.T) {
 	if n, _ := CIFailedAttempts(dir); n != 1 {
 		t.Fatalf("per PR: %d", n)
 	}
-	if c, _ := LastClosed(dir); !c.Equal(at(2)) {
+	if c, _ := LastAbandoned(dir); !c.Equal(at(2)) {
 		t.Fatalf("closed: %v", c)
 	}
 }

@@ -1835,9 +1835,11 @@ test("a PR text failure shows its notice the same way", async () => {
       pr_actions: [{ kind: "try-again", label: "Try again" }],
     },
   })
-  const notice = await screen.findByTestId("pr-notice")
+  const notice = await screen.findByRole("region", { name: "Paused" })
   expect(notice.textContent).toContain("PR text failed")
-  expect(within(notice).getByRole("button", { name: "Try again" })).toBeTruthy()
+  expect(screen.getAllByRole("button", { name: "Try again" })).toEqual([
+    within(notice).getByRole("button", { name: "Try again" }),
+  ])
 })
 
 test("a removed finished epic under pr Delivery has Create PR and no Queue", async () => {
@@ -1882,6 +1884,152 @@ test("with no PR yet the header shows Create PR and the failure reason", async (
   expect(await screen.findByRole("button", { name: "Create PR" })).toBeTruthy()
   expect(screen.getByTestId("pr-reason").textContent).toBe("gh is not signed in")
   expect(screen.queryByTestId("pr-chip")).toBeNull()
+})
+
+const TEXT_DIM_LINE = "gx opens the draft PR when the text is ready."
+
+test.each([
+  ["writing-pr-text", "Waiting to write PR text", false, TEXT_DIM_LINE],
+  ["writing-pr-text", "Writing PR text", true, TEXT_DIM_LINE],
+  ["opening-pr", "Opening PR", true, "gx is pushing the branch and opening the draft PR."],
+] as const)(
+  "a %s epic shows its %s stage line and dim line",
+  async (state, words, working, dim) => {
+    render("/e/gx:blog-impl", [], "loop", { detail: { state, status_words: words, working } })
+    const stage = await screen.findByTestId("pr-stage")
+    expect(stage.textContent).toBe(words)
+    expect(stage.querySelector(".chakra-spinner") !== null).toBe(working)
+    expect(screen.getByTestId("pr-dim-line").textContent).toBe(dim)
+    expect(screen.queryByRole("button", { name: "Create PR" })).toBeNull()
+    expect(screen.queryByTestId("pr-notice")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Stop opening PR" })).toBeNull()
+  },
+)
+
+const openFailedDetail = (): Partial<EpicDetail> => ({
+  state: "opening-pr",
+  pr_reason: "push failed: protected branch",
+  pr_notice: "push failed: protected branch. gx tries again on its own.",
+})
+
+test("a failed open keeps the Opening PR stage and shows the reason as a notice", async () => {
+  render("/e/gx:blog-impl", [], "loop", {
+    detail: { ...openFailedDetail(), status_words: "Could not open PR" },
+  })
+  const notice = await screen.findByRole("region", { name: "Could not open PR" })
+  expect(notice.textContent).toBe(
+    "push failed: protected branch. gx tries again on its own.Stop opening PR",
+  )
+  const stage = screen.getByTestId("pr-stage")
+  expect(stage.textContent).toBe("Opening PR")
+  expect(stage.querySelector(".chakra-spinner")).not.toBeNull()
+  expect(screen.queryByTestId("pr-dim-line")).toBeNull()
+  expect(screen.queryByTestId("pr-reason")).toBeNull()
+})
+
+const stopButton = () => screen.findByRole<HTMLButtonElement>("button", { name: "Stop opening PR" })
+
+test("Stop opening PR posts once, reads Stopping while it runs, then focuses Create PR", async () => {
+  const detail = openFailedDetail()
+  let answer!: (res: Response) => void
+  const stopped = new Promise<Response>((resolve) => (answer = resolve))
+  const fetchMock = vi.fn(async (url: string, _init?: RequestInit) =>
+    url === "/v1/epics/stop-opening-pr" ? stopped : new Response("{}", { status: 200 }),
+  )
+  vi.stubGlobal("fetch", fetchMock)
+  try {
+    render("/e/gx:blog-impl", [], "loop", { detail })
+    const stop = await stopButton()
+    const notice = screen.getByTestId("pr-notice")
+    expect(notice.textContent).toBe(
+      "push failed: protected branch. gx tries again on its own.Stop opening PR",
+    )
+    expect(notice.contains(stop)).toBe(true)
+    fireEvent.click(stop)
+    await waitFor(() => expect(stop.textContent).toBe("Stopping…"))
+    expect(stop.disabled).toBe(true)
+    expect(stop.querySelector(".chakra-spinner")).not.toBeNull()
+    expect(stop.getAttribute("title")).toBeNull()
+    fireEvent.click(stop)
+    const posts = fetchMock.mock.calls.filter(([url]) => url === "/v1/epics/stop-opening-pr")
+    expect(posts).toHaveLength(1)
+    expect(JSON.parse(posts[0][1]!.body as string)).toEqual({
+      address: "gx:blog-impl",
+      state: "opening-pr",
+    })
+
+    Object.assign(detail, {
+      state: "awaiting-pr",
+      pr_reason: undefined,
+      pr_notice: undefined,
+      pr_actions: [{ kind: "create-pr", label: "Create PR" }],
+    })
+    answer(new Response("{}", { status: 200 }))
+    const create = await screen.findByRole("button", { name: "Create PR" })
+    await waitFor(() => expect(document.activeElement).toBe(create))
+    expect(screen.queryByTestId("pr-notice")).toBeNull()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test("a refused Stop opening PR shows its text and keeps the notice and button", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify({ refused: true, message: "Not opening." }), { status: 200 }),
+    ),
+  )
+  try {
+    render("/e/gx:blog-impl", [], "loop", { detail: openFailedDetail() })
+    fireEvent.click(await stopButton())
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Not opening." })),
+    )
+    expect(screen.getByTestId("pr-notice")).toBeTruthy()
+    expect((await stopButton()).disabled).toBe(false)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test.each([
+  ["page", "32px", ""],
+  ["phone", "44px", "100%"],
+])("the Stop opening PR button on the %s is %s high", async (width, height, stretch) => {
+  if (width === "phone")
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+  try {
+    render("/e/gx:blog-impl", [], "loop", { detail: openFailedDetail() })
+    const stop = await stopButton()
+    expect(stop.getAttribute("data-mock-part")).toBe("stop-opening-pr")
+    expect(getComputedStyle(stop).height).toBe(height)
+    expect(getComputedStyle(stop).width).toBe(stretch)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test("on a phone View diff and Costs are 44px high and Open design does not stretch", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }))
+  try {
+    render("/e/gx:blog-impl", [], "loop", { detail: { shows_view_diff: true } })
+    const open = await screen.findByRole("button", { name: "Open design" })
+    expect(getComputedStyle(screen.getByRole("link", { name: "View diff" })).height).toBe("44px")
+    expect(getComputedStyle(screen.getByRole("link", { name: "Costs" })).height).toBe("44px")
+    expect(getComputedStyle(open).flexGrow).toBe("0")
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 test("the epic page shows Mark as merged when the server offers it and posts the mark-merged call", async () => {

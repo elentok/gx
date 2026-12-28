@@ -1114,20 +1114,14 @@ describe("Create PR and Mark as merged", () => {
     expect(footerButtons().map(text)).toEqual(["Create PR"])
   })
 
-  test("a merge-project card shows Create PR as the secondary button left of Merge", () => {
+  test("a merge-project Awaiting merge card shows Merge alone", () => {
     const r = needsYou({
       state: "awaiting-merge",
       state_pill: "Awaiting merge",
-      actions: [
-        { kind: "open-epic", label: "Open epic", target: "gx:blog" },
-        { kind: "merge", label: "Merge", target: "gx:blog" },
-        create,
-      ],
+      actions: [{ kind: "merge", label: "Merge", target: "gx:blog" }],
     })
     renderThemed(<EpicCard row={r} />)
-    const buttons = footerButtons()
-    expect(buttons.map(text)).toEqual(["Create PR", "Merge"])
-    expect(buttons[0].className).not.toBe(buttons[1].className)
+    expect(footerButtons().map(text)).toEqual(["Merge"])
   })
 
   test("Create PR posts the address and shown state, with a spinner-free pending label", async () => {
@@ -1197,6 +1191,23 @@ describe("Create PR and Mark as merged", () => {
     fireEvent.keyDown(dialog, { key: "Escape" })
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
     expect(markMergedWrite).not.toHaveBeenCalled()
+  })
+
+  test("a failed open reads Could not open PR, with no pill and no Create PR", () => {
+    renderThemed(
+      <EpicCard
+        row={row({
+          state: "opening-pr",
+          status_words: "Could not open PR",
+          pr_reason: "push failed: protected branch",
+          working: false,
+          actions: [{ kind: "open-epic", label: "Open epic", target: "gx:blog" }],
+        })}
+      />,
+    )
+    expect(screen.getByText("Could not open PR")).toBeTruthy()
+    expect(screen.queryByTestId("pill")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Create PR" })).toBeNull()
   })
 
   test("a card without the actions shows neither", async () => {

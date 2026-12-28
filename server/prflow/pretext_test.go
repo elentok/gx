@@ -210,8 +210,8 @@ func TestPRText_ValidResolutionLeavesADoneTicketAndLatestTextReturnsIt(t *testin
 	if want := filepath.Join("epic-a"); !strings.HasSuffix(run.cwds[0], want) {
 		t.Errorf("agent cwd = %q, want the feature worktree ending in %q", run.cwds[0], want)
 	}
-	if e := tickets.LoadEpicAt(f.EpicDir()); prstate.Of(e, prstate.DeliveryPR) != "awaiting-pr" {
-		t.Errorf("epic state = %q, want awaiting-pr once pr-text is done", prstate.Of(e, prstate.DeliveryPR))
+	if e := tickets.LoadEpicAt(f.EpicDir()); prstate.Of(e, prstate.DeliveryPR, prflow.HasText) != "opening-pr" {
+		t.Errorf("epic state = %q, want opening-pr once pr-text is done", prstate.Of(e, prstate.DeliveryPR, prflow.HasText))
 	}
 }
 

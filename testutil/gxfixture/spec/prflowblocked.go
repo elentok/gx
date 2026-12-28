@@ -6,6 +6,7 @@ import (
 
 	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/ghfake"
 )
 
@@ -48,8 +49,7 @@ func PRFlowMergeBlocked() scenario {
 	sc := prFlowScenario(9, false, passed("go-test", "vet", "lint", "webui", "e2e"), "")
 	sc.FakeGH.State.PRs[0].State = "MERGED"
 	sc.FakeGH.MergedFile = "same.txt"
-	// Merge again needs the epic's branch, which the PR's merge leaves behind.
-	sc.GitSetup = func(git Git, repo string) error {
+	sc.GitSetup = func(git Git, repo string) error { // Merge again needs the branch the PR's merge leaves behind.
 		return CommitOnBranch(git, repo, PRFlowEpic, "feature.txt", "feature")
 	}
 	sc.EpicMeta[prFlowAddr] = DirtyTrunkMeta("same.txt") + "completed_at: 2026-01-01T10:00:00Z\n" + prMeta()
@@ -61,6 +61,7 @@ func PRFlowAwaiting() scenario {
 	sc := prFlowScenario(9, false, nil, "")
 	sc.FakeGH.State.PRs = nil
 	sc.EpicMeta[prFlowAddr] = prFlowDone
+	sc.Hold, sc.ServerStops, sc.FastPacing, sc.Behaviour = true, true, true, map[string]string{prFlowAddr + "/10": agentfake.BehaviourPRText} // Flows restart to force a poll; FastPacing shows the server their writes soon.
 	return sc
 }
 
@@ -70,8 +71,7 @@ func PRFlowMergeProject() scenario {
 	sc.Epics[0].Project = "dfl"
 	sc.EpicMeta = map[string]string{"dfl:" + PRFlowEpic: prFlowDone}
 	sc.ProjectExtra = nil
-	// The Awaiting merge pill shows only while auto-merge is off.
-	sc.ManualMerge = []string{"dfl"}
+	sc.ManualMerge = []string{"dfl"} // The Awaiting merge pill shows only while auto-merge is off.
 	return sc
 }
 

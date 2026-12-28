@@ -13,6 +13,27 @@ func tk(id, status string, typ schema.TicketType) tickets.Ticket {
 	return tickets.Ticket{Identifier: id, Status: status, Type: string(typ)}
 }
 
+func TestNotice(t *testing.T) {
+	t.Parallel()
+	const failed = "push failed. gx tries again on its own."
+	cases := []struct {
+		name   string
+		state  wire.EpicListState
+		reason string
+		want   string
+	}{
+		{"failed open, reason ends in a full stop", wire.EpicListOpeningPR, "push failed.", failed},
+		{"failed open, reason without one", wire.EpicListOpeningPR, "push failed", failed},
+		{"opening with no reason", wire.EpicListOpeningPR, "", ""},
+		{"awaiting with a reason", wire.EpicListAwaitingPR, "push failed", ""},
+	}
+	for _, tc := range cases {
+		if got := Notice(tickets.Epic{}, tc.state, tc.reason); got != tc.want {
+			t.Errorf("%s: notice = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestOf(t *testing.T) {
 	t.Parallel()
 	done := tk("01", "done", schema.TypeImplement)
@@ -47,10 +68,36 @@ func TestOf(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := Of(tc.epic, tc.delivery); got != tc.want {
+			if got := Of(tc.epic, tc.delivery, noText); got != tc.want {
 				t.Fatalf("Of = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func noText(tickets.Epic) bool { return false }
+
+func TestOf_OpeningPR(t *testing.T) {
+	t.Parallel()
+	done := []tickets.Ticket{tk("01", "done", schema.TypeImplement)}
+	text := func(tickets.Epic) bool { return true }
+	cases := []struct {
+		name     string
+		epic     tickets.Epic
+		delivery string
+		hasText  func(tickets.Epic) bool
+		want     wire.EpicState
+	}{
+		{"finished text in a pr project", tickets.Epic{Tickets: done}, "pr", text, wire.EpicStateOpeningPR},
+		{"no usable text", tickets.Epic{Tickets: done}, "pr", noText, wire.EpicStateAwaitingPR},
+		{"merge project with a text", tickets.Epic{Tickets: done}, "merge", text, ""},
+		{"epic with a pr", tickets.Epic{PRNumber: 7, Tickets: done}, "pr", text, wire.EpicStatePROpen},
+		{"merged epic", tickets.Epic{MergedAt: time.Unix(1, 0), Tickets: done}, "pr", text, ""},
+	}
+	for _, tc := range cases {
+		if got := Of(tc.epic, tc.delivery, tc.hasText); got != tc.want {
+			t.Errorf("%s: Of = %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
 

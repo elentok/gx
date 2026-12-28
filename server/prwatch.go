@@ -76,9 +76,28 @@ func (h prWatchHost) Watched() []prflow.Target {
 }
 
 // AutoPR is each Awaiting PR epic of a project whose delivery is `pr` and whose
-// auto-pr is on. project.json is read on every call, so a flip applies on the
-// next tick. A merge project never qualifies.
+// auto-pr is on, so it needs a first PR text. A removed epic never qualifies.
+// Nor does an abandoned one until a PR opens: only a Person asks for its new
+// text.
 func (h prWatchHost) AutoPR() []prflow.Target {
+	return h.prLess(config.ProjectFile.AutoPREnabled, func(root queue.RootRef, e tickets.Epic) bool {
+		return prstate.Of(e, config.DeliveryPR, prflow.HasText) == wire.EpicStateAwaitingPR && !h.Removed(root) &&
+			!prflow.AbandonedSinceOpened(e.Path)
+	})
+}
+
+// FollowThrough is each epic of a `pr` project holding a finished PR text and no
+// PR. The text itself is the request, so neither auto-pr nor Removed is asked.
+func (h prWatchHost) FollowThrough() []prflow.Target {
+	return h.prLess(func(config.ProjectFile) bool { return true }, func(_ queue.RootRef, e tickets.Epic) bool {
+		return e.PRNumber == 0 && e.MergedAt.IsZero() && prflow.HasLiveText(e)
+	})
+}
+
+// prLess is the epics, one-offs aside, that epic accepts in the `pr` projects
+// that project accepts. project.json is read on every call, so a flip applies on
+// the next tick.
+func (h prWatchHost) prLess(project func(config.ProjectFile) bool, epic func(queue.RootRef, tickets.Epic) bool) []prflow.Target {
 	cache := h.s.idx.ProjectCache()
 	dirs, err := cache.Dirs()
 	if err != nil {
@@ -87,7 +106,7 @@ func (h prWatchHost) AutoPR() []prflow.Target {
 	var out []prflow.Target
 	for _, dir := range dirs {
 		pf, err := config.ReadProjectFile(dir)
-		if err != nil || !pf.DeliveryIsPR() || !pf.AutoPREnabled() {
+		if err != nil || !pf.DeliveryIsPR() || !project(pf) {
 			continue
 		}
 		epics, ok := h.s.idx.EpicsOf(dir)
@@ -95,10 +114,7 @@ func (h prWatchHost) AutoPR() []prflow.Target {
 			continue
 		}
 		for _, e := range epics {
-			if oneoff.IsOneOffsEpicName(e.Name) || prstate.Of(e, config.DeliveryPR) != wire.EpicStateAwaitingPR {
-				continue
-			}
-			if h.Removed(queue.RootRef{Project: cache.Name(dir), Epic: e.Name}) {
+			if oneoff.IsOneOffsEpicName(e.Name) || !epic(queue.RootRef{Project: cache.Name(dir), Epic: e.Name}, e) {
 				continue
 			}
 			out = append(out, prflow.Target{Project: cache.Name(dir), Epic: e.Name, Dir: e.Path})

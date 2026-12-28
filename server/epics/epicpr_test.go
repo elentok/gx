@@ -1,6 +1,7 @@
 package epics
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -35,7 +36,8 @@ func TestDecoratePR_WordsActionsAndInfo(t *testing.T) {
 		wantKinds []wire.CardActionKind
 	}{
 		{"pr project awaiting pr", tickets.Epic{}, wire.EpicListAwaitingPR, "pr", nil, "", "", []wire.CardActionKind{wire.CardActionCreatePR}},
-		{"merge project awaiting merge", tickets.Epic{}, wire.EpicListAwaitingMerge, "merge", nil, "", "", []wire.CardActionKind{wire.CardActionCreatePR}},
+		{"merge project awaiting merge", tickets.Epic{}, wire.EpicListAwaitingMerge, "merge", nil, "", "", nil},
+		{"merge project awaiting pr", tickets.Epic{}, wire.EpicListAwaitingPR, "merge", nil, "", "", nil},
 		{"merge project, merge blocked: no create", tickets.Epic{}, wire.EpicListMergeBlocked, "merge", nil, "", "", nil},
 		{"draft running", pr, wire.EpicListPROpen, "pr", &prstate.Live{Draft: true, Pending: 2, Green: 3}, "PR draft · CI running", "#412 · draft",
 			[]wire.CardActionKind{wire.CardActionMarkMerged, wire.CardActionOpenPR}},
@@ -43,6 +45,9 @@ func TestDecoratePR_WordsActionsAndInfo(t *testing.T) {
 			[]wire.CardActionKind{wire.CardActionTryAgain, wire.CardActionOpenEpic, wire.CardActionMarkMerged, wire.CardActionOpenPR}},
 		{"pr text failed: try again", tickets.Epic{PRNumber: 5}, wire.EpicListPRTextFailed, "pr", nil, "", "#5",
 			[]wire.CardActionKind{wire.CardActionTryAgain, wire.CardActionOpenEpic, wire.CardActionMarkMerged}},
+		{"ci failing without a PR: try again", tickets.Epic{}, wire.EpicListCIFailing, "pr", nil, "", "", []wire.CardActionKind{wire.CardActionTryAgain, wire.CardActionOpenEpic}},
+		{"pr text failed without a PR: try again", tickets.Epic{}, wire.EpicListPRTextFailed, "pr", nil, "", "", []wire.CardActionKind{wire.CardActionTryAgain, wire.CardActionOpenEpic}},
+		{"opening pr: no create", tickets.Epic{}, "opening-pr", "pr", nil, "", "", nil},
 		{"merge-blocked without a PR: no try again", tickets.Epic{}, wire.EpicListPaused, "pr", nil, "", "", nil},
 	}
 	for _, tc := range cases {
@@ -69,18 +74,16 @@ func TestDecoratePR_WordsActionsAndInfo(t *testing.T) {
 			if (tc.wantChip == "") != (row.PR == nil) || (row.PR != nil && row.PR.Chip != tc.wantChip) {
 				t.Errorf("pr = %+v, want chip %q", row.PR, tc.wantChip)
 			}
-			if got := kinds(row.Actions); len(got) != len(tc.wantKinds) && !(tc.wantKinds == nil && len(row.Actions) == 0) {
+			if got := kinds(row.Actions); !slices.Equal(got, tc.wantKinds) {
 				t.Errorf("actions = %v, want %v", got, tc.wantKinds)
-			} else {
-				for i, k := range tc.wantKinds {
-					if got[i] != k {
-						t.Errorf("actions = %v, want %v", got, tc.wantKinds)
-						break
-					}
-				}
 			}
 			if row.PRReason == "" {
 				t.Error("the failure reason is missing")
+			}
+			d := wire.EpicDetail{State: wire.EpicState(tc.state)}
+			s.decoratePRDetail(&d, root, tc.e)
+			if want := row.PRReason + ". gx tries again on its own."; tc.state == "opening-pr" && d.PRNotice != want {
+				t.Errorf("detail notice = %q, want %q", d.PRNotice, want)
 			}
 		})
 	}

@@ -34,10 +34,30 @@ func TestInfoAndWords(t *testing.T) {
 			if info.Chip != tc.wantChip || info.Checks != tc.wantChecks {
 				t.Errorf("chip, checks = %q, %q; want %q, %q", info.Chip, info.Checks, tc.wantChip, tc.wantChecks)
 			}
-			if got := Words(tc.state, &info, tc.live, 2, 3); got != tc.wantWords {
+			if got := Words(tc.state, &info, tc.live, 2, 3, Stage{TextClaimed: true}); got != tc.wantWords {
 				t.Errorf("words = %q, want %q", got, tc.wantWords)
 			}
 		})
+	}
+}
+
+func TestWords_OpeningStages(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		state wire.EpicListState
+		stage Stage
+		want  string
+	}{
+		{wire.EpicListWritingPRText, Stage{}, "Waiting to write PR text"},
+		{wire.EpicListWritingPRText, Stage{TextClaimed: true}, "Writing PR text"},
+		{wire.EpicListOpeningPR, Stage{}, "Opening PR"},
+		{wire.EpicListOpeningPR, Stage{OpenFailed: true}, "Could not open PR"},
+		{wire.EpicListAwaitingPR, Stage{OpenFailed: true}, ""},
+	}
+	for _, tc := range cases {
+		if got := Words(tc.state, nil, nil, 0, 3, tc.stage); got != tc.want {
+			t.Errorf("Words(%s, %+v) = %q, want %q", tc.state, tc.stage, got, tc.want)
+		}
 	}
 }
 

@@ -505,6 +505,17 @@ type epicCache struct {
 	first *Ticket
 	n     int
 	built lookups
+	once  sync.Map
+}
+
+// Once is compute's answer, asked once per loaded epic under key, for a fact
+// that costs disk reads. A hand-built Epic has no cache and asks every time.
+func (e Epic) Once(key string, compute func() bool) bool {
+	if e.cache == nil {
+		return compute()
+	}
+	f, _ := e.cache.once.LoadOrStore(key, sync.OnceValue(compute))
+	return f.(func() bool)()
 }
 
 func (e Epic) lookups() lookups {

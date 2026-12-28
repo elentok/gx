@@ -7,6 +7,7 @@ import (
 
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/followuplist"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/candidates"
 	"github.com/elentok/gx/tickets/followupclose"
@@ -63,18 +64,18 @@ func (f *FollowUps) keptSet(followUp tickets.Address) ([]candidates.Candidate, e
 }
 
 // keptTickets is the read behind the Close dialogs' kept-ticket choice.
-func (f *FollowUps) keptTickets(address string) (wire.KeptTickets, error) {
+func (f *FollowUps) keptTickets(address string) (followuplist.KeptTickets, error) {
 	addr, err := tickets.ParseAddress(address, tickets.AddressContext{})
 	if err != nil {
-		return wire.KeptTickets{}, err
+		return followuplist.KeptTickets{}, err
 	}
 	rows, err := f.keptSet(addr)
 	if err != nil {
-		return wire.KeptTickets{}, err
+		return followuplist.KeptTickets{}, err
 	}
-	out := wire.KeptTickets{Tickets: []wire.KeptTicket{}}
+	out := followuplist.KeptTickets{Tickets: []followuplist.KeptTicket{}}
 	for _, c := range rows {
-		out.Tickets = append(out.Tickets, wire.KeptTicket{Address: c.Address.String(), Title: c.Ticket.Title})
+		out.Tickets = append(out.Tickets, followuplist.KeptTicket{Address: c.Address.String(), Title: c.Ticket.Title})
 	}
 	return out, nil
 }

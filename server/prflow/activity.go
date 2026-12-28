@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 )
@@ -36,6 +37,8 @@ const (
 	KindGitHubDown      Kind = "github-unreachable"
 	KindGitHubUp        Kind = "github-reachable"
 	KindMarkedMerged    Kind = "marked-merged"
+	// KindPRStopped is a Person ending an open that keeps failing.
+	KindPRStopped Kind = "pr-open-stopped"
 )
 
 // Entry is one line of pr-activity.jsonl. Fields are versioned by name:
@@ -183,21 +186,33 @@ func CIFailedAttempts(epicDir string) (int, error) {
 	return n, nil
 }
 
-// LastClosed is the time of the newest PR-closed entry since the newest reset,
-// zero without one.
-func LastClosed(epicDir string) (time.Time, error) { return lastOf(epicDir, KindPRClosed) }
+// LastAbandoned is the time of the newest entry that makes an earlier PR text
+// stale: the PR closed, or a Person stopped the open. Zero without one.
+//
+// It reads the whole log, as LastOpened does, because the two are compared and a
+// Try again reset must not bring an abandoned text back.
+func LastAbandoned(epicDir string) (time.Time, error) {
+	return lastOf(epicDir, KindPRClosed, KindPRStopped)
+}
 
-// LastOpened is the time of the newest PR-opened entry since the newest reset,
-// zero without one.
+// LastOpened is the time of the newest PR-opened entry, zero without one.
 func LastOpened(epicDir string) (time.Time, error) { return lastOf(epicDir, KindPROpened) }
 
-func lastOf(epicDir string, k Kind) (time.Time, error) {
-	es, err := sinceReset(epicDir)
+// AbandonedSinceOpened reports whether the PR was abandoned and none opened
+// since.
+func AbandonedSinceOpened(epicDir string) bool {
+	abandoned, _ := LastAbandoned(epicDir)
+	opened, _ := LastOpened(epicDir)
+	return abandoned.After(opened)
+}
+
+func lastOf(epicDir string, kinds ...Kind) (time.Time, error) {
+	es, err := Read(epicDir)
 	if err != nil {
 		return time.Time{}, err
 	}
 	for _, e := range es {
-		if e.Kind == k {
+		if slices.Contains(kinds, e.Kind) {
 			return e.Time, nil
 		}
 	}

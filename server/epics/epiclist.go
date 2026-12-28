@@ -353,7 +353,7 @@ func (s *Epics) epicListRow(project string, e tickets.Epic, qidx queueIndex) wir
 			}
 			rebasecard.Decorate(&row, card)
 		}
-		if w := removedWords(row.Removed, row.State); w != "" {
+		if w := prstate.RemovedWords(row.Removed, row.State); w != "" {
 			row.StatusWords = w
 		}
 		if row.Removed && row.Queueable && !slices.ContainsFunc(row.Actions, func(a wire.CardAction) bool { return a.Kind == wire.CardActionQueue }) {

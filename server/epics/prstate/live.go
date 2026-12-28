@@ -56,13 +56,39 @@ func Info(number int, url string, merged bool, live *Live) wire.PRInfo {
 	return info
 }
 
+// Stage is what Words needs beyond the state for the stages before a PR exists.
+type Stage struct {
+	TextClaimed, OpenFailed bool
+}
+
+// RemovedWords are the status words of a removed epic that finished with no PR:
+// not queued, ready for the Person's own Merge or Create PR. "" for any other.
+func RemovedWords(removed bool, state wire.EpicListState) string {
+	switch {
+	case !removed:
+	case state == wire.EpicListAwaitingMerge:
+		return "Not queued · ready to merge"
+	case state == wire.EpicListAwaitingPR:
+		return "Not queued · ready for a PR"
+	}
+	return ""
+}
+
 // Words is the status line of a PR-flow state, "" when the merge rules own it.
 // attempt is the current ci-fix attempt out of max. A merge-blocked epic whose
 // PR merged reads "PR merged".
-func Words(state wire.EpicListState, info *wire.PRInfo, live *Live, attempt, max int) string {
+func Words(state wire.EpicListState, info *wire.PRInfo, live *Live, attempt, max int, stage Stage) string {
 	switch state {
 	case wire.EpicListWritingPRText:
+		if !stage.TextClaimed {
+			return "Waiting to write PR text"
+		}
 		return "Writing PR text"
+	case wire.EpicListOpeningPR:
+		if stage.OpenFailed {
+			return "Could not open PR"
+		}
+		return "Opening PR"
 	case wire.EpicListFixingCI:
 		return fmt.Sprintf("Fixing CI (attempt %d of %d)", attempt, max)
 	case wire.EpicListCIFailing:

@@ -1,11 +1,14 @@
-import { Box, chakra, Text, type BoxProps } from "@chakra-ui/react"
+import { Box, chakra, Spinner, Text, type BoxProps } from "@chakra-ui/react"
 import type { ReactNode } from "react"
 import { withKeys } from "../uniqueKeys"
+import { epicBadge } from "../view"
 import {
   CardActionCreatePR,
   CardActionMarkMerged,
   CardActionOpenPR,
   CardActionTryAgain,
+  EpicStateOpeningPR,
+  EpicStateWritingPRText,
   PRActivityBad,
   PRActivityGood,
   PRActivityWarning,
@@ -14,7 +17,7 @@ import {
   type PRActivityEntry,
 } from "../generated/server"
 import { EpicActionButton } from "../page/epics/EpicActionButton"
-import { postEpicCreatePR, postEpicTryAgain } from "../epics/queue"
+import { postEpicCreatePR, postEpicStopOpeningPR, postEpicTryAgain } from "../epics/queue"
 import { ticketHref } from "../hrefs"
 import { Button } from "../ui/button/Button"
 
@@ -70,9 +73,14 @@ export function PrActions({
   detail,
   onChanged,
   onMarkMerged,
+  focusCreate,
+  onCreateFocused,
 }: {
   detail: EpicDetail
   onChanged: () => void
+  /** Moves focus to Create PR as soon as it is on the page. */
+  focusCreate?: boolean
+  onCreateFocused?: () => void
   /** The registry's Mark as merged: it confirms on the button it is run from. */
   onMarkMerged?: { disabled: boolean; run: (anchor: HTMLElement) => void }
 }) {
@@ -100,14 +108,26 @@ export function PrActions({
           {open.label}
         </Button>
       )}
-      {tryAgain && <TryAgainButton detail={detail} label={tryAgain.label} onChanged={onChanged} />}
+      {/* With no PR yet, only PrNotice offers Try again. */}
+      {tryAgain && detail.pr && (
+        <TryAgainButton detail={detail} label={tryAgain.label} onChanged={onChanged} />
+      )}
       {create && (
         <EpicActionButton
+          ref={
+            focusCreate
+              ? (button) => {
+                  if (!button) return
+                  button.focus()
+                  onCreateFocused?.()
+                }
+              : undefined
+          }
           address={detail.address}
           state={detail.state ?? ""}
           post={postEpicCreatePR}
           label={create.label}
-          tone={detail.actions?.includes("merge") ? "muted" : "done"}
+          tone="done"
           pendingLabel="Creating PR…"
           onDone={onChanged}
         />
@@ -125,23 +145,69 @@ export function PrActions({
   )
 }
 
-/** The paused epic's notice text with its Try again; the same shape for "CI failing" and "PR text failed". */
+const openFailed = (detail: EpicDetail) => detail.state === EpicStateOpeningPR && !!detail.pr_notice
+
+/** The stage line and dim line of an epic on its way to a PR. A failed open has PrNotice instead of the dim line. */
+export function PrStage({ detail }: { detail: EpicDetail }) {
+  const opening = detail.state === EpicStateOpeningPR
+  if (!opening && detail.state !== EpicStateWritingPRText) return null
+  // A failed open is still in Opening PR, but the server's words and Working say it failed.
+  const words = opening ? epicBadge(EpicStateOpeningPR) : detail.status_words
+  return (
+    <>
+      <Box
+        data-testid="pr-stage"
+        data-mock-part="stage"
+        display="flex"
+        alignItems="center"
+        gap="8px"
+        mt="10px"
+        fontSize="14px"
+        fontWeight="600"
+        color="tone.running.fg"
+      >
+        {(opening || detail.working) && <Spinner size="sm" w="14px" h="14px" />}
+        {words}
+      </Box>
+      {!openFailed(detail) && (
+        <Text
+          data-testid="pr-dim-line"
+          data-mock-part="dim-line"
+          mt="10px"
+          fontSize="14px"
+          color="text.dim"
+        >
+          {opening
+            ? "gx is pushing the branch and opening the draft PR."
+            : "gx opens the draft PR when the text is ready."}
+        </Text>
+      )}
+    </>
+  )
+}
+
+const PHONE_STOP = { height: "44px", width: "100%", justifyContent: "center" }
+
+/** The red notice: a paused epic's text with its Try again ("CI failing", "PR text failed"), or why the PR did not open. */
 export function PrNotice({
   detail,
   wide,
   onChanged,
+  onStopped,
 }: {
   detail: EpicDetail
   wide: boolean
   onChanged: () => void
+  onStopped: () => void
 }) {
   if (!detail.pr_notice) return null
   const tryAgain = action(detail, CardActionTryAgain)
   return (
     <Box
       role="region"
-      aria-label="Paused"
+      aria-label={openFailed(detail) ? "Could not open PR" : "Paused"}
       data-testid="pr-notice"
+      data-mock-part="notice"
       mt="14px"
       bg="rgba(255,112,102,0.10)"
       borderRadius="box"
@@ -152,6 +218,25 @@ export function PrNotice({
       color="tone.paused.text"
     >
       <Text>{detail.pr_notice}</Text>
+      {openFailed(detail) && (
+        <Box mt="2" css={wide ? undefined : { "& button": PHONE_STOP }}>
+          <EpicActionButton
+            address={detail.address}
+            state={detail.state ?? ""}
+            post={postEpicStopOpeningPR}
+            label="Stop opening PR"
+            pendingLabel="Stopping…"
+            tone="muted"
+            emphasis="secondary"
+            size={wide ? "sm" : "md"}
+            mockPart="stop-opening-pr"
+            onDone={() => {
+              onStopped()
+              onChanged()
+            }}
+          />
+        </Box>
+      )}
       {tryAgain && (
         <Box mt="2" css={wide ? undefined : { "& button": { height: "44px" } }}>
           <TryAgainButton detail={detail} label={tryAgain.label} onChanged={onChanged} />

@@ -222,6 +222,23 @@ test("a draft epic with no slice_of shows its ordinary stat parts, even if named
   expect(loopStatParts(d)[0]).not.toEqual(PUBLISHING)
 })
 
+// The waiting tone is the Needs you amber, and an opening PR needs no one.
+test("an epic opening its PR reads Opening PR, in the running tone", () => {
+  expect(loopStatParts({ ...detailOf("loop", []), state: "opening-pr" })[0]).toEqual({
+    text: "Opening PR",
+    tone: "running",
+  })
+})
+
+// Waiting and writing share one state, so only the server's words tell them apart.
+test.each(["Waiting to write PR text", "Writing PR text"])(
+  "a PR text epic reads the server's words: %s",
+  (status_words) => {
+    const d = { ...detailOf("loop", []), state: "writing-pr-text" as const, status_words }
+    expect(loopStatParts(d)[0]).toEqual({ text: status_words, tone: "running" })
+  },
+)
+
 test("a finished epic reads Merged, in the done tone", () => {
   expect(loopStatParts({ ...detailOf("loop", []), state: "finished" })[0]).toEqual({
     text: "Merged",

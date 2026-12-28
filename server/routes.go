@@ -134,6 +134,7 @@ var assembleRoutes = func(s *Server) []wire.Route {
 			func() func(wire.QueueRequest) (wire.QueueResult, error) { return s.PR.CreatePR },
 			func() func(wire.QueueRequest) (wire.QueueResult, error) { return s.PR.TryAgain },
 			func() func(wire.QueueRequest) (wire.QueueResult, error) { return s.merger.EpicMarkMerged },
+			func() func(wire.QueueRequest) (wire.QueueResult, error) { return s.PR.StopOpeningPR },
 		),
 		schedules.Routes(func() *schedules.Schedules { return s.schedules }),
 		sched.Routes(func() *sched.Scheduler { return s.scheduler }, func() *sched.Explainer { return s.explain }),

@@ -71,6 +71,7 @@ const STATE_TONES: Record<NonNullable<EpicDetail["state"]>, Tone> = {
   "awaiting-merge": "waiting",
   "awaiting-pr": "waiting",
   "writing-pr-text": "running",
+  "opening-pr": "running",
   "fixing-ci": "running",
   "pr-open": "waiting",
 }
@@ -100,8 +101,9 @@ function statePart(d: EpicDetail): StatPart | undefined {
 
 function statePartText(d: EpicDetail, state: NonNullable<EpicDetail["state"]>): string {
   if (state === "waiting-on-epic") return waitingWords(d.blockers ?? [])
-  // The server owns the wording of a removed finished epic, so card and page agree.
-  if (d.removed && d.status_words) return d.status_words
+  // The server owns the wording of a removed finished epic and of the PR text stages (waiting and
+  // writing share one state), so card and page agree.
+  if ((d.removed || state === "writing-pr-text") && d.status_words) return d.status_words
   return state === "waiting" && !d.queued ? "Not queued" : epicBadge(state)
 }
 

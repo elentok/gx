@@ -48,17 +48,22 @@ func (r *Reasons) Reason(root queue.RootRef) string {
 	return r.m[root]
 }
 
-func (r *Reasons) set(root queue.RootRef, reason string) {
+// set stores reason and reports whether that changed root's reason.
+func (r *Reasons) set(root queue.RootRef, reason string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.m[root] == reason {
+		return false
+	}
 	if r.m == nil {
 		r.m = map[queue.RootRef]string{}
 	}
 	if reason == "" {
 		delete(r.m, root)
-		return
+	} else {
+		r.m[root] = reason
 	}
-	r.m[root] = reason
+	return true
 }
 
 // OpenHost is what Open needs from the server root.
@@ -74,6 +79,9 @@ type OpenHost interface {
 	// PRTextNotes is the person's PR text notes for project, "" for none.
 	PRTextNotes(project string) string
 	Reasons() *Reasons
+	// Changed re-reads the store and publishes root's change, for a change that
+	// touches no file the store watch follows, such as an in-memory reason.
+	Changed(root queue.RootRef) error
 	// Kick asks the watcher for an early poll.
 	Kick()
 	// PRMerged is called when the epic branch's PR is already merged.
@@ -91,8 +99,14 @@ func Open(h OpenHost, root queue.RootRef) (Outcome, error) {
 	if !ok {
 		return OutcomeSkipped, nil
 	}
+	setReason := func(reason string) {
+		if h.Reasons().set(root, reason) {
+			// A failed re-read leaves the list as it was until the next event.
+			_ = h.Changed(root)
+		}
+	}
 	blocked := func(reason string) (Outcome, error) {
-		h.Reasons().set(root, reason)
+		setReason(reason)
 		return OutcomeBlocked, nil
 	}
 	r := pr.Runner{Env: h.Env(), Dir: repoDir}
@@ -110,12 +124,12 @@ func Open(h OpenHost, root queue.RootRef) (Outcome, error) {
 			if err := epicstamp.StampEpicFields(dir, map[string]any{"pr_number": found.Number, "pr_url": found.URL}); err != nil {
 				return OutcomeSkipped, err
 			}
-			h.Reasons().set(root, "")
+			setReason("")
 			_ = Append(dir, Entry{Kind: KindPRAdopted, Detail: found.URL, HeadSHA: found.HeadSHA})
 			h.Kick()
 			return OutcomeAdopted, nil
 		case "MERGED":
-			h.Reasons().set(root, "")
+			setReason("")
 			h.PRMerged(root, *found)
 			return OutcomeMerged, nil
 		}
@@ -130,7 +144,7 @@ func Open(h OpenHost, root queue.RootRef) (Outcome, error) {
 		if err != nil {
 			return OutcomeSkipped, err
 		}
-		h.Reasons().set(root, "")
+		setReason("")
 		return OutcomeWriting, nil
 	}
 	trunk, err := h.Trunk(root.Project, repoDir)
@@ -154,7 +168,7 @@ func Open(h OpenHost, root queue.RootRef) (Outcome, error) {
 	if err := epicstamp.StampEpicFields(dir, map[string]any{"pr_number": number, "pr_url": url}); err != nil {
 		return OutcomeSkipped, err
 	}
-	h.Reasons().set(root, "")
+	setReason("")
 	_ = Append(dir, Entry{Kind: KindPROpened, Detail: "draft " + url})
 	h.Kick()
 	return OutcomeOpened, nil

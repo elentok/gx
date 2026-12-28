@@ -95,6 +95,11 @@ func StartPRFlow(t *testing.T, opts PRFlowOpts) *PRFlow {
 	}
 	record := func(c *server.Config) { env = c.Env }
 	h := servertest.StartWithStore(t, store, append(append([]func(*server.Config){setup}, opts.Server...), record)...)
+	select {
+	case <-h.Server.PR.Watcher().FirstPass():
+	case <-time.After(30 * time.Second):
+		t.Fatal("the PR watcher never finished its first poll")
+	}
 	if opts.Paused {
 		if _, err := h.Client.Queue.Pause(context.Background()); err != nil {
 			t.Fatal(err)

@@ -46,6 +46,9 @@ type Host interface {
 	// AutoPR is every epic (Project, Epic and Dir set) in the Awaiting PR state
 	// of a `pr` project with auto-pr on, read live from project.json.
 	AutoPR() []Target
+	// FollowThrough is every epic (Project, Epic and Dir set) of a `pr` project
+	// with a finished PR text and no PR, removed or not.
+	FollowThrough() []Target
 	// Removed reports whether a Person removed root from the queue. The
 	// watcher starts no CI fix and no conflict fix for it.
 	Removed(root queue.RootRef) bool
@@ -111,6 +114,9 @@ type View struct {
 type Watcher struct {
 	host Host
 	kick chan struct{}
+	// firstPass lets a test wait out the start-up poll, which otherwise runs
+	// alongside whatever the test writes next.
+	firstPass chan struct{}
 
 	tickMu sync.Mutex
 	mu     sync.Mutex
@@ -151,8 +157,10 @@ type epicKey struct{ project, epic string }
 // NewWatcher makes a watcher over host.
 func NewWatcher(host Host) *Watcher {
 	return &Watcher{
-		host:  host,
-		kick:  make(chan struct{}, 1),
+		host:      host,
+		kick:      make(chan struct{}, 1),
+		firstPass: make(chan struct{}),
+
 		views: map[epicKey]View{},
 		repos: map[string]string{},
 		down:  map[string]bool{},
@@ -178,10 +186,15 @@ func (w *Watcher) View(project, epic string) (View, bool) {
 	return v, ok
 }
 
+// FirstPass is closed once Run has finished its first poll.
+func (w *Watcher) FirstPass() <-chan struct{} { return w.firstPass }
+
 // Run polls until ctx ends.
 func (w *Watcher) Run(ctx context.Context) {
+	first := sync.OnceFunc(func() { close(w.firstPass) })
 	for {
 		w.Tick(ctx)
+		first()
 		t := time.NewTimer(w.Delay())
 		select {
 		case <-ctx.Done():
@@ -270,18 +283,12 @@ func (w *Watcher) Tick(ctx context.Context) {
 	}
 }
 
-// autoOpen opens a PR for each Auto-PR epic, except one whose newest "PR closed"
-// entry is newer than its newest "PR opened": a closed PR is never reopened
-// automatically. A failed attempt keeps its stored reason and retries next tick.
+// autoOpen runs the open step for each epic with a finished PR text and each
+// Auto-PR epic. A failed attempt keeps its stored reason and retries next tick.
 func (w *Watcher) autoOpen(ctx context.Context) {
-	for _, t := range w.host.AutoPR() {
+	for _, t := range slices.Concat(w.host.FollowThrough(), w.host.AutoPR()) {
 		if ctx.Err() != nil {
 			return
-		}
-		closed, _ := LastClosed(t.Dir)
-		opened, _ := LastOpened(t.Dir)
-		if closed.After(opened) {
-			continue
 		}
 		_, _ = w.host.OpenPR(queue.RootRef{Project: t.Project, Epic: t.Epic})
 	}

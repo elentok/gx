@@ -45,6 +45,7 @@ func TestEpicStatusLine_UsesStateLabels(t *testing.T) {
 		{wire.EpicStatePaused, icons.Warning, "Paused"},
 		{wire.EpicStateMerging, "S", "Merging"},
 		{wire.EpicStateFinished, icons.TicketDone, "Merged"},
+		{"opening-pr", "S", "Opening PR"},
 	}
 	for _, tt := range tests {
 		icon, text, _ := epicStatusLine(icons, wire.EpicSummary{State: tt.state}, "S")

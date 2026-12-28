@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/epics/prstate"
 	"github.com/elentok/gx/server/epics/stoplist"
+	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/ticketwrite"
 	"github.com/elentok/gx/server/wire"
@@ -279,7 +280,7 @@ func EpicStateFor(root queue.RootRef, e tickets.Epic, delivery string, claimedAt
 		return wire.EpicStatePaused
 	}
 	if root.Mergeable() && !EpicMergeBlocked(e) {
-		if st := prstate.Of(e, delivery); st != "" {
+		if st := prstate.Of(e, delivery, prflow.HasText); st != "" {
 			return st
 		}
 	}

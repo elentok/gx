@@ -188,8 +188,28 @@ func AfterInvalidText(epicPath, ticketPath, reason string) (forked string, err e
 	return id, err
 }
 
+// HasText reports whether e holds a text LatestText accepts, read once per
+// loaded epic.
+func HasText(e tickets.Epic) bool {
+	return e.Once("pr-text", func() bool {
+		_, _, ok := LatestText(e.Path)
+		return ok
+	})
+}
+
+// HasLiveText is HasText checked again against the store. HasText can be old: an
+// activity entry does not reload the epic. Use it before opening, which starts a
+// new text when there is none.
+func HasLiveText(e tickets.Epic) bool {
+	if !HasText(e) {
+		return false
+	}
+	_, _, ok := LatestText(e.Path)
+	return ok
+}
+
 // LatestText is the newest done valid pr-text Resolution, unless a "PR closed
-// without merging" entry is newer than it.
+// without merging" or "stopped opening" entry is newer than it.
 func LatestText(epicPath string) (title, body string, ok bool) {
 	var best tickets.Ticket
 	for _, t := range tickets.LoadEpicAt(epicPath).Tickets {
@@ -210,7 +230,7 @@ func LatestText(epicPath string) (title, body string, ok bool) {
 	if st, err := schema.ParseTicket(best.Path); err == nil && !st.IterationFinishedAt.IsZero() {
 		done = st.IterationFinishedAt
 	}
-	if closed, err := LastClosed(epicPath); err == nil && closed.After(done) {
+	if abandoned, err := LastAbandoned(epicPath); err == nil && abandoned.After(done) {
 		return "", "", false
 	}
 	return title, body, true

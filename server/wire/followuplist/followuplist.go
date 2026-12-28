@@ -179,3 +179,42 @@ type ReadyEpicCount struct {
 	Address   string `json:"address"`
 	FollowUps int    `json:"follow_ups"`
 }
+
+// KeptTicket is one ticket a Duplicate close can keep.
+type KeptTicket struct {
+	Address string `json:"address"`
+	Title   string `json:"title"`
+}
+
+// KeptTickets is what a follow-up's Duplicate close can keep: a read answer.
+type KeptTickets struct {
+	Refused bool         `json:"refused,omitempty"`
+	Reason  string       `json:"reason,omitempty"`
+	Message string       `json:"message,omitempty"`
+	Tickets []KeptTicket `json:"tickets"`
+}
+
+// Refusal reports the refusal, if any.
+func (k KeptTickets) Refusal() (bool, string, string) { return k.Refused, k.Reason, k.Message }
+
+// Refuse is a refused KeptTickets.
+func (KeptTickets) Refuse(reason, message string) KeptTickets {
+	return KeptTickets{Refused: true, Reason: reason, Message: message, Tickets: []KeptTicket{}}
+}
+
+// BacklogChoices is the Backlogs a follow-up can move to, the default one
+// included when the project has none: a read answer.
+type BacklogChoices struct {
+	Refused  bool     `json:"refused,omitempty"`
+	Reason   string   `json:"reason,omitempty"`
+	Message  string   `json:"message,omitempty"`
+	Backlogs []string `json:"backlogs"`
+}
+
+// Refusal reports the refusal, if any.
+func (b BacklogChoices) Refusal() (bool, string, string) { return b.Refused, b.Reason, b.Message }
+
+// Refuse is a refused BacklogChoices.
+func (BacklogChoices) Refuse(reason, message string) BacklogChoices {
+	return BacklogChoices{Refused: true, Reason: reason, Message: message, Backlogs: []string{}}
+}

@@ -19,9 +19,9 @@ const (
 	EpicListAwaitingMerge EpicListState = "awaiting-merge"
 	EpicListMerging       EpicListState = "merging"
 	EpicListPaused        EpicListState = "paused"
-
 	EpicListAwaitingPR    EpicListState = "awaiting-pr"
 	EpicListWritingPRText EpicListState = "writing-pr-text"
+	EpicListOpeningPR     EpicListState = "opening-pr"
 	EpicListFixingCI      EpicListState = "fixing-ci"
 	EpicListPROpen        EpicListState = "pr-open"
 	// EpicListCIFailing and EpicListPRTextFailed are the Paused epics whose stored
@@ -370,12 +370,12 @@ const (
 	// EpicStateWaitingOnEpic is Waiting on epic: the epic's own blocked_by names
 	// an unreleased epic. It takes no slot and is not paused.
 	EpicStateWaitingOnEpic EpicState = "waiting-on-epic"
-	// The PR flow's states, derived from the ticket store. Awaiting PR is a
-	// complete epic in a pr-delivery project with no pull request yet; Writing PR
-	// text and Fixing CI are Merging's siblings; PR open has a pull request and no
-	// merge.
+	// The PR flow's states, derived from the ticket store. Writing PR text,
+	// Opening PR (the text is done) and Fixing CI are Merging's siblings; PR open
+	// has a pull request and no merge.
 	EpicStateAwaitingPR    EpicState = "awaiting-pr"
 	EpicStateWritingPRText EpicState = "writing-pr-text"
+	EpicStateOpeningPR     EpicState = "opening-pr"
 	EpicStateFixingCI      EpicState = "fixing-ci"
 	EpicStatePROpen        EpicState = "pr-open"
 	// EpicStatePaused is an epic with nothing runnable: a paused ticket, a

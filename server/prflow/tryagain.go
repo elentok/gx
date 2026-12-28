@@ -39,20 +39,34 @@ func TryAgain(h CreateHost, req wire.QueueRequest) (wire.QueueResult, error) {
 			return queue.Refusal(wire.ReasonStale, fmt.Sprintf("%s is %s now, the page showed %s", root, now, shown)), nil
 		}
 	}
-	res, err := queue.RequeueAround(h.Queue(), root, true, func() (wire.QueueResult, error) {
-		if err := ResetBlock(e.Path, "Try again"); err != nil {
-			return wire.QueueResult{}, err
-		}
-		if kind == schema.PausePRTextFailed {
-			if _, err := Open(h, root); err != nil {
-				return wire.QueueResult{}, err
-			}
-		}
-		return wire.QueueResult{}, nil
-	})
+	var res wire.QueueResult
+	var err error
+	if kind == schema.PausePRTextFailed {
+		res, err = retryText(h, root, e.Path)
+	} else {
+		res, err = queue.RequeueAround(h.Queue(), root, true, func() (wire.QueueResult, error) {
+			return wire.QueueResult{}, ResetBlock(e.Path, "Try again")
+		})
+	}
 	if err != nil || res.Refused {
 		return res, err
 	}
 	h.Kick()
 	return res, nil
+}
+
+// retryText is Try again after "PR text failed": the new text ticket takes the
+// front of the queue, as Create PR's does.
+func retryText(h CreateHost, root queue.RootRef, epicDir string) (wire.QueueResult, error) {
+	if r := queue.FrontRefusal(h.Queue(), root); r != nil {
+		return *r, nil
+	}
+	if err := ResetBlock(epicDir, "Try again"); err != nil {
+		return wire.QueueResult{}, err
+	}
+	_, refused, err := openAtFront(h, root)
+	if err != nil || refused == nil {
+		return wire.QueueResult{}, err
+	}
+	return *refused, nil
 }

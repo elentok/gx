@@ -20,24 +20,37 @@ var epicRoot = queue.RootRef{Project: "proj", Epic: "epic-a"}
 
 // openRig is a rig whose epic is complete, has a branch, and has a done pr-text
 // ticket carrying resolution ("" for none).
-func openRig(t *testing.T, resolution string) *rigs.PRFlow {
+func openRig(t *testing.T, resolution string, opts ...rigs.PRFlowOpts) *rigs.PRFlow {
 	t.Helper()
-	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
+	f := rigs.StartPRFlow(t, append(opts, rigs.PRFlowOpts{})[0])
 	servertest.WriteTicketWith(t, f.Store, "proj", "epic-a", "01", "root", servertest.TicketOpts{Status: "done"})
 	servertest.CommitOnBranch(t, f.Origin.Local, "epic-a")
 	if resolution != "" {
-		id, _, err := prflow.StartPRText(f.EpicDir(), prflow.TextJob{Epic: "proj:epic-a"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		path := ticketFile(t, f, id)
-		raw := strings.Replace(servertest.ReadFile(t, path), "status: open", "status: done", 1)
-		raw = strings.TrimRight(raw, "\n") + "\n\n## Resolution\n\n" + resolution + "\n"
-		if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
-			t.Fatal(err)
+		finishText(t, f, "epic-a", resolution)
+	}
+	f.Rescan(t)
+	return f
+}
+
+// finishText gives epic a done pr-text ticket holding resolution.
+func finishText(t *testing.T, f *rigs.PRFlow, epic, resolution string) {
+	t.Helper()
+	dir := filepath.Join(f.Store, "proj", epic)
+	id, _, err := prflow.StartPRText(dir, prflow.TextJob{Epic: "proj:" + epic})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := ""
+	for _, tk := range tickets.LoadEpicAt(dir).Tickets {
+		if tk.Identifier == id {
+			path = tk.Path
 		}
 	}
-	return f
+	raw := strings.Replace(servertest.ReadFile(t, path), "status: open", "status: done", 1)
+	raw = strings.TrimRight(raw, "\n") + "\n\n## Resolution\n\n" + resolution + "\n"
+	if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func open(t *testing.T, f *rigs.PRFlow) prflow.Outcome {

@@ -52,6 +52,9 @@ export const postEpicMarkMerged: PostEpicWrite = (body) =>
 
 export const postEpicTryAgain: PostEpicWrite = (body) => postEpicWrite("/v1/epics/try-again", body)
 
+export const postEpicStopOpeningPR: PostEpicWrite = (body) =>
+  postEpicWrite("/v1/epics/stop-opening-pr", body)
+
 export const postEpicRebase: PostEpicWrite = (body) => postEpicWrite("/v1/epics/rebase", body)
 
 // The two exits of a failed rebase, for the card footer and the epic page panel.

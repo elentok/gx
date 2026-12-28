@@ -14,7 +14,7 @@ import (
 // runningListStates are the list states of an epic gx is still working on.
 var runningListStates = []wire.EpicListState{
 	wire.EpicListRunning, wire.EpicListMerging, wire.EpicListAwaitingMerge,
-	wire.EpicListWritingPRText, wire.EpicListFixingCI,
+	wire.EpicListWritingPRText, wire.EpicListOpeningPR, wire.EpicListFixingCI,
 }
 
 // sliceState is the word for the Slice whose epic card is row. The first case

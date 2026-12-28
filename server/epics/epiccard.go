@@ -25,7 +25,7 @@ func loopCardSection(state wire.EpicListState) wire.CardSection {
 	case wire.EpicListPaused, wire.EpicListMergeBlocked, wire.EpicListAwaitingPR, wire.EpicListCIFailing, wire.EpicListPRTextFailed:
 		return wire.SectionNeedsYou
 	case wire.EpicListRunning, wire.EpicListQueued, wire.EpicListMerging, wire.EpicListAwaitingMerge,
-		wire.EpicListWritingPRText, wire.EpicListFixingCI, wire.EpicListPROpen:
+		wire.EpicListWritingPRText, wire.EpicListOpeningPR, wire.EpicListFixingCI, wire.EpicListPROpen:
 		return wire.SectionImplementing
 	case wire.EpicListReady:
 		return wire.SectionReadyToQueue
@@ -44,7 +44,9 @@ func loopStatusWords(state wire.EpicListState, position int) string {
 	case wire.EpicListMerging:
 		return "Merging..."
 	case wire.EpicListWritingPRText:
-		return "Writing PR text"
+		return writingPRTextWord
+	case wire.EpicListOpeningPR:
+		return "Opening PR"
 	case wire.EpicListAwaitingMerge, wire.EpicListMergeBlocked, wire.EpicListAwaitingPR, wire.EpicListPROpen,
 		wire.EpicListCIFailing, wire.EpicListPRTextFailed:
 		return "Implemented"
@@ -62,6 +64,8 @@ func loopStatusWords(state wire.EpicListState, position int) string {
 	return "Not started"
 }
 
+const writingPRTextWord = "Writing PR text"
+
 // claimedPhaseWords are the bare Running words by the kind of claimed ticket, in
 // rising priority: the latest phase wins when several kinds are claimed.
 var claimedPhaseWords = []struct {
@@ -69,6 +73,7 @@ var claimedPhaseWords = []struct {
 	types []schema.TicketType
 }{
 	{"Implementing", nil},
+	{writingPRTextWord, []schema.TicketType{schema.TypePRText}},
 	{"Resolving conflicts", []schema.TicketType{schema.TypeConflictResolution, schema.TypeTrunkConflict}},
 	{"Code-reviewing", []schema.TicketType{schema.TypeCodeReview}},
 	{"Verifying", []schema.TicketType{schema.TypeVerify}},
@@ -102,7 +107,11 @@ func loopWorkingWord(state wire.EpicListState, phase string) string {
 	case wire.EpicListMerging:
 		return "Merging"
 	case wire.EpicListWritingPRText:
-		return "Writing PR text"
+		if phase == writingPRTextWord {
+			return phase
+		}
+	case wire.EpicListOpeningPR:
+		return "Opening PR"
 	case wire.EpicListFixingCI:
 		return "Fixing CI"
 	}

@@ -55,7 +55,7 @@ func TestDecorateLoopCard_WorkingFlagAndWords(t *testing.T) {
 		{wire.EpicListRunning, "Verifying", true, "Verifying", "Verifying..."},
 		{wire.EpicListRunning, "Implementing", true, "Implementing", "Implementing..."},
 		{wire.EpicListMerging, "Implementing", true, "Merging", "Merging..."},
-		{wire.EpicListWritingPRText, "Implementing", true, "Writing PR text", "Writing PR text"},
+		{wire.EpicListWritingPRText, "Writing PR text", true, "Writing PR text", "Writing PR text"},
 		{wire.EpicListFixingCI, "Implementing", true, "Fixing CI", "Not started"},
 		{wire.EpicListPaused, "Verifying", false, "", "Implementing..."},
 		{wire.EpicListQueued, "Implementing", false, "", "Queued #2"},
@@ -130,7 +130,7 @@ func TestDetail_LoopWorkingFollowsTheCardRule(t *testing.T) {
 		state wire.EpicState
 		want  bool
 	}{
-		{"writing pr text", []tickets.Ticket{impl, typed("02", "open", schema.TypePRText)}, wire.EpicStateWritingPRText, true},
+		{"writing pr text", []tickets.Ticket{impl, typed("02", "claimed", schema.TypePRText)}, wire.EpicStateWritingPRText, true},
 		{"fixing ci", []tickets.Ticket{impl, typed("02", "open", schema.TypeCIFix)}, wire.EpicStateFixingCI, true},
 		{"waiting", []tickets.Ticket{typed("01", "open", schema.TypeImplement)}, wire.EpicStateWaiting, false},
 		{"awaiting merge", []tickets.Ticket{impl}, wire.EpicStateAwaitingMerge, false},

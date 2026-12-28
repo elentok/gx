@@ -1133,8 +1133,8 @@ export interface EpicDetail extends ViewDiff, SliceMembership, BackLink {
   working?: boolean;
   /**
    * StatusWords is the card's status line; PR, PRReason, PRActions, PRNotice and
-   * PRActivity are the PR flow's live info, failure reason, buttons, the "CI
-   * failing" notice text and the activity list, newest first.
+   * PRActivity are the PR flow's live info, failure reason, buttons, the red
+   * notice's text (a pause or a failed open) and the activity list, newest first.
    */
   status_words?: string;
   pr?: PRInfo;
@@ -1221,6 +1221,7 @@ export const EpicListMerging: EpicListState = "merging";
 export const EpicListPaused: EpicListState = "paused";
 export const EpicListAwaitingPR: EpicListState = "awaiting-pr";
 export const EpicListWritingPRText: EpicListState = "writing-pr-text";
+export const EpicListOpeningPR: EpicListState = "opening-pr";
 export const EpicListFixingCI: EpicListState = "fixing-ci";
 export const EpicListPROpen: EpicListState = "pr-open";
 /**
@@ -1692,13 +1693,13 @@ export const EpicStateWaiting = "waiting";
  */
 export const EpicStateWaitingOnEpic = "waiting-on-epic";
 /**
- * The PR flow's states, derived from the ticket store. Awaiting PR is a
- * complete epic in a pr-delivery project with no pull request yet; Writing PR
- * text and Fixing CI are Merging's siblings; PR open has a pull request and no
- * merge.
+ * The PR flow's states, derived from the ticket store. Writing PR text,
+ * Opening PR (the text is done) and Fixing CI are Merging's siblings; PR open
+ * has a pull request and no merge.
  */
 export const EpicStateAwaitingPR = "awaiting-pr";
 export const EpicStateWritingPRText = "writing-pr-text";
+export const EpicStateOpeningPR = "opening-pr";
 export const EpicStateFixingCI = "fixing-ci";
 export const EpicStatePROpen = "pr-open";
 /**
@@ -1706,7 +1707,7 @@ export const EpicStatePROpen = "pr-open";
  * dependency deadlock, or a blocked merge. EpicSummary.Reason says which.
  */
 export const EpicStatePaused = "paused";
-export type EpicState = typeof EpicStateAwaitingMerge | typeof EpicStateFinished | typeof EpicStateRunning | typeof EpicStateMerging | typeof EpicStateWaiting | typeof EpicStateWaitingOnEpic | typeof EpicStateAwaitingPR | typeof EpicStateWritingPRText | typeof EpicStateFixingCI | typeof EpicStatePROpen | typeof EpicStatePaused;
+export type EpicState = typeof EpicStateAwaitingMerge | typeof EpicStateFinished | typeof EpicStateRunning | typeof EpicStateMerging | typeof EpicStateWaiting | typeof EpicStateWaitingOnEpic | typeof EpicStateAwaitingPR | typeof EpicStateWritingPRText | typeof EpicStateOpeningPR | typeof EpicStateFixingCI | typeof EpicStatePROpen | typeof EpicStatePaused;
 export const EpicReasonDeadlock = "Dependency deadlock";
 export const EpicReasonMergeBlocked = "Merge blocked";
 export const EpicReasonCIFailing = "CI failing";
@@ -2439,32 +2440,6 @@ export interface QueueRequest {
   on?: string;
 }
 /**
- * KeptTicket is one ticket a Duplicate close can keep.
- */
-export interface KeptTicket {
-  address: string;
-  title: string;
-}
-/**
- * KeptTickets is what a follow-up's Duplicate close can keep: a read answer.
- */
-export interface KeptTickets {
-  refused?: boolean;
-  reason?: string;
-  message?: string;
-  tickets: KeptTicket[];
-}
-/**
- * BacklogChoices is the Backlogs a follow-up can move to, the default one
- * included when the project has none: a read answer.
- */
-export interface BacklogChoices {
-  refused?: boolean;
-  reason?: string;
-  message?: string;
-  backlogs: string[];
-}
-/**
  * ReasonServerNotRunning is produced by the CLI, never the server.
  */
 export const ReasonServerNotRunning = "server-not-running";
@@ -2497,10 +2472,12 @@ export const ReasonLocalAhead = "local-ahead";
 export const ReasonNeedsRebase = "needs-rebase";
 export const ReasonHasPR = "has-pr";
 export const ReasonPROpenFailed = "pr-open-failed";
+export const ReasonMergeProject = "merge-project"; // the project merges locally, so no PR
+export const ReasonNotOpeningPR = "not-opening-pr";
 /**
  * Refusal reasons of the queue writes. Stable: clients switch on them.
  */
-export type Reason = typeof ReasonServerNotRunning | typeof ReasonUnknownTicket | typeof ReasonOneOffFinished | typeof ReasonOldAddress | typeof ReasonInvestigateStop | typeof ReasonEpicRemoved | typeof ReasonInvalidAddress | typeof ReasonInvalidAgent | typeof ReasonBlockedByCycle | typeof ReasonAlreadyQueued | typeof ReasonNotQueued | typeof ReasonBadPosition | typeof ReasonTicketLive | typeof ReasonMapEpic | typeof ReasonBacklogEpic | typeof ReasonInitiativeEpic | typeof ReasonNoOpenTickets | typeof ReasonEpicDraft | typeof ReasonEpicNotOpen | typeof ReasonFollowUpsEpic | typeof ReasonAlreadyMerged | typeof ReasonMergePending | typeof ReasonNotComplete | typeof ReasonBranchMissing | typeof ReasonOneOffsEpic | typeof ReasonNotDirtyTrunk | typeof ReasonLocalAhead | typeof ReasonNeedsRebase | typeof ReasonHasPR | typeof ReasonPROpenFailed;
+export type Reason = typeof ReasonServerNotRunning | typeof ReasonUnknownTicket | typeof ReasonOneOffFinished | typeof ReasonOldAddress | typeof ReasonInvestigateStop | typeof ReasonEpicRemoved | typeof ReasonInvalidAddress | typeof ReasonInvalidAgent | typeof ReasonBlockedByCycle | typeof ReasonAlreadyQueued | typeof ReasonNotQueued | typeof ReasonBadPosition | typeof ReasonTicketLive | typeof ReasonMapEpic | typeof ReasonBacklogEpic | typeof ReasonInitiativeEpic | typeof ReasonNoOpenTickets | typeof ReasonEpicDraft | typeof ReasonEpicNotOpen | typeof ReasonFollowUpsEpic | typeof ReasonAlreadyMerged | typeof ReasonMergePending | typeof ReasonNotComplete | typeof ReasonBranchMissing | typeof ReasonOneOffsEpic | typeof ReasonNotDirtyTrunk | typeof ReasonLocalAhead | typeof ReasonNeedsRebase | typeof ReasonHasPR | typeof ReasonPROpenFailed | typeof ReasonMergeProject | typeof ReasonNotOpeningPR;
 /**
  * EventQueueChanged is emitted once per queue write; Address is the ticket it
  * touched. Clients re-read the queue on it.

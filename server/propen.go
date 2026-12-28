@@ -2,8 +2,8 @@ package server
 
 import (
 	"path/filepath"
-	"slices"
 
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git/pr"
 	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/queue"
@@ -26,6 +26,11 @@ func (p PRFlow) CreatePR(req wire.QueueRequest) (wire.QueueResult, error) {
 // TryAgain is the Try again route's handler.
 func (p PRFlow) TryAgain(req wire.QueueRequest) (wire.QueueResult, error) {
 	return prflow.TryAgain(prOpenHost{p.s}, req)
+}
+
+// StopOpeningPR is the Stop opening PR route's handler.
+func (p PRFlow) StopOpeningPR(req wire.QueueRequest) (wire.QueueResult, error) {
+	return prflow.StopOpening(prOpenHost{p.s}, req)
 }
 
 // PROpenBlock is why root's last open attempt could not go on, "" when it is not blocked.
@@ -61,19 +66,7 @@ func (h prOpenHost) PRTextNotes(project string) string { return h.s.projects.PRT
 func (h prOpenHost) Reasons() *prflow.Reasons { return &h.s.prReasons }
 
 func (h prOpenHost) Epic(project, epic string) (tickets.Epic, bool) {
-	dir, err := h.s.projects.Dir(project)
-	if err != nil {
-		return tickets.Epic{}, false
-	}
-	epics, err := tickets.LoadResolved(project, dir)
-	if err != nil {
-		return tickets.Epic{}, false
-	}
-	i := slices.IndexFunc(epics, func(e tickets.Epic) bool { return filepath.Base(e.Path) == epic })
-	if i < 0 {
-		return tickets.Epic{}, false
-	}
-	return epics[i], true
+	return prflow.LoadEpic(h.s.projects.Dir, project, epic)
 }
 
 func (h prOpenHost) EpicState(root queue.RootRef, e tickets.Epic) wire.EpicState {
@@ -83,6 +76,16 @@ func (h prOpenHost) EpicState(root queue.RootRef, e tickets.Epic) wire.EpicState
 func (h prOpenHost) Kick() { h.s.prWatch.Kick() }
 
 func (h prOpenHost) Queue() *queue.Queue { return h.s.queue }
+
+func (h prOpenHost) Changed(root queue.RootRef) error {
+	return prflow.Changed(h.s.idx.Refresh, prWatchHost(h).ViewChanged, root)
+}
+
+// DeliveryIsPR reads project.json on each call, so a switch applies at once.
+func (h prOpenHost) DeliveryIsPR(project string) bool {
+	pf, err := config.ReadProjectFile(filepath.Join(h.s.cfg.TicketStore, project))
+	return err == nil && pf.DeliveryIsPR()
+}
 
 func (h prOpenHost) PRMerged(root queue.RootRef, p pr.HeadPR) {
 	if h.s.prMergedHook != nil {

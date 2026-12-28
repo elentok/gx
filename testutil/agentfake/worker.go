@@ -149,7 +149,9 @@ const (
 	// BehaviourNotes finishes like BehaviourFinish, after writing what a verify
 	// or summary agent leaves in its ticket: a "## Verified" entry and an
 	// "## Iteration summaries" entry.
-	BehaviourNotes = "notes"
+	// BehaviourPRText writes a usable Resolution on a pr-text ticket and finishes it.
+	BehaviourPRText = "pr-text"
+	BehaviourNotes  = "notes"
 	// BehaviourBackgroundTask makes the agent start a background task and end
 	// its turn with the task still running: it never reports. The Claude fake
 	// gives the task an output file and a real child process; the Codex fake
@@ -328,6 +330,12 @@ func WorkTicket(cfg WorkerConfig, address string) error {
 		return os.WriteFile(UncommittedFile, []byte("kept\n"), 0o644)
 	}
 	WaitHold(cfg)
+	if cfg.Behaviour[address] == BehaviourPRText {
+		if err := writeSection(cfg, address, "Resolution", "Title: Add ticket search\n\nBody:\nSearch tickets by title and body.\n"); err != nil {
+			return err
+		}
+		return reportFinished(cfg, address, false, "--commitless", "true")
+	}
 	return finishTicket(cfg, address)
 }
 

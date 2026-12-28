@@ -1,9 +1,12 @@
 package prflow_test
 
 import (
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/server/prflow"
+	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/ghfake"
@@ -81,6 +84,22 @@ func TestDeliverySwitch_PRToMergeCancelsPRTextAndOpensNoPR(t *testing.T) {
 	}
 }
 
+func TestDeliverySwitch_RoundTripWithAKeptTextOpensTheDraft(t *testing.T) {
+	f := openRig(t, "")
+	setProject(t, f, deliveryMerge)
+	finishText(t, f, "epic-a", goodText)
+	f.Rescan(t)
+	f.Tick(t)
+	if creates(f) != 0 {
+		t.Fatalf("pr create calls = %d for a merge project", creates(f))
+	}
+	setProject(t, f, deliveryPR)
+	f.Tick(t)
+	if creates(f) != 1 {
+		t.Errorf("pr create calls = %d after switching back, want 1", creates(f))
+	}
+}
+
 func TestDeliverySwitch_EpicWithAPRKeepsItAfterSwitchToMerge(t *testing.T) {
 	f := openRig(t, "")
 	openPR(f)
@@ -100,11 +119,23 @@ func TestDeliverySwitch_EpicWithAPRKeepsItAfterSwitchToMerge(t *testing.T) {
 func TestDeliverySwitch_AutoPROffLetsARunningPRTextFinish(t *testing.T) {
 	f := openRig(t, "")
 	setProject(t, f, autoOn)
-	startText(t, f)
+	id := startText(t, f)
 	setProject(t, f, deliveryPR)
 	f.Tick(t)
 	if got := textStatus(t, f); got != string(schema.StatusOpen) {
 		t.Errorf("pr-text status = %q, want it left alone", got)
 	}
 	wantState(t, f, wire.EpicStateWritingPRText)
+
+	path := ticketFile(t, f, id)
+	raw := strings.Replace(servertest.ReadFile(t, path), "status: open", "status: done", 1)
+	raw = strings.TrimRight(raw, "\n") + "\n\n## Resolution\n\n" + goodText + "\n"
+	if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.Rescan(t)
+	f.Tick(t)
+	if creates(f) != 1 {
+		t.Errorf("pr create calls = %d after the text finished, want 1", creates(f))
+	}
 }

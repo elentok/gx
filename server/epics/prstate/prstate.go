@@ -4,6 +4,7 @@
 package prstate
 
 import (
+	"strings"
 	"time"
 
 	"github.com/elentok/gx/server/wire"
@@ -26,11 +27,25 @@ func Blocked(e tickets.Epic) bool {
 	return e.RebaseState == "" && e.HoldsLoopWork() && e.MergedAt.IsZero() && IsBlockKind(e.MergeBlockKind) && remaining(e) == ""
 }
 
+// Notice is the text of the epic page's red PR notice, "" for none: a PR pause's
+// stored reason, or why the last open failed.
+func Notice(e tickets.Epic, state wire.EpicListState, openReason string) string {
+	switch {
+	case Blocked(e):
+		return e.MergeBlockReason
+	case state == wire.EpicListOpeningPR && openReason != "":
+		return strings.TrimSuffix(openReason, ".") + ". gx tries again on its own."
+	}
+	return ""
+}
+
 // Of is e's PR-flow state, or "" when it has none and the merge rules decide.
 // The caller must not ask for a one-off, a paused epic's PR block or a merge
 // block; Of returns "" for a blocked epic. A ci-fix or pr-text ticket that is
-// paused leaves the epic to the paused rules.
-func Of(e tickets.Epic, delivery string) wire.EpicState {
+// paused leaves the epic to the paused rules. hasText reports whether e holds a
+// usable PR text; it is asked only for an epic that could be Opening PR, as it
+// reads the disk.
+func Of(e tickets.Epic, delivery string, hasText func(tickets.Epic) bool) wire.EpicState {
 	if !e.HoldsLoopWork() || !e.MergedAt.IsZero() {
 		return ""
 	}
@@ -47,10 +62,13 @@ func Of(e tickets.Epic, delivery string) wire.EpicState {
 		return ""
 	case e.PRNumber != 0:
 		return wire.EpicStatePROpen
-	case delivery == DeliveryPR:
+	case delivery != DeliveryPR:
+		return ""
+	case hasText(e):
+		return wire.EpicStateOpeningPR
+	default:
 		return wire.EpicStateAwaitingPR
 	}
-	return ""
 }
 
 // remaining names what keeps e unfinished: "" when every ticket is done or

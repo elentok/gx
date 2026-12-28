@@ -17,14 +17,16 @@ type CreateHost interface {
 	Epic(project, epic string) (tickets.Epic, bool)
 	// EpicState is the state the Epics page would show for the epic now.
 	EpicState(root queue.RootRef, e tickets.Epic) wire.EpicState
-	// Queue is the queue a Person's write of a removed epic queues it again in.
+	// Queue is the queue a Person's write queues the epic in.
 	Queue() *queue.Queue
+	// DeliveryIsPR is false for a project that merges locally.
+	DeliveryIsPR(project string) bool
 }
 
-// Routes lists the Create PR, Try again and Mark as merged writes, each with
-// its web variant. The getters are called per request, so a route can be listed
+// Routes lists the Create PR, Try again, Mark as merged and Stop opening PR
+// writes, each with its web variant. The getters are called per request, so a route can be listed
 // before the server has its handler.
-func Routes(create, tryAgain, markMerged func() func(wire.QueueRequest) (wire.QueueResult, error)) []wire.Route {
+func Routes(create, tryAgain, markMerged, stopOpening func() func(wire.QueueRequest) (wire.QueueResult, error)) []wire.Route {
 	write := func(pattern string, do func() func(wire.QueueRequest) (wire.QueueResult, error)) wire.Route {
 		return wire.Route{
 			Pattern:    pattern,
@@ -33,10 +35,13 @@ func Routes(create, tryAgain, markMerged func() func(wire.QueueRequest) (wire.Qu
 			WebHandler: func(w http.ResponseWriter, r *http.Request) { queue.HandlerWeb(do())(w, r) },
 		}
 	}
+	stop := write("POST /v1/epics/stop-opening-pr", stopOpening)
+	stop.WebHandler = heldInFixture(stop.WebHandler)
 	return []wire.Route{
 		write("POST /v1/epics/create-pr", create),
 		write("POST /v1/epics/try-again", tryAgain),
 		write("POST /v1/epics/mark-merged", markMerged),
+		stop,
 	}
 }
 
@@ -74,20 +79,39 @@ func Create(h CreateHost, req wire.QueueRequest) (wire.QueueResult, error) {
 			return queue.Refusal(wire.ReasonStale, fmt.Sprintf("%s is %s now, the page showed %s", root, now, shown)), nil
 		}
 	}
-	// The requeue runs after Open, so gx cannot merge the finished epic before its PR exists.
-	return queue.RequeueAround(h.Queue(), root, true, func() (wire.QueueResult, error) {
-		out, err := Open(h, root)
-		if err != nil {
-			return wire.QueueResult{}, err
-		}
-		if out == OutcomeBlocked {
-			return queue.Refusal(wire.ReasonPROpenFailed, h.Reasons().Reason(root)), nil
-		}
-		if out == OutcomeSkipped {
-			return queue.Refusal(wire.ReasonNotComplete, root.String()+" is not ready for a PR"), nil
-		}
-		return wire.QueueResult{State: string(out)}, nil
-	})
+	if !h.DeliveryIsPR(project) {
+		return queue.Refusal(wire.ReasonMergeProject, root.String()+" has no PR to create: project "+project+" merges locally"), nil
+	}
+	if r := queue.FrontRefusal(h.Queue(), root); r != nil {
+		return *r, nil
+	}
+	out, refused, err := openAtFront(h, root)
+	switch {
+	case err != nil:
+		return wire.QueueResult{}, err
+	case refused != nil:
+		return *refused, nil
+	case out == OutcomeBlocked:
+		return queue.Refusal(wire.ReasonPROpenFailed, h.Reasons().Reason(root)), nil
+	case out == OutcomeSkipped:
+		return queue.Refusal(wire.ReasonNotComplete, root.String()+" is not ready for a PR"), nil
+	}
+	return wire.QueueResult{State: string(out)}, nil
+}
+
+// openAtFront runs Open for root. When that leaves a pr-text ticket to run, the
+// epic goes first in the queue, so the text is written next. Callers check
+// queue.FrontRefusal before they change anything.
+func openAtFront(h CreateHost, root queue.RootRef) (Outcome, *wire.QueueResult, error) {
+	out, err := Open(h, root)
+	if err != nil || out != OutcomeWriting {
+		return out, nil, err
+	}
+	res, err := queue.AddFront(h.Queue(), root)
+	if err != nil || !res.Refused {
+		return out, nil, err
+	}
+	return out, &res, nil
 }
 
 // complete is openGate's ticket rule: every ticket but pr-text ones is done or

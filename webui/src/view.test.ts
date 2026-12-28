@@ -20,6 +20,7 @@ describe("epicBadge", () => {
     expect(epicBadge("waiting")).toBe("Waiting for a slot")
     expect(epicBadge("awaiting-merge")).toBe("Awaiting merge")
     expect(epicBadge("finished")).toBe("Merged")
+    expect(epicBadge("opening-pr")).toBe("Opening PR")
   })
 
   it("labels Waiting by queue mode and leaves Running unchanged", () => {

@@ -107,6 +107,11 @@ func (s *Tickets) EpicMarkMerged(ctx context.Context, address string) (wire.Queu
 	return s.t.queueWriteTo(ctx, "/v1/epics/mark-merged", wire.QueueRequest{Address: address})
 }
 
+// EpicStopOpeningPR ends an epic's failing PR open.
+func (s *Tickets) EpicStopOpeningPR(ctx context.Context, address string) (wire.QueueResult, error) {
+	return s.t.queueWriteTo(ctx, "/v1/epics/stop-opening-pr", wire.QueueRequest{Address: address})
+}
+
 // EpicStashMerge is "Stash, merge and restore" for an epic paused on a dirty
 // trunk: the target is fast-forwarded and the uncommitted files come back with
 // conflict markers, behind a trunk-conflict ticket (TrunkConflict).

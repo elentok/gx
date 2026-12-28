@@ -59,7 +59,7 @@ import { useDetailReady } from "../useReady"
 import { useEpicDetail, type EpicDetail, type FetchEpicDetail } from "./detail"
 import type { FixAgent } from "./fixAgent"
 import { MoreStats } from "./MoreStats"
-import { action, PrActions, PrActivity, PrNotice } from "./PrFlow"
+import { action, PrActions, PrActivity, PrNotice, PrStage } from "./PrFlow"
 import { RetroButton } from "./RetroButton"
 import { FollowUpLines } from "./FollowUpLines"
 import { TicketCard } from "./TicketCard"
@@ -243,7 +243,16 @@ export function ActionRow({ wide, children }: { wide: boolean; children: ReactNo
         alignItems="center"
         gap="2"
         w={wide ? undefined : "full"}
-        css={wide ? undefined : { "& button": { height: "44px", flex: "1", whiteSpace: "nowrap" } }}
+        css={
+          wide
+            ? undefined
+            : {
+                "& button": { height: "44px", flex: "1", whiteSpace: "nowrap" },
+                // Stretched, its label sits at the left edge.
+                "& button[data-mock-part='open-design']": { flex: "none" },
+                "& a": { height: "44px" },
+              }
+        }
       >
         {children}
       </Box>
@@ -285,6 +294,8 @@ function EpicBar({
   rebaseExits: { tryAgain: PageAction; resume: PageAction; pushAgain: PageAction }
 }) {
   const navigate = useNavigate()
+  // The epic whose PR open was just stopped: its Create PR takes the focus the Stop button had.
+  const [stopped, setStopped] = useState<string>()
   const rebase = runningRebase(detail)
   const rebasePanel = detail.rebase_panel
   const isImpl = !!detail.slice_of
@@ -304,6 +315,7 @@ function EpicBar({
           <Button
             tone="muted"
             emphasis="secondary"
+            data-mock-part={isImpl ? "open-design" : undefined}
             onClick={() => navigate(routePath(partnerHref(partner)))}
           >
             {isImpl ? "Open design" : "Open implementation epic"}
@@ -354,7 +366,13 @@ function EpicBar({
         {detail.state === "awaiting-merge" && (
           <MergeButton address={address} state={detail.state} onMerged={onChanged} />
         )}
-        <PrActions detail={detail} onChanged={onChanged} onMarkMerged={onMarkMerged} />
+        <PrActions
+          detail={detail}
+          onChanged={onChanged}
+          onMarkMerged={onMarkMerged}
+          focusCreate={stopped === detail.address}
+          onCreateFocused={() => setStopped(undefined)}
+        />
       </>
     )
   return (
@@ -425,7 +443,13 @@ function EpicBar({
           {detail.pr_reason}
         </Text>
       )}
-      <PrNotice detail={detail} wide={wide} onChanged={onChanged} />
+      <PrStage detail={detail} />
+      <PrNotice
+        detail={detail}
+        wide={wide}
+        onChanged={onChanged}
+        onStopped={() => setStopped(detail.address)}
+      />
       {mergeBlocked(detail) && (
         <MergeBlockNotice address={address} detail={detail} wide={wide} onChanged={onChanged} />
       )}

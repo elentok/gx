@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,8 +14,10 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/sliceorder"
 	"github.com/elentok/gx/testutil/ghfake"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 func createPR(t *testing.T, f *rigs.PRFlow) wire.QueueResult {
@@ -35,21 +38,170 @@ func setProject(t *testing.T, f *rigs.PRFlow, extra string) {
 	f.Rescan(t)
 }
 
-func TestCreatePR_OpensAPRInPRAndMergeProjects(t *testing.T) {
-	for name, extra := range map[string]string{"pr": `,"delivery":"pr"`, "merge": `,"delivery":"merge"`} {
+func TestCreatePR_WithAFinishedTextOpensThePRAndQueuesNothing(t *testing.T) {
+	f := openRig(t, goodText)
+	if res := createPR(t, f); res.Refused || res.State != string(prflow.OutcomeOpened) {
+		t.Fatalf("result = %+v", res)
+	}
+	if e := tickets.LoadEpicAt(f.EpicDir()); e.PRNumber == 0 || e.PRURL == "" {
+		t.Errorf("epic not stamped: %d %q", e.PRNumber, e.PRURL)
+	}
+	if creates(f) != 1 {
+		t.Errorf("pr create calls = %d", creates(f))
+	}
+	if n := queuedItems(t, f); n != 0 {
+		t.Errorf("queue holds %d items, want none", n)
+	}
+}
+
+func TestCreatePR_MergeProjectIsRefusedBeforeThePRTextStarts(t *testing.T) {
+	f := openRig(t, "")
+	setProject(t, f, `,"delivery":"merge"`)
+	res := createPR(t, f)
+	if !res.Refused || res.Reason != wire.ReasonMergeProject || !strings.Contains(res.Message, "merges locally") {
+		t.Fatalf("result = %+v, want the merge-project refusal", res)
+	}
+	if n := len(prTextTickets(f)); n != 0 {
+		t.Errorf("pr-text tickets = %d, want none", n)
+	}
+	if n := queuedItems(t, f); n != 0 {
+		t.Errorf("queue holds %d items, want none", n)
+	}
+}
+
+// writingRig has a complete epic with no PR text, so Create PR starts a pr-text
+// ticket, behind a paused queue that already holds another epic.
+func writingRig(t *testing.T) *rigs.PRFlow {
+	t.Helper()
+	f := openRig(t, "")
+	servertest.WriteTicketWith(t, f.Store, "proj", "epic-b", "01", "other", servertest.TicketOpts{})
+	f.Rescan(t)
+	if _, err := f.H.Client.Queue.Pause(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	addEpic(t, f, "proj:epic-b")
+	return f
+}
+
+func addEpic(t *testing.T, f *rigs.PRFlow, addr string) {
+	t.Helper()
+	if res, err := f.H.Client.Queue.Add(t.Context(), addr, ""); err != nil || res.Refused {
+		t.Fatalf("add %s: %+v, %v", addr, res, err)
+	}
+}
+
+func queuedAddresses(t *testing.T, f *rigs.PRFlow) (out []string) {
+	t.Helper()
+	items, err := f.H.Client.Queue.Items(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items {
+		out = append(out, it.Address)
+	}
+	return out
+}
+
+func TestCreatePR_StartsThePRTextWithTheEpicFirstInTheQueue(t *testing.T) {
+	for name, removed := range map[string]bool{"never queued": false, "removed": true} {
 		t.Run(name, func(t *testing.T) {
-			f := openRig(t, goodText)
-			setProject(t, f, extra)
-			if res := createPR(t, f); res.Refused || res.State != string(prflow.OutcomeOpened) {
+			f := writingRig(t)
+			if removed {
+				removeEpic(t, f)
+			}
+			if res := createPR(t, f); res.Refused || res.State != string(prflow.OutcomeWriting) {
 				t.Fatalf("result = %+v", res)
 			}
-			if e := tickets.LoadEpicAt(f.EpicDir()); e.PRNumber == 0 || e.PRURL == "" {
-				t.Errorf("epic not stamped: %d %q", e.PRNumber, e.PRURL)
+			if got, want := queuedAddresses(t, f), []string{"proj:epic-a", "proj:epic-b"}; !slices.Equal(got, want) {
+				t.Errorf("queue = %v, want %v", got, want)
 			}
-			if creates(f) != 1 {
-				t.Errorf("pr create calls = %d", creates(f))
+			if f.H.Server.Queue().Removed(epicRoot) {
+				t.Error("the removed mark stayed")
+			}
+			if n := len(prTextTickets(f)); n != 1 {
+				t.Errorf("pr-text tickets = %d, want 1", n)
 			}
 		})
+	}
+}
+
+func TestCreatePR_LeavesAQueuedEpicWhereItIs(t *testing.T) {
+	f := writingRig(t)
+	// The running text ticket is the open ticket that lets the epic be queued.
+	if _, _, err := prflow.StartPRText(f.EpicDir(), prflow.TextJob{Epic: "proj:epic-a"}); err != nil {
+		t.Fatal(err)
+	}
+	f.Rescan(t)
+	addEpic(t, f, "proj:epic-a")
+	if res := createPR(t, f); res.Refused {
+		t.Fatalf("result = %+v", res)
+	}
+	if got, want := queuedAddresses(t, f), []string{"proj:epic-b", "proj:epic-a"}; !slices.Equal(got, want) {
+		t.Errorf("queue = %v, want %v", got, want)
+	}
+}
+
+func TestCreatePRAndTryAgain_ASliceOrderRefusalWritesNothing(t *testing.T) {
+	for name, call := range map[string]func(t *testing.T, f *rigs.PRFlow) wire.QueueResult{
+		"create": createPR, "try again": tryAgain,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := openRig(t, "")
+			servertest.WriteTicketWith(t, f.Store, "proj", "prev", "01", "before", servertest.TicketOpts{})
+			rigs.WriteSlicedDesign(t, f.Store, "proj", "prev", "epic-a")
+			if name == "try again" {
+				pauseOnPRText(t, f)
+			}
+			f.Rescan(t)
+			res := call(t, f)
+			if !res.Refused || res.Reason != sliceorder.ReasonSliceOrder || !strings.Contains(res.Message, "proj:prev") {
+				t.Fatalf("result = %+v, want a Slice order refusal", res)
+			}
+			if n := len(prTextTickets(f)); n != 0 {
+				t.Errorf("pr-text tickets = %d, want none", n)
+			}
+			if n := len(entriesOf(t, f, prflow.KindTryAgainReset)); n != 0 {
+				t.Errorf("reset entries = %d, want none", n)
+			}
+			if n := queuedItems(t, f); n != 0 {
+				t.Errorf("queue holds %d items, want none", n)
+			}
+		})
+	}
+}
+
+func pauseOnPRText(t *testing.T, f *rigs.PRFlow) {
+	t.Helper()
+	fields := map[string]any{"land_block_kind": "pr-text-failed", "land_block_reason": "no Title:"}
+	if err := epicstamp.OverwriteEpicFields(f.EpicDir(), fields); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTryAgain_PRTextFailedQueuesTheEpicFirst(t *testing.T) {
+	f := writingRig(t)
+	pauseOnPRText(t, f)
+	f.Rescan(t)
+	if res := tryAgain(t, f); res.Refused {
+		t.Fatalf("result = %+v", res)
+	}
+	if got, want := queuedAddresses(t, f), []string{"proj:epic-a", "proj:epic-b"}; !slices.Equal(got, want) {
+		t.Errorf("queue = %v, want %v", got, want)
+	}
+}
+
+func TestTryAgain_CIFailingOnARemovedEpicQueuesItAtTheEnd(t *testing.T) {
+	f := writingRig(t)
+	removeEpic(t, f)
+	if err := epicstamp.OverwriteEpicFields(f.EpicDir(), map[string]any{"land_block_kind": "ci-failing", "land_block_reason": "CI failing: build"}); err != nil {
+		t.Fatal(err)
+	}
+	f.Rescan(t)
+	if res := tryAgain(t, f); res.Refused {
+		t.Fatalf("result = %+v", res)
+	}
+	if got, want := queuedAddresses(t, f), []string{"proj:epic-b", "proj:epic-a"}; !slices.Equal(got, want) {
+		t.Errorf("queue = %v, want %v", got, want)
 	}
 }
 
@@ -127,7 +279,8 @@ func TestCreatePR_QueuesARemovedEpicOnlyWhenTheCallIsAccepted(t *testing.T) {
 		"removed, gh fails": func(t *testing.T, f *rigs.PRFlow) { f.GH.Update(func(s *ghfake.State) { s.LoggedOut = true }) },
 		"never queued":      nil,
 	}
-	want := map[string]int{"removed, accepted": 1}
+	// The text is finished, so the accepted call opens the PR and queues nothing.
+	want := map[string]int{}
 	for name, setup := range gone {
 		t.Run(name, func(t *testing.T) {
 			f := openRig(t, goodText)
@@ -195,7 +348,6 @@ func TestAutoPR_DoesNotOpen(t *testing.T) {
 		extra string
 		setup func(t *testing.T, f *rigs.PRFlow)
 	}{
-		"key off":       {extra: `,"delivery":"pr"`},
 		"merge project": {extra: `,"delivery":"merge","auto-pr":true`},
 		"after a close": {extra: autoOn, setup: func(t *testing.T, f *rigs.PRFlow) {
 			for _, k := range []prflow.Kind{prflow.KindPROpened, prflow.KindPRClosed} {
@@ -235,14 +387,15 @@ func TestAutoPR_OneOffNeverOpens(t *testing.T) {
 }
 
 func TestAutoPR_FlippingTheKeyAppliesOnTheNextTick(t *testing.T) {
-	f := autoRig(t, `,"delivery":"pr"`)
+	f := openRig(t, "")
+	f.Rescan(t)
 	f.Tick(t)
-	if creates(f) != 0 {
-		t.Fatal("opened with the key off")
+	if n := len(prTextTickets(f)); n != 0 {
+		t.Fatalf("pr-text tickets = %d with the key off", n)
 	}
 	setProject(t, f, autoOn)
 	f.Tick(t)
-	if creates(f) != 1 {
-		t.Errorf("pr create calls = %d after the key went on", creates(f))
+	if n := len(prTextTickets(f)); n != 1 {
+		t.Errorf("pr-text tickets = %d after the key went on, want 1", n)
 	}
 }

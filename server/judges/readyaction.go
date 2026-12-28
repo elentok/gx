@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/followuplist"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/candidates"
 	"github.com/elentok/gx/tickets/followupclose"
@@ -19,20 +20,20 @@ import (
 
 // backlogChoices is the read behind the Move dialog: the project's Backlogs, or
 // the default one gx would create when it has none.
-func (f *FollowUps) backlogChoices(address string) (wire.BacklogChoices, error) {
+func (f *FollowUps) backlogChoices(address string) (followuplist.BacklogChoices, error) {
 	addr, err := tickets.ParseAddress(address, tickets.AddressContext{})
 	if err != nil {
-		return wire.BacklogChoices{}, err
+		return followuplist.BacklogChoices{}, err
 	}
 	root, err := f.d.Projects.Dir(addr.Project)
 	if err != nil {
-		return wire.BacklogChoices{}, err
+		return followuplist.BacklogChoices{}, err
 	}
 	names, err := ticketmove.BacklogChoices(root)
 	if err != nil {
-		return wire.BacklogChoices{}, err
+		return followuplist.BacklogChoices{}, err
 	}
-	return wire.BacklogChoices{Backlogs: names}, nil
+	return followuplist.BacklogChoices{Backlogs: names}, nil
 }
 
 // readyClose closes the promoted follow-up at req.Address with the person's

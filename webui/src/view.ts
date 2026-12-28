@@ -12,6 +12,7 @@ const STATE_LABELS: Record<EpicState, string> = {
   finished: "Merged",
   "awaiting-pr": "Awaiting PR",
   "writing-pr-text": "Writing PR text",
+  "opening-pr": "Opening PR",
   "fixing-ci": "Fixing CI",
   "pr-open": "Implemented",
 }

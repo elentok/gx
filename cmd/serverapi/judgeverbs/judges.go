@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/serverapi/apicall"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/followuplist"
 	"github.com/elentok/gx/server/wire/judges"
 )
 
@@ -88,9 +89,9 @@ func newBacklogs(d cmdbase.Env) *cobra.Command {
 		Short: "List the Backlogs a follow-up can move to",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			return run(d, c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.BacklogChoices, error) {
+			return run(d, c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (followuplist.BacklogChoices, error) {
 				return cl.Judges.BacklogChoices(ctx, args[0])
-			}, func(w io.Writer, res wire.BacklogChoices) error {
+			}, func(w io.Writer, res followuplist.BacklogChoices) error {
 				_, err := fmt.Fprintln(w, strings.Join(res.Backlogs, "\n"))
 				return err
 			})
@@ -107,9 +108,9 @@ func newKept(d cmdbase.Env) *cobra.Command {
 		Short: "List the tickets a Duplicate close of a follow-up can keep",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			return run(d, c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.KeptTickets, error) {
+			return run(d, c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (followuplist.KeptTickets, error) {
 				return cl.Judges.KeptTickets(ctx, args[0])
-			}, func(w io.Writer, res wire.KeptTickets) error {
+			}, func(w io.Writer, res followuplist.KeptTickets) error {
 				for _, t := range res.Tickets {
 					if _, err := fmt.Fprintf(w, "%s: %s\n", t.Address, t.Title); err != nil {
 						return err

@@ -143,7 +143,7 @@ func (l *Launcher) WaitLaunches() { l.launching.Wait() }
 // reclaim does for an empty claim after a restart. Its worktree and agent are
 // already gone. A launch the rebase guard refused is handed back the same way.
 func (l *Launcher) handBackStopped(ticket tickets.Address, ticketPath, reason string) {
-	if noLongerClaimedJudge(ticketPath) {
+	if noLongerWanted(ticketPath) {
 		return
 	}
 	if err := ticketlog.StartOver(ticketPath, time.Now(), reason, ""); err != nil {
@@ -276,8 +276,8 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 	deps = l.runDeps(deps.Runner, ticketAddr)
 	// A cancel during the launch found no agent to stop. One written after this
 	// check finds this agent.
-	if noLongerClaimedJudge(t.Path) {
-		l.takeDownJudge(runContext{deps, root, mode, one, wt, run, ticketAddr})
+	if noLongerWanted(t.Path) {
+		l.takeDown(runContext{deps, root, mode, one, wt, run, ticketAddr})
 		return false, nil
 	}
 	l.Registry.Replace(runs.TrackedRun{

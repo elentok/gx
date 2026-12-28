@@ -84,7 +84,7 @@ func (l *Launcher) settleFailedJudge(rc runContext, addr tickets.Address, waitEr
 	if err != nil || t.Status != schema.StatusClaimed || t.IterationStatus == schema.IterationStatusFinished {
 		return false
 	}
-	l.takeDownJudge(rc)
+	l.takeDown(rc)
 	reason := "the judge ended without a result"
 	if waitErr != nil {
 		reason = waitErr.Error()
@@ -115,7 +115,7 @@ func (l *Launcher) settleStoppedJudge(rc runContext, addr tickets.Address) (take
 	if err := ticketlog.EndOpenRound(rc.one.Ticket.Path, ticketlog.SourceGx, ticketlog.HowAuto, stop.CloseReason); err != nil {
 		l.Log.Warn("close stopped judge's round", "ticket", rc.ticketAddr, "err", err)
 	}
-	l.takeDownJudge(rc)
+	l.takeDown(rc)
 	if !claimed {
 		return true
 	}
@@ -129,21 +129,21 @@ func (l *Launcher) settleStoppedJudge(rc runContext, addr tickets.Address) (take
 	return true
 }
 
-// noLongerClaimedJudge reports a Judge ticket that something else, such as a
-// person's cancel, has taken from its launch. An unreadable ticket does not.
-func noLongerClaimedJudge(ticketPath string) bool {
+// noLongerWanted reports a ticket taken from its launch: cancelled, or a Judge
+// no longer claimed. An unreadable ticket is not.
+func noLongerWanted(ticketPath string) bool {
 	t, err := schema.ParseTicket(ticketPath)
-	return err == nil && t.Type == schema.TypeJudge && t.Status != schema.StatusClaimed
+	return err == nil && (t.Status == schema.StatusCancelled || t.Type == schema.TypeJudge && t.Status != schema.StatusClaimed)
 }
 
-// takeDownJudge removes the agent, worktree and registry entry of a Judge's run.
-func (l *Launcher) takeDownJudge(rc runContext) {
+// takeDown removes the agent, registry entry and branchless worktree of a run.
+func (l *Launcher) takeDown(rc runContext) {
 	if err := rc.deps.Runner.Stop(rc.run.Session); err != nil && !errors.Is(err, agentrunner.ErrNotFound) {
-		l.Log.Warn("stop judge", "ticket", rc.ticketAddr, "err", err)
+		l.Log.Warn("stop withdrawn agent", "ticket", rc.ticketAddr, "err", err)
 	}
 	l.cleanupAgent(rc.deps.Runner, rc.run, rc.ticketAddr)
-	if err := rc.mode.Discard(rc.deps, rc.one, rc.wt); err != nil {
-		l.Log.Warn("discard judge's worktree", "ticket", rc.ticketAddr, "err", err)
+	if err := rc.mode.DiscardBranchless(rc.deps, rc.one, rc.wt); err != nil {
+		l.Log.Warn("discard withdrawn worktree", "ticket", rc.ticketAddr, "err", err)
 	}
 	// Before any reopen: the claim loop may take the ticket again at once.
 	l.Registry.Delete(rc.ticketAddr)

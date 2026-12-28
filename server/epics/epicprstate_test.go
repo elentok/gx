@@ -44,6 +44,7 @@ func TestPRStates_SummaryListAndNeedsYou(t *testing.T) {
 		{"dirty trunk with a pr", tickets.Epic{PRNumber: 3, MergeBlockKind: "dirty-trunk", MergeBlockReason: "a.txt", Tickets: []tickets.Ticket{done}}, "merge", wire.EpicStatePROpen, wire.EpicListPROpen, "", wire.SectionImplementing, "Implemented", ""},
 		{"needs rebase with a pr stays blocked", tickets.Epic{PRNumber: 3, MergeBlockKind: "needs-rebase", MergeBlockReason: "behind", Tickets: []tickets.Ticket{done}}, "merge", wire.EpicStatePaused, wire.EpicListMergeBlocked, PillMergeBlocked, wire.SectionNeedsYou, "Implemented", "behind"},
 		{"merging unchanged", tickets.Epic{Tickets: []tickets.Ticket{done, mergeSummaryTicket("02", "open")}}, "pr", wire.EpicStateMerging, wire.EpicListMerging, "", wire.SectionImplementing, "Merging...", ""},
+		{"removed, finished text", tickets.LoadEpicAt("testdata/finished-text"), "pr", "opening-pr", "opening-pr", "", wire.SectionImplementing, "", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -66,7 +67,7 @@ func TestPRStates_SummaryListAndNeedsYou(t *testing.T) {
 					t.Errorf("words = %q, want %q", got, tc.wantWords)
 				}
 			}
-			n, ok := (&Epics{Deps: Deps{AutoFFMerge: func(string, tickets.Epic) bool { return true }}}).loopNeedsYou(root, e, list, false)
+			n, ok := (&Epics{Deps: Deps{AutoFFMerge: func(string, tickets.Epic) bool { return true }}}).loopNeedsYou(root, e, list, tc.name == "removed, finished text")
 			if ok != (tc.wantSect == wire.SectionNeedsYou) || n.Pill != tc.wantPill && ok && tc.wantPill != "" {
 				t.Errorf("needs you = %+v (%v), want pill %q", n, ok, tc.wantPill)
 			}

@@ -27,19 +27,27 @@ func queueAgain(t *testing.T, f *rigs.PRFlow) {
 }
 
 func TestRemoved_AutoPROpensOnlyOnceQueuedAgain(t *testing.T) {
-	// Removed before auto-pr is on, so the background poll cannot open the PR first.
-	f := openRig(t, goodText)
+	// Removed before auto-pr is on, so the background poll cannot start a text first.
+	f := openRig(t, "")
 	removeEpic(t, f)
 	setProject(t, f, autoOn)
-	f.Rescan(t)
 	f.Tick(t)
-	if creates(f) != 0 {
-		t.Fatalf("pr create calls = %d while removed", creates(f))
+	if n := len(prTextTickets(f)); n != 0 {
+		t.Fatalf("pr-text tickets = %d while removed", n)
 	}
 	queueAgain(t, f)
 	f.Tick(t)
+	if n := len(prTextTickets(f)); n != 1 {
+		t.Errorf("pr-text tickets = %d after queueing again, want 1", n)
+	}
+}
+
+func TestRemoved_AFinishedTextStillOpensTheDraft(t *testing.T) {
+	f := openRig(t, goodText)
+	removeEpic(t, f)
+	f.Tick(t)
 	if creates(f) != 1 {
-		t.Errorf("pr create calls = %d after queueing again, want 1", creates(f))
+		t.Errorf("pr create calls = %d, want 1", creates(f))
 	}
 }
 
