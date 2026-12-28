@@ -139,6 +139,8 @@ one composer.
 
 - The attach button is named "Add file". It stays beside the image badge and opens a picker for any
   file. The image viewer keeps its words, and its add button opens the same picker.
+- The picker has no type filter. On an iPhone a camera photo from the library arrives as a JPEG, so it
+  is an image. A HEIC file that reaches gx as it is stays a file.
 - Paste and drop add files. The browser decides image or file from the first bytes.
 - File chips sit between the text and the bottom row, in the order added. The list scrolls after
   about three rows. A long name is cut in the middle, so its end stays visible. The full name is in
@@ -441,6 +443,3 @@ the chat that holds "the whole set", add two images in the prompt box. "Chat par
 - A file chip for a missing file shows its name with no size, in the role of a missing image.
 - A server restart or a cut connection during an upload behaves as for images: the chip says "cut
   off" and offers no retry.
-- The stored mock has no state for a "cut off" chip, a missing file chip or a Draft history row. Each
-  reuses the chip or row that exists. They go to the Person as a small mock update before any ticket
-  exists, and then get Mock states lines.
