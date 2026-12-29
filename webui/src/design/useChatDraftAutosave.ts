@@ -1,16 +1,11 @@
-import { useEffect, useRef, useState } from "react"
-import type { SaveStatus } from "./SaveIndicator"
+import { useEffect, useState } from "react"
 import { useConnectionContext } from "../connection"
 import type { ChatDraftPickResult } from "../generated/ops"
 import { EventChatDraftsChanged, type ChatDraft } from "../generated/server"
 import { useLatest } from "../hooks"
 import { usePickHistory } from "../history/usePickHistory"
+import { useRevisionAutosave } from "../useRevisionAutosave"
 import type { ChatDraftsClient } from "./chatDrafts"
-
-const AUTOSAVE_MS = 800
-const RETRY_MS = 5000
-
-export type ChatSaveStatus = SaveStatus
 
 const SETTING_KEYS = [
   "project",
@@ -42,16 +37,24 @@ const folderOf = ({ project, folder, dir }: ChatDraft) => ({ project, folder, di
 
 export type StartFolder = ReturnType<typeof folderOf>
 
-/**
- * `editing` saves; `starting` is a Start in flight, which saves nothing; `finished` is Remove, or a
- * gone draft, having taken the draft over.
- */
-type Phase = "editing" | "starting" | "finished"
+/** What the autosave holds. */
+type ChatValue = { brief: string; settings: ChatSettings }
+
+const chatValueOf = (d: ChatDraft): ChatValue => ({ brief: d.brief, settings: settingsOf(d) })
+
+/** The settings of `value` that the server does not have yet. */
+const changedSettings = (value: ChatValue, saved: ChatValue) =>
+  Object.fromEntries(
+    SETTING_KEYS.filter((k) => value.settings[k] !== saved.settings[k]).map((k) => [
+      k,
+      value.settings[k],
+    ]),
+  )
 
 /**
- * The open chat draft's brief and settings and their autosave: 800 ms after an edit it saves the
- * brief and the changed settings with the draft's revision, a stale revision raises the conflict banner, a failed save retries every 5 s, and
- * leaving the page flushes. `onGone` runs when the draft vanished (started or removed elsewhere).
+ * The open chat draft's brief and settings and their autosave (`useRevisionAutosave`): it saves the
+ * brief and the changed settings in one revision. `onGone` runs when the draft vanished (started or
+ * removed elsewhere).
  */
 export function useChatDraftAutosave({
   drafts,
@@ -65,157 +68,54 @@ export function useChatDraftAutosave({
   const [facts, setFacts] = useState(initial)
   // Held during a conflict, while `facts` keeps following the server.
   const [startFolder, setStartFolder] = useState(() => folderOf(initial))
-  const [brief, setBrief] = useState(initial.brief)
-  const [status, setStatus] = useState<ChatSaveStatus>("saved")
-  const [banner, setBanner] = useState(false)
 
-  const [settings, setSettings] = useState(() => settingsOf(initial))
-
-  const latest = useRef(brief)
-  const latestSettings = useRef(settings)
-  // What the server last had, so an unchanged draft saves nothing.
-  const server = useRef({
-    revision: initial.revision,
-    text: initial.brief,
-    settings: settingsOf(initial),
-  })
-  const changedKeys = () =>
-    SETTING_KEYS.filter((k) => latestSettings.current[k] !== server.current.settings[k])
-  const dirty = () => latest.current !== server.current.text || changedKeys().length > 0
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  // A count of Starts, so a save sent before one can be told apart from one sent after.
-  const startGen = useRef(0)
-  const chain = useRef<Promise<void>>(Promise.resolve())
-  const phase = useRef<Phase>("editing")
-  // The banner's ref twin, so a flush in flight sees it before a render.
-  const blocked = useRef(false)
-  const goneNow = useLatest(onGone)
-
-  const leaveGone = (started?: string) => {
-    phase.current = "finished"
-    clearTimeout(timer.current)
-    goneNow.current(started)
-  }
-
-  /** Takes a draft this page saved or loaded, so the start folder moves with it. */
-  const accept = (draft: ChatDraft) => {
-    setFacts(draft)
-    setStartFolder(folderOf(draft))
-  }
-
-  /** Saves the brief; false when it did not settle. */
-  const persist = async () => {
-    if (phase.current !== "editing") return
-    const s = server.current
-    const text = latest.current
-    const sent = { ...latestSettings.current }
-    const changed = changedKeys()
-    if (!dirty()) {
-      setStatus("saved")
-      return
-    }
-    const gen = startGen.current
-    let res: Awaited<ReturnType<typeof drafts.save>>
-    // A retry keeps the steady failure state until a save works.
-    setStatus((was) => (was === "unsaved" ? was : "saving"))
-    try {
-      res = await drafts.save({
+  const autosave = useRevisionAutosave<ChatValue, ChatDraft>({
+    initial: { value: chatValueOf(initial), revision: initial.revision },
+    save: (value, saved, revision) =>
+      drafts.save({
         id: initial.id,
-        brief: text,
-        revision: s.revision,
-        ...Object.fromEntries(changed.map((k) => [k, sent[k]])),
-      })
-    } catch {
-      if (gen === startGen.current) setStatus("unsaved")
-      return
-    }
-    // A Start began after this save was sent; only Start's answer counts now.
-    if (phase.current !== "editing" || gen !== startGen.current) return
-    if (res.kind === "ok") {
-      Object.assign(s, { revision: res.draft.revision, text, settings: sent })
-      accept(res.draft)
-      setStatus("saved")
-    } else if (res.kind === "conflict") {
-      blocked.current = true
-      setBanner(true)
-      setStatus("none")
-    } else if (res.kind === "gone") leaveGone(res.started)
-  }
-
-  const flush = () => {
-    clearTimeout(timer.current)
-    if (phase.current !== "editing" || blocked.current) return
-    chain.current = chain.current.then(persist).catch(() => setStatus("unsaved"))
-  }
-
-  /** The server's copy, or undefined once the draft is gone (the page then leaves). */
-  const readServer = async () => {
-    const res = await drafts.read(initial.id)
-    if (res.kind === "ok") return res.draft
-    if (res.kind === "gone") leaveGone(res.started)
-  }
-  const resume = () => {
-    blocked.current = false
-    setBanner(false)
-    flush()
-  }
-  const bannerActions = {
-    keepMine: async () => {
-      const theirs = await readServer().catch(() => undefined)
-      if (!theirs) return
-      server.current.revision = theirs.revision
-      resume()
+        brief: value.brief,
+        revision,
+        ...changedSettings(value, saved),
+      }),
+    read: async () => {
+      const res = await drafts.read(initial.id)
+      return res.kind === "ok" ? { ...res, value: chatValueOf(res.draft) } : res
     },
-    loadTheirs: async () => {
-      const theirs = await readServer().catch(() => undefined)
-      if (!theirs) return
-      const theirSettings = settingsOf(theirs)
-      Object.assign(server.current, {
-        revision: theirs.revision,
-        text: theirs.brief,
-        settings: theirSettings,
-      })
-      latest.current = theirs.brief
-      latestSettings.current = theirSettings
-      setBrief(theirs.brief)
-      setSettings(theirSettings)
-      accept(theirs)
-      setStatus("restored")
-      resume()
+    same: (a, b) => a.brief === b.brief && Object.keys(changedSettings(a, b)).length === 0,
+    onGone,
+    // The start folder moves with a draft this page saved or loaded.
+    onAccept: (draft) => {
+      setFacts(draft)
+      setStartFolder(folderOf(draft))
     },
-  }
+  })
+  const { chain, phase, blocked, leaveGone } = autosave
+  const { brief, settings } = autosave.value
 
   /** A success takes the returned brief, name and revision and keeps the page's other settings. */
   const pickHistory = usePickHistory<ChatDraft, ChatDraftPickResult>({
-    timer,
+    timer: autosave.timer,
     chain,
     phase,
-    revision: () => server.current.revision,
-    onConflict: () => {
-      blocked.current = true
-      setBanner(true)
-      setStatus("none")
-    },
+    revision: autosave.revision,
+    onConflict: autosave.conflict,
     onGone: leaveGone,
-    apply: (picked) => {
-      Object.assign(server.current, { revision: picked.revision, text: picked.brief })
+    apply: (picked) =>
       // The saved settings include the name, so the next flush must not resend it.
-      server.current.settings = { ...server.current.settings, name: picked.name }
-      latest.current = picked.brief
-      latestSettings.current = { ...latestSettings.current, name: picked.name }
-      setBrief(picked.brief)
-      setSettings(latestSettings.current)
-      accept(picked)
-      setStatus("restored")
-    },
+      autosave.restore(
+        (was) => ({ brief: picked.brief, settings: { ...was.settings, name: picked.name } }),
+        picked,
+      ),
   })
 
   // The sidebar row and the facts follow a change elsewhere; a gone draft sends the page away.
   const conn = useConnectionContext()
-  // The client and connection are fixed for the page's life, so the effects below read them and
-  // `flush` through a ref. `flush` and `leaveGone` read refs only, so a call from an old render is safe.
-  const latestFns = useLatest({ conn, drafts, flush, leaveGone })
+  // The client and connection are fixed for the page's life, so the effect below reads them through
+  // a ref. `leaveGone` reads refs only, so a call from an old render is safe.
+  const latestFns = useLatest({ conn, drafts, leaveGone, phase, blocked })
   useEffect(() => {
+    const { phase, blocked } = latestFns.current
     const off = latestFns.current.conn.onEvent((_address, type) => {
       if (type !== EventChatDraftsChanged || phase.current === "finished") return
       latestFns.current.drafts
@@ -226,7 +126,7 @@ export function useChatDraftAutosave({
             setFacts((was) => ({ ...res.draft, brief: was.brief }))
             // Until the person settles a conflict, the page keeps the folder it last saved.
             if (!blocked.current) setStartFolder(folderOf(res.draft))
-          } else if (res.kind === "gone" && phase.current !== "starting")
+          } else if (res.kind === "gone" && phase.current !== "held")
             latestFns.current.leaveGone(res.started)
         })
         .catch(() => {})
@@ -236,40 +136,13 @@ export function useChatDraftAutosave({
     }
   }, [initial.id])
 
-  useEffect(() => {
-    const leave = () => latestFns.current.flush()
-    window.addEventListener("pagehide", leave)
-    return () => {
-      window.removeEventListener("pagehide", leave)
-      leave()
-    }
-  }, [])
-
-  useEffect(() => {
-    if (status !== "unsaved") return
-    const id = setInterval(() => latestFns.current.flush(), RETRY_MS)
-    return () => clearInterval(id)
-  }, [status])
-
-  const touched = () => {
-    clearTimeout(timer.current)
-    timer.current = setTimeout(flush, AUTOSAVE_MS)
-  }
-  const edit = (next: string) => {
-    setBrief(next)
-    latest.current = next
-    touched()
-  }
-  const editSettings = (patch: Partial<ChatSettings>) => {
-    latestSettings.current = { ...latestSettings.current, ...patch }
-    setSettings(latestSettings.current)
-    touched()
-  }
+  const edit = (next: string) => autosave.edit((was) => ({ ...was, brief: next }))
+  const editSettings = (patch: Partial<ChatSettings>) =>
+    autosave.edit((was) => ({ ...was, settings: { ...was.settings, ...patch } }))
 
   /** Removes the draft: stops saving and deletes it once a save in flight is done. */
   const remove = () => {
-    phase.current = "finished"
-    clearTimeout(timer.current)
+    autosave.finish()
     chain.current = chain.current
       .then(async () => {
         await drafts.remove(initial.id)
@@ -282,29 +155,22 @@ export function useChatDraftAutosave({
 
   /** Starts the chat: `onStarted` gets its session id. A failure keeps the draft and the page. */
   const start = async (onStarted: (session: string) => void) => {
-    if (phase.current !== "editing" || blocked.current) return
-    clearTimeout(timer.current)
     // Start carries the latest edit and sends no revision: a save of this page in flight would
-    // otherwise make the server refuse it. Late answers of such a save are dropped by `startGen`.
-    const edit = dirty()
-      ? {
-          brief: latest.current,
-          ...Object.fromEntries(changedKeys().map((k) => [k, latestSettings.current[k]])),
-        }
+    // otherwise make the server refuse it. The hold drops that save's late answer.
+    const held = autosave.hold()
+    if (!held) return
+    const edit = held.dirty
+      ? { brief: held.value.brief, ...changedSettings(held.value, held.saved) }
       : undefined
-    startGen.current++
-    phase.current = "starting"
     setStarting(true)
-    // Back to editing, unless Remove or a gone draft finished the page meanwhile.
     const endStart = () => {
-      if (phase.current === "starting") phase.current = "editing"
+      autosave.release()
       setStarting(false)
     }
     try {
       const res = await drafts.start(initial.id, edit)
       if (res.kind === "started") {
-        phase.current = "finished"
-        clearTimeout(timer.current)
+        autosave.finish()
         onStarted(res.session)
         return
       }
@@ -313,17 +179,12 @@ export function useChatDraftAutosave({
       // The failed Start may have left a worktree; the draft says where.
       const again = await drafts.read(initial.id)
       if (again.kind === "ok") {
-        Object.assign(server.current, {
-          revision: again.draft.revision,
-          text: again.draft.brief,
-          settings: settingsOf(again.draft),
-        })
+        autosave.rebase(chatValueOf(again.draft), again.draft.revision)
         setFacts((was) => ({ ...again.draft, brief: was.brief }))
         setStartFolder(folderOf(again.draft))
         // Words typed during Start save against the re-read revision.
         endStart()
-        if (dirty()) flush()
-        else setStatus("saved")
+        autosave.settle()
       } else if (again.kind === "gone") leaveGone(again.started)
     } catch (e) {
       setStartError(e instanceof Error ? e.message : "Start failed")
@@ -339,9 +200,9 @@ export function useChatDraftAutosave({
     edit,
     settings,
     editSettings,
-    status,
-    banner,
-    bannerActions,
+    status: autosave.status,
+    banner: autosave.banner,
+    bannerActions: autosave.bannerActions,
     pickHistory,
     remove,
     start,

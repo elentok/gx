@@ -257,12 +257,23 @@ describe("app chords", () => {
       ["c", "New chat draft", true],
       ["C", "New chat", true],
       ["d", "New design", true],
+      ["n", "Scratchpad", true],
       ["b", "Focus sidebar", true],
       ["B", "Big prompt box", true],
       ["u", "Links", false],
       ["h", "History", false],
     ])
     expect(t.every((c) => c.group !== "entity")).toBe(true)
+  })
+})
+
+describe("chord table n", () => {
+  it("toggles the Scratchpad", () => {
+    const n = tableOf().find((c) => c.key === "n")
+    n?.run()
+    expect(sessionStorage.getItem("gx.scratchpad.open")).toBe("1")
+    n?.run()
+    expect(sessionStorage.getItem("gx.scratchpad.open")).toBe("0")
   })
 })
 

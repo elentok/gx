@@ -1093,11 +1093,12 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 
 - **Nav buttons**
   - (scenario `workspaces`, declares one reload; needs Chromium and WebKit): at 1280px Back and Forward are greyed out
-    on the first Epics page and the sidebar header reads Search, Hide sidebar, Back, Forward from left to right;
+    on the first Epics page and the sidebar header reads Scratchpad, Search, Hide sidebar, Back, Forward;
   - their state follows two sidebar row clicks, a ticket link, Back, the browser's own back and a reload;
   - `Meta+[` and `Meta+]` arrive with `defaultPrevented` false;
   - a hidden sidebar leaves no Back or Forward button;
-  - at 744px and 390px the sliding sidebar shows the four buttons and stays open after Back and after Forward. A new
+  - at 744px and at 390px the sliding sidebar shows the five buttons, and it stays open after Back
+    and after Forward. A new
     page on `/` and one on an unknown address land on `#/epics` with Back greyed out and `navigation.canGoBack` false;
   - hovering that Back shows "Back (⌘E ,)" or "Back (Ctrl+E ,)" in Chromium and in WebKit;
   - at 390px with touch, a tap on Forward moves, keeps the sidebar open and shows no tooltip.
@@ -1233,6 +1234,16 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     least 36px tall; Cmd/Ctrl+K opens a full-screen jump sheet).
 - **`modes.e2e.ts`:**
   - at 760px the Epic page gets the wide layout and Cmd/Ctrl+K opens a popover jump menu (and 62. Card columns).
+
+### `scratchpad.e2e.ts`
+
+- **Scratchpad**
+  - (scenario `ready`, declares one reload): at 1280px the sidebar header's Scratchpad button opens it, typed text is
+    saved to the server and is there after a reload;
+  - a pointer drag on the title bar moves it and a drag on the corner resizes it;
+  - at 1000x420 it stays inside the viewport and right of the sidebar;
+  - a change saved from a second browser context shows with no reload;
+  - at 390px it fills the screen and a page change closes it.
 
 ### `limits-timed.e2e.ts`
 

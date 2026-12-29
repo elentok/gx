@@ -263,6 +263,7 @@ packages:
       - migrate.go
       - nextprompt.go
       - projectadd.go
+      - scratchpad.go
       - restart.go
       - schedules.go
       - settingspage.go

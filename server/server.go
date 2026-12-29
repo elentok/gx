@@ -26,6 +26,7 @@ import (
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/sched"
 	"github.com/elentok/gx/server/schedules"
+	"github.com/elentok/gx/server/scratchpad"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/alerting"
 	"github.com/elentok/gx/server/socketpath"
@@ -207,6 +208,7 @@ type Server struct {
 	designs *designs.Designs
 	// chatDrafts serves the chat draft routes; see chatdraftsdeps.go.
 	chatDrafts *chatdrafts.ChatDrafts
+	scratchpad *scratchpad.Scratchpad
 	// draftHistory is the one Draft history store: the history list route and
 	// the chat draft, Design draft and Prompt code all use it.
 	draftHistory *drafthistory.Store
@@ -626,6 +628,7 @@ func New(cfg Config) (*Server, error) {
 	s.sessions = newManager(s)
 	s.webAttach = webattach.New(s.sessions, cfg.WebAttachIdle)
 	s.chatDrafts = newChatDrafts(s)
+	s.scratchpad = scratchpad.NewScratchpad(log, cfg.StateDir, events)
 	s.diffComments = diffcomments.Open(cfg.StateDir)
 	s.archive = newArchive(s)
 	s.sessions.Maps.OnDesignStart = members{s}.clearHold
@@ -964,26 +967,6 @@ func (s *Server) Serve(ctx context.Context) error {
 		return fmt.Errorf("serve: %w", err)
 	}
 	return nil
-}
-
-// shutdownRecorder is nil in production; a test sets it to observe the order
-// Serve stops its parts in.
-var shutdownRecorder atomic.Pointer[func(step string)]
-
-// SetShutdownRecorder makes Serve report each shutdown step to rec; nil clears
-// it. It is exported only so lifecycle's tests can reach it.
-func SetShutdownRecorder(rec func(step string)) {
-	if rec == nil {
-		shutdownRecorder.Store(nil)
-		return
-	}
-	shutdownRecorder.Store(&rec)
-}
-
-func notifyShutdownRecorder(step string) {
-	if rec := shutdownRecorder.Load(); rec != nil {
-		(*rec)(step)
-	}
 }
 
 // Settings is the settings subsystem, for tests that reach its seams from

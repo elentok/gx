@@ -117,6 +117,14 @@ var Scenarios = map[string]scenario{
 			{ID: "02", Slug: "second", Opts: servertest.TicketOpts{BlockedBy: []string{"01"}}},
 		}}},
 	},
+	// scratchpad: ready plus a saved Scratchpad text.
+	"scratchpad": {
+		Epics: []epic{{Project: project, Name: "ready-epic", Tickets: []ticket{
+			{ID: "01", Slug: "first", Opts: servertest.TicketOpts{}},
+			{ID: "02", Slug: "second", Opts: servertest.TicketOpts{BlockedBy: []string{"01"}}},
+		}}},
+		Scratchpad: "Release notes\n- mention the new Scratchpad\n- check the phone layout\n\nAsk about the disk warning on the laptop.",
+	},
 	// drafts: ready plus three New Design drafts (the several-drafts, naming and
 	// switcher-open mock states): one unnamed, one named, one named with images.
 	"drafts": {

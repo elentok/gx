@@ -124,6 +124,8 @@ type Scenario struct {
 	Drafts []Draft
 	// ChatDrafts are chat drafts seeded once the server is up, through the create route.
 	ChatDrafts []ChatDraft
+	// Scratchpad is the saved Scratchpad text; empty seeds nothing.
+	Scratchpad string
 	// History seeds the Draft history lists before the server starts (see DraftHistoryScenario).
 	History []HistoryEntry
 	// Queue lists the epics put on the queue once the server is up.

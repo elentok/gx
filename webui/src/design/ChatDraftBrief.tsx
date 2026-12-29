@@ -1,18 +1,12 @@
-import { Box, Spinner } from "@chakra-ui/react"
-import { lazy, Suspense, useRef } from "react"
+import { useRef } from "react"
 import type { FetchCommands, PendingTarget, ProjectTarget } from "../commands/useCommandList"
 import { useCompletion } from "../commands/useCompletion"
 import type { LineAnchor } from "../commands/useLinePlacement"
 import { readBriefLine } from "./briefLine"
 import type { Trees } from "../page/design/ChatDraftSettings"
 import type { StartFolder } from "./useChatDraftAutosave"
-import { submitOnCmdEnter } from "../ui/expandable-text/PromptBox"
+import { ProseEditor } from "../ui/expandable-text/ProseEditor"
 import type { CodeEditorHandle, ViMode } from "../ui/expandable-text/types"
-import { TextBox } from "../ui/text-box/TextBox"
-
-const CodeEditor = lazy(() => import("../ui/expandable-text/CodeEditor"))
-
-const PLACEHOLDER = "What should the new chat start from?"
 
 interface Props {
   value: string
@@ -46,92 +40,54 @@ interface ViProps {
   onModeChange: (mode: ViMode) => void
 }
 
-/** The chat draft's Brief: a textarea or the vi editor, each with the command menu. */
-export function ChatDraftBrief({
+/** The chat draft's Brief: the prose editor with the command menu. */
+export function ChatDraftBrief(props: Props & ViProps & { viMode: boolean }) {
+  // Keyed, so a Vi mode switch starts the menu afresh: its state belongs to one field.
+  return <Brief key={String(props.viMode)} {...props} />
+}
+
+/** The command menu sits at the typed line and has no send key. */
+function Brief({
+  value,
+  onChange,
+  onSubmit,
+  target,
+  fetchCommands,
+  card,
   viMode,
   mode,
   onModeChange,
-  ...props
 }: Props & ViProps & { viMode: boolean }) {
-  if (!viMode) return <BriefTextarea {...props} />
-  return <BriefEditor {...props} mode={mode} onModeChange={onModeChange} />
-}
-
-/** The command menu both Brief fields share: at the typed line, with no send key. */
-function useBriefCompletion(
-  { value, onChange, target, fetchCommands, card }: Props,
-  read: LineAnchor["read"],
-  off?: boolean,
-) {
-  return useCompletion(
+  const area = useRef<HTMLTextAreaElement>(null)
+  const editor = useRef<CodeEditorHandle>(null)
+  const read: LineAnchor["read"] = () =>
+    viMode ? editor.current?.lineBox() : area.current && readBriefLine(area.current)
+  const off = viMode && mode !== "INSERT"
+  const c = useCompletion(
     { target, fetcher: fetchCommands, sends: false, off, line: { card, read } },
     value,
     false,
     onChange,
   )
-}
-
-function BriefEditor({ mode, onModeChange, ...props }: Props & ViProps) {
-  const { value, onChange, onSubmit } = props
-  const editor = useRef<CodeEditorHandle>(null)
-  const c = useBriefCompletion(props, () => editor.current?.lineBox(), mode !== "INSERT")
   return (
     <>
-      <Box flex="1" minH="0" display="flex" flexDirection="column" gap="1" p="2">
-        <Suspense fallback={<Spinner />}>
-          <CodeEditor
-            label="Brief"
-            value={value}
-            onChange={onChange}
-            placeholder={PLACEHOLDER}
-            selection={{ start: value.length, end: value.length }}
-            onSelectionChange={(s) => c.onCursor(s.end)}
-            viMode
-            bare
-            mockPart="brief-text"
-            onSubmit={onSubmit}
-            onModeChange={onModeChange}
-            onMenuKey={c.onKeyDown}
-            onScroll={c.onScroll}
-            handle={editor}
-            caret={c.caret}
-          />
-        </Suspense>
-      </Box>
-      {c.menu}
-    </>
-  )
-}
-
-function BriefTextarea(props: Props) {
-  const { value, onChange, onSubmit } = props
-  const area = useRef<HTMLTextAreaElement>(null)
-  const c = useBriefCompletion(props, () => area.current && readBriefLine(area.current))
-  return (
-    <>
-      <TextBox
-        ref={area}
-        data-mock-part="brief-text"
-        onScroll={c.onScroll}
-        kind="prose"
-        look="bare"
-        page
+      <ProseEditor
+        viMode={viMode}
         label="Brief"
-        hideLabel
         name="chat-brief"
-        flex="1"
-        minH="0"
-        resize="none"
-        placeholder={PLACEHOLDER}
+        placeholder="What should the new chat start from?"
+        mockPart="brief-text"
         value={value}
-        onChange={(e) => {
-          c.bind(e.currentTarget)
-          onChange(e.currentTarget.value)
-        }}
-        onSelect={(e) => c.bind(e.currentTarget)}
-        onKeyDown={(e) => {
-          if (!c.onKeyDown(e)) submitOnCmdEnter(e, onSubmit)
-        }}
+        onChange={onChange}
+        onSubmit={onSubmit}
+        onModeChange={onModeChange}
+        onKeyDown={c.onKeyDown}
+        bind={c.bind}
+        onCursor={c.onCursor}
+        onScroll={c.onScroll}
+        caret={c.caret}
+        area={area}
+        editor={editor}
       />
       {c.menu}
     </>

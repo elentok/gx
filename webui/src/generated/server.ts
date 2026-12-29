@@ -4171,6 +4171,10 @@ export const EventDesignDraftsChanged = "design-drafts-changed";
  */
 export const EventChatDraftsChanged = "chat-drafts-changed";
 /**
+ * EventScratchpadChanged announces that the Scratchpad was saved. The address is "".
+ */
+export const EventScratchpadChanged = "scratchpad-changed";
+/**
  * DesignDraftRow is one draft in the snapshot: a sidebar row, with no prompt text or images.
  */
 export interface DesignDraftRow {

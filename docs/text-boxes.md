@@ -54,7 +54,7 @@ Prose renders a textarea. The other kinds render an input.
 
 | Kind | `type` | `autocomplete` | Typing help | Use it for |
 | --- | --- | --- | --- | --- |
-| `prose` | textarea | `off` | browser defaults | Multi-line free text: every prompt box, the chat draft brief, the design draft prompt, the new chat first prompt, the Start Design hint. |
+| `prose` | textarea | `off` | browser defaults | Multi-line free text: every prompt box, the chat draft brief, the design draft prompt, the new chat first prompt, the Start Design hint, the Scratchpad (the vi editor when Vi mode is on). |
 | `line` | `text` | `off` | browser defaults | Title boxes and the rest screen unlock box. |
 | `line` + `verbatim` | `text` | `off` | off | Text kept as typed: worktree and folder pickers, epic slug, rename slug, diff refs, settings values and lists, check commands and limits, schedule times and late limit, setup code, the screen modal's "Text to type". |
 | `line` + `secret` | `password` | `off` | off | Settings secrets. |
@@ -91,7 +91,7 @@ The looks and sizes in both tables have no iOS reason. The one iOS rule here is 
 | `look` | Draws |
 | --- | --- |
 | `boxed` (default) | Raised background, hairline border, 8px radius. |
-| `bare` | No border, no background. For the prompt box's textarea, the chat draft brief, the design draft prompt, the History search, and the chat draft and schedule titles. |
+| `bare` | No border, no background. For the prompt box's textarea, the chat draft brief, the design draft prompt, the History search, the Scratchpad, and the chat draft and schedule titles. |
 
 | `size` | Input height | Use it for |
 | --- | --- | --- |

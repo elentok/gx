@@ -48,6 +48,7 @@ import { NotesControl } from "../settings/NotesControl"
 import { RetiredKeysNotice } from "../settings/RetiredKeysNotice"
 import { LargeEditor } from "../ui/expandable-text/LargeEditor"
 import { ModeText } from "../ui/expandable-text/ModeText"
+import { ProseEditor } from "../ui/expandable-text/ProseEditor"
 import { LiveDot } from "../ui/live-dot/LiveDot"
 import { BottomSheet } from "../ui/modal/BottomSheet"
 import { GxMenu } from "../ui/menu/Menu"
@@ -825,6 +826,24 @@ export const galleryEntries: GalleryEntry[] = [
       { label: `${mode} pill`, node: <ModeText mode={mode} pill /> },
       { label: `${mode} footer`, node: <ModeText mode={mode} /> },
     ]),
+  },
+  {
+    name: "ProseEditor",
+    cases: [false, true].map((viMode) => ({
+      label: viMode ? "vi mode" : "text box",
+      node: (
+        <Box h="160px" display="flex" flexDirection="column">
+          <ProseEditor
+            viMode={viMode}
+            label="Note"
+            name="gallery-note"
+            placeholder="Note"
+            value={"A note\nover two lines"}
+            onChange={() => {}}
+          />
+        </Box>
+      ),
+    })),
   },
   {
     name: "ProgressBar",

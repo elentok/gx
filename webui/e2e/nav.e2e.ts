@@ -348,7 +348,7 @@ test("Nav buttons", async ({ page, start, browser }) => {
   const { sidebar, row } = sidebarKit(page)
   const button = (name: string) => sidebar.getByRole("button", nav(name))
   const [back, forward] = [button("Back"), button("Forward")]
-  const header = [button("Search"), button("Hide sidebar"), back, forward]
+  const header = [button("Scratchpad"), button("Search"), button("Hide sidebar"), back, forward]
   const at = async (url: RegExp, canBack: boolean, canForward: boolean) => {
     await expect(page).toHaveURL(url)
     await expect(back).toBeEnabled({ enabled: canBack })
@@ -366,6 +366,13 @@ test("Nav buttons", async ({ page, start, browser }) => {
       return xs.every((x, i) => i === 0 || x > xs[i - 1])
     })
     .toBe(true)
+  await expect(sidebar).toHaveCSS("width", "280px")
+  await expect
+    .poll(async () => {
+      const [bar, last] = await Promise.all([sidebar.boundingBox(), forward.boundingBox()])
+      return last!.x + last!.width - (bar!.x + bar!.width)
+    })
+    .toBeLessThanOrEqual(0)
 
   await row("ready-epic").click()
   await at(ready, true, false)

@@ -14,6 +14,9 @@ const EventDesignDraftsChanged = "design-drafts-changed"
 // EventChatDraftsChanged announces that a chat draft row was created, changed or deleted. The address is "".
 const EventChatDraftsChanged = "chat-drafts-changed"
 
+// EventScratchpadChanged announces that the Scratchpad was saved. The address is "".
+const EventScratchpadChanged = "scratchpad-changed"
+
 // DesignDraftRow is one draft in the snapshot: a sidebar row, with no prompt text or images.
 type DesignDraftRow struct {
 	ID        string    `json:"id"`

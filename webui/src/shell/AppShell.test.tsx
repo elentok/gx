@@ -6,6 +6,8 @@ import { closeClaudeSignIn } from "../claude/signInOpen"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import { PageHeader } from "../page/PageHeader"
 import { PAGE_HEADER_BOTTOM_VAR } from "../page/usePublishHeaderBottom"
+import { setScratchpadOpen } from "../scratchpad/openStore"
+import { fakeScratchpad } from "../scratchpad/Scratchpad.testutil"
 import { renderThemed } from "../ui/render"
 import { DeviceContext, type Device } from "../useWide"
 import { AppShell } from "./AppShell"
@@ -16,6 +18,7 @@ import { EDGE_PX, NO_SIDEBAR_SWIPE_ATTR } from "./useSidebarSwipe"
 afterEach(() => {
   closeNewItem()
   closeConfirm()
+  act(() => setScratchpadOpen(false))
   cleanup()
 })
 
@@ -65,7 +68,7 @@ function setup(device: Device, needsYou = 0, override: Partial<ConnectionState> 
   const router = createMemoryRouter(
     [
       {
-        element: <AppShell />,
+        element: <AppShell scratchpad={fakeScratchpad()} />,
         children: [
           {
             path: "/",
@@ -259,12 +262,13 @@ describe("header buttons", () => {
   }
 
   test.each(["desktop", "tablet", "phone"] as const)(
-    "%s: Search, Hide sidebar, Back and Forward, none of which shrinks",
+    "%s: the header buttons in order, 2px apart, none of which shrinks",
     (device) => {
       installFakeNavigation()
       setup(device)
       openSidebar(device)
-      expect(headerNames()).toEqual(["Search", "Hide sidebar", "Back", "Forward"])
+      expect(headerNames()).toEqual(["Scratchpad", "Search", "Hide sidebar", "Back", "Forward"])
+      expect(getComputedStyle(button("Search").parentElement!).gap).toBe("2px")
       for (const b of headerButtons()) {
         const style = getComputedStyle(b)
         expect([style.width, style.height, style.flex]).toEqual(["34px", "34px", "0 0 auto"])
@@ -272,10 +276,44 @@ describe("header buttons", () => {
     },
   )
 
-  test("a browser without window.navigation gets Search and Hide sidebar only", () => {
+  test("an enabled button has the muted hover tint, a greyed Back or Forward none", () => {
+    installFakeNavigation({ canGoBack: true })
     setup("desktop")
-    expect(headerNames()).toEqual(["Search", "Hide sidebar"])
+    const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("")
+    const hoverBackgrounds = (el: Element) =>
+      [...el.classList].flatMap((c) =>
+        [...css.matchAll(new RegExp(`\\.${c}:[^{}]*hover[^{}]*\\{([^}]*)\\}`, "g"))].map(
+          (m) => m[1],
+        ),
+      )
+    for (const name of ["Search", "Hide sidebar", "Back"]) {
+      expect(hoverBackgrounds(button(name)).join()).toContain("tone-muted-bg")
+    }
+    expect(hoverBackgrounds(button("Forward"))).toEqual([])
   })
+
+  test("a browser without window.navigation gets no Back or Forward", () => {
+    setup("desktop")
+    expect(headerNames()).toEqual(["Scratchpad", "Search", "Hide sidebar"])
+  })
+
+  test.each(["desktop", "tablet"] as const)(
+    "%s: the Scratchpad button toggles the window, shows it pressed and closes a sliding sidebar",
+    (device) => {
+      setup(device)
+      const slides = device === "tablet"
+      for (const opening of [true, false]) {
+        openSidebar(device)
+        fireEvent.click(button("Scratchpad"))
+        expect(isOpen()).toBe(!slides)
+        expect(screen.queryByRole("region", { name: "Scratchpad" }) !== null).toBe(opening)
+        // A hidden sidebar has no accessible names, so read the button by its mock part.
+        const toggle = document.querySelector<HTMLElement>('[data-mock-part="scratch-button"]')!
+        expect(toggle.getAttribute("aria-pressed")).toBe(String(opening))
+        expect(getComputedStyle(toggle).background.includes("tone-muted-bg")).toBe(opening)
+      }
+    },
+  )
 
   test.each(["desktop", "tablet", "phone"] as const)(
     "%s: Back and Forward move one page and leave the sidebar open",
@@ -727,20 +765,24 @@ describe("header tooltips", () => {
   }
 
   test.each([
-    ["MacIntel", "Search (⌘K)", "Back (⌘E ,)", "Forward (⌘E .)"],
-    ["Linux x86_64", "Search (Ctrl+K)", "Back (Ctrl+G ,)", "Forward (Ctrl+G .)"],
-  ])("name the platform's keys, with no native title (%s)", async (platform, search, back, fwd) => {
-    vi.spyOn(navigator, "platform", "get").mockReturnValue(platform)
-    installFakeNavigation({ canGoBack: true, canGoForward: true })
-    setup("desktop", 0, snapshotWith("ctrl+g", "cmd+e"))
-    await expectTooltip("Search", search)
-    await expectTooltip("Hide sidebar", "Hide sidebar")
-    await expectTooltip("Back", back)
-    await expectTooltip("Forward", fwd)
-    for (const name of ["Search", "Hide sidebar", "Back", "Forward"]) {
-      expect(button(name).hasAttribute("title"), name).toBe(false)
-    }
-  })
+    ["MacIntel", "⌘O", "Search (⌘K)", "Back (⌘E ,)", "Forward (⌘E .)"],
+    ["Linux x86_64", "Ctrl+O", "Search (Ctrl+K)", "Back (Ctrl+G ,)", "Forward (Ctrl+G .)"],
+  ])(
+    "name the platform's keys, with no native title (%s)",
+    async (platform, pad, search, back, fwd) => {
+      vi.spyOn(navigator, "platform", "get").mockReturnValue(platform)
+      installFakeNavigation({ canGoBack: true, canGoForward: true })
+      setup("desktop", 0, snapshotWith("ctrl+g", "cmd+e"))
+      await expectTooltip("Scratchpad", `Scratchpad (${pad})`)
+      await expectTooltip("Search", search)
+      await expectTooltip("Hide sidebar", "Hide sidebar")
+      await expectTooltip("Back", back)
+      await expectTooltip("Forward", fwd)
+      for (const name of ["Search", "Hide sidebar", "Back", "Forward"]) {
+        expect(button(name).hasAttribute("title"), name).toBe(false)
+      }
+    },
+  )
 
   test.each(["", "nonsense"])(
     "Back and Forward name no chord for the Leader key %j, greyed out too",

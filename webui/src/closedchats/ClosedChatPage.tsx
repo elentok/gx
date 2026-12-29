@@ -9,6 +9,7 @@ import { ChatMessages } from "../page/design/ChatCore"
 import { PageHeader } from "../page/PageHeader"
 import { PageIcon } from "../page/PageIcon"
 import { isTextTarget } from "../shell/keys"
+import { inScratchpad } from "../scratchpad/mark"
 import { useShell } from "../shell/ShellContext"
 import { Button } from "../ui/button/Button"
 import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
@@ -62,7 +63,8 @@ function ClosedChat({ id, resume }: { id: string; resume: ResumeSession }) {
   useEffect(() => {
     // Capture phase: an image viewer's layer is still up when the Escape that closes it arrives.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || hasLayer() || isTextTarget(e.target)) return
+      if (e.key !== "Escape" || hasLayer() || isTextTarget(e.target) || inScratchpad(e.target))
+        return
       // The sidebar owns its own Escape.
       if (e.target instanceof Element && e.target.closest("aside")) return
       back()

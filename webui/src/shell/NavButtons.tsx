@@ -4,8 +4,8 @@ import { useNavigate } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
 import { leaderKeyOf } from "../leaderKey"
 import { displayKey } from "./chords"
-import { HeaderButton } from "./HeaderButton"
 import { HeaderTooltip } from "./HeaderTooltip"
+import { HEADER_BOX, IconButton } from "./IconButton"
 import { useHistoryState } from "./useHistoryState"
 
 /** Its own component, so a history change re-renders only these two buttons. */
@@ -23,13 +23,14 @@ export function NavButtons() {
     <Box data-mock-part="nav-buttons" display="flex" alignItems="center" flex="none" gap="2px">
       {buttons.map(({ label, chord, Icon, delta, enabled }) => (
         <HeaderTooltip key={label} content={leader ? `${label} (${leader} ${chord})` : label}>
-          <HeaderButton
+          <IconButton
+            size={HEADER_BOX}
             aria-label={label}
             aria-disabled={enabled ? undefined : true}
             onClick={() => enabled && navigate(delta)}
           >
             <Icon size={20} strokeWidth={1.92} aria-hidden />
-          </HeaderButton>
+          </IconButton>
         </HeaderTooltip>
       ))}
     </Box>

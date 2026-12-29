@@ -13,8 +13,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/server/scratchpad"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/ops"
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/migratefail"
@@ -277,6 +279,11 @@ func (f *fixture) seedAfterStart(ctx context.Context, o opts, sc scenario) (s se
 	}
 	if err := draftseed.Chat(ctx, f.stateD, sc.ChatDrafts); err != nil {
 		return s, err
+	}
+	if sc.Scratchpad != "" {
+		if _, err := scratchpad.New(f.stateD).Save(ops.ScratchpadSaveRequest{Text: sc.Scratchpad}); err != nil {
+			return s, err
+		}
 	}
 	if err := f.startFixAgents(ctx, sc); err != nil {
 		return s, err

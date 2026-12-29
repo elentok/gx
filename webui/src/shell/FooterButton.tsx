@@ -1,6 +1,7 @@
-import { chakra, type HTMLChakraProps } from "@chakra-ui/react"
-import { forwardRef, type ElementType, type ReactNode } from "react"
+import { chakra } from "@chakra-ui/react"
+import { forwardRef, type ReactNode } from "react"
 import { useDevice } from "../useWide"
+import { hoverTint, IconButton, type IconButtonProps } from "./IconButton"
 
 // Touch layouts (330px and 344px sidebars) fit 34px. At the 280px desktop sidebar, the + New button, both
 // trays and the gaps leave room for four boxes of this size and no more; shrinking is off, so it is exact.
@@ -36,49 +37,27 @@ export function FooterBadge({ tone, children }: { tone: BadgeTone; children: Rea
   )
 }
 
-type Props = Omit<HTMLChakraProps<"button">, "children"> & {
-  as?: ElementType
-  href?: string
+type Props = Omit<IconButtonProps, "children" | "size"> & {
   badge?: { tone: BadgeTone; text: ReactNode }
   children: ReactNode
 }
 
-/** A fixed-size footer box that never shrinks. It renders the link, button and indicator variants through `as`. */
+/** The footer's icon button: the device's box size, plus an optional badge. */
 export const FooterButton = forwardRef<HTMLElement, Props>(function FooterButton(
   { badge, children, ...rest },
   ref,
 ) {
-  const size = useFooterBox()
   return (
-    <chakra.button
-      ref={ref}
-      type={rest.as ? undefined : "button"}
-      position="relative"
-      flex="none"
-      boxSize={size}
-      minW={size}
-      minH={size}
-      p="0"
-      borderRadius="control"
-      display="grid"
-      placeItems="center"
-      {...rest}
-    >
+    <IconButton ref={ref} size={useFooterBox()} position="relative" {...rest}>
       {children}
       {badge ? <FooterBadge tone={badge.tone}>{badge.text}</FooterBadge> : null}
-    </chakra.button>
+    </IconButton>
   )
 })
-
-/** The one hover/open look every footer control shares (a tint, no border change). */
-export const footerHover = {
-  _hover: { bg: "tone.muted.bg" },
-  _open: { bg: "tone.muted.bg" },
-} as const
 
 /** The clickable variants' look; indicators omit it. */
 export const interactiveStyle = {
   color: "text.dim",
   cursor: "pointer",
-  ...footerHover,
+  ...hoverTint,
 } as const

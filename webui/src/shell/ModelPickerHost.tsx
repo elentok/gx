@@ -16,6 +16,7 @@ import { CodexPickDialog } from "./CodexPickDialog"
 import { ModelPopover } from "../page/shell/ModelPopover"
 import { buildPickerList, effortFor } from "./modelPickerList"
 import { useModels } from "./useModels"
+import { holdScratchpadEscape } from "../scratchpad/mark"
 import {
   closeModelPicker,
   codexRefusal,
@@ -353,6 +354,7 @@ function PickerShell({
     <Popover.Root
       open
       onOpenChange={(e) => !e.open && closeModelPicker()}
+      onEscapeKeyDown={holdScratchpadEscape}
       // A focus move (the composer takes focus when a switch settles) must not close it: the
       // person opened it a moment ago. A click or Escape still does.
       onFocusOutside={(e) => e.preventDefault()}

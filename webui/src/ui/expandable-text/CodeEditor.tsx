@@ -14,6 +14,7 @@ import {
 import type { MenuKey } from "../../commands/useCompletion"
 import { useLatest } from "../../hooks"
 import { useViEscape } from "../../vimode"
+import { diff } from "./diff"
 import { PROMPT_BOX_ATTR } from "./look"
 import { textBoxLook } from "../text-box/look"
 import type { CodeEditorHandle, Selection, ViMode } from "./types"
@@ -166,20 +167,6 @@ function startVi(
     dom?.removeAttribute(VI_MODE_ATTR)
     closers.delete(cm)
   }
-}
-
-/** The first and last differing positions, so an outside edit keeps the caret where it was. */
-function diff(a: string, b: string) {
-  let start = 0
-  const max = Math.min(a.length, b.length)
-  while (start < max && a[start] === b[start]) start++
-  let endA = a.length
-  let endB = b.length
-  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
-    endA--
-    endB--
-  }
-  return { from: start, to: endA, insert: b.slice(start, endB) }
 }
 
 /** A CodeMirror 6 editor over the parent's text. Loaded lazily by LargeEditor. */

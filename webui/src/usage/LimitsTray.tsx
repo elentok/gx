@@ -1,4 +1,4 @@
-import { footerHover } from "../shell/FooterButton"
+import { hoverTint } from "../shell/IconButton"
 import { Box, chakra, Popover, Portal } from "@chakra-ui/react"
 import { useState } from "react"
 import type { Connection } from "../connection"
@@ -161,7 +161,7 @@ export function LimitsTray({
           borderColor="transparent"
           borderRadius="control"
           cursor="pointer"
-          {...footerHover}
+          {...hoverTint}
         >
           <Bar
             letter="C"

@@ -70,6 +70,12 @@ export const sharedParts: CatalogRow[] = [
   ),
   row("HeaderBand", "ui/expandable-text/PromptBox.tsx", "A card's header row over a divider."),
   row(
+    "ProseEditor",
+    "ui/expandable-text/ProseEditor.tsx",
+    "A page's big prose field: a text box, or the vi editor.",
+    "ProseEditor",
+  ),
+  row(
     "PromptBox",
     "ui/expandable-text/PromptBox.tsx",
     "A prompt text box that opens into the large editor.",

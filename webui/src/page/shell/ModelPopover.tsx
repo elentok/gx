@@ -2,6 +2,7 @@ import { chakra, Text } from "@chakra-ui/react"
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { LuCheck, LuChevronLeft, LuChevronRight } from "react-icons/lu"
 import { useConfirmRequest } from "../../actions/confirmRequest"
+import { inScratchpad } from "../../scratchpad/mark"
 import { useIsTopLayer } from "../../ui/modal/layers"
 import { TextBox } from "../../ui/text-box/TextBox"
 import { useDevice } from "../../useWide"
@@ -155,7 +156,7 @@ export function ModelPopover({
   useEffect(() => {
     if (!onClose || confirming) return
     const key = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape" && isTop()) onClose()
+      if (e.key === "Escape" && isTop() && !inScratchpad(e.target)) onClose()
     }
     const down = (e: MouseEvent) => {
       if (!root.current?.contains(e.target as Node)) onClose()

@@ -202,9 +202,9 @@ test("274. Starred rows", async ({ page, start, browser }) => {
     await open()
     await expect
       .poll(async () =>
-        (await box.getByRole("menuitem").allInnerTexts()).map((t) => t.trim()[0]).slice(0, 11),
+        (await box.getByRole("menuitem").allInnerTexts()).map((t) => t.trim()[0]).slice(0, 12),
       )
-      .toEqual(["r", "w", "s", "m", "y", "x", "c", "C", "d", "b", "B"])
+      .toEqual(["r", "w", "s", "m", "y", "x", "c", "C", "d", "n", "b", "B"])
     await expect(box.getByRole("menuitem", { name: /^s\s*Star$/ })).toHaveCount(0)
     await expect(box.getByRole("menuitem", { name: /^s\s*Unstar$/ })).toBeVisible()
     await expect(box.getByRole("menuitem", { name: /^b\s*Focus sidebar$/ })).toBeVisible()

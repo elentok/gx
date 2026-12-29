@@ -1,5 +1,6 @@
 import { Tooltip } from "@chakra-ui/react"
 import { useEffect, useState, type ReactNode } from "react"
+import { inScratchpad } from "../../scratchpad/mark"
 import { TipContent } from "./TipContent"
 
 export interface TipTriggerProps {
@@ -29,7 +30,7 @@ export function TipPopup({ content, children }: Props) {
   useEffect(() => {
     if (!open) return
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return
+      if (e.key !== "Escape" || inScratchpad(e.target)) return
       e.stopImmediatePropagation()
       setState("closed")
     }

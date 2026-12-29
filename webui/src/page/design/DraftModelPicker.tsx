@@ -7,6 +7,7 @@ import { ModelPopover } from "../shell/ModelPopover"
 import { fetchHarnessModels, type FetchHarnessModels } from "../../shell/modelPickerOpen"
 import { buildPickerList, effortFor, resolveTierModel } from "../../shell/modelPickerList"
 import { useModels } from "../../shell/useModels"
+import { holdScratchpadEscape } from "../../scratchpad/mark"
 import { useIsTopLayer } from "../../ui/modal/layers"
 import { useDevice } from "../../useWide"
 import { DEFAULT_TIER, TIERS, type TierId } from "../../tiers"
@@ -85,6 +86,7 @@ export function DraftModelPicker({
     <Popover.Root
       open={open}
       onOpenChange={(e) => setOpen(e.open)}
+      onEscapeKeyDown={holdScratchpadEscape}
       positioning={{ placement: "bottom-start", gutter: 8 }}
       lazyMount
       unmountOnExit

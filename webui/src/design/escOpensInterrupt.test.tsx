@@ -26,6 +26,15 @@ test("nothing on top: opens", () => {
   expect(escOpensInterrupt(null)).toBe(true)
 })
 
+test("a target inside the Scratchpad keeps its Esc, one outside does not", () => {
+  const host = add(
+    '<div data-scratchpad><textarea></textarea><div data-vi-mode="NORMAL"></div></div>',
+  )
+  expect(escOpensInterrupt(host.querySelector("textarea"))).toBe(false)
+  expect(escOpensInterrupt(host.querySelector("[data-vi-mode]"))).toBe(false)
+  expect(escOpensInterrupt(document.body)).toBe(true)
+})
+
 test.each(["dialog", "alertdialog", "menu", "listbox"])("an open %s takes the Esc", (role) => {
   add(`<div role="${role}"></div>`)
   expect(escOpensInterrupt(document.body)).toBe(false)

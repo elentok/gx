@@ -76,6 +76,8 @@ test("a Bedtime period shows its parts in order and makes the page inert", () =>
   expect(part("time")!.textContent).toBe("07:00")
   expect(part("rule-note")!.textContent).toBe("Bedtime 22:00 – 07:00")
   expect(screen.getByText("underneath").closest("[inert]")).toBeTruthy()
+  // The Scratchpad's direct key reads this mark, as the screen registers no layer.
+  expect(screen.getByRole("dialog", { name: "Rest" }).hasAttribute("data-rest-screen")).toBe(true)
 })
 
 test("a one-sentence message has no sub-message", () => {

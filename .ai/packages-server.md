@@ -16,7 +16,10 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
 - `server/wire/`: wire types, consts, pure methods (no behaviour, no import of `server`)
 - `server/wire/statspage/`: the `/v1/stats` payload (generated to `webui/src/generated/statspage.ts`,
   re-exported by `server.ts`)
-- `server/wire/ops/`: data-only wire types (schedules, cleanup, settings page, restart, web info, design drafts),
+- `server/scratchpad/`: the Scratchpad, one plain-text note per server as a JSON file in the state dir
+  (`Store` with revision check, web-only read and save routes; a damaged file is never overwritten)
+- `server/wire/ops/`: data-only wire types (schedules, cleanup, settings page, restart, web info, design drafts,
+  Scratchpad),
   generated to `webui/src/generated/ops.ts`, re-exported by `server.ts`;
   also ask-hook and Default harness types (web-unused, not generated)
 - `server/schedules/`: per-machine Schedule state in the state dir

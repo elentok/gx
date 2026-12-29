@@ -10,7 +10,8 @@ import { Tray } from "../ui/tray/Tray"
 import { LimitsTray } from "../usage/LimitsTray"
 import { badgeLine, inWorkspace } from "../workspaces/followUpsBadge"
 import { useDevice } from "../useWide"
-import { FooterButton, footerHover, interactiveStyle } from "./FooterButton"
+import { FooterButton, interactiveStyle } from "./FooterButton"
+import { hoverTint } from "./IconButton"
 import { GearMenu } from "./GearMenu"
 import { startNewChatDraft, startNewDesign } from "../design/newDesign"
 import { openNewAgent } from "./newItemOpen"
@@ -220,7 +221,7 @@ function StatusMenu({ problems }: { problems: Problem[] }) {
           data-part="status"
           color={`tone.${top.tone}.fg`}
           cursor="pointer"
-          {...footerHover}
+          {...hoverTint}
         >
           {top.icon}
         </FooterButton>
@@ -287,7 +288,7 @@ export function SidebarFooter({
               borderColor="hairline"
               color="text"
               cursor="pointer"
-              {...footerHover}
+              {...hoverTint}
             >
               + New
             </chakra.button>

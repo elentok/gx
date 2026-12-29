@@ -286,6 +286,7 @@ export function RestScreen({ demo, onExit }: { demo?: RestState; onExit?: () => 
       role="dialog"
       aria-modal="true"
       aria-label="Rest"
+      data-rest-screen
       tabIndex={-1}
       outline="none"
       position="fixed"

@@ -5,6 +5,7 @@ import { HistoryButton } from "../page/history/HistoryButton"
 import { MascotToggle } from "../page/shell/MascotToggle"
 import { DraftIcon } from "../page/shell/SidebarRows"
 import { TextBox } from "../ui/text-box/TextBox"
+import { DRAFT_SAVE_LABELS } from "./draftSaveLabels"
 import { SaveIndicator, type SaveStatus } from "./SaveIndicator"
 
 interface Props {
@@ -87,7 +88,7 @@ export function DraftHeader({
         </chakra.button>
         <Box flex="1" />
         <HistoryButton onClick={onHistory} />
-        <SaveIndicator status={status} />
+        <SaveIndicator status={status} labels={DRAFT_SAVE_LABELS} />
         {menu}
       </Box>
       <Box

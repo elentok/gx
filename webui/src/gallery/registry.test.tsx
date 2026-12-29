@@ -60,7 +60,9 @@ it("shows every exported primitive in the gallery", () => {
 // MenuSwitch has no tone: its cases are off and on.
 // SpendLineChart has no tone or color: its cases are a forecast line, no forecast, used above the limit and a single sample.
 // Compare has no tone: its cases are with and without the right picture.
+// ProseEditor has no tone: its cases are the text box and the vi editor.
 const untoned = [
+  "ProseEditor",
   "Compare",
   "DayChart",
   "LineChart",

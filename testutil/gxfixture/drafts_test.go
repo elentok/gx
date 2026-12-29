@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/server/designs/drafts"
 	"github.com/elentok/gx/server/drafthistory"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/gxfixture/catalog"
 	"github.com/elentok/gx/testutil/gxfixture/historyseed"
@@ -169,6 +170,24 @@ func TestDraftHistoryScenario_StartsWithPagesAndIdleSessions(t *testing.T) {
 	if plainClaude != 1 || plainCodex != 1 || designs != 1 || fixes != 1 || queues != 1 {
 		t.Errorf("sessions: claude %d, codex %d, design %d, fix %d, queue %d, want one each: %+v",
 			plainClaude, plainCodex, designs, fixes, queues, sessions)
+	}
+}
+
+func TestScratchpadScenario_SavesTheTextOnTopOfReady(t *testing.T) {
+	t.Parallel()
+	r := start(t, "scratchpad")
+
+	var res ops.ScratchpadResult
+	r.Web(t).PostInto(t, "/v1/scratchpad/read", struct{}{}, &res)
+
+	want := "Release notes\n- mention the new Scratchpad\n- check the phone layout\n\nAsk about the disk warning on the laptop."
+	if res.Pad == nil || *res.Pad != (ops.Scratchpad{Text: want, Revision: 1}) {
+		t.Errorf("pad = %+v, want %q at revision 1", res.Pad, want)
+	}
+	for _, id := range []string{"01", "02"} {
+		if got := r.TicketStatus(t, project+":ready-epic/"+id); got != "open" {
+			t.Errorf("ready-epic/%s status = %q, want open", id, got)
+		}
 	}
 }
 

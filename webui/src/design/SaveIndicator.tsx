@@ -9,18 +9,14 @@ const SHOW_AFTER_MS = 300
 const MIN_SHOWN_MS = 600
 const CHECK_MS = 1000
 
-const LABELS: Record<Exclude<SaveStatus, "restored">, string> = {
-  none: "",
-  saving: "Saving the draft",
-  saved: "Draft saved",
-  unsaved: "Not saved, retrying",
-}
+/** What a screen reader hears for each thing the slot can show. */
+export type SaveLabels = Record<Exclude<SaveStatus, "none" | "restored">, string>
 
 /**
  * A floppy disk that shows only while a save request runs. It owns all timing: a save shorter than
  * `SHOW_AFTER_MS` shows nothing, a shown icon stays `MIN_SHOWN_MS`, and a seen save ends with a check.
  */
-export function SaveIndicator({ status }: { status: SaveStatus }) {
+export function SaveIndicator({ status, labels }: { status: SaveStatus; labels: SaveLabels }) {
   const [shown, setShown] = useState<Exclude<SaveStatus, "restored">>("none")
   // When the saving or error icon appeared (0 when none has), kept out of render state so the
   // status effect below reads the latest value without re-running.
@@ -74,7 +70,7 @@ export function SaveIndicator({ status }: { status: SaveStatus }) {
       color={shown === "unsaved" ? "tone.error.fg" : "text.dim"}
       data-save-shown={shown}
     >
-      <VisuallyHidden>{LABELS[shown]}</VisuallyHidden>
+      <VisuallyHidden>{shown === "none" ? "" : labels[shown]}</VisuallyHidden>
       {shown !== "none" && (
         <Box
           aria-hidden

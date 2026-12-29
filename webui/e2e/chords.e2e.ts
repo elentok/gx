@@ -85,9 +85,9 @@ test("Chords", async ({ page, start }) => {
   // The chat's own chords, then the app group: Star sits after Move to workspace, Focus sidebar is b and Big prompt box is B.
   await expect
     .poll(async () =>
-      (await chordBox.getByRole("menuitem").allInnerTexts()).map((t) => t.trim()[0]).slice(0, 11),
+      (await chordBox.getByRole("menuitem").allInnerTexts()).map((t) => t.trim()[0]).slice(0, 12),
     )
-    .toEqual(["r", "w", "s", "m", "y", "x", "c", "C", "d", "b", "B"])
+    .toEqual(["r", "w", "s", "m", "y", "x", "c", "C", "d", "n", "b", "B"])
   await expect(chordBox.getByRole("menuitem", { name: /^s\s*Star$/ })).toBeVisible()
   await expect(chordBox.getByRole("menuitem", { name: /^b\s*Focus sidebar$/ })).toBeVisible()
   await expect(chordBox.getByRole("menuitem", { name: /^B\s*Big prompt box$/ })).toBeVisible()

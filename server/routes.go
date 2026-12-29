@@ -36,6 +36,7 @@ import (
 	"github.com/elentok/gx/server/rest"
 	"github.com/elentok/gx/server/sched"
 	"github.com/elentok/gx/server/schedules"
+	"github.com/elentok/gx/server/scratchpad"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/sessions/chat/livereads"
@@ -127,6 +128,7 @@ var assembleRoutes = func(s *Server) []wire.Route {
 		followuplist.Routes(func() *followuplist.Lister { return followUpLister(s) }),
 		designs.Routes(func() *designs.Designs { return s.designs }),
 		chatdrafts.Routes(func() *chatdrafts.ChatDrafts { return s.chatDrafts }),
+		scratchpad.Routes(func() *scratchpad.Scratchpad { return s.scratchpad }),
 		drafthistory.Routes(func() *drafthistory.Store { return s.draftHistory }),
 		sessprompt.Routes(func() *sessprompt.Prompt { return s.prompt }),
 		webattach.Routes(func() *webattach.Attaches { return s.webAttach }),

@@ -94,6 +94,17 @@ describe("InfoTip", () => {
     )
   }
 
+  it("stays open on an Escape aimed inside the Scratchpad", async () => {
+    const { trigger, shown } = setup()
+    await tap(trigger)
+    const pad = document.createElement("div")
+    pad.setAttribute("data-scratchpad", "")
+    document.body.append(pad)
+    await settle(() => fireEvent.keyDown(pad, { key: "Escape" }))
+    expect(shown()).toBe(true)
+    pad.remove()
+  })
+
   it("stays open after one tap and closes on the next click", async () => {
     const { trigger, shown } = setup()
     await tap(trigger)

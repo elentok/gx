@@ -143,6 +143,21 @@ test("a failed load offers Retry, and Escape goes back to the list with its quer
   expect(where(router)).toBe("/closed-chats?q=cookie")
 })
 
+test("Escape aimed inside the Scratchpad stays on the chat", async () => {
+  serve(MESSAGES)
+  const router = renderChat()
+  await screen.findByText("last answer")
+  const before = where(router)
+  const pad = document.createElement("div")
+  pad.setAttribute("data-scratchpad", "")
+  document.body.append(pad)
+
+  await act(async () => void fireEvent.keyDown(pad, { key: "Escape" }))
+
+  expect(where(router)).toBe(before)
+  pad.remove()
+})
+
 test("the back link goes to the list with its query, and a row opens the chat again", async () => {
   serve(MESSAGES, 1)
   const router = renderChat()

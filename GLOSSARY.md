@@ -1424,6 +1424,10 @@ PageHeader and the jump menu. There is no top bar. Pages render inside it. (The 
 **Tab Caching and Reload**, is a different thing.)
 _Avoid_: layout, chrome
 
+**Scratchpad** — the one plain-text note the gx server keeps for the person, shown over any page of
+the web UI. It is the same text in every **Workspace** and on every device.
+_Avoid_: note, floating note, memo
+
 **Tray** — the group of system health icons in the sidebar footer: CPU load, memory use and free
 disk space of the gx server's machine. Each icon shows a state; its popover shows the values. The
 name comes from the macOS menu bar.

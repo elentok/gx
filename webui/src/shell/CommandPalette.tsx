@@ -7,8 +7,9 @@ import { useEpicList } from "../epics/list"
 import { AGENTS_HREF, EPICS_HREF, SETTINGS_HREF, STATS_HREF } from "../hrefs"
 import { jumpHref, Menu, type ListSection } from "../nav/JumpMenu"
 import { isMac } from "../platform"
+import { toggleScratchpad } from "../scratchpad/openStore"
 import { useWide } from "../useWide"
-import { setCommandOpen, useCommandOpen } from "./commandOpen"
+import { commandOpener, setCommandOpen, useCommandOpen } from "./commandOpen"
 import { useOpenChat } from "./chords"
 import { startNewDesign } from "../design/newDesign"
 import { openNewAgent } from "./newItemOpen"
@@ -79,6 +80,15 @@ function useCommands(): Command[] {
         title: "Toggle AFK",
         subtitle: afk ? "AFK is on" : "AFK is off",
         run: () => toggleAfk(afk),
+      },
+      {
+        id: "scratchpad",
+        title: "Scratchpad",
+        words: "note notes",
+        run: () => {
+          toggleScratchpad(commandOpener())
+          shell?.closeSliding()
+        },
       },
     ]
   }, [navigate, shell, afk, next, count])

@@ -23,7 +23,7 @@ import { useDevice, type Device } from "../useWide"
 import { isMac } from "../platform"
 import { ChordHost } from "./ChordHost"
 import { CommandPalette } from "./CommandPalette"
-import { HeaderButton } from "./HeaderButton"
+import { HEADER_BOX, IconButton } from "./IconButton"
 import { HeaderTooltip } from "./HeaderTooltip"
 import { JumpPalette } from "./JumpPalette"
 import { setJumpOpen } from "./jumpOpen"
@@ -53,6 +53,8 @@ import { ManageWorkspaces } from "./ManageWorkspaces"
 import { useShortcuts } from "./useShortcuts"
 import { useSidebarSwipe } from "./useSidebarSwipe"
 import { NewWorkspaceDialog, WorkspaceSwitcher, type CreateWorkspace } from "./WorkspaceSwitcher"
+import { realScratchpad, type ScratchpadClient } from "../scratchpad/client"
+import { ScratchpadButton, ScratchpadHost } from "../scratchpad/Scratchpad"
 
 /** The top bar's sticky offset reads this, so it sits below the strips. */
 export const SHELL_STRIPS_HEIGHT_VAR = "--shell-strips-height"
@@ -142,6 +144,7 @@ export function AppShell({
   fetchFollowUps,
   createWorkspace,
   onManageWorkspaces = () => {},
+  scratchpad = realScratchpad,
 }: {
   children?: React.ReactNode
   fetchEpicList?: FetchEpicList
@@ -150,6 +153,7 @@ export function AppShell({
   createWorkspace?: CreateWorkspace
   /** Opens the manage-workspaces dialog. */
   onManageWorkspaces?: () => void
+  scratchpad?: ScratchpadClient
 }) {
   const device = useDevice()
   const docked = device === "desktop"
@@ -284,20 +288,32 @@ export function AppShell({
         >
           <CloseSignalContext.Provider value={closeSignal}>
             <SidebarSelectProvider fetcher={fetchEpicList} active={active}>
-              <Box display="flex" alignItems="center" gap="2" pt="10px" pr="2" pb="6px" pl="3">
+              <Box display="flex" alignItems="center" gap="2px" pt="10px" pr="2" pb="6px" pl="3">
                 <Image src="/gx-logo-wide.png" alt="gx" h="26px" w="auto" draggable={false} />
                 <Box flex="1" />
-                <HeaderTooltip content={isMac() ? "Search (⌘K)" : "Search (Ctrl+K)"}>
-                  <HeaderButton aria-label="Search" onClick={() => setJumpOpen(true)}>
-                    <SearchIcon />
-                  </HeaderButton>
-                </HeaderTooltip>
-                <HeaderTooltip content="Hide sidebar">
-                  <HeaderButton ref={hideButton} aria-label="Hide sidebar" onClick={shell.close}>
-                    <PanelIcon />
-                  </HeaderButton>
-                </HeaderTooltip>
-                <NavButtons />
+                <Box display="flex" alignItems="center" gap="2px">
+                  <ScratchpadButton onToggle={shell.closeSliding} />
+                  <HeaderTooltip content={isMac() ? "Search (⌘K)" : "Search (Ctrl+K)"}>
+                    <IconButton
+                      size={HEADER_BOX}
+                      aria-label="Search"
+                      onClick={() => setJumpOpen(true)}
+                    >
+                      <SearchIcon />
+                    </IconButton>
+                  </HeaderTooltip>
+                  <HeaderTooltip content="Hide sidebar">
+                    <IconButton
+                      size={HEADER_BOX}
+                      ref={hideButton}
+                      aria-label="Hide sidebar"
+                      onClick={shell.close}
+                    >
+                      <PanelIcon />
+                    </IconButton>
+                  </HeaderTooltip>
+                  <NavButtons />
+                </Box>
               </Box>
               <HeadSlot>
                 <WorkspaceSwitcher
@@ -383,6 +399,7 @@ export function AppShell({
         <SignInHost />
         <WorkspacePickerHost />
         <ChordHost fetchEpicList={fetchEpicList} active={active} />
+        <ScratchpadHost client={scratchpad} sidebar={docked && open ? width : 0} />
       </Box>
     </ShellContext.Provider>
   )

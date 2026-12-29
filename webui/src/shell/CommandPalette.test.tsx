@@ -87,6 +87,7 @@ function setup({
   workspaces = [] as unknown[],
   design_drafts = [] as unknown[],
   placements = [] as unknown[],
+  closeSliding = () => {},
 } = {}) {
   vi.spyOn(navigator, "platform", "get").mockReturnValue(mac ? "MacIntel" : "Linux x86_64")
   vi.stubGlobal(
@@ -128,7 +129,7 @@ function setup({
           <>
             <input aria-label="field" />
             <JumpPalette active="Default" />
-            <ShellContext.Provider value={{ workspace: "Default", closeSliding() {} } as Shell}>
+            <ShellContext.Provider value={{ workspace: "Default", closeSliding } as Shell}>
               <CommandPalette />
             </ShellContext.Provider>
             <NewItemHost />
@@ -189,6 +190,7 @@ const NAV = [
   "Go to Stats",
   "Go to Settings",
   "Toggle AFK",
+  "Scratchpad",
 ]
 const hintOf = (name: string) =>
   within(screen.getByRole("option", { name: new RegExp(`^${name}`) })).queryByText(/^[a-z]$/)
@@ -377,6 +379,7 @@ test("rows are in fixed order, hold no epic or session rows, and filter fuzzily"
     "Go to Stats",
     "Go to Settings",
     "Toggle AFK",
+    "Scratchpad",
   ])
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "go ep" } })
   expect(names()[0]).toBe("Go to Epics")
@@ -385,6 +388,24 @@ test("rows are in fixed order, hold no epic or session rows, and filter fuzzily"
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "new chat" } })
   expect(names()[0]).toBe("New chat")
 })
+
+test.each(["note", "notes"])(
+  "typing %s then Enter toggles the Scratchpad and closes the sliding sidebar",
+  (filter) => {
+    const closeSliding = vi.fn()
+    setup({ closeSliding })
+    for (const stored of ["1", "0"]) {
+      press({ key: "p", ctrlKey: true })
+      const box = screen.getByRole("combobox")
+      fireEvent.change(box, { target: { value: filter } })
+      expect(names()[0]).toBe("Scratchpad")
+      fireEvent.keyDown(box, { key: "Enter" })
+      expect(palette()).toBeNull()
+      expect(sessionStorage.getItem("gx.scratchpad.open")).toBe(stored)
+    }
+    expect(closeSliding).toHaveBeenCalledTimes(2)
+  },
+)
 
 const projectSelect = async () =>
   ((await screen.findByRole("combobox", { name: "Project" })) as HTMLSelectElement).value

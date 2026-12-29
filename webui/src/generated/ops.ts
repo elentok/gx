@@ -1369,6 +1369,36 @@ export interface ScheduleRunNowResult {
 }
 
 //////////
+// source: scratchpad.go
+
+/**
+ * Scratchpad is the server's one plain-text note. Revision 0 with empty text
+ * is a note never saved.
+ */
+export interface Scratchpad {
+  text: string;
+  revision: number /* int */;
+}
+/**
+ * ScratchpadSaveRequest replaces the text. Revision is the one the caller read;
+ * a stale one is refused with ReasonDraftRevisionConflict.
+ */
+export interface ScratchpadSaveRequest {
+  text: string;
+  revision: number /* int */;
+}
+/**
+ * ScratchpadResult answers both Scratchpad routes. A stale save is a refusal
+ * that carries the stored pad, so the caller can offer a choice between the two.
+ */
+export interface ScratchpadResult {
+  refused?: boolean;
+  reason?: string;
+  message?: string;
+  pad?: Scratchpad;
+}
+
+//////////
 // source: settingspage.go
 
 /**

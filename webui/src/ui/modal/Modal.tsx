@@ -1,6 +1,7 @@
 import { Box, type BoxProps } from "@chakra-ui/react"
 import {
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -21,6 +22,8 @@ interface ModalProps extends Omit<BoxProps, "children"> {
   closeOnEscape?: boolean
   /** A press on the backdrop closes; false to ignore it. */
   closeOnBackdrop?: boolean
+  /** Gets this dialog's "am I the topmost layer" check, for keys handled outside it. */
+  layerRef?: Ref<() => boolean>
   children: ReactNode
 }
 
@@ -89,6 +92,7 @@ export function Modal({
   backdrop,
   closeOnEscape = true,
   closeOnBackdrop = true,
+  layerRef,
   children,
   onKeyDown,
   ...panel
@@ -97,6 +101,7 @@ export function Modal({
   const pressedBackdrop = useRef(false)
   const close = useLatest(onClose)
   const isTop = useIsTopLayer()
+  useImperativeHandle(layerRef, () => isTop, [isTop])
   // A layout effect, so a dialog on screen already hears Escape (see useIsTopLayer).
   useLayoutEffect(() => {
     if (!closeOnEscape) return

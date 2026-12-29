@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from "@testing-library/react"
 import type { ReactElement } from "react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { system } from "../ui/theme"
+import { DRAFT_SAVE_LABELS } from "./draftSaveLabels"
 import { SaveIndicator, type SaveStatus } from "./SaveIndicator"
 
 type Status = SaveStatus
@@ -15,7 +16,7 @@ afterEach(() => {
 
 const wrap = (status: Status): ReactElement => (
   <ChakraProvider value={system}>
-    <SaveIndicator status={status} />
+    <SaveIndicator status={status} labels={DRAFT_SAVE_LABELS} />
   </ChakraProvider>
 )
 const mount = (status: Status) => {

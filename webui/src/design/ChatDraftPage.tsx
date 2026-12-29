@@ -40,6 +40,7 @@ import { DraftBanner } from "./DraftBanner"
 import { ComposerMenu } from "../page/design/ComposerMenu"
 import { DraftCard } from "./DraftCard"
 import { useDraftMenu } from "./useDraftMenu"
+import { DRAFT_SAVE_LABELS } from "./draftSaveLabels"
 import { SaveIndicator } from "./SaveIndicator"
 import { useChatDraftAutosave } from "./useChatDraftAutosave"
 import { CREATING_STATE, REMOVED_NOTE, useLeaveGone } from "./useDraftLifecycle"
@@ -277,7 +278,7 @@ function ChatDraftForm({
             <LuPencil size={14} />
           </chakra.button>
           <HistoryButton onClick={history.show} />
-          <SaveIndicator status={status} />
+          <SaveIndicator status={status} labels={DRAFT_SAVE_LABELS} />
           {draftMenu.menu}
         </Box>
         <ChatDraftCrumb settings={settings} trees={trees} onChange={editSettings} />
