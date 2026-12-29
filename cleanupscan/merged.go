@@ -1,6 +1,8 @@
 package cleanupscan
 
 import (
+	"slices"
+
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
 )
@@ -13,7 +15,7 @@ const (
 	DeleteNone  = ""
 )
 
-// MergeCheck is the outcome of CheckMerged.
+// MergeCheck is one branch's outcome of CheckMerged.
 type MergeCheck struct {
 	Merged bool `json:"merged"`
 	// DeleteMode is DeleteSafe only when ancestry shows the branch merged into
@@ -22,50 +24,81 @@ type MergeCheck struct {
 	DeleteMode string `json:"delete_mode,omitempty"`
 }
 
-// CheckMerged reports whether branch is merged and which `git branch` flag
-// deletes it. Merged means ancestry, or one of two patch-id checks against a
-// baseline: per-commit (a cherry-pick) or whole-branch (a squash merge). The
-// baseline is epicName's branch when it exists (pass "" for none), then trunk.
-// Safe to call again from a write route to re-prove a merge before deleting.
-func CheckMerged(repo git.Repo, branch, epicName string) (MergeCheck, error) {
-	anc, err := git.IsAncestor(repo.Root, branch, repo.Trunk)
-	if err != nil {
-		return MergeCheck{}, err
-	}
-	if anc {
-		return MergeCheck{Merged: true, DeleteMode: DeleteSafe}, nil
-	}
-
-	baselines := []string{}
-	if epicName != "" && git.IsLocalBranch(repo.Root, epicName) {
-		baselines = append(baselines, epicName)
-	}
-	baselines = append(baselines, repo.Trunk)
-
-	for _, baseline := range baselines {
-		merged, err := mergedInto(repo.Root, branch, baseline)
-		if err != nil {
-			return MergeCheck{}, err
-		}
-		if merged {
-			return MergeCheck{Merged: true, DeleteMode: DeleteForce}, nil
-		}
-	}
-	return MergeCheck{}, nil
+// MergeQuery names a branch to check, and its epic ("" for none).
+type MergeQuery struct {
+	Branch, Epic string
 }
 
-func mergedInto(dir, branch, baseline string) (bool, error) {
-	anc, err := git.IsAncestor(dir, branch, baseline)
-	if err != nil || anc {
-		return anc, err
-	}
-	base, err := git.MergeBase(dir, branch, baseline)
+// unmerged is a branch that trunk does not reach, pinned to commit ids.
+type unmerged struct {
+	branch, tip string
+	// baselines is the epic's branch, when it exists, then trunk.
+	baselines []string
+}
+
+// CheckMerged reports, per branch, whether it is merged and which `git branch`
+// flag deletes it. A branch that does not exist gets no entry. Merged means
+// ancestry, or one of two patch-id checks against a baseline: per-commit (a
+// cherry-pick) or whole-branch (a squash merge). The per-commit check does not
+// count when a merge commit of the branch holds a change of its own. The
+// baseline is the epic's branch when it exists, then trunk. Verdicts are worked out on every call, so
+// a write route can use it to re-prove a merge before deleting.
+func CheckMerged(repo git.Repo, queries []MergeQuery) (map[string]MergeCheck, error) {
+	result := map[string]MergeCheck{}
+	tips, err := history.BranchTips(repo.Root)
 	if err != nil {
-		// No common history: nothing to compare against.
-		return false, nil
+		return nil, err
 	}
-	if applied, err := history.PatchesApplied(dir, baseline, base, branch); err != nil || applied {
-		return applied, err
+	queries = slices.DeleteFunc(slices.Clone(queries), func(q MergeQuery) bool { return tips[q.Branch] == "" })
+	if len(queries) == 0 {
+		return result, nil
 	}
-	return history.SquashApplied(dir, baseline, base, branch)
+	trunk, err := git.RevParse(repo.Root, repo.Trunk+"^{commit}")
+	if err != nil {
+		return nil, err
+	}
+
+	ids := []string{}
+	for _, q := range queries {
+		ids = append(ids, tips[q.Branch])
+	}
+	offTrunk, err := history.CommitGraph(repo.Root, ids, trunk)
+	if err != nil {
+		return nil, err
+	}
+	notOnTrunk := map[string]bool{}
+	for _, c := range offTrunk {
+		notOnTrunk[c.ID] = true
+	}
+
+	pending := []unmerged{}
+	for _, q := range queries {
+		tip := tips[q.Branch]
+		if !notOnTrunk[tip] {
+			result[q.Branch] = MergeCheck{Merged: true, DeleteMode: DeleteSafe}
+			continue
+		}
+		u := unmerged{branch: q.Branch, tip: tip}
+		if epic := tips[q.Epic]; epic != "" {
+			u.baselines = append(u.baselines, epic)
+		}
+		u.baselines = append(u.baselines, trunk)
+		pending = append(pending, u)
+	}
+	if len(pending) == 0 {
+		return result, nil
+	}
+
+	proven, err := proveByPatches(repo.Root, factsFor(repo.Root), pending)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range pending {
+		check := MergeCheck{}
+		if proven[u.branch] {
+			check = MergeCheck{Merged: true, DeleteMode: DeleteForce}
+		}
+		result[u.branch] = check
+	}
+	return result, nil
 }

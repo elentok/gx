@@ -12,7 +12,12 @@ import { ConnectionContext, type Connection, type ConnectionState } from "../con
 import type { CleanupReport, CleanupWorktree, EpicList } from "../generated/server"
 import { appRoutes } from "../routes"
 import { renderThemed } from "../ui/render"
-import type { FetchCleanup, PostCleanup } from "./cleanup"
+import {
+  startCleanupScan,
+  type FetchCleanup,
+  type PostCleanup,
+  type StartCleanupScan,
+} from "./cleanup"
 import { CleanupPage } from "./CleanupPage"
 
 afterEach(() => {
@@ -115,6 +120,8 @@ const reportOf = (project: string, size?: number): CleanupReport => ({
     wt(`${project}/detached`, { branch: "", path: "/w/4", kind: "detached" }),
   ],
   attic_refs: [],
+  rows: [],
+  agent_ticket: "",
 })
 
 function renderCleanup(
@@ -122,10 +129,12 @@ function renderCleanup(
   path = "/cleanup",
   conn: Connection = eventConn().conn,
   cleanupWrite?: PostCleanup,
+  cleanupScan: StartCleanupScan = async () => ({ projects: [] }),
 ) {
-  const router = createMemoryRouter(appRoutes({ cleanup: fetchCleanup, epicList, cleanupWrite }), {
-    initialEntries: [path],
-  })
+  const router = createMemoryRouter(
+    appRoutes({ cleanup: fetchCleanup, epicList, cleanupWrite, cleanupScan }),
+    { initialEntries: [path] },
+  )
   renderThemed(
     <ConnectionContext.Provider value={conn}>
       <RouterProvider router={router} />
@@ -181,6 +190,32 @@ test("the project picker switches the read", async () => {
   fireEvent.change(screen.getByLabelText("Project"), { target: { value: "web" } })
   await screen.findByText("web/merged-wt")
   await waitFor(() => expect(fetchCleanup).toHaveBeenLastCalledWith("web"))
+})
+
+test("opening the page starts one scan, and an event shows the new result", async () => {
+  const scans: (RequestInit | undefined)[] = []
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url !== "/v1/cleanup/scan") throw new TypeError("offline")
+    scans.push(init)
+    return new Response(JSON.stringify({ projects: ["gx"] }))
+  })
+  const { conn, emit } = eventConn()
+  let size: number | undefined
+  renderCleanup(async (p) => reportOf(p, size), "/cleanup", conn, undefined, startCleanupScan)
+  await screen.findByText("gx/merged-wt")
+  await waitFor(() =>
+    expect(scans).toEqual([expect.objectContaining({ method: "POST", body: "{}" })]),
+  )
+  size = 2048
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  act(() => emit())
+  await act(async () => vi.advanceTimersByTime(3000))
+  vi.useRealTimers()
+  expect((await screen.findByTestId("cleanup-size")).textContent).toBe("2.0 KB")
+  fireEvent.change(screen.getByLabelText("Project"), { target: { value: "web" } })
+  await screen.findByText("web/merged-wt")
+  expect(scans).toHaveLength(1)
+  vi.unstubAllGlobals()
 })
 
 const rowButton = (region: string, name: string) =>

@@ -521,8 +521,10 @@ func New(cfg Config) (*Server, error) {
 	if err := s.rest.Start(); err != nil {
 		s.log.Error("rest engine start failed", "err", err)
 	}
-	s.cleanup = cleanup.New(cleanup.Deps{TicketStore: cfg.TicketStore, Env: cfg.Env, Events: events,
+	s.cleanup = cleanup.New(cleanup.Deps{TicketStore: cfg.TicketStore, StateDir: cfg.StateDir, Env: cfg.Env, Events: events,
 		Sessions:               func() ([]wire.SessionInfo, error) { return s.sessions.ListSessions() },
+		IsStarred:              func(k string) bool { return s.workspaces.IsStarred(k) },
+		RemoveSession:          func(id string, yes bool) (wire.SessionResult, error) { return s.sessions.RemoveTarget(id, yes) },
 		SubmitOneOff:           s.oneOffs.Submit,
 		DuplicateOneOffRefusal: queue.DuplicateOneOffRefusal,
 		StartRefusal: func(project string) (wire.SessionResult, bool) {
@@ -531,6 +533,10 @@ func New(cfg Config) (*Server, error) {
 		ArchiveEpic: func(project, epic string, yes bool) (ops.CleanupWriteResult, error) {
 			return s.archive.Cleanup(project, epic, yes)
 		},
+		ArchiveDryRun: func(project, epic string, row []string) (archive.EpicCheck, error) {
+			return s.archive.DryRun(project, epic, row)
+		},
+		ArchiveRow: func(p, epic string) ([]string, error) { return s.archive.Row(p, epic) },
 		RetroBlock: func(project, epic string) (string, string, error) { return s.archive.RetroBlock(project, epic) }})
 	s.disks = disk.New(disk.Deps{
 		Config: disk.Config{

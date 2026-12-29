@@ -77,6 +77,7 @@ The result has three parts:
 
 | condition | verdict |
 |---|---|
+| `problem` is set (`"broken record"` or `"cannot be read"`) | the worktree's state is unknown — report only: no investigation, never delete or remove |
 | `active` | in-progress work — report only, no action, regardless of `recommendation` |
 | `!active && recommendation == "delete"` | safe delete — unambiguous |
 | `!active && recommendation == "" && pr_number` | waiting on its pull request — report only: no investigation, no drafted rebase or cherry-pick commands |

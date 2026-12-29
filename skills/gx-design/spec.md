@@ -45,7 +45,8 @@ read every closed map ticket in full, because a decision lives only in its ticke
 Resolution points to a linked research file, it reads that file too. For a file on a
 `research/<name>` branch it runs `git show <branch>:<path> > <scratchpad file>` in one call,
 without a checkout, then opens that file with Read (to read one section, find the heading's
-line in the saved file and Read from there). Never print the file to the shell. This redirect
+line in the saved file and Read from there). When `<branch>` does not resolve, use
+`origin/<branch>`. Never print the file to the shell. This redirect
 only copies a committed file, so the edit-only rule allows it. Tell it to
 read large files one at a time with Read, not a shell command.
 Also tell it about the map's `## Writer notes` section: when the map has one, it reads that

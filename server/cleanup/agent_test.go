@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/cleanupscan"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
@@ -98,7 +99,8 @@ func TestCleanupAgent_ARepeatPressDoesNotStartASecond(t *testing.T) {
 	if err := os.Truncate(commonDir, 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.Client.Reads.Cleanup(ctx, "proj"); err == nil || !strings.Contains(err.Error(), "commondir") {
+	// The server holds the first press's scan, so a direct one shows the breakage.
+	if _, err := cleanupscan.ScanIn(h.TicketStore, repo); err == nil || !strings.Contains(err.Error(), "commondir") {
 		t.Fatalf("cleanup scan: %v, want the incomplete worktree error", err)
 	}
 	res, err := h.Client.Reads.StartCleanupAgent(ctx, ops.CleanupWriteRequest{Project: "proj"})

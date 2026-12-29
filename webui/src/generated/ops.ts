@@ -173,6 +173,38 @@ Package ops holds the request and result types of the server's ticket and projec
  */
 export const EventCleanupSizeChanged = "cleanup-size-changed";
 /**
+ * EventCleanupListChanged is emitted when a project's scan ends; the event's
+ * address is the project.
+ */
+export const EventCleanupListChanged = "cleanup-list-changed";
+/**
+ * EventCleanupAdviceChanged is emitted when advice is recorded on a row; the
+ * event's address is the project.
+ */
+export const EventCleanupAdviceChanged = "cleanup-advice-changed";
+/**
+ * The verdicts the cleanup agent can advise; "safe" is CleanupVerdictSafe.
+ */
+export const CleanupAdviceKeep = "keep";
+/**
+ * CleanupAdvice is the advice recorded on an Unclear row. It never ticks the row.
+ */
+export interface CleanupAdvice {
+  verdict: string;
+  reason: string;
+}
+/**
+ * CleanupAdviseRequest records advice on the row Item. Token is the row's state
+ * token as the report showed it.
+ */
+export interface CleanupAdviseRequest {
+  project: string;
+  item: string;
+  token: string;
+  verdict: string;
+  reason: string;
+}
+/**
  * CleanupEpic is one epic's classification in the cleanup scan.
  */
 export interface CleanupEpic {
@@ -221,6 +253,10 @@ export interface CleanupWorktree {
   active: boolean;
   dirty?: boolean;
   head?: string;
+  /**
+   * Problem says why the worktree's state is not known. Such a row has no action.
+   */
+  problem?: string;
   epic?: string;
   ticket_id?: string;
   ticket_done?: boolean;
@@ -243,6 +279,11 @@ export interface CleanupReport {
   epics: CleanupEpic[];
   worktrees: CleanupWorktree[];
   attic_refs: string[];
+  rows: CleanupRow[];
+  /**
+   * AgentTicket is the live cleanup one-off of the project, or empty.
+   */
+  agent_ticket: string;
 }
 /**
  * CleanupWriteRequest names the branch a cleanup write acts on. Remove takes a
@@ -266,10 +307,13 @@ export const ReasonCleanupDirty = "cleanup-dirty";
 export const ReasonCleanupLive = "cleanup-live-session";
 export const ReasonCleanupQueued = "cleanup-queued";
 export const ReasonCleanupNotDone = "cleanup-not-done";
+export const ReasonCleanupNotUnclear = "cleanup-not-unclear";
+export const ReasonCleanupChanged = "cleanup-changed";
+export const ReasonCleanupBadAdvice = "cleanup-bad-advice";
 /**
  * Reasons a cleanup write refuses.
  */
-export type ReasonCleanup = typeof ReasonCleanupUnknown | typeof ReasonCleanupNotMerged | typeof ReasonCleanupHasWorktree | typeof ReasonCleanupNoWorktree | typeof ReasonCleanupGitRefused | typeof ReasonCleanupDirty | typeof ReasonCleanupLive | typeof ReasonCleanupQueued | typeof ReasonCleanupNotDone;
+export type ReasonCleanup = typeof ReasonCleanupUnknown | typeof ReasonCleanupNotMerged | typeof ReasonCleanupHasWorktree | typeof ReasonCleanupNoWorktree | typeof ReasonCleanupGitRefused | typeof ReasonCleanupDirty | typeof ReasonCleanupLive | typeof ReasonCleanupQueued | typeof ReasonCleanupNotDone | typeof ReasonCleanupNotUnclear | typeof ReasonCleanupChanged | typeof ReasonCleanupBadAdvice;
 /**
  * ReasonCleanupNothingForAgent is the refusal when no row belongs to the agent
  * group.
@@ -287,6 +331,182 @@ export interface CleanupWriteResult {
    * WorktreeRemoved is set when the worktree went but the branch stayed.
    */
   worktree_removed?: boolean;
+}
+
+//////////
+// source: cleanupjob.go
+
+/**
+ * EventCleanupJobChanged is emitted when the clean job moves on or ends; a page
+ * then reads the cleanup list again.
+ */
+export const EventCleanupJobChanged = "cleanup-job-changed";
+/**
+ * CleanupCleanRequest starts the clean job. It names exactly the parts the page
+ * showed, each with the state token it showed; nothing else is removed.
+ */
+export interface CleanupCleanRequest {
+  rows: CleanupCleanRow[];
+}
+/**
+ * CleanupCleanRow is one row of a CleanupCleanRequest.
+ */
+export interface CleanupCleanRow {
+  id: string;
+  project: string;
+  token: string;
+  parts: CleanupCleanPart[];
+}
+/**
+ * CleanupCleanPart is one part to remove.
+ */
+export interface CleanupCleanPart {
+  kind: string;
+  name: string;
+  token: string;
+}
+/**
+ * CleanupJob is the clean job's progress, and its end result once Running is
+ * false. Total, Done and Removed count rows.
+ */
+export interface CleanupJob {
+  running: boolean;
+  total: number /* int */;
+  done: number /* int */;
+  removed: number /* int */;
+  stayed: CleanupStay[];
+}
+/**
+ * CleanupStay is a row the job did not remove, and why.
+ */
+export interface CleanupStay {
+  id: string;
+  reason: string;
+}
+
+//////////
+// source: cleanuprows.go
+
+export const CleanupVerdictSafe = "safe";
+export const CleanupVerdictUnclear = "unclear";
+export const CleanupVerdictYourCall = "your-call";
+/**
+ * The verdicts of a cleanup row.
+ */
+export type CleanupVerdict = typeof CleanupVerdictSafe | typeof CleanupVerdictUnclear | typeof CleanupVerdictYourCall;
+export const CleanupKindBranch = "branch";
+export const CleanupKindWorktree = "worktree";
+/**
+ * CleanupKindChat is a chat or a Design session; its part is named by the
+ * session id.
+ */
+export const CleanupKindChat = "chat";
+/**
+ * CleanupKindEpic is a finished epic, the unit Archive acts on; its own part
+ * is named by the epic.
+ */
+export const CleanupKindEpic = "epic";
+/**
+ * The kinds of a cleanup row, and of its parts.
+ */
+export type CleanupKind = typeof CleanupKindBranch | typeof CleanupKindWorktree | typeof CleanupKindChat | typeof CleanupKindEpic;
+/**
+ * CleanupPart is one thing a row can remove.
+ */
+export interface CleanupPart {
+  kind: string;
+  /**
+   * Name is the branch name or the worktree path.
+   */
+  name: string;
+  ticked?: boolean;
+  /**
+   * Stays says why a part of a Safe row is left unticked.
+   */
+  stays?: string;
+  /**
+   * Untickable marks a part the person cannot select.
+   */
+  untickable?: boolean;
+  /**
+   * Token is the state the part was shown in: its commit and uncommitted files.
+   */
+  token: string;
+  /**
+   * Lost names the work that only removing this part drops, such as
+   * "2 commits"; empty when it loses nothing.
+   */
+  lost?: string;
+}
+/**
+ * CleanupRow is one item of old work with the server's verdict on it.
+ */
+export interface CleanupRow {
+  id: string;
+  project: string;
+  kind: string;
+  /**
+   * Name is the branch, the path of a worktree with no branch, or a chat's name.
+   */
+  name: string;
+  verdict: string;
+  reason: string;
+  parts: CleanupPart[];
+  /**
+   * QuietSince is when the work was last touched; zero when unknown.
+   */
+  quiet_since?: string;
+  /**
+   * Untickable marks a row the person cannot select.
+   */
+  untickable?: boolean;
+  /**
+   * RetroAddress names the Retro that stops an epic row from being archived.
+   */
+  retro_address?: string;
+  /**
+   * Token is made from the tokens of Parts.
+   */
+  token: string;
+  /**
+   * Advice is the advice recorded for the row's current Token.
+   */
+  advice?: CleanupAdvice;
+}
+export const CleanupStateScanning = "scanning"; // no result yet, so no rows
+export const CleanupStateDone = "done";
+export const CleanupStateFailed = "failed";
+/**
+ * The state of a project's stored scan. A rescan of a project that has a result
+ * keeps that result's state.
+ */
+export type CleanupState = typeof CleanupStateScanning | typeof CleanupStateDone | typeof CleanupStateFailed;
+/**
+ * CleanupProject names a project of the all-projects read. Error says why its
+ * scan failed; it then has no rows.
+ */
+export interface CleanupProject {
+  project: string;
+  state: string;
+  error?: string;
+}
+/**
+ * CleanupScanStarted names the projects a "start a scan" write is scanning; each
+ * sends EventCleanupListChanged when it ends.
+ */
+export interface CleanupScanStarted {
+  projects: string[];
+}
+/**
+ * CleanupList is the cleanup read route's result with no project.
+ */
+export interface CleanupList {
+  projects: CleanupProject[];
+  rows: CleanupRow[];
+  /**
+   * Job is the running clean job or the last one's result; nil when none.
+   */
+  job?: CleanupJob;
 }
 
 //////////

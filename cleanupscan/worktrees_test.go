@@ -18,15 +18,21 @@ import (
 // age a branch's tip past worktreeActiveWindow.
 func scanGit(t *testing.T, dir string, when time.Time, args ...string) string {
 	t.Helper()
+	out, err := scanGitResult(dir, when, args...)
+	if err != nil {
+		t.Fatalf("git %v in %s: %v\n%s", args, dir, err, out)
+	}
+	return out
+}
+
+// scanGitResult is scanGit for a command that may fail.
+func scanGitResult(dir string, when time.Time, args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
 	stamp := when.Format(time.RFC3339)
 	cmd.Env = append(os.Environ(), "GIT_AUTHOR_DATE="+stamp, "GIT_COMMITTER_DATE="+stamp)
 	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v in %s: %v\n%s", args, dir, err, out)
-	}
-	return strings.TrimSpace(string(out))
+	return strings.TrimSpace(string(out)), err
 }
 
 // scanCommitOnBranch creates branch from main with one commit made at when,
@@ -345,13 +351,41 @@ func TestScanWorktrees_ActiveWorkNeverRecommended(t *testing.T) {
 	}
 }
 
+func TestScanWorktrees_BrokenRecordHasAProblemAndNoRecommendation(t *testing.T) {
+	t.Parallel()
+	dir := testutil.TempRepo(t)
+	old := time.Now().Add(-10 * 24 * time.Hour)
+	// Both branches sit on main, so a healthy row would be recommended "delete".
+	gone := filepath.Join(t.TempDir(), "gone")
+	detached := filepath.Join(t.TempDir(), "detached")
+	scanGit(t, dir, old, "worktree", "add", "-b", "gone", gone, "main")
+	scanGit(t, dir, old, "worktree", "add", "--detach", detached, "main")
+	for _, p := range []string{gone, detached} {
+		if err := os.RemoveAll(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	scans := scanByBranch(t, git.Repo{Root: dir, Trunk: "main"}, nil)
+
+	for _, branch := range []string{"gone", ""} {
+		scan, ok := scans[branch]
+		if !ok {
+			t.Fatalf("%q not listed in %+v", branch, scans)
+		}
+		if scan.Problem != ProblemBroken || scan.Recommendation != "" {
+			t.Errorf("%q = %+v, want problem %q and no recommendation", branch, scan, ProblemBroken)
+		}
+	}
+}
+
 func TestClassifyBranches_SkipsVanishedBranch(t *testing.T) {
 	t.Parallel()
 	dir := testutil.TempRepo(t)
 	scanCommitOnBranch(t, dir, "wip", time.Now().Add(-10*24*time.Hour))
 
 	repo := git.Repo{Root: dir, Trunk: "main"}
-	scans, err := classifyBranches(repo, []string{"wip", "gone"}, nil, nil)
+	scans, err := classifyBranches(repo, []string{"wip", "gone"}, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("classifyBranches: %v", err)
 	}

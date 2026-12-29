@@ -1,5 +1,5 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router"
 import type { FetchDefaultHarnesses } from "../agents/newSession"
 import { ClaudeGateNote } from "../page/claude/ClaudeGateNote"
@@ -20,11 +20,13 @@ import { sizeText } from "../health/formatBytes"
 import {
   groupReport,
   postCleanup as defaultPost,
+  startCleanupScan,
   useCleanup,
   type CleanupAction,
   type CleanupGroup,
   type FetchCleanup,
   type PostCleanup,
+  type StartCleanupScan,
 } from "./cleanup"
 
 interface Acts {
@@ -205,13 +207,19 @@ export function CleanupPage({
   fetchCleanup,
   fetchEpics,
   postCleanup = defaultPost,
+  startScan = startCleanupScan,
   fetchDefaults,
 }: {
   fetchCleanup?: FetchCleanup
   fetchEpics?: FetchEpicList
   postCleanup?: PostCleanup
+  startScan?: StartCleanupScan
   fetchDefaults?: FetchDefaultHarnesses
 }) {
+  // The rows show the last results at once, so a scan that fails to start has nothing to report.
+  useEffect(() => {
+    void startScan().catch(() => {})
+  }, [startScan])
   const conn = useConnectionContext()
   const [params, setParams] = useSearchParams()
   const { list } = useEpicList(fetchEpics, conn)

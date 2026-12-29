@@ -1,5 +1,6 @@
 import { apiFetch } from "../apiFetch"
 import type { Connection } from "../connection"
+import type { CleanupScanStarted } from "../generated/ops"
 import type {
   CleanupEpic,
   CleanupReport,
@@ -41,6 +42,18 @@ export const postCleanup: PostCleanup = async (action, body) => {
   })
   if (!res.ok)
     throw new WriteError((await res.text().catch(() => "")).trim() || `HTTP ${res.status}`)
+  return res.json()
+}
+
+export type StartCleanupScan = () => Promise<CleanupScanStarted>
+
+export const startCleanupScan: StartCleanupScan = async () => {
+  const res = await apiFetch("/v1/cleanup/scan", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  })
+  if (!res.ok) throw new Error(`cleanup scan: HTTP ${res.status}`)
   return res.json()
 }
 

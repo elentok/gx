@@ -3,6 +3,7 @@ package git_test
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -444,6 +445,27 @@ func TestRemoveWorktree(t *testing.T) {
 		if wt.Name == "to-delete" {
 			t.Error("worktree to-delete still exists after removal")
 		}
+	}
+}
+
+func TestListWorktrees_prunable(t *testing.T) {
+	t.Parallel()
+	repoDir := tempBareRepoWithWorktreesLight(t, "gone", "healthy")
+	repo, _ := git.FindRepo(repoDir)
+	if err := os.RemoveAll(filepath.Join(repoDir, "gone")); err != nil {
+		t.Fatal(err)
+	}
+
+	wts, err := git.ListWorktrees(*repo)
+	if err != nil {
+		t.Fatalf("ListWorktrees: %v", err)
+	}
+	got := map[string]bool{}
+	for _, wt := range wts {
+		got[wt.Branch] = wt.Prunable
+	}
+	if want := map[string]bool{"gone": true, "healthy": false}; !maps.Equal(got, want) {
+		t.Errorf("prunable by branch = %v, want %v", got, want)
 	}
 }
 

@@ -15,7 +15,7 @@ when step 5 below says so.
    line is the gist of every other closed ticket; read one in full only when the answer turns on it.
    Read the skills the map's `## Notes` names. To read a research file on a `research/<name>`
    branch, run `git show <branch>:<path> > <scratchpad file>` in one call and open that file with
-   Read. A ticket with a `## Waiting for the Person` section follows gx-wayfinder's
+   Read. When `<branch>` does not resolve, use `origin/<branch>`. A ticket with a `## Waiting for the Person` section follows gx-wayfinder's
    [Denied probe](../gx-wayfinder/SKILL.md#denied-probe).
 3. **Resolve it as its type.** The `wayfinder:<type>` label names the type; the body never does.
    For every type: before you decide how a command or control behaves, find the nearest existing

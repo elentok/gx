@@ -48,6 +48,8 @@ The push routes (`/v1/web/push/subscribe`, `remove`, `renew`, `test` and the rea
 
 The subagent watch route (`POST /v1/sessions/subagent-watch`) is also a web-only browser write with no CLI verb. It opens or, with `closed`, ends the watch of one subagent page, keyed by the page's event-stream client id. Its refusal reasons are part of the public contract: `subagent-watch-unknown-client` (the client id has no open event stream) and `unknown-subagent` (the call id is not in the session). An unknown session refuses with `unknown-session`.
 
+The cleanup scan write (`POST /v1/cleanup/scan`, "start a scan") is a web-only browser write behind the web login, with no CLI verb. It starts a scan of every project with a repo and answers at once.
+
 The Stats pin write (`POST /v1/stats/pins`) is a web-only browser write behind the web login, with no CLI verb. It pins or unpins one chart. The read, `GET /v1/stats/pins`, is on the socket too, with the verb `gx server stats pins`.
 
 The five Claude login routes are web-only, behind the web login, with no CLI verb: "Check again" (`POST /v1/web/claude-login/check`) and the sign-in's start, code and cancel writes (`POST /v1/web/claude-login/sign-in/{start,code,cancel}`) and read (`GET /v1/web/claude-login/sign-in/`). Only the sign-in routes serve the link. Their refusal reasons are public contract: `claude-keychain-locked` (a code sent while the keychain is locked), `sign-in-checking` (a second code during a check) and `no-sign-in` (a code or a cancel with no open sign-in).

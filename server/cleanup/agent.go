@@ -33,7 +33,7 @@ func (c *Cleanup) StartAgent(project string) (wire.OneOffResult, error) {
 
 	// The first ticket can already be creating its worktree. Refuse a repeat
 	// before scanning Git, which can see the worktree's incomplete metadata.
-	key := "cleanup-agent:" + project
+	key := agentKey(project)
 	if res, err := c.d.DuplicateOneOffRefusal(dir, key); err != nil || res.Refused {
 		return res, err
 	}
@@ -67,6 +67,9 @@ func (c *Cleanup) StartAgent(project string) (wire.OneOffResult, error) {
 		Notify:  true,
 	})
 }
+
+// agentKey is the Unique key that marks a project's cleanup one-off.
+func agentKey(project string) string { return "cleanup-agent:" + project }
 
 func agentPrompt(project string, branches, epics []string) string {
 	var b strings.Builder

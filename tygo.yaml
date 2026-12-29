@@ -269,6 +269,8 @@ packages:
       - brokenrules.go
       - chatdrafts.go
       - cleanup.go
+      - cleanupjob.go
+      - cleanuprows.go
       - designdrafts.go
       - designpromote.go
       - devbuild.go

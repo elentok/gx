@@ -5,6 +5,33 @@ package ops
 // event's address is the project.
 const EventCleanupSizeChanged = "cleanup-size-changed"
 
+// EventCleanupListChanged is emitted when a project's scan ends; the event's
+// address is the project.
+const EventCleanupListChanged = "cleanup-list-changed"
+
+// EventCleanupAdviceChanged is emitted when advice is recorded on a row; the
+// event's address is the project.
+const EventCleanupAdviceChanged = "cleanup-advice-changed"
+
+// The verdicts the cleanup agent can advise; "safe" is CleanupVerdictSafe.
+const CleanupAdviceKeep = "keep"
+
+// CleanupAdvice is the advice recorded on an Unclear row. It never ticks the row.
+type CleanupAdvice struct {
+	Verdict string `json:"verdict"`
+	Reason  string `json:"reason"`
+}
+
+// CleanupAdviseRequest records advice on the row Item. Token is the row's state
+// token as the report showed it.
+type CleanupAdviseRequest struct {
+	Project string `json:"project"`
+	Item    string `json:"item"`
+	Token   string `json:"token"`
+	Verdict string `json:"verdict"`
+	Reason  string `json:"reason"`
+}
+
 // CleanupEpic is one epic's classification in the cleanup scan.
 type CleanupEpic struct {
 	Name                string `json:"name"`
@@ -37,12 +64,14 @@ const (
 // CleanupWorktree is one branch or detached worktree in the cleanup scan.
 // SizeBytes is absent until the background size read for Path has landed.
 type CleanupWorktree struct {
-	Branch         string  `json:"branch"`
-	Path           string  `json:"path,omitempty"`
-	Kind           string  `json:"kind"` // "iteration", "feature", "other", "detached"
-	Active         bool    `json:"active"`
-	Dirty          bool    `json:"dirty,omitempty"`
-	Head           string  `json:"head,omitempty"`
+	Branch string `json:"branch"`
+	Path   string `json:"path,omitempty"`
+	Kind   string `json:"kind"` // "iteration", "feature", "other", "detached"
+	Active bool   `json:"active"`
+	Dirty  bool   `json:"dirty,omitempty"`
+	Head   string `json:"head,omitempty"`
+	// Problem says why the worktree's state is not known. Such a row has no action.
+	Problem        string  `json:"problem,omitempty"`
 	Epic           string  `json:"epic,omitempty"`
 	TicketID       string  `json:"ticket_id,omitempty"`
 	TicketDone     bool    `json:"ticket_done,omitempty"`
@@ -62,6 +91,9 @@ type CleanupReport struct {
 	Epics     []CleanupEpic     `json:"epics"`
 	Worktrees []CleanupWorktree `json:"worktrees"`
 	AtticRefs []string          `json:"attic_refs"`
+	Rows      []CleanupRow      `json:"rows"`
+	// AgentTicket is the live cleanup one-off of the project, or empty.
+	AgentTicket string `json:"agent_ticket"`
 }
 
 // CleanupWriteRequest names the branch a cleanup write acts on. Remove takes a
@@ -85,6 +117,9 @@ const (
 	ReasonCleanupLive        = "cleanup-live-session"
 	ReasonCleanupQueued      = "cleanup-queued"
 	ReasonCleanupNotDone     = "cleanup-not-done"
+	ReasonCleanupNotUnclear  = "cleanup-not-unclear"
+	ReasonCleanupChanged     = "cleanup-changed"
+	ReasonCleanupBadAdvice   = "cleanup-bad-advice"
 )
 
 // ReasonCleanupNothingForAgent is the refusal when no row belongs to the agent

@@ -192,6 +192,23 @@ func TestExecute_CleanupScan_ReportsAnEpicsPullRequest(t *testing.T) {
 	}
 }
 
+func TestExecute_CleanupScan_TextNamesABrokenRecord(t *testing.T) {
+	dir, wt := testutil.TempRepoWithLinkedWorktree(t, "gone")
+	cmdtest.StoreProjectFor(t, dir)
+	if err := os.RemoveAll(wt); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout bytes.Buffer
+	env := scanEnv(t, dir, &stdout)
+	if err := cmdtest.Run(t, env, []string{"cleanup", "scan"}, NewCleanup(Deps{Env: env})); err != nil {
+		t.Fatalf("execute cleanup scan: %v", err)
+	}
+	if want := `recommendation=- problem="broken record"`; !strings.Contains(stdout.String(), want) {
+		t.Errorf("text output lacks %q:\n%s", want, stdout.String())
+	}
+}
+
 func TestExecute_CleanupScan_ArchivedEpicIterationBranchIsDeletable(t *testing.T) {
 	dir := testutil.TempRepo(t)
 	project := cmdtest.StoreProjectFor(t, dir)

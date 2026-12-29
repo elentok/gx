@@ -74,6 +74,9 @@ func printCleanupScanText(w io.Writer, result cleanupscan.Result) {
 		if rec == "" {
 			rec = "-"
 		}
+		if ws.Problem != "" {
+			rec += fmt.Sprintf(" problem=%q", ws.Problem)
+		}
 		fmt.Fprintf(w, "  %s: %s active=%t recommendation=%s\n", ws.Branch, detail, ws.Active, rec)
 	}
 

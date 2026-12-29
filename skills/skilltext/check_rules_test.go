@@ -435,14 +435,18 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"`gx check`", "## Map research", "`research/<name>`", "push that branch", "Open no PR", "no remote, or when the push fails",
 			"never a temporary worktree path", "docs-only commit elsewhere skips it",
 			"`git show <branch>:<path> > <scratchpad file>`", "then opens that file with Read", "Do not print the file to the shell",
-			"This redirect is allowed", "second-level headings", "without the `##` marks",
+			"This redirect is allowed", "second-level headings", "without the `##` marks", "`origin/<branch>`",
 		}},
 		{"design research branch read", "gx-design/spec.md", []string{
 			"`git show <branch>:<path> > <scratchpad file>`", "opens that file with Read", "Never print the file to the shell",
+			"`origin/<branch>`",
+		}},
+		{"design ticket research branch read", "gx-design/ticket.md", []string{
+			"`git show <branch>:<path> > <scratchpad file>`", "`origin/<branch>`",
 		}},
 		{"wayfinder research branch read", "gx-wayfinder/SKILL.md", []string{
 			"`git show <branch>:<path> > <scratchpad file>`", "open that file with Read", "never print it to the shell",
-			"this redirect is allowed",
+			"this redirect is allowed", "`origin/<branch>`",
 		}},
 		{"tdd red-first allowed no openings", "gx-tdd/SKILL.md", []string{
 			"`premise rejected`, `interrupted` or `test-only`", "a partial red is not a `no:` case",
@@ -470,6 +474,9 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"shell rules in subagent build brief", "gx-subagent-build.md", []string{"short block of [gx-shell-rules.md](gx-shell-rules.md)"}},
 		{"subagent build linked from implement-subagent", "gx-implement-subagent/SKILL.md", []string{"](../gx-subagent-build.md)"}},
 		{"subagent build linked from small-task", "gx-small-task/SKILL.md", []string{"](../gx-subagent-build.md)"}},
+		{"small-task unlinks before removal", "gx-small-task/SKILL.md", []string{
+			"run `gx agents link-worktree --clear` and then\n`gx server cleanup-remove",
+		}},
 		{"small-task progress", "gx-small-task/SKILL.md", []string{
 			"](../gx-progress/SKILL.md)",
 			"`gx agent progress start Grilling Worktree Plan Build Check <last> --replace`", "`\"Open PR\"`",

@@ -2,6 +2,7 @@ package cleanup_test
 
 import (
 	"context"
+	"maps"
 	"path/filepath"
 	"testing"
 	"time"
@@ -44,6 +45,20 @@ func TestCleanupArchive_DoneMergedEpicLeavesTheActiveList(t *testing.T) {
 		if e.Name == "landed" {
 			t.Errorf("epic still in the active list")
 		}
+	}
+}
+
+func TestCleanupArchive_ArchivesAFinishedEpicOfAProjectWithNoRepo(t *testing.T) {
+	store := t.TempDir()
+	servertest.WriteCompleteEpic(t, store, "finished")
+	h := servertest.StartWithStore(t, store)
+
+	res, err := h.Client.Reads.ArchiveCleanupEpic(context.Background(), archiveReq("finished"))
+	if err != nil || res.Refused {
+		t.Fatalf("res = %+v, err = %v", res, err)
+	}
+	if archived, _ := tickets.ArchivedEpicNames(filepath.Join(store, "proj")); !archived["finished"] {
+		t.Errorf("epic not archived")
 	}
 }
 
@@ -105,6 +120,69 @@ func TestCleanupReport_AnUnfinishedRetroTakesTheArchiveActionAway(t *testing.T) 
 	res, err := h.Client.Reads.ArchiveCleanupEpic(ctx, archiveReq("landed"))
 	if err != nil || !res.Refused || res.Reason != wire.ReasonArchiveRetroUnfinished {
 		t.Fatalf("archive = %+v, err = %v, want refused retro-unfinished", res, err)
+	}
+}
+
+// unmergedEpic is a finished epic with a commit that only its worktree's branch
+// holds, on a server with a web page.
+func unmergedEpic(t *testing.T, opts ...func(*server.Config)) (r epicRig, web cleanRig, wt string) {
+	t.Helper()
+	r = newEpicRig(t)
+	r.ticket(t, "pending", "done")
+	wt = mergedWorktree(t, r.repo, "pending")
+	commitFile(t, wt, "unmerged.txt")
+	testutil.AmendAged(t, wt)
+	if err := testutil.AgeRepo(r.repo); err != nil {
+		t.Fatal(err)
+	}
+	opts = append(opts, servertest.WithTestHolder(), func(c *server.Config) { c.WebAddr = "127.0.0.1:0" })
+	h := servertest.StartWithStore(t, r.store, opts...)
+	hs, err := h.Client.Handshake(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r, cleanRig{h: h, base: servertest.WebBase(hs.WebURL), cookie: servertest.Login(t, h.StateDir, hs.WebURL)}, wt
+}
+
+func TestCleanupClean_ArchivesAHandTickedUnmergedEpicAndRemovesItsParts(t *testing.T) {
+	r, web, wt := unmergedEpic(t)
+	req := web.shown(t, "proj:epic:pending")
+	if got := web.lost(t, req); got["pending branch"] != "1 commit" {
+		t.Errorf("lost = %v, want the branch's commit", got)
+	}
+
+	job := web.clean(t, req)
+
+	if job.Removed != 1 || len(job.Stayed) != 0 {
+		t.Errorf("job = %+v, want the row removed", job)
+	}
+	if !archivedEpic(t, r.store, "pending") || exists(wt) || gitIn(t, r.repo, "branch", "--list", "pending") != "" {
+		t.Error("the epic is not archived, or its worktree or branch is left")
+	}
+}
+
+func TestCleanupClean_AQueuedUnmergedEpicStaysWhole(t *testing.T) {
+	r, web, wt := unmergedEpic(t, func(c *server.Config) { c.BudgetSoftLimit = 5 })
+	servertest.RegisterTurn(web.h)
+	web.h.Server.Budget().RecordSpend("spent", 6) // holds the launch, so the root stays queued
+	req := web.shown(t, "proj:epic:pending")
+	servertest.WriteTicket(t, r.store, "proj", "pending", "02", "more", "")
+	// The server takes up a new ticket file a moment after it is written.
+	if !testutil.Poll(10*time.Second, 50*time.Millisecond, func() bool {
+		res, err := web.h.Client.Queue.Add(context.Background(), "proj:pending/02", "claude")
+		return err == nil && !res.Refused
+	}) {
+		t.Fatal("proj:pending/02 was never queued")
+	}
+
+	job := web.clean(t, req)
+
+	want := map[string]string{"proj:epic:pending": "The epic is queued or running"}
+	if got := stayed(job); !maps.Equal(got, want) {
+		t.Errorf("stayed = %v, want %v", got, want)
+	}
+	if archivedEpic(t, r.store, "pending") || !exists(wt) || gitIn(t, r.repo, "branch", "--list", "pending") == "" {
+		t.Error("something of the queued epic is gone")
 	}
 }
 

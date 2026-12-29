@@ -368,6 +368,7 @@ var Scenarios = map[string]scenario{
 	"keep-agent":                  spec.KeepAgent,
 	"keep-cleanup":                spec.KeepCleanup,
 	"cleanup":                     standalone.Cleanup,
+	"cleanup-list":                standalone.CleanupList,
 	"cache-gate":                  cacheGate,
 	"launch-held":                 launchHeld,
 	"launch-fail":                 launchFail,

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/cleanupscan"
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/server/broker"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
@@ -61,8 +62,12 @@ type Deps struct {
 
 // Archive runs the archive writes.
 type Archive struct {
-	d  Deps
-	mu sync.Mutex // one archive at a time, so two clashes cannot take the same suffix
+	d Deps
+	// mu allows one archive at a time, so two clashes cannot take the same
+	// suffix. Lock order: mu first, the worktree lock second, as a finish inside
+	// BetweenArchives takes it. So nothing that holds the worktree lock may
+	// take mu.
+	mu sync.Mutex
 }
 
 // timed logs how long one phase of an archive took, to find a slow step.
@@ -103,6 +108,34 @@ func (a *Archive) Epics(req wire.ArchiveRequest) (wire.TargetsResult, error) {
 	return res, nil
 }
 
+// EpicCheck is what archiving one epic would do.
+type EpicCheck struct {
+	// Result is what a dry run of Epics answers for the epic.
+	Result wire.TargetResult
+	// RetroAddress is the Retro that refuses the epic, else "".
+	RetroAddress string
+	// OnTrunk says whether the work is on trunk. It is false when a rule other
+	// than the Retro refused, as the merge was then not read.
+	OnTrunk bool
+	// Live are the Sessions archiving would stop, also when it refuses.
+	Live []string
+
+	// What the write needs.
+	project, epic, dir string
+	halves             []half
+	names              []string
+	noRepo             bool
+}
+
+// DryRun says what archiving project:epic would do, and writes nothing, so it
+// takes no lock and may run under the worktree lock. row is what Row answered
+// for the epic, or nil to have it read here.
+func (a *Archive) DryRun(project, epic string, row []string) (EpicCheck, error) {
+	target := project + ":" + epic
+	defer a.timed(target, "total (dry=true)")()
+	return a.check(target, row)
+}
+
 // Cleanup maps the one-epic alias onto the same code.
 func (a *Archive) Cleanup(project, epic string, yes bool) (ops.CleanupWriteResult, error) {
 	res, err := a.Epics(wire.ArchiveRequest{Targets: []string{project + ":" + epic}, Yes: yes})
@@ -115,9 +148,13 @@ func (a *Archive) Cleanup(project, epic string, yes bool) (ops.CleanupWriteResul
 	return ops.CleanupWriteResult{}, nil
 }
 
-func (a *Archive) one(target string, yes, dryRun bool) (wire.TargetResult, error) {
-	refuse := func(reason, msg string) (wire.TargetResult, error) {
-		return wire.RefusedTarget(target, reason, msg), nil
+// check runs every rule of one target and writes nothing. row is as in DryRun.
+func (a *Archive) check(target string, row []string) (EpicCheck, error) {
+	var c EpicCheck
+	refuse := func(reason, msg string) (EpicCheck, error) {
+		c.Result = wire.RefusedTarget(target, reason, msg)
+		c.Live = a.liveSessions(c.halves)
+		return c, nil
 	}
 	project, epic, ok := tickets.ParseEpicAddress(strings.TrimSpace(target))
 	if !ok {
@@ -128,8 +165,15 @@ func (a *Archive) one(target string, yes, dryRun bool) (wire.TargetResult, error
 		if _, isAddr := errors.AsType[*tickets.AddressError](err); isAddr {
 			return refuse(ops.ReasonCleanupUnknown, err.Error())
 		}
-		return wire.TargetResult{}, err
+		return c, err
 	}
+	pf, err := config.ReadProjectFile(dir)
+	if err != nil {
+		return c, err
+	}
+	// Read from project.json, not from a failing repo lookup: a registered repo
+	// that is gone must still fail, or unmerged work would archive as landed.
+	noRepo := !pf.HasRepo()
 	repoOf := func() (string, error) {
 		repo := ticketgit.ProjectRepoRoot(a.d.TicketStore, tickets.ProjectName(dir))
 		if repo == "" {
@@ -139,6 +183,9 @@ func (a *Archive) one(target string, yes, dryRun bool) (wire.TargetResult, error
 	}
 	scan := func(name string) (*cleanupscan.EpicScan, error) {
 		defer a.timed(target, "scan "+name)()
+		if noRepo {
+			return ticketScan(dir, name), nil
+		}
 		repo, err := repoOf()
 		if err != nil {
 			return nil, err
@@ -146,55 +193,80 @@ func (a *Archive) one(target string, yes, dryRun bool) (wire.TargetResult, error
 		return cleanupscan.ScanEpic(a.d.TicketStore, repo, name)
 	}
 
-	halves, err := a.activeHalves(project, dir, epic)
-	if err != nil {
-		return wire.TargetResult{}, err
+	c.project, c.epic, c.dir, c.noRepo = project, epic, dir, noRepo
+	if row == nil {
+		if c.halves, err = a.activeHalves(project, dir, epic); err != nil {
+			return c, err
+		}
+	} else {
+		for _, name := range row {
+			c.halves = append(c.halves, half{epic: name, key: project + ":" + name})
+		}
 	}
-	halves, onTrunk, err := a.checkArchivable(project, dir, halves, scan)
+	_, onTrunk, err := a.checkArchivable(project, dir, c.halves, scan)
 	if r, ok := errors.AsType[refusal](err); ok {
 		return refuse(r.reason, r.Error())
 	}
 	if err != nil {
-		return wire.TargetResult{}, err
+		return c, err
 	}
-	_, msg, err := a.RetroBlock(project, epic)
+	c.OnTrunk = onTrunk
+	retro, msg, err := a.retroBlock(project, dir, c.halves)
+	if err != nil {
+		return c, err
+	}
+	if msg != "" {
+		c.RetroAddress = retro
+		return refuse(wire.ReasonArchiveRetroUnfinished, msg)
+	}
+	c.names = plannedNames(tickets.ArchiveDir(dir), c.halves)
+	c.Live = a.liveSessions(c.halves)
+	c.Result = wire.TargetResult{Target: target, Status: wire.TargetFits, Sessions: c.Live, OnTrunk: &onTrunk,
+		NewAddress: newAddress(project, epic, c.halves, c.names)}
+	return c, nil
+}
+
+func (a *Archive) one(target string, yes, dryRun bool) (wire.TargetResult, error) {
+	c, err := a.check(target, nil)
 	if err != nil {
 		return wire.TargetResult{}, err
 	}
-	if msg != "" {
-		return refuse(wire.ReasonArchiveRetroUnfinished, msg)
-	}
-	names := plannedNames(tickets.ArchiveDir(dir), halves)
-	var live []string
-	for _, h := range halves {
-		live = append(live, workspaces.LiveEpicSessions(a.d, h.key, allKinds)...)
-	}
-	out := wire.TargetResult{Target: target, Status: wire.TargetDone, Sessions: live, OnTrunk: &onTrunk,
-		NewAddress: newAddress(project, epic, halves, names)}
-	if dryRun {
-		out.Status = wire.TargetFits
+	out := c.Result
+	if out.Status != wire.TargetFits || dryRun {
 		return out, nil
 	}
+	live, halves := c.Live, c.halves
 	if len(live) > 0 && !yes {
 		r := wire.RefusedTarget(target, wire.ReasonNeedsYes,
 			fmt.Sprintf("archiving stops the live sessions: %s; confirm to continue", strings.Join(live, ", ")))
 		r.Sessions = live
 		return r, nil
 	}
-	out.OnTrunk = nil
+	out.Status, out.OnTrunk = wire.TargetDone, nil
 	// The Design cleanup refuses under a live Design Session, so it runs once
 	// write has stopped the Sessions of every half and before the rename.
 	var cleanup func()
-	if len(halves) > 1 && onTrunk {
-		cleanup = func() { a.d.CleanupDesign(project, halves[0].epic) }
+	if len(halves) > 1 && c.OnTrunk && !c.noRepo {
+		cleanup = func() { a.d.CleanupDesign(c.project, halves[0].epic) }
 	}
-	if err := a.write(target, dir, halves, names, cleanup); err != nil {
+	if err := a.write(target, c.dir, halves, c.names, cleanup); err != nil {
 		return writeFailed(target, out.NewAddress, err)
 	}
 	return out, nil
 }
 
-// activeHalves is resolveHalves over the epics of dir, the project's directory.
+// ticketScan is cleanupscan.ScanEpic for a project with no repo: a finished
+// epic has no branch to lose, so it counts as on trunk. Nil when there is no
+// such epic.
+func ticketScan(dir, name string) *cleanupscan.EpicScan {
+	if _, err := os.Stat(filepath.Join(dir, name)); err != nil || oneoff.IsOneOffsEpicName(name) {
+		return nil
+	}
+	done := tickets.LoadEpic(dir, name).AllDone()
+	return &cleanupscan.EpicScan{Name: name, AllDone: done, MergedToTrunk: done}
+}
+
+// activeHalves is resolveHalvesover the epics of dir, the project's directory.
 func (a *Archive) activeHalves(project, dir, epic string) ([]half, error) {
 	_, halves, err := resolveHalves(project, epic, dir,
 		func(d string) bool { return a.d.DesignExists(project + ":" + d) },
@@ -202,9 +274,34 @@ func (a *Archive) activeHalves(project, dir, epic string) ([]half, error) {
 	return halves, err
 }
 
+// Row is the epics that archive together with project:epic, the Design first
+// and then its Slices. It reads no git, so it is cheap for an open Design too.
+func (a *Archive) Row(project, epic string) (epics []string, err error) {
+	dir, err := tickets.ProjectDirByName(a.d.TicketStore, project)
+	if err != nil {
+		return nil, err
+	}
+	halves, err := a.activeHalves(project, dir, epic)
+	if err != nil {
+		return nil, err
+	}
+	for _, h := range halves {
+		epics = append(epics, h.epic)
+	}
+	return epics, nil
+}
+
+func (a *Archive) liveSessions(halves []half) []string {
+	var live []string
+	for _, h := range halves {
+		live = append(live, workspaces.LiveEpicSessions(a.d, h.key, allKinds)...)
+	}
+	return live
+}
+
 // RetroBlock names the Retro that stops project:epic, or the other half of its
 // Design, from archiving, and says why. Both are empty when none does. It takes
-// no lock: Epics calls it while holding it.
+// no lock.
 func (a *Archive) RetroBlock(project, epic string) (address, message string, err error) {
 	dir, err := tickets.ProjectDirByName(a.d.TicketStore, project)
 	if err != nil {
@@ -214,6 +311,10 @@ func (a *Archive) RetroBlock(project, epic string) (address, message string, err
 	if err != nil {
 		return "", "", err
 	}
+	return a.retroBlock(project, dir, halves)
+}
+
+func (a *Archive) retroBlock(project, dir string, halves []half) (address, message string, err error) {
 	oneOffs := []tickets.Epic{tickets.LoadEpic(dir, tickets.OneOffsEpic)}
 	addressOf := func(t tickets.Ticket) string {
 		return tickets.Address{Project: project, Epic: tickets.OneOffsEpic, ID: t.DisplayNumber()}.String()

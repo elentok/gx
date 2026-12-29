@@ -2,6 +2,8 @@ package cleanup
 
 import (
 	"encoding/json"
+	"fmt"
+	"log/slog"
 	"net/http"
 
 	"github.com/elentok/gx/cleanupscan"
@@ -12,20 +14,26 @@ import (
 )
 
 func (c *Cleanup) removeWrite(w http.ResponseWriter, r *http.Request) {
-	c.write(w, r, byBranch(c.RemoveWorktree))
+	decodeAndRun(w, r, byBranch(c.RemoveWorktree))
 }
 
 func (c *Cleanup) deleteWrite(w http.ResponseWriter, r *http.Request) {
-	c.write(w, r, byBranch(c.DeleteBranch))
+	decodeAndRun(w, r, byBranch(c.DeleteBranch))
 }
 
 func (c *Cleanup) removeUnmergedWrite(w http.ResponseWriter, r *http.Request) {
-	c.write(w, r, byBranch(c.RemoveUnmergedWorktree))
+	decodeAndRun(w, r, byBranch(c.RemoveUnmergedWorktree))
 }
 
 func (c *Cleanup) archiveWrite(w http.ResponseWriter, r *http.Request) {
-	c.write(w, r, func(req ops.CleanupWriteRequest) (ops.CleanupWriteResult, error) {
-		return c.d.ArchiveEpic(req.Project, req.Epic, req.Yes)
+	decodeAndRun(w, r, func(req ops.CleanupWriteRequest) (ops.CleanupWriteResult, error) {
+		res, err := c.d.ArchiveEpic(req.Project, req.Epic, req.Yes)
+		// A refusal, such as the preview of live Sessions, removed nothing.
+		if err == nil && !res.Refused {
+			c.Invalidate()
+			c.drop(req.Project)
+		}
+		return res, err
 	})
 }
 
@@ -35,13 +43,9 @@ func byBranch(do func(project, branch string) (ops.CleanupWriteResult, error)) f
 	}
 }
 
-func (c *Cleanup) write(w http.ResponseWriter, r *http.Request, do func(ops.CleanupWriteRequest) (ops.CleanupWriteResult, error)) {
-	decodeAndRun(w, r, do)
-}
-
 // decodeAndRun reads the write request body, runs do and answers with its result.
-func decodeAndRun[T any](w http.ResponseWriter, r *http.Request, do func(ops.CleanupWriteRequest) (T, error)) {
-	var req ops.CleanupWriteRequest
+func decodeAndRun[Req, T any](w http.ResponseWriter, r *http.Request, do func(Req) (T, error)) {
+	var req Req
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -77,13 +81,19 @@ func (c *Cleanup) RemoveUnmergedWorktree(project, branch string) (ops.CleanupWri
 // act runs do under the worktree lock. do re-scans and writes only if the row
 // still passes its check. Nothing here forces: git's refusal stays the reason.
 func (c *Cleanup) act(project, branch string, do func(root, branch string) (ops.CleanupWriteResult, error)) (ops.CleanupWriteResult, error) {
-	_, root, err := c.repoFor(project)
+	root, err := c.repoRoot(project)
 	if err != nil {
 		return ops.CleanupWriteResult{}, err
 	}
+	if root == "" {
+		return refuse(ops.ReasonCleanupUnknown, fmt.Sprintf("project %q has no repo", project)), nil
+	}
 	var res ops.CleanupWriteResult
 	err = worktree.WithWorktreeLock(func() error {
-		defer c.Invalidate()
+		defer func() {
+			c.Invalidate()
+			c.drop(project)
+		}()
 		var err error
 		res, err = do(root, branch)
 		return err
@@ -105,6 +115,8 @@ func (c *Cleanup) removeUnmergedLocked(root, branch string) (ops.CleanupWriteRes
 	switch {
 	case row == nil:
 		return refuse(ops.ReasonCleanupUnknown, "no such branch any more"), nil
+	case row.Problem != "":
+		return refuseProblem(row), nil
 	case row.Path == "":
 		return refuse(ops.ReasonCleanupNoWorktree, "the branch has no worktree"), nil
 	case row.Dirty:
@@ -127,6 +139,8 @@ func (c *Cleanup) removeUnmergedLocked(root, branch string) (ops.CleanupWriteRes
 	return ops.CleanupWriteResult{WorktreeRemoved: true}, nil
 }
 
+// liveSessionIn names a session that has not exited and that started in path, or
+// is linked to a worktree there.
 func (c *Cleanup) liveSessionIn(path string) (string, error) {
 	if c.d.Sessions == nil {
 		return "", nil
@@ -136,7 +150,7 @@ func (c *Cleanup) liveSessionIn(path string) (string, error) {
 		return "", err
 	}
 	for _, s := range sessions {
-		if s.Status.State != wire.SessionExited && worktree.DirInside(s.Dir, path) {
+		if s.Status.State != wire.SessionExited && (worktree.DirInside(s.Dir, path) || worktree.DirInside(s.LinkedWorktree, path)) {
 			return s.ID, nil
 		}
 	}
@@ -151,6 +165,8 @@ func (c *Cleanup) actLocked(root, branch string, withWorktree bool) (ops.Cleanup
 	switch {
 	case row == nil:
 		return refuse(ops.ReasonCleanupUnknown, "no such branch any more"), nil
+	case row.Problem != "":
+		return refuseProblem(row), nil
 	case withWorktree && row.Path == "":
 		return refuse(ops.ReasonCleanupNoWorktree, "the branch has no worktree"), nil
 	case !withWorktree && row.Path != "":
@@ -178,10 +194,17 @@ func (c *Cleanup) actLocked(root, branch string, withWorktree bool) (ops.Cleanup
 		}
 		res.WorktreeRemoved = true
 	}
-	if err := git.DeleteLocalBranch(*repo, branch, row.DeleteMode == cleanupscan.DeleteForce); err != nil {
+	// row.Tip is the commit the re-scan judged, so a later move is refused.
+	if err := git.DeleteBranchAt(*repo, branch, row.Tip); err != nil {
 		res.Refused, res.Reason, res.Message = true, ops.ReasonCleanupGitRefused, err.Error()
+		return res, nil
 	}
+	slog.Info("cleanup deleted branch", "branch", branch, "commit", row.Tip, "repo", root)
 	return res, nil
+}
+
+func refuseProblem(row *cleanupscan.WorktreeScan) ops.CleanupWriteResult {
+	return refuse(ops.ReasonCleanupGitRefused, "the worktree at "+row.Path+": "+row.Problem)
 }
 
 func refuse(reason, msg string) ops.CleanupWriteResult {

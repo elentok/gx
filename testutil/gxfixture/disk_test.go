@@ -2,13 +2,76 @@ package main
 
 import (
 	"bufio"
+	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/ops"
 )
+
+func TestCleanupListScenario_VerdictOfEverySeededBranchAndWorktree(t *testing.T) {
+	r := start(t, "cleanup-list")
+	var list ops.CleanupList
+	r.Web(t).Get(t, "/v1/cleanup", &list)
+	// The report waits for its project's scan; the list does not.
+	for _, p := range list.Projects {
+		r.Web(t).Get(t, "/v1/cleanup?project="+p.Project, &ops.CleanupReport{})
+	}
+	r.Web(t).Get(t, "/v1/cleanup", &list)
+
+	for _, p := range list.Projects {
+		if p.Error != "" {
+			t.Errorf("%s: %s", p.Project, p.Error)
+		}
+	}
+	// A worktree's row is named by its branch, so its ID tells the two apart. A
+	// chat's ID holds a random session id, so its name stands in. A seeded branch
+	// or chat with no row here, such as recent-work or recent-chat, is not listed.
+	got := map[string]string{}
+	quietChat := ""
+	for _, row := range list.Rows {
+		id := row.ID
+		if row.Kind == ops.CleanupKindChat {
+			id = row.Project + ":chat:" + row.Name
+		}
+		if row.Name == "quiet-chat" {
+			quietChat = row.Parts[0].Name
+		}
+		got[id] = row.Verdict + ": " + row.Reason
+	}
+	want := map[string]string{
+		"demo:chat:quiet-chat":  "safe: Exited",
+		"notes:chat:notes-chat": "safe: Exited",
+
+		"demo:branch:local-only":       "unclear: 1 commit only on this Mac",
+		"demo:branch:prototype/sketch": "your-call: Prototype, only on this Mac",
+		"demo:worktree:idle-wt":        "safe: Clean",
+		"demo:worktree:dirty-wt":       "unclear: Uncommitted changes in 1 file",
+		"second:branch:merged-fix":     "safe: Merged into main",
+		"second:branch:local-only":     "unclear: 1 commit only on this Mac",
+		"second:epic:shipped-epic":     "unclear: Finished, not merged, no pull request",
+	}
+	for i := 1; i <= 9; i++ {
+		want[fmt.Sprintf("demo:branch:merged-%02d", i)] = "safe: Merged into main"
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("rows = %v, want %v", got, want)
+	}
+
+	r.Web(t).Post(t, "/v1/workspaces/star", wire.WorkspaceRequest{Targets: []string{quietChat}})
+	r.Web(t).Get(t, "/v1/cleanup", &list)
+	for _, row := range list.Rows {
+		if row.Name == "quiet-chat" && (row.Verdict != ops.CleanupVerdictYourCall || row.Reason != "Starred") {
+			t.Errorf("starred chat = %s: %s", row.Verdict, row.Reason)
+		}
+	}
+}
 
 func TestCleanScriptHoldRunsUntilReleased(t *testing.T) {
 	t.Parallel()

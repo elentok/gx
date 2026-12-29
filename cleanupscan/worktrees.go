@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/git"
+	"github.com/elentok/gx/git/history"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
@@ -32,6 +33,46 @@ type WorktreeScan struct {
 	Dirty bool `json:"dirty,omitempty"`
 	// Head is the checked-out commit of a detached worktree (Branch is empty).
 	Head string `json:"head,omitempty"`
+	// Tip is a branch row's commit, read before the merge check so that a
+	// guarded delete refuses any move since. Not in the report: Head there means
+	// detached.
+	Tip string `json:"-"`
+	// FilesToken is a StateToken over the worktree's uncommitted files, or over
+	// every file of a folder with a Problem.
+	FilesToken string `json:"-"`
+	// Problem is ProblemBroken or ProblemUnreadable when the worktree's state
+	// is not known. Such a row gets no recommendation and no write.
+	Problem string `json:"problem,omitempty"`
+	// Folder says what a ProblemBroken record left behind: FolderGone,
+	// FolderEmpty or FolderHasFiles.
+	Folder string `json:"folder,omitempty"`
+	// Locked is true for a `git worktree lock` record.
+	Locked bool `json:"locked,omitempty"`
+
+	// QuietSince is the newest of the last commit, the branch's last move and
+	// the newest change to an uncommitted file.
+	QuietSince time.Time `json:"quiet_since,omitzero"`
+	// OnOrigin is true when a fetched origin ref holds the branch tip.
+	OnOrigin bool `json:"on_origin,omitempty"`
+	// HeadKept is true when a local or origin branch holds a detached HEAD.
+	HeadKept bool `json:"head_kept,omitempty"`
+	// InProgress is "rebase", "merge" or "bisect".
+	InProgress string `json:"in_progress,omitempty"`
+	// InProgressBranch is, on a detached worktree, the branch its rebase or
+	// bisect came from.
+	InProgressBranch string `json:"in_progress_branch,omitempty"`
+	// HeldBy is, on a branch with no worktree of its own, the path of the
+	// detached worktree that is rebasing or bisecting it.
+	HeldBy string `json:"held_by,omitempty"`
+	// Main is true for the repo's main checkout.
+	Main bool `json:"main,omitempty"`
+	// DirtyFiles counts the uncommitted files of a Dirty worktree.
+	DirtyFiles int `json:"dirty_files,omitempty"`
+	// OnlyHere counts the commits of an unmerged branch that neither origin nor
+	// the trunk holds. For an attic branch only the trunk counts.
+	OnlyHere int `json:"only_here,omitempty"`
+	// ProblemDetail is git's message for a ProblemUnreadable worktree.
+	ProblemDetail string `json:"problem_detail,omitempty"`
 
 	// Epic is set for "iteration" (the epic the iteration belongs to) and
 	// "feature" (the epic itself) kinds.
@@ -84,12 +125,13 @@ func scanWorktrees(repo git.Repo, epics []tickets.Epic) ([]WorktreeScan, error) 
 			names = append(names, b.Name)
 		}
 	}
-	result, err := classifyBranches(repo, names, pathByBranch(worktrees), epicIndex(epics))
+	states := readWorktreeStates(worktrees)
+	result, err := classifyBranches(repo, names, pathByBranch(worktrees), states, epicIndex(epics))
 	if err != nil {
 		return nil, err
 	}
 	for _, wt := range detached {
-		scan, err := classifyDetached(repo, wt)
+		scan, err := classifyDetached(repo, wt, states[wt.Path])
 		if err != nil {
 			return nil, err
 		}
@@ -139,28 +181,72 @@ func epicIndex(epics []tickets.Epic) map[string]tickets.Epic {
 
 // classifyDetached reports a detached-HEAD worktree. It has no branch to
 // delete or merge, so it never gets a recommendation.
-func classifyDetached(repo git.Repo, wt git.Worktree) (WorktreeScan, error) {
+func classifyDetached(repo git.Repo, wt git.Worktree, state worktreeState) (WorktreeScan, error) {
 	scan := WorktreeScan{Path: wt.Path, Kind: "detached", Head: wt.Head}
-	dirty, err := worktreeDirty(wt.Path)
+	state.fill(&scan)
+	head, err := git.HeadCommit(repo.Root, wt.Head)
 	if err != nil {
-		return WorktreeScan{}, err
+		// A record whose HEAD is unreadable must not fail the other rows.
+		if scan.Problem == "" {
+			return WorktreeScan{}, err
+		}
+		return scan, nil
 	}
-	scan.Dirty = dirty
-	recent, err := recentCommit(repo, wt.Head)
-	if err != nil {
-		return WorktreeScan{}, err
-	}
-	scan.Active = dirty || recent
+	scan.Active = state.dirty || isRecent(head)
+	scan.QuietSince = latest(head.Date, state.changedAt)
+	scan.HeadKept = headKept(repo, wt.Head)
 	return scan, nil
 }
 
 // classifyBranches classifies each named branch, sorted by name. A branch that
 // no longer exists (deleted by a concurrent cleanup or loop since it was
 // listed) is left out; any other failure fails the scan.
-func classifyBranches(repo git.Repo, names []string, pathByBranch map[string]string, epicByName map[string]tickets.Epic) ([]WorktreeScan, error) {
+func classifyBranches(repo git.Repo, names []string, pathByBranch map[string]string, states map[string]worktreeState, epicByName map[string]tickets.Epic) ([]WorktreeScan, error) {
+	queries := make([]MergeQuery, len(names))
+	for i, name := range names {
+		epic, _, _ := ticketgit.ParseIterationBranch(name)
+		queries[i] = MergeQuery{Branch: name, Epic: epic}
+	}
+	tips, err := history.BranchTips(repo.Root)
+	if err != nil {
+		return nil, err
+	}
+	checks, err := CheckMerged(repo, queries)
+	if err != nil {
+		return nil, err
+	}
+
+	facts, err := readBranchFacts(repo, names, tips)
+	if err != nil {
+		return nil, err
+	}
+
 	result := []WorktreeScan{}
 	for _, name := range names {
-		scan, err := classifyBranch(repo, name, pathByBranch[name], epicByName)
+		check, exists := checks[name]
+		if !exists {
+			continue
+		}
+		path := pathByBranch[name]
+		state := states[path]
+		scan, err := classifyBranch(repo, name, path, state, check, epicByName)
+		if err == nil {
+			// A rebase or bisect detaches HEAD, so git lists no worktree for the
+			// branch it holds.
+			for heldPath, held := range states {
+				if path == "" && held.inProgressBranch == name {
+					scan.HeldBy, scan.InProgress, state = heldPath, held.inProgress, held
+				}
+			}
+			scan.Tip = tips[name]
+			scan.OnOrigin = facts.onOrigin(name)
+			var moved time.Time
+			moved, err = history.LastMove(facts.commonDir, name)
+			scan.QuietSince = latest(scan.QuietSince, moved, state.changedAt)
+		}
+		if err == nil {
+			scan.OnlyHere, err = onlyHere(repo, facts, scan)
+		}
 		if err != nil {
 			if !git.IsLocalBranch(repo.Root, name) {
 				continue
@@ -174,18 +260,21 @@ func classifyBranches(repo git.Repo, names []string, pathByBranch map[string]str
 	return result, nil
 }
 
-func classifyBranch(repo git.Repo, branch, path string, epicByName map[string]tickets.Epic) (WorktreeScan, error) {
+func classifyBranch(repo git.Repo, branch, path string, state worktreeState, check MergeCheck, epicByName map[string]tickets.Epic) (WorktreeScan, error) {
 	scan := WorktreeScan{Branch: branch, Path: path}
+	state.fill(&scan)
+	// The branch a rebase came from is a fact of the detached row only.
+	scan.InProgressBranch = ""
 
-	active, err := isActiveWork(repo, branch, path)
+	// Active work is a recent commit or uncommitted changes.
+	head, err := git.HeadCommit(repo.Root, branch)
 	if err != nil {
 		return WorktreeScan{}, err
 	}
-	scan.Active = active
-	scan.Dirty, err = worktreeDirty(path)
-	if err != nil {
-		return WorktreeScan{}, err
-	}
+	scan.QuietSince = head.Date
+	scan.Active = isRecent(head) || state.dirty
+	// A problem row may hold anything, so it is never recommended.
+	mayRecommend := !scan.Active && scan.Problem == ""
 
 	if epicName, ticketID, ok := ticketgit.ParseIterationBranch(branch); ok {
 		scan.Kind = "iteration"
@@ -200,14 +289,10 @@ func classifyBranch(repo git.Repo, branch, path string, epicByName map[string]ti
 			}
 		}
 
-		check, err := CheckMerged(repo, branch, epicName)
-		if err != nil {
-			return WorktreeScan{}, err
-		}
 		scan.Merged = check.Merged
 		scan.DeleteMode = check.DeleteMode
 
-		if !scan.Active && scan.TicketDone && scan.Merged {
+		if mayRecommend && scan.TicketDone && scan.Merged {
 			scan.Recommendation = "delete"
 		}
 		return scan, nil
@@ -223,47 +308,16 @@ func classifyBranch(repo git.Repo, branch, path string, epicByName map[string]ti
 		scan.Kind = "other"
 	}
 
-	check, err := CheckMerged(repo, branch, "")
-	if err != nil {
-		return WorktreeScan{}, err
-	}
 	scan.MergedToTrunk = check.Merged
 	scan.DeleteMode = check.DeleteMode
-	if !scan.Active && check.Merged {
+	if mayRecommend && check.Merged {
 		scan.Recommendation = "delete"
 	}
 
 	return scan, nil
 }
 
-// isActiveWork reports whether branch has a commit within worktreeActiveWindow,
-// or (when it has a linked worktree at path) uncommitted changes sitting in it.
-func isActiveWork(repo git.Repo, branch, path string) (bool, error) {
-	recent, err := recentCommit(repo, branch)
-	if err != nil || recent {
-		return recent, err
-	}
-	return worktreeDirty(path)
-}
-
-// recentCommit reports whether ref's tip is within worktreeActiveWindow.
-func recentCommit(repo git.Repo, ref string) (bool, error) {
-	head, err := git.HeadCommit(repo.Root, ref)
-	if err != nil {
-		return false, err
-	}
-	return !head.Date.IsZero() && time.Since(head.Date) < worktreeActiveWindow, nil
-}
-
-// worktreeDirty reports uncommitted changes at path; an empty path (no
-// worktree) is never dirty.
-func worktreeDirty(path string) (bool, error) {
-	if path == "" {
-		return false, nil
-	}
-	staged, unstaged, untracked, err := git.WorktreeStatusSummary(path)
-	if err != nil {
-		return false, err
-	}
-	return staged+unstaged+untracked > 0, nil
+// isRecent reports whether a tip is within worktreeActiveWindow.
+func isRecent(head git.Commit) bool {
+	return !head.Date.IsZero() && time.Since(head.Date) < worktreeActiveWindow
 }

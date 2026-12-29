@@ -1,7 +1,9 @@
 package cleanup_test
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,16 +53,41 @@ func commitFile(t *testing.T, dir, name string) {
 func TestCleanupWrite_RemoveWorktreeLeavesNoFolderAndNoBranch(t *testing.T) {
 	repo, wt := testutil.TempRepoWithLinkedWorktree(t, "feature-x")
 	h := startCleanup(t, repo)
+	if _, ok := actionsByBranch(t, h)["feature-x"]; !ok {
+		t.Fatal("the report does not list feature-x before the removal")
+	}
 
 	res, err := h.Client.Reads.RemoveCleanupWorktree(context.Background(), ops.CleanupWriteRequest{Project: "proj", Branch: "feature-x"})
 	if err != nil || res.Refused {
 		t.Fatalf("res = %+v, err = %v", res, err)
+	}
+	if _, ok := actionsByBranch(t, h)["feature-x"]; ok {
+		t.Error("the report still lists feature-x after the removal")
 	}
 	if _, err := os.Stat(wt); !os.IsNotExist(err) {
 		t.Errorf("worktree folder still there: %v", err)
 	}
 	if strings.Contains(gitIn(t, repo, "worktree", "list"), "feature-x") || strings.Contains(branches(t, repo), "feature-x") {
 		t.Errorf("worktree or branch left behind")
+	}
+}
+
+func TestCleanupWrite_ServerLogNamesTheDeletedBranchAndCommit(t *testing.T) {
+	repo := testutil.TempRepo(t)
+	gitIn(t, repo, "branch", "done")
+	tip := strings.TrimSpace(gitIn(t, repo, "rev-parse", "done"))
+	h := startCleanup(t, repo)
+	var serverLog bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&serverLog, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	res, err := h.Client.Reads.DeleteCleanupBranch(context.Background(), ops.CleanupWriteRequest{Project: "proj", Branch: "done"})
+	if err != nil || res.Refused {
+		t.Fatalf("res = %+v, err = %v", res, err)
+	}
+	if got := serverLog.String(); !strings.Contains(got, "branch=done commit="+tip) {
+		t.Errorf("server log = %q, want the branch and commit %s", got, tip)
 	}
 }
 
@@ -362,6 +389,68 @@ func TestCleanupWrite_MergedWorktreeWithAChatRunningElsewhereIsRemoved(t *testin
 	}
 	if _, err := os.Stat(wt); !os.IsNotExist(err) {
 		t.Errorf("worktree folder still there: %v", err)
+	}
+}
+
+// nestedWorktree adds a worktree below wt, in a folder git ignores so that wt
+// stays clean.
+func nestedWorktree(t *testing.T, wt string) string {
+	t.Helper()
+	exclude := strings.TrimSpace(gitIn(t, wt, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude"))
+	if err := os.WriteFile(exclude, []byte("nested/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	nested := filepath.Join(wt, "nested")
+	gitIn(t, wt, "worktree", "add", "--detach", nested)
+	return nested
+}
+
+func TestCleanupWrite_WorktreeALiveChatIsLinkedToIsRefusedUntilTheLinkIsCleared(t *testing.T) {
+	tests := []struct {
+		name     string
+		unmerged bool
+		linkTo   func(t *testing.T, wt string) string
+		remove   func(*testing.T, *servertest.Harness) ops.CleanupWriteResult
+	}{
+		{"merged, linked to the worktree", false, func(_ *testing.T, wt string) string { return wt }, removeMerged},
+		{"unmerged, linked below the worktree", true, nestedWorktree, removeUnmerged},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo, wt := testutil.TempRepoWithLinkedWorktree(t, "feature-x")
+			if tt.unmerged {
+				commitFile(t, wt, "recent.txt")
+			}
+			target := tt.linkTo(t, wt)
+			h := startCleanupWithChats(t, repo)
+			id := startChat(t, h, repo)
+			link := func(req wire.SessionLinkWorktreeRequest) {
+				t.Helper()
+				res, err := h.Client.Sessions.LinkWorktree(context.Background(), req)
+				if err != nil || res.Refused {
+					t.Fatalf("link %+v = %+v, %v", req, res, err)
+				}
+			}
+			link(wire.SessionLinkWorktreeRequest{ID: id, Path: target})
+
+			if got := actionsByBranch(t, h)["feature-x"]; got != "" {
+				t.Errorf("linked row action = %q, want none", got)
+			}
+			if got := tt.remove(t, h); !got.Refused || got.Reason != ops.ReasonCleanupLive {
+				t.Fatalf("res = %+v", got)
+			}
+			if _, err := os.Stat(wt); err != nil {
+				t.Errorf("worktree gone: %v", err)
+			}
+
+			link(wire.SessionLinkWorktreeRequest{ID: id, Clear: true})
+			if got := tt.remove(t, h); got.Refused {
+				t.Fatalf("after clear: res = %+v", got)
+			}
+			if _, err := os.Stat(wt); !os.IsNotExist(err) {
+				t.Errorf("worktree folder still there: %v", err)
+			}
+		})
 	}
 }
 

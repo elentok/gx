@@ -147,9 +147,9 @@ by hand in a normal chat.
 
 ## Removal
 
-Right after a successful merge, run
+Right after a successful merge, run `gx agents link-worktree --clear` and then
 `gx server cleanup-remove --project <p> --branch <branch>`, with the project from the Agent's own
-row.
+row. A linked worktree of a live chat is refused.
 
 - Never remove a worktree that is the chat's own. Tell the Person to remove it from the Cleanup page
   after the chat ends.

@@ -48,6 +48,8 @@ type Result struct {
 	// AtticRefs lists branches `gx server tickets start-over` set aside. Report-only: nothing
 	// in gx prunes them, and scan must never learn to.
 	AtticRefs []string `json:"attic_refs"`
+	// Trunk is the branch merges were checked against.
+	Trunk string `json:"-"`
 }
 
 const atticRefPrefix = "ralph-loop/attic/"
@@ -124,11 +126,20 @@ func ScanWorktree(storePath, cwd, branch string) (*WorktreeScan, error) {
 	if err != nil {
 		return nil, err
 	}
-	scan, err := classifyBranch(repo, branch, pathByBranch(worktrees)[branch], epicIndex(epics))
-	if err != nil {
+	// A detached worktree may be rebasing or bisecting the branch.
+	path := pathByBranch(worktrees)[branch]
+	concerned := []git.Worktree{}
+	for _, wt := range worktrees {
+		if wt.Path == path || (wt.Branch == "" && wt.IsDetached) {
+			concerned = append(concerned, wt)
+		}
+	}
+	scans, err := classifyBranches(repo, []string{branch}, map[string]string{branch: path},
+		readWorktreeStates(concerned), epicIndex(epics))
+	if err != nil || len(scans) == 0 {
 		return nil, err
 	}
-	return &scan, nil
+	return &scans[0], nil
 }
 
 // openScan resolves the repo and ticket root a scan runs against.
@@ -190,7 +201,7 @@ func ScanIn(storePath, cwd string) (Result, error) {
 		return Result{}, err
 	}
 
-	result := Result{Epics: []EpicScan{}}
+	result := Result{Epics: []EpicScan{}, Trunk: repo.Trunk}
 	for _, epic := range activeEpics {
 		// The standing one-offs epic never finishes and never merges as a unit.
 		if oneoff.IsOneOffsEpicName(epic.Name) {

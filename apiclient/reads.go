@@ -50,6 +50,13 @@ func (r *Reads) Cleanup(ctx context.Context, project string) (ops.CleanupReport,
 	return rep, err
 }
 
+// CleanupAll is the cleanup rows of every project.
+func (r *Reads) CleanupAll(ctx context.Context) (ops.CleanupList, error) {
+	var list ops.CleanupList
+	err := r.t.get(ctx, "/v1/cleanup", &list)
+	return list, err
+}
+
 // RemoveCleanupWorktree removes a merged branch's worktree, then the branch. A
 // refusal is a result (Refused set), not an error.
 func (r *Reads) RemoveCleanupWorktree(ctx context.Context, req ops.CleanupWriteRequest) (ops.CleanupWriteResult, error) {
@@ -80,6 +87,14 @@ func (r *Reads) ArchiveCleanupEpic(ctx context.Context, req ops.CleanupWriteRequ
 func (r *Reads) StartCleanupAgent(ctx context.Context, req ops.CleanupWriteRequest) (wire.OneOffResult, error) {
 	var res wire.OneOffResult
 	err := r.t.post(ctx, "/v1/cleanup/agent", req, &res)
+	return res, err
+}
+
+// AdviseCleanup records advice on an Unclear row. A refusal is a result
+// (Refused set), not an error.
+func (r *Reads) AdviseCleanup(ctx context.Context, req ops.CleanupAdviseRequest) (ops.CleanupWriteResult, error) {
+	var res ops.CleanupWriteResult
+	err := r.t.post(ctx, "/v1/cleanup/advise", req, &res)
 	return res, err
 }
 

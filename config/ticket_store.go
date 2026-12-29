@@ -143,6 +143,12 @@ func (pf ProjectFile) AutoFFMergeEnabled() bool {
 // VCSNone is the project.json vcs value for a project with no repository.
 const VCSNone = "none"
 
+// HasRepo reports whether the project registers a repository. It says nothing
+// about whether that repository can still be opened.
+func (pf ProjectFile) HasRepo() bool {
+	return pf.Repo != nil && (pf.VCS == nil || *pf.VCS != VCSNone)
+}
+
 // ReadProjectFile reads <projectDir>/project.json.
 func ReadProjectFile(projectDir string) (ProjectFile, error) {
 	path := filepath.Join(projectDir, ProjectFileName)

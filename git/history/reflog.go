@@ -5,7 +5,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/internal/run"
@@ -26,15 +29,12 @@ func ReflogEntries(dir, target string) ([]ReflogEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(filepath.Join(commonDir, "logs", "refs", "heads", filepath.FromSlash(target)))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
+	lines, err := reflogLines(commonDir, target)
 	if err != nil {
 		return nil, err
 	}
 	var entries []ReflogEntry
-	for line := range strings.SplitSeq(string(data), "\n") {
+	for _, line := range lines {
 		fields := strings.Fields(line)
 		if len(fields) < 2 {
 			continue
@@ -52,6 +52,46 @@ func ReflogEntries(dir, target string) ([]ReflogEntry, error) {
 		}
 	}
 	return entries, nil
+}
+
+// LastMove is when branch last moved: the time of its newest reflog entry, else
+// the modification time of its loose ref file. It is zero when the branch has
+// neither, as a packed ref in a bare repo does.
+func LastMove(commonDir, branch string) (time.Time, error) {
+	lines, err := reflogLines(commonDir, branch)
+	if err != nil {
+		return time.Time{}, err
+	}
+	for _, line := range slices.Backward(lines) {
+		// <old> <new> <name> <email> <unix time> <zone>\t<message>
+		head, _, _ := strings.Cut(line, "\t")
+		fields := strings.Fields(head)
+		if len(fields) < 4 {
+			continue
+		}
+		if seconds, err := strconv.ParseInt(fields[len(fields)-2], 10, 64); err == nil {
+			return time.Unix(seconds, 0), nil
+		}
+	}
+	info, err := os.Stat(filepath.Join(commonDir, "refs", "heads", filepath.FromSlash(branch)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	return info.ModTime(), nil
+}
+
+func reflogLines(commonDir, branch string) ([]string, error) {
+	data, err := os.ReadFile(filepath.Join(commonDir, "logs", "refs", "heads", filepath.FromSlash(branch)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return strings.Split(string(data), "\n"), nil
 }
 
 // TrailerCommit is a commit with every value of one trailer key. A squash

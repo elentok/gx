@@ -31,7 +31,7 @@ func Commands(d Deps) []*cobra.Command {
 		epicverbs.NewCmd(d.Env), newServerBacklogCmd(d), newServerInitiativesCmd(d), newServerInitiativeCmd(d), newServerStatsCmd(d), newServerDiffFilesCmd(d), newServerDiffPatchCmd(d), newServerDiffCommitsCmd(d), newServerDiffBlobCmd(d), newServerDiffWorktreeCmd(d), newServerDiffCommentsCmd(d), newServerTipsCmd(d), newServerIterationsCmd(d), newServerAgentsCmd(d),
 		newServerQueueCmd(d), oneoff.NewCmd(d.Env), oneoff.NewListCmd(d.Env), presentations.NewCmd(d.Env), newServerFollowUpsCmd(d), newServerReloadConfigCmd(d), newServerConfigStatusCmd(d),
 		newServerChecksCmd(d), newServerChecksSaveCmd(d), newServerDefaultHarnessCmd(d), newServerDefaultHarnessSetCmd(d), newServerSettingsCmd(d), newServerSettingsSetCmd(d),
-		newServerCleanupCmd(d), newServerCleanupRemoveCmd(d), newServerCleanupRemoveUnmergedCmd(d), newServerCleanupArchiveCmd(d), newServerCleanupAgentCmd(d), newServerCleanupDeleteCmd(d), newServerDiskCmd(d), newServerHealthCmd(d), newServerRestartCheckCmd(d), newServerRestartNowCmd(d),
+		newServerCleanupCmd(d), newServerCleanupRemoveCmd(d), newServerCleanupRemoveUnmergedCmd(d), newServerCleanupArchiveCmd(d), newServerCleanupAgentCmd(d), newServerCleanupAdviseCmd(d), newServerCleanupDeleteCmd(d), newServerDiskCmd(d), newServerHealthCmd(d), newServerRestartCheckCmd(d), newServerRestartNowCmd(d),
 		newServerCPUSpikeCmd(d),
 		newServerWorkspacesCmd(d),
 		newServerHoldCmd(d),

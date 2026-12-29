@@ -84,27 +84,6 @@ func PatchesApplied(dir, upstream, base, branch string) (bool, error) {
 	return ahead > 0, err
 }
 
-// SquashApplied reports whether the combined base..branch diff has the same
-// patch id as a single commit in base..upstream — a squash merge of one or
-// several commits, which `git cherry` cannot see because it compares commit by
-// commit. An empty range reports false (nothing to compare).
-func SquashApplied(dir, upstream, base, branch string) (bool, error) {
-	ahead, err := git.CommitsAhead(dir, base, branch)
-	if err != nil || ahead == 0 {
-		return false, err
-	}
-	diff, _, err := run.RunRaw(dir, run.NonInteractiveEnv(), "diff", base, branch)
-	if err != nil {
-		return false, err
-	}
-	want, err := patchIDs(dir, diff)
-	if err != nil || len(want) != 1 {
-		return false, err
-	}
-	match, err := commitWithPatch(dir, base+".."+upstream, want[0].id)
-	return match != "", err
-}
-
 // PatchMatch returns the newest commit in base..upstream with the same patch id
 // as commit, or "" when none has it (also when commit changes nothing).
 func PatchMatch(dir, upstream, base, commit string) (string, error) {
@@ -112,7 +91,7 @@ func PatchMatch(dir, upstream, base, commit string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	want, err := patchIDs(dir, patch)
+	want, err := patchIDs(dir, patch, "--stable")
 	if err != nil || len(want) != 1 {
 		return "", err
 	}
@@ -125,7 +104,7 @@ func commitWithPatch(dir, revRange, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	got, err := patchIDs(dir, log)
+	got, err := patchIDs(dir, log, "--stable")
 	if err != nil {
 		return "", err
 	}
@@ -141,10 +120,10 @@ func commitWithPatch(dir, revRange, id string) (string, error) {
 // that names no commit.
 type patchID struct{ id, commit string }
 
-// patchIDs pipes patch text through `git patch-id --stable` and returns the
-// patch id of each patch in it.
-func patchIDs(dir string, patch []byte) ([]patchID, error) {
-	out, _, err := run.RunWith(dir, run.NonInteractiveEnv(), run.RunOptions{Stdin: bytes.NewReader(patch)}, "patch-id", "--stable")
+// patchIDs pipes patch text through `git patch-id` in mode ("--stable" or
+// "--verbatim") and returns the patch id of each patch in it.
+func patchIDs(dir string, patch []byte, mode string) ([]patchID, error) {
+	out, _, err := run.RunWith(dir, run.NonInteractiveEnv(), run.RunOptions{Stdin: bytes.NewReader(patch)}, "patch-id", mode)
 	if err != nil {
 		return nil, err
 	}

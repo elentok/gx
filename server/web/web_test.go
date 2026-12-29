@@ -299,6 +299,7 @@ func TestWeb_EverythingElseIs404(t *testing.T) {
 		"POST /v1/schedules/switch",
 		"POST /v1/schedules/delete",
 		"POST /v1/schedules/run-now",
+		"POST /v1/cleanup/scan",
 		"POST /v1/cleanup/remove-worktree",
 		"POST /v1/cleanup/remove-unmerged-worktree",
 		"POST /v1/cleanup/archive-epic",

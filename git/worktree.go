@@ -21,6 +21,7 @@ type Worktree struct {
 	IsDetached bool
 	IsBare     bool
 	IsLocked   bool // by `git worktree lock`
+	Prunable   bool // git sees no checkout behind the record; never set when locked
 }
 
 // ListWorktrees returns all linked worktrees for the repo (excludes the bare root).
@@ -64,6 +65,8 @@ func parseWorktreePorcelain(out, worktreeDir string) []Worktree {
 			cur.IsBare = true
 		} else if line == "locked" || strings.HasPrefix(line, "locked ") {
 			cur.IsLocked = true
+		} else if line == "prunable" || strings.HasPrefix(line, "prunable ") {
+			cur.Prunable = true
 		}
 	}
 	flush()

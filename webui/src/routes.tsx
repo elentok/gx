@@ -57,7 +57,7 @@ import type { FetchProjects } from "./projects/projects"
 import type { FetchInitiative, FetchInitiatives } from "./initiatives/initiatives"
 import { EpicsPage } from "./epics/EpicsPage"
 import type { FetchEpicList } from "./epics/list"
-import type { FetchCleanup, PostCleanup } from "./cleanup/cleanup"
+import type { FetchCleanup, PostCleanup, StartCleanupScan } from "./cleanup/cleanup"
 import type { FetchTips } from "./tips/tips"
 import type { FetchSessions, FetchSpend } from "./stats/spend"
 import type { FetchStats } from "./stats/stats"
@@ -368,6 +368,7 @@ export interface RouteFetchers {
   postStatsPin?: PostStatsPin
   cleanup?: FetchCleanup
   cleanupWrite?: PostCleanup
+  cleanupScan?: StartCleanupScan
   tips?: FetchTips
   chat?: FetchChat
   subagentChat?: FetchSubagentChat
@@ -475,6 +476,7 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
         <CleanupPage
           fetchCleanup={fetchers.cleanup}
           postCleanup={fetchers.cleanupWrite}
+          startScan={fetchers.cleanupScan}
           fetchEpics={fetchers.epicList}
         />
       ),
