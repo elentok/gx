@@ -15,7 +15,8 @@ import (
 	"github.com/elentok/gx/check"
 )
 
-var claimBase = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+// claimBase is recent: the shared read of check records leaves out old ones.
+var claimBase = time.Now().Add(-48 * time.Hour).Truncate(time.Hour).UTC()
 
 // checksFixture adds a verify ticket 09 and claim times to the inputs fixture
 // and points the env at a temp data dir.
@@ -158,6 +159,42 @@ func TestEvolveInputs_FlakeRow(t *testing.T) {
 				if got.Test != "pkg.TestX" || got.FailingRun != "r1" || got.PassingRun != "20261102T045650.985000000-go-test" || got.TreeID != "t1" {
 					t.Errorf("flake = %+v", got)
 				}
+			}
+		})
+	}
+}
+
+func TestEvolveInputs_FlakeLaterPassNeedsTheTestToRun(t *testing.T) {
+	t.Parallel()
+	ran := func(name string) map[string]int64 { return map[string]int64{name: 5} }
+	for _, tc := range []struct {
+		name, tool, failed string
+		later              brief.IndexEntry
+		want               int
+	}{
+		{"go skipped", "go-test", "pkg.TestX", brief.IndexEntry{CheckKind: "test", Tests: []string{"pkg.TestY"}}, 0},
+		{"go ran", "go-test", "pkg.TestX", brief.IndexEntry{CheckKind: "test", Tests: []string{"pkg.TestX"}}, 1},
+		{"go passed on its re-run", "go-test", "pkg.TestX", brief.IndexEntry{CheckKind: "test-rerun", Tests: []string{"pkg.TestX"}}, 1},
+		{"playwright skipped", "playwright", "a.e2e.ts x", brief.IndexEntry{CheckKind: "test", TestDurations: ran("a.e2e.ts y")}, 0},
+		{"playwright ran", "playwright", "a.e2e.ts x", brief.IndexEntry{CheckKind: "test", TestDurations: ran("a.e2e.ts x")}, 1},
+		{"not a test", "go-test", "pkg build failed", brief.IndexEntry{CheckKind: "test"}, 1},
+		{"no line of the kind", "go-test", "pkg.TestX", brief.IndexEntry{CheckKind: "lint"}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f, data := checksFixture(t)
+			failing := check.Record{Run: "r1", Time: claimBase.Format(time.RFC3339), Scope: "changed",
+				Branch: "ralph-loop/epic-item-02", TreeID: "t1",
+				Kinds: []check.KindRecord{{Kind: "test", Status: check.StatusFail, Failed: []string{tc.failed}}}}
+			passing := fullRun("r2", claimBase.Add(time.Minute), "ralph-loop/epic-item-02", "t1", 1)
+			writeJSONL(t, filepath.Join(data, "check", "proj.jsonl"), []check.Record{failing, passing})
+			later := tc.later
+			later.Time, later.TreeID, later.Tool, later.CheckRun = passing.Time, "t1", tc.tool, "r2"
+			writeJSONL(t, filepath.Join(data, "brief", "index.jsonl"), []brief.IndexEntry{{
+				Time: failing.Time, TreeID: "t1", Tool: tc.tool, CheckRun: "r1", CheckKind: "test",
+				Tests: []string{tc.failed}, Failed: []string{tc.failed}}, later})
+			if table := inputsTable(t, f); len(table.Flakes) != tc.want {
+				t.Errorf("flakes = %+v, want %d", table.Flakes, tc.want)
 			}
 		})
 	}

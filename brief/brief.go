@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/brief/childproc"
+	"github.com/elentok/gx/brief/failname"
 	"github.com/elentok/gx/brief/gooutput"
 	"github.com/elentok/gx/brief/hangwatch"
 	"github.com/elentok/gx/brief/machine"
@@ -272,8 +273,6 @@ type indexEntry struct {
 	testRuns map[string]int
 }
 
-const unhandledTestName = "vitest unhandled errors"
-
 // StableName is the index name of a test, the same on every run and in every
 // worktree: a vitest name loses the run directory, a playwright name the `e2e/`
 // prefix, any name the trailing ` ───` rule of the line reporter. Every index
@@ -462,7 +461,7 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 		entry.Failed = append(entry.Failed, u.String())
 	}
 	if len(outcome.Failures) == 0 && outcome.Unhandled != "" {
-		entry.Failed = append(entry.Failed, unhandledTestName)
+		entry.Failed = append(entry.Failed, failname.Unhandled)
 	}
 	entry.nameTests(tool.Name(), runDir)
 	outcome.Tests = slices.Clone(entry.Tests)

@@ -70,6 +70,7 @@ const SECTIONS = [
   ["grilling", "Grilling"],
   ["friction", "Friction"],
   ["launch", "Launch"],
+  ["checks", "Checks"],
   ["design", "Design"],
   ["web-performance", "Web performance"],
   ["mental-health", "Mental health"],

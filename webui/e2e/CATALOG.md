@@ -1284,7 +1284,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
 
 - **`stats.e2e.ts`:** **268. Stats section switcher: URLs, shared params and phone** (scenario `limit-burn`, one
   declared reload; pins and the one-request rule are in vitest)
-  - 1100 px: sidebar with the nine entries and the current one marked, no Spend header button; each entry opens
+  - 1100 px: sidebar with the ten entries and the current one marked, no Spend header button; each entry opens
     `#/stats/<slug>` and its section; `#/stats` lands on throughput; an unknown slug ends on throughput and Back leaves
     to the previous page;
   - Project and Range carry between old sections; the Spend URL has neither; no `group` reaches Cost;

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/wire"
@@ -51,6 +52,8 @@ type Deps struct {
 	// Home (the user's home, whose .claude holds the transcripts) and CodexDir
 	// are where the session names read harness titles from.
 	Home, CodexDir string
+	// Dirs locates the data dir that holds the check records.
+	Dirs config.Dirs
 }
 
 // Stats serves the stats payload.
@@ -128,6 +131,10 @@ func (s *Stats) read(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if out.MentalHealth, err = buildMentalHealth(s.Rest, win); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if out.Checks, err = buildChecks(s.Dirs, s.TicketStore, project, win); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

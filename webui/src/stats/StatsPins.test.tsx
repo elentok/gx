@@ -216,6 +216,37 @@ test("a burn card pins like the others", async () => {
   expect(post.mock.calls).toEqual([[{ id: "codex-5h-burn", pinned: true }]])
 })
 
+const CHECK_CARDS = ["Changed files", "Auto", "Full"].flatMap((block) =>
+  ["Run time", "Runs", "Failed tests", ...(block === "Auto" ? ["Tests per run"] : [])].map(
+    (card) => `${card} · ${block}`,
+  ),
+)
+
+test("a Checks card is named with its block, and titled with it only under Pinned", async () => {
+  const { checks } = statsOf()
+  const changed = { ...checks.changed, range: { ...checks.changed.range, passed: 1 } }
+  const stats = statsOf({}, { checks: { ...checks, changed } })
+  const router = renderStats(async () => stats, "/stats/checks", undefined, {
+    postStatsPin: never,
+  })
+  await screen.findByRole("region", { name: "Checks" })
+  expect(pinsIn("Checks")).toEqual(CHECK_CARDS.map((name) => `Pin ${name}`))
+  expect(screen.getAllByText("Run time")).toHaveLength(3)
+
+  press("Pin Run time · Auto")
+  await open(router, "pinned")
+  expect(pinsIn("Pinned")).toEqual(["Unpin Run time · Auto"])
+  expect(within(screen.getByRole("region", { name: "Pinned" })).getByText("Run time · Auto"))
+})
+
+test("pinned Checks cards are drawn with empty values when the range has no runs", async () => {
+  await renderPinned(["checks-auto-time", "checks-full-runs"], {}, "pinned")
+  const time = await cardEl("Run time · Auto")
+  expect(within(time).getByText("—")).toBeTruthy()
+  const runs = await cardEl("Runs · Full")
+  expect(within(runs).getByText("0 failed · 0%")).toBeTruthy()
+})
+
 test("an emptied section loses its heading, but Launch keeps the step medians", async () => {
   await renderPinned([], {}, "mental-health")
   press("Pin Breaks and unlocks")

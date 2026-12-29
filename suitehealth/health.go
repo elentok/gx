@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/brief/rantests"
 	"github.com/elentok/gx/check"
 )
 
@@ -221,15 +222,6 @@ func readLine(o Options, line []byte, slowByRun map[string]map[string]bool, fail
 			failed[n] = true
 		}
 	}
-	var passing []string
-	if e.Tool == "playwright" {
-		passing = slices.Collect(maps.Keys(e.TestDurations))
-		for i, n := range passing {
-			passing[i] = name(n)
-		}
-	} else {
-		passing = e.Tests
-	}
 	if e.TreeID != "" {
 		for n := range failed {
 			if failedTrees[n] == nil {
@@ -237,7 +229,7 @@ func readLine(o Options, line []byte, slowByRun map[string]map[string]bool, fail
 			}
 			failedTrees[n][e.TreeID] = true
 		}
-		for _, n := range passing {
+		for _, n := range rantests.Names(e.Tool, e.Tests, e.TestDurations) {
 			n = name(n)
 			if failed[n] || !failedTrees[n][e.TreeID] {
 				continue

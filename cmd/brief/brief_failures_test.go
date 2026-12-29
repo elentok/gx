@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/check"
@@ -358,11 +359,12 @@ func TestBrief_FailuresRunsListsEveryKindPerCheckRun(t *testing.T) {
 	repo := testutil.TempRepo(t)
 	cmdtest.RegisterWithTrunk(t, repo, "main")
 	checkDir := filepath.Join(cmdtest.EnvValue(cmdtest.EnvFor(t), "XDG_DATA_HOME"), "gx", "check")
+	day := recentDay()
 	pass := func(second int) check.Record {
-		return check.Record{Time: fmt.Sprintf("2026-01-01T00:00:%02dZ", second), Scope: "changed", Branch: "topic",
+		return check.Record{Time: fmt.Sprintf("%sT00:00:%02dZ", day, second), Scope: "changed", Branch: "topic",
 			Kinds: []check.KindRecord{{Kind: "test", Status: check.StatusPass, Log: "/logs/pass.log"}}}
 	}
-	failed := check.Record{Time: "2026-01-01T00:00:11Z", Scope: "full", Branch: "main", Exit: 1, Kinds: []check.KindRecord{
+	failed := check.Record{Time: day + "T00:00:11Z", Scope: "full", Branch: "main", Exit: 1, Kinds: []check.KindRecord{
 		{Kind: "test", Status: check.StatusFail, Log: "/logs/test.log",
 			Failed: []string{"TestBroken", "TestSluggish", "TestSluggish"}, Slow: []string{"TestSluggish"}},
 		{Kind: "e2e", Status: check.StatusFail, Log: "/logs/e2e.log", Failed: []string{"disk.e2e.ts.1. Disk"}},
@@ -376,8 +378,8 @@ func TestBrief_FailuresRunsListsEveryKindPerCheckRun(t *testing.T) {
 	writeLines(t, filepath.Join(checkDir, "p.jsonl"), append(rows, failed)...)
 	writeLines(t, filepath.Join(checkDir, "other.jsonl"), pass(59))
 
-	want := "2026-01-01T00:00:10Z changed topic PASS\n" +
-		"2026-01-01T00:00:11Z full main FAIL\n" +
+	want := day + "T00:00:10Z changed topic PASS\n" +
+		day + "T00:00:11Z full main FAIL\n" +
 		"  test /logs/test.log\n" +
 		"    TestBroken\n" +
 		"    TestSluggish (slow)\n" +
@@ -408,15 +410,21 @@ func TestBrief_FailuresRunsListsARunWithNoApplicableChecksAsSkip(t *testing.T) {
 	repo := testutil.TempRepo(t)
 	cmdtest.RegisterWithTrunk(t, repo, "main")
 	checkDir := filepath.Join(cmdtest.EnvValue(cmdtest.EnvFor(t), "XDG_DATA_HOME"), "gx", "check")
+	day := recentDay()
 	writeLines(t, filepath.Join(checkDir, "p.jsonl"), check.Record{
-		Time: "2026-01-01T00:00:01Z", Scope: "changed", Branch: "topic", Exit: check.ExitNone,
+		Time: day + "T00:00:01Z", Scope: "changed", Branch: "topic", Exit: check.ExitNone,
 	})
 
-	want := "2026-01-01T00:00:01Z changed topic SKIP\n"
+	want := day + "T00:00:01Z changed topic SKIP\n"
 	out, code := runBriefCmd(t, repo, "failures", "--runs")
 	if code != 0 || out != want {
 		t.Errorf("exit = %d, want:\n%s\ngot:\n%s", code, want, out)
 	}
+}
+
+// recentDay is a day the shared read of check records still returns.
+func recentDay() string {
+	return time.Now().Add(-48 * time.Hour).UTC().Format("2006-01-02")
 }
 
 func TestBrief_FailuresRunsWithoutARecordCannotRun(t *testing.T) {

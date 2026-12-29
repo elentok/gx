@@ -12,6 +12,7 @@ packages:
       export * from './ticketwriting';
       export * from './progress';
       export * from './statsdesigns';
+      export * from './statschecks';
       export * from './statsspend';
       export * from './spendlimit';
       export * from './migrationstate';
@@ -100,6 +101,7 @@ packages:
     frontmatter: |
       import type { LimitBurnDay, LimitForecast } from './limitburn';
       import type { StatsDesigns } from './statsdesigns';
+      import type { StatsChecks } from './statschecks';
       import type { StatsSpend } from './spendlimit';
       import type { Usage } from './claudeusage';
       import type { StatsMentalHealth } from './mentalhealth';
@@ -109,6 +111,7 @@ packages:
       limitburn.LimitBurnDay: "LimitBurnDay"
       limitburn.LimitForecast: "LimitForecast"
       statsdesigns.StatsDesigns: "StatsDesigns"
+      statschecks.StatsChecks: "StatsChecks"
       spendlimit.StatsSpend: "StatsSpend"
       claudeusage.Usage: "Usage"
       mentalhealth.StatsMentalHealth: "StatsMentalHealth"
@@ -173,6 +176,11 @@ packages:
     output_path: "webui/src/generated/startdesign.ts"
     include_files:
       - startdesign.go
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/statschecks"
+    output_path: "webui/src/generated/statschecks.ts"
+    include_files:
+      - statschecks.go
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/statsdesigns"
     output_path: "webui/src/generated/statsdesigns.ts"

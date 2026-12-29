@@ -330,6 +330,8 @@ type Scenario struct {
 	// WebPerf names the canned web performance samples (perfdata.WebPerfFull or
 	// perfdata.WebPerfLow) written to disk before the server starts.
 	WebPerf func() []perfdata.WebPerfDay
+	// CheckRecords is the checkseed shape of the demo project's check records.
+	CheckRecords string
 	// CheckWaiting writes a live check-lock waiting state for the held agent's
 	// worktree once it runs, and prints the file's path.
 	CheckWaiting bool

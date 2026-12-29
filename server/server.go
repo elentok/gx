@@ -574,7 +574,7 @@ func New(cfg Config) (*Server, error) {
 		TicketStore: cfg.TicketStore, ConversationsDir: cfg.ConversationsDir,
 		Tokens: s.tokens, Burns: s.limits, MapEpics: tokenHost{s}, WebPerf: s.webPerf,
 		Rest: s.rest.Records(), Pins: s.statsPins, Readings: s.limits, StateDir: cfg.StateDir,
-		Home: envDirs.Getenv("HOME"), CodexDir: envDirs.CodexHome(),
+		Home: envDirs.Getenv("HOME"), CodexDir: envDirs.CodexHome(), Dirs: envDirs,
 	})
 	s.tips = tips.New(tips.Deps{
 		Projects: func() []string {

@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/brief/argnames"
+	"github.com/elentok/gx/brief/failname"
 	"github.com/elentok/gx/brief/vitestlogs"
 )
 
@@ -289,6 +290,9 @@ func (Vitest) Parse(out []byte, exit int) Outcome {
 	for _, f := range rep.TestResults {
 		failed := 0
 		for _, a := range f.AssertionResults {
+			if a.Status != "passed" && a.Status != "failed" {
+				continue // skipped, to-do or filtered out by name: it did not run
+			}
 			name := Unit{Location: f.Name, Name: a.FullName}.String()
 			ran = append(ran, name)
 			if a.Duration != nil {
@@ -485,11 +489,7 @@ func (Tsc) Parse(out []byte, exit int) Outcome {
 	}
 	var failures []Unit
 	for _, f := range files {
-		name := fmt.Sprintf("%d errors", f.errors)
-		if f.errors == 1 {
-			name = "1 error"
-		}
-		failures = append(failures, Unit{Location: f.file, Name: name, Text: strings.Join(f.lines, "\n"), Finding: true})
+		failures = append(failures, Unit{Location: f.file, Name: failname.ErrorCount(f.errors), Text: strings.Join(f.lines, "\n"), Finding: true})
 	}
 	return Outcome{Failures: failures}
 }

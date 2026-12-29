@@ -13,14 +13,21 @@ import (
 
 	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/brief/filelock"
+	"github.com/elentok/gx/check/testcount"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
 
-// Retention is how long run records and run logs are kept.
-const Retention = 30 * 24 * time.Hour
+const (
+	// recordRetention is how long run records are kept.
+	recordRetention = 90 * 24 * time.Hour
+	// recentWindow is how long run folders are kept, and how far back
+	// ReadRecords sees. Records outlive it only for ReadHistory, so that no
+	// other reader starts to see older runs.
+	recentWindow = 30 * 24 * time.Hour
+)
 
 // How a record's branch relates to the work: a ralph-loop ticket branch, the
 // project's trunk, or anything else.
@@ -75,6 +82,11 @@ type Record struct {
 	// LockWaitMS is how long the run waited for the check lock; it is not part
 	// of any kind's duration. Zero when it did not wait.
 	LockWaitMS int64 `json:"lock_wait_ms"`
+	// RunMS is the time from taking the check lock to the end of the last kind.
+	RunMS int64 `json:"run_ms,omitempty"`
+	// TestsRun is how many tests the test kind ran. It is absent, never 0, when
+	// that is not known (see testcount).
+	TestsRun int `json:"tests_run,omitempty"`
 	// Affected is set only by an --affected run.
 	Affected *AffectedRecord `json:"affected,omitempty"`
 }
@@ -168,9 +180,25 @@ func projectFor(rootFor func(string) (string, error), dir string) string {
 	return filepath.Base(root)
 }
 
-// ReadRecords returns the records of project, oldest first. A missing file is
-// empty; a line that does not decode is skipped.
+// ReadRecords returns the records of project from the last 30 days, oldest
+// first. A missing file is empty; a line that does not decode is skipped.
 func ReadRecords(dataDir, project string) ([]Record, error) {
+	return readRecordsSince(dataDir, project, time.Now().Add(-recentWindow))
+}
+
+// ReadHistory is ReadRecords over every record that is kept, 90 days.
+func ReadHistory(dataDir, project string) ([]Record, error) {
+	return readRecordsSince(dataDir, project, time.Now().Add(-recordRetention))
+}
+
+// expired reports whether r is older than cutoff. A record whose time does not
+// parse never is.
+func expired(r Record, cutoff time.Time) bool {
+	t, err := time.Parse(time.RFC3339, r.Time)
+	return err == nil && t.Before(cutoff)
+}
+
+func readRecordsSince(dataDir, project string, cutoff time.Time) ([]Record, error) {
 	data, err := os.ReadFile(RecordPath(dataDir, project))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -181,7 +209,7 @@ func ReadRecords(dataDir, project string) ([]Record, error) {
 	var recs []Record
 	for line := range bytes.SplitSeq(data, []byte("\n")) {
 		var r Record
-		if len(line) > 0 && json.Unmarshal(line, &r) == nil {
+		if len(line) > 0 && json.Unmarshal(line, &r) == nil && !expired(r, cutoff) {
 			recs = append(recs, r)
 		}
 	}
@@ -210,9 +238,10 @@ func LastPassingAuto(recs []Record, epic string) []Record {
 }
 
 // newRecord describes the finished run.
-func (r *runner) newRecord(opts Options, started time.Time, res Result, lock *FullLock) Record {
+func (r *runner) newRecord(opts Options, started time.Time, took time.Duration, res Result, lock *FullLock) Record {
 	rec := Record{
 		Run:        r.runID,
+		RunMS:      took.Milliseconds(),
 		Time:       started.UTC().Format(time.RFC3339),
 		Exit:       res.Exit,
 		Scope:      r.mode.scope(),
@@ -243,12 +272,19 @@ func (r *runner) newRecord(opts Options, started time.Time, res Result, lock *Fu
 	}
 
 	failed := map[string][]string{}
-	// A read error leaves the record without failed test names.
-	_ = brief.ScanIndex(r.dataDir, r.runID, func(l brief.IndexEntry) {
+	var count testcount.Count
+	// A read error leaves the record without failed test names or a test count.
+	err := brief.ScanIndex(r.dataDir, r.runID, func(l brief.IndexEntry) {
 		if l.CheckRun == r.runID {
 			failed[l.CheckKind] = append(failed[l.CheckKind], l.Failed...)
+			if l.CheckKind == kindTest {
+				count.Add(l)
+			}
 		}
 	})
+	if err == nil {
+		rec.TestsRun = count.Total(slices.ContainsFunc(res.Kinds, func(k KindResult) bool { return k.cmdFailed }))
+	}
 	for _, k := range res.Kinds {
 		kindFailed := slices.DeleteFunc(slices.Clone(failed[k.Kind]), func(n string) bool { return slices.Contains(k.Flaky, n) })
 		rec.Kinds = append(rec.Kinds, KindRecord{
@@ -258,7 +294,7 @@ func (r *runner) newRecord(opts Options, started time.Time, res Result, lock *Fu
 	return rec
 }
 
-// appendRecord sweeps what is older than Retention and appends rec in one
+// appendRecord sweeps old records and run folders and appends rec in one
 // O_APPEND write, both under the project's lock. A failed sweep never fails
 // the run.
 func appendRecord(dataDir, project string, rec Record, now time.Time) error {
@@ -272,9 +308,8 @@ func appendRecord(dataDir, project string, rec Record, now time.Time) error {
 		return err
 	}
 	defer unlock()
-	cutoff := now.Add(-Retention)
-	sweepRecords(path, cutoff)
-	sweepRunDirs(filepath.Dir(path), cutoff)
+	sweepRecords(path, now.Add(-recordRetention))
+	sweepRunDirs(filepath.Dir(path), now.Add(-recentWindow))
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
@@ -295,11 +330,9 @@ func sweepRecords(path string, cutoff time.Time) {
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
 		var r Record
-		if json.Unmarshal(sc.Bytes(), &r) == nil {
-			if t, err := time.Parse(time.RFC3339, r.Time); err == nil && t.Before(cutoff) {
-				dropped = true
-				continue
-			}
+		if json.Unmarshal(sc.Bytes(), &r) == nil && expired(r, cutoff) {
+			dropped = true
+			continue
 		}
 		kept.Write(sc.Bytes())
 		kept.WriteByte('\n')

@@ -1,6 +1,7 @@
 package check
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -135,6 +136,118 @@ func kindRecord(t *testing.T, rec check.Record, kind string) check.KindRecord {
 	}
 	t.Fatalf("record has no kind %q: %+v", kind, rec.Kinds)
 	return check.KindRecord{}
+}
+
+// nodeToolsScript stands in for vitest and playwright: two vitest tests and one
+// playwright spec pass, and FAKE_EXIT in the script's name makes vitest fail
+// with no failing test.
+func nodeToolsScript(vitestExit int) string {
+	vitest := `{"numTotalTestSuites":1,"numTotalTests":2,"testResults":[{"name":"a.test.ts","status":"passed","assertionResults":[{"fullName":"one","status":"passed","duration":1},{"fullName":"two","status":"passed","duration":1}]}]}`
+	playwright := `{"suites":[{"title":"a.e2e.ts","file":"a.e2e.ts","specs":[{"title":"three","file":"a.e2e.ts","tests":[{"results":[{"duration":1}]}]}]}]}`
+	return "#!/bin/sh\nif [ -n \"$PLAYWRIGHT_JSON_OUTPUT_NAME\" ]; then printf '%s' '" + playwright + "' > \"$PLAYWRIGHT_JSON_OUTPUT_NAME\"; exit 0; fi\n" +
+		"printf '%s' '" + vitest + "'\nexit " + strconv.Itoa(vitestExit) + "\n"
+}
+
+// Large: the count could drift from what brief writes to the index, which needs the real gx binary.
+func TestCheck_RecordHasRunTimeAndTestCount(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("builds the gx binary")
+	}
+	const passing = "func TestA(t *testing.T) {\n\tt.Run(\"x\", func(t *testing.T) {})\n\tt.Run(\"y\", func(t *testing.T) {})\n}\n\nfunc TestSkipped(t *testing.T) { t.Skip() }\n"
+	goRepo := func(checks, tests string) func(t *testing.T) (string, string) {
+		return func(t *testing.T) (string, string) {
+			cmdtest.PrependPath(t, cmdtest.SharedGx(t))
+			repo, data := registeredCheckRepo(t, checks)
+			testutil.WriteFile(t, repo, "go.mod", "module example.com/tiny\n\ngo 1.21\n")
+			testutil.WriteFile(t, repo, "a_test.go", "package tiny\n\nimport \"testing\"\n\n"+tests)
+			testutil.CommitAll(t, repo, "module")
+			return repo, data
+		}
+	}
+	nodeRepo := func(test string, vitestExit int) func(t *testing.T) (string, string) {
+		return func(t *testing.T) (string, string) {
+			cmdtest.PrependPath(t, cmdtest.SharedGx(t))
+			repo, data := registeredCheckRepo(t, `{"test":"`+test+`"}`)
+			testutil.WriteFile(t, repo, "webui/e2e/playwright.config.ts", "")
+			testutil.WriteFile(t, repo, "webui/dist/index.html", "")
+			testutil.CommitAll(t, repo, "web")
+			nodeBin := filepath.Join(repo, "webui", "node_modules", ".bin")
+			testutil.Mkdir(t, nodeBin)
+			for _, tool := range []string{"vitest", "playwright"} {
+				testutil.WriteFile(t, nodeBin, tool, nodeToolsScript(vitestExit))
+				if err := os.Chmod(filepath.Join(nodeBin, tool), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return repo, data
+		}
+	}
+	const goTest = `{"test":"gx brief go-test ./..."}`
+	full := []string{"--full", "--kind", "test"}
+	for _, c := range []struct {
+		name  string
+		setup func(t *testing.T) (repo, data string)
+		args  []string
+		exit  int
+		count any // nil means no tests_run key
+	}{
+		{"subtests and parents, no skipped test", goRepo(goTest, passing), full, 0, 3.0},
+		{"a re-run test counts once", func(t *testing.T) (string, string) { return flakyFailRepo(t, false) }, full, 0, 1.0},
+		{"vitest names and playwright duration keys", nodeRepo("gx brief -C webui vitest && gx brief -C webui playwright --all", 0), full, 0, 3.0},
+		{"a line that failed naming nothing", nodeRepo("gx brief -C webui vitest; true", 1), full, 0, nil},
+		{"a build failure", goRepo(`{"test":"gx brief go-test ./...; true"}`, "func TestA(t *testing.T) { undefined() }\n"), full, 0, nil},
+		{"the command failed and no line did", goRepo(`{"test":"gx brief go-test ./...; exit 1"}`, passing), full, 1, nil},
+		{"the slow limit alone", goRepo(`{"test":{"full":"gx brief go-test ./...","limits":{"slow":"1ns"}}}`, "import \"time\"\n\nfunc TestA(t *testing.T) { <-time.After(50 * time.Millisecond) }\n"), full, 1, 1.0},
+		{"--kind without test", goRepo(`{"guards":"gx brief go-test ./...","test":"true"}`, passing), []string{"--full", "--kind", "guards"}, 0, nil},
+		{"tests skipped by a red guard", goRepo(`{"guards":"false","test":"gx brief go-test ./..."}`, passing), []string{"--since", "HEAD~1"}, 1, nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			repo, data := c.setup(t)
+			out, code := runCheckCmdLoad(t, func() float64 { return 0 }, repo, c.args...)
+			if code != c.exit {
+				t.Fatalf("exit %d, want %d\n%s", code, c.exit, out)
+			}
+			rec := rawRecord(t, data)
+			if ms, _ := rec["run_ms"].(float64); ms <= 0 {
+				t.Errorf("run_ms = %v, want a run time", rec["run_ms"])
+			}
+			if got := rec["tests_run"]; got != c.count {
+				t.Errorf("tests_run = %v, want %v\n%s", got, c.count, out)
+			}
+		})
+	}
+	// A folder in place of a later day file fails the scan after it has read the
+	// run's own lines.
+	t.Run("an unreadable index", func(t *testing.T) {
+		repo, data := goRepo(`{"test":"true"}`, passing)(t)
+		broken := filepath.Join(data, "brief", "index", "9999-12-31.jsonl")
+		testutil.WriteFile(t, repo, ".gx/checks.json", `{"test":"gx brief go-test ./... && mkdir '`+broken+`'"}`)
+		testutil.CommitAll(t, repo, "break the index")
+		out, code := runCheckCmd(t, repo, full...)
+		if code != 0 {
+			t.Fatalf("exit %d, want 0\n%s", code, out)
+		}
+		rec := rawRecord(t, data)
+		if ms, _ := rec["run_ms"].(float64); ms <= 0 || rec["tests_run"] != nil {
+			t.Errorf("run_ms = %v, tests_run = %v; want a run time and no count", rec["run_ms"], rec["tests_run"])
+		}
+	})
+}
+
+// rawRecord is the one record of project p as JSON keys, to tell an absent
+// field from a zero one.
+func rawRecord(t *testing.T, data string) map[string]any {
+	t.Helper()
+	raw, err := os.ReadFile(check.RecordPath(data, "p"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec map[string]any
+	if err := json.Unmarshal(raw, &rec); err != nil {
+		t.Fatalf("want one record, got %q: %v", raw, err)
+	}
+	return rec
 }
 
 func TestCheck_RecordHasEveryField(t *testing.T) {
@@ -300,10 +413,11 @@ func TestCheck_SweepsOldRecordsAndRunLogs(t *testing.T) {
 	repo, data := registeredCheckRepo(t, `{"test":"true"}`)
 	checkDir := filepath.Join(data, "check")
 	testutil.Mkdir(t, checkDir)
-	old := time.Now().Add(-31 * 24 * time.Hour).UTC().Format(time.RFC3339)
-	recent := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	ago := func(d time.Duration) string { return time.Now().Add(-d).UTC().Format(time.RFC3339) }
 	testutil.WriteFile(t, checkDir, "p.jsonl",
-		`{"run":"old","time":"`+old+`"}`+"\n"+`{"run":"recent","time":"`+recent+`"}`+"\n")
+		`{"run":"expired","time":"`+ago(91*24*time.Hour)+`"}`+"\n"+
+			`{"run":"old","time":"`+ago(31*24*time.Hour)+`"}`+"\n"+
+			`{"run":"recent","time":"`+ago(time.Hour)+`"}`+"\n")
 	oldDir := filepath.Join(checkDir, "old-run")
 	testutil.Mkdir(t, oldDir)
 	when := time.Now().Add(-31 * 24 * time.Hour)
@@ -314,13 +428,15 @@ func TestCheck_SweepsOldRecordsAndRunLogs(t *testing.T) {
 	if out, code := runCheckCmd(t, repo, "--full", "--kind", "test"); code != 0 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
-	recs, _ := check.ReadRecords(data, "p")
-	var runs []string
-	for _, r := range recs {
-		runs = append(runs, r.Run)
+	// The file itself: the shared read leaves out the 31-day record.
+	raw, err := os.ReadFile(check.RecordPath(data, "p"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(runs) != 2 || runs[0] != "recent" || runs[1] == "old" {
-		t.Errorf("runs = %v", runs)
+	for run, want := range map[string]bool{"expired": false, "old": true, "recent": true} {
+		if got := strings.Contains(string(raw), `"run":"`+run+`"`); got != want {
+			t.Errorf("record %q kept = %v, want %v:\n%s", run, got, want, raw)
+		}
 	}
 	if _, err := os.Stat(oldDir); !os.IsNotExist(err) {
 		t.Errorf("old run dir still there: %v", err)

@@ -2,9 +2,10 @@ package brief
 
 import (
 	"errors"
-	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/elentok/gx/brief/failname"
 )
 
 type GoBuild struct{ noRerun }
@@ -72,11 +73,7 @@ func parseGoDiagnostics(out []byte, exit int, passSummary string) Outcome {
 	}
 	var failures []Unit
 	for _, f := range files {
-		name := fmt.Sprintf("%d errors", f.errors)
-		if f.errors == 1 {
-			name = "1 error"
-		}
-		failures = append(failures, Unit{Location: f.file, Name: name, Text: strings.Join(f.lines, "\n")})
+		failures = append(failures, Unit{Location: f.file, Name: failname.ErrorCount(f.errors), Text: strings.Join(f.lines, "\n")})
 	}
 	return Outcome{Failures: failures}
 }

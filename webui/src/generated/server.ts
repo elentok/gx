@@ -8,6 +8,7 @@ export * from './followuplist';
 export * from './ticketwriting';
 export * from './progress';
 export * from './statsdesigns';
+export * from './statschecks';
 export * from './statsspend';
 export * from './spendlimit';
 export * from './migrationstate';

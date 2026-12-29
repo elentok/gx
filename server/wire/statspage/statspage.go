@@ -6,6 +6,7 @@ import (
 	"github.com/elentok/gx/server/wire/limitburn"
 	"github.com/elentok/gx/server/wire/mentalhealth"
 	"github.com/elentok/gx/server/wire/spendlimit"
+	"github.com/elentok/gx/server/wire/statschecks"
 	"github.com/elentok/gx/server/wire/statsdesigns"
 )
 
@@ -139,6 +140,7 @@ type Stats struct {
 
 	WebPerformance StatsWebPerformance            `json:"web_performance"`
 	MentalHealth   mentalhealth.StatsMentalHealth `json:"mental_health"`
+	Checks         statschecks.StatsChecks        `json:"checks"`
 }
 
 // StatsWebPerformance is the Web performance section. It is account-wide: the

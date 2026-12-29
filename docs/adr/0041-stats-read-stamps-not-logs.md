@@ -18,3 +18,7 @@ from the logs once.
 ## Amendment
 
 Account-wide sections with no ticket source read their own bounded store (web performance reads its 90-day sample files).
+
+The Checks section has no ticket source either, but its data is per project. It reads only the check
+record files, which keep 90 days of records: the selected project's file, or under "All projects" the
+files of the projects in the ticket store. It reads no run log and no brief index.

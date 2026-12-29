@@ -37,6 +37,9 @@ export function eventConn() {
 
 export const days = ["2026-10-21", "2026-10-22", "2026-10-23"]
 
+const noRunsPoint = () => ({ passed: 0, failed: 0, failed_tests: 0 })
+const noRuns = () => ({ days: days.map(noRunsPoint), range: noRunsPoint() })
+
 export const statsOf = (
   over: Partial<Stats["throughput"]> = {},
   extra: Partial<Stats> = {},
@@ -88,6 +91,7 @@ export const statsOf = (
     codex_weekly: { days: [], sum: 0, average: 0 },
   },
   mental_health: { break_starts: [0, 0, 0], break_unlocks: [0, 0, 0], bedtime_unlocks: [0, 0, 0] },
+  checks: { changed: noRuns(), auto: noRuns(), full: noRuns() },
   web_performance: {
     hard_loads: [],
     route_changes: [],

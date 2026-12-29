@@ -196,7 +196,7 @@ func (r *runner) rerun(l brief.IndexEntry, name string) rerunResult {
 	if args == nil {
 		return rerunResult{}
 	}
-	kind := l.CheckKind + rerunKindSuffix
+	kind := l.CheckKind + RerunKindSuffix
 	exit, outcome := brief.RunOutcome(tool, brief.Options{Dir: l.Dir, Args: args, DataDir: r.dataDir, StateDir: r.stateDir, Out: io.Discard, Env: r.childEnv(kind), CheckRun: r.runID, CheckKind: kind, Attempt: max(l.Attempt, 1) + 1})
 	ms, timed := outcome.TestDurations[name]
 	res := rerunResult{passed: exit == brief.ExitPass, timed: timed, took: time.Duration(ms) * time.Millisecond}

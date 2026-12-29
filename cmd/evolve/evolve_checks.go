@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/brief/failname"
+	"github.com/elentok/gx/brief/rantests"
 	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/tickets/schema"
@@ -109,7 +111,8 @@ func readTreeRuns(dataDir string, recs []check.Record, branches map[string]bool)
 	var out []brief.IndexEntry
 	err := brief.ScanIndex(dataDir, "", func(e brief.IndexEntry) {
 		if trees[e.TreeID] {
-			e.TestDurations = nil // the bulk of a line, and unused here
+			e.Tests = rantests.Names(e.Tool, e.Tests, e.TestDurations)
+			e.TestDurations = nil // the bulk of a line
 			out = append(out, e)
 		}
 	})
@@ -199,16 +202,47 @@ func flakeRows(recs []check.Record, index []brief.IndexEntry, branches map[strin
 	return rows, noTree
 }
 
+// ofKind reports whether a line belongs to run's kind, re-runs included.
+func ofKind(e brief.IndexEntry, run, kind string) bool {
+	return e.CheckRun == run && strings.TrimSuffix(e.CheckKind, check.RerunKindSuffix) == kind
+}
+
+// failedAsTest reports whether name failed in rec's run as a test of a tool
+// whose lines list every test that ran.
+func failedAsTest(index []brief.IndexEntry, run, kind, name string) bool {
+	return failname.IsTest(name) && slices.ContainsFunc(index, func(e brief.IndexEntry) bool {
+		return ofKind(e, run, kind) && slices.Contains(e.Failed, name) && rantests.ListsAll(e.Tool)
+	})
+}
+
+// skippedIn reports whether run's lines of kind show that test did not run and
+// pass. With no such line, say after the index drops it, nothing is shown.
+func skippedIn(index []brief.IndexEntry, run, kind, test string) bool {
+	found := false
+	for _, e := range index {
+		if !ofKind(e, run, kind) {
+			continue
+		}
+		if slices.Contains(e.Tests, test) && !slices.Contains(e.Failed, test) {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
 // laterPass names the first later passing run of test on rec's tree: a `gx
-// check` run whose same kind passed, else a brief index line that ran test
-// without failing it.
+// check` run whose same kind passed and did not skip test, else a brief index
+// line that ran test without failing it.
 func laterPass(later []check.Record, index []brief.IndexEntry, rec check.Record, kind, test string) string {
+	needsRun := failedAsTest(index, rec.Run, kind, test)
 	for _, r := range later {
 		if r.TreeID != rec.TreeID {
 			continue
 		}
 		for _, k := range r.Kinds {
-			if k.Kind == kind && k.Status == check.StatusPass && !slices.Contains(k.Failed, test) {
+			if k.Kind == kind && k.Status == check.StatusPass && !slices.Contains(k.Failed, test) &&
+				!(needsRun && skippedIn(index, r.Run, kind, test)) {
 				return r.Run
 			}
 		}

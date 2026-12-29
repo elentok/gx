@@ -98,6 +98,18 @@ func TestAutoIncremental_PassingAutoRecordIsTheBaseline(t *testing.T) {
 	}
 }
 
+func TestAutoIncremental_OldPassingAutoRecordIsNoBaseline(t *testing.T) {
+	repo, data := incrementalRepo(t)
+	base, _ := git.RevParse(repo, "HEAD")
+	commitFile(t, repo, "b.txt")
+	old := autoRecord(base)
+	old.Time = time.Now().Add(-31 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	seedRecords(t, data, old)
+	if line := autoLine(t, repo); !strings.Contains(line, "no earlier passing auto run") {
+		t.Errorf("line = %q, want no baseline from a 31-day record", line)
+	}
+}
+
 func TestAutoIncremental_FailedNewestRunFallsToOlderPass(t *testing.T) {
 	repo, data := incrementalRepo(t)
 	older, _ := git.RevParse(repo, "HEAD")

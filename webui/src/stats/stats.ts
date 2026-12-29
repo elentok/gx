@@ -70,7 +70,8 @@ export function useStats(
 ): StatsState {
   const { range, project, includeDev } = query
   const { data, failed, source, retry } = useFetched(
-    "stats",
+    // A new name whenever Stats gains a field: an older saved payload lacks it.
+    "stats-v2",
     () => fetcher({ range, project, includeDev }),
     conn,
     {

@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/codex"
 	"github.com/elentok/gx/testutil/gxfixture/browsersession"
+	"github.com/elentok/gx/testutil/gxfixture/checkseed"
 	"github.com/elentok/gx/testutil/gxfixture/coreseed"
 	"github.com/elentok/gx/testutil/gxfixture/devbuildseed"
 	"github.com/elentok/gx/testutil/gxfixture/envvarsseed"
@@ -435,6 +436,11 @@ func (f *fixture) seedBeforeStart(sc scenario, shape string, now time.Time) (err
 			return fmt.Errorf("seed spend: %w", err)
 		}
 		f.env = append(f.env, "GX_BUDGET_POLL_INTERVAL="+spendPollInterval)
+	}
+	if sc.CheckRecords != "" {
+		if err := checkseed.Seed(filepath.Join(f.root, "data", "gx"), "demo", sc.CheckRecords, now); err != nil {
+			return fmt.Errorf("seed check records: %w", err)
+		}
 	}
 	if sc.WebPerf != nil {
 		if err := perfdata.Seed(f.stateD, sc.WebPerf(), now); err != nil {

@@ -148,6 +148,9 @@ type KindResult struct {
 	Notes []string
 	// Warnings are limits that were exceeded without failing the kind.
 	Warnings []string
+	// cmdFailed is set when the test kind's commands exited non-zero, before the
+	// re-runs and limits change Status.
+	cmdFailed bool
 }
 
 // Result is the outcome of a run.
@@ -313,6 +316,7 @@ func Run(opts Options) (Result, error) {
 			results = append(results, *size)
 		}
 	}
+	took := time.Since(started)
 	// An edit made while the kinds ran means treeID no longer describes what
 	// was checked, so record no tree rather than a misleading one.
 	if r.treeErr == "" {
@@ -335,7 +339,7 @@ func Run(opts Options) (Result, error) {
 	if projectFor == nil {
 		projectFor = func(dir string) string { return ProjectIn(opts.TicketStore, dir) }
 	}
-	if err := appendRecord(opts.DataDir, projectFor(root), r.newRecord(opts, started, res, lock), started); err != nil {
+	if err := appendRecord(opts.DataDir, projectFor(root), r.newRecord(opts, started, took, res, lock), started); err != nil {
 		return Result{}, err
 	}
 	return res, nil
@@ -364,7 +368,7 @@ func (r *runner) childEnv(kind string) []string {
 	if kind != "" {
 		env = append(env, brief.EnvCheckKind+"="+kind)
 	}
-	if hang := r.cfg[strings.TrimSuffix(kind, rerunKindSuffix)].Limits.Hang; strings.TrimSuffix(kind, rerunKindSuffix) == kindTest && hang > 0 {
+	if hang := r.cfg[strings.TrimSuffix(kind, RerunKindSuffix)].Limits.Hang; strings.TrimSuffix(kind, RerunKindSuffix) == kindTest && hang > 0 {
 		env = append(env, brief.EnvCheckHang+"="+hang.String())
 	}
 	return env
@@ -481,6 +485,7 @@ func (r *runner) runKind(kind string) KindResult {
 		res.Unfinished = withUnfinished(nil, units)
 	}
 	if kind == kindTest {
+		res.cmdFailed = res.Status == StatusFail
 		// Sampled once, on first need, so that both steps judge a test the same
 		// way although the re-runs change the load.
 		high := sync.OnceValue(func() bool { return HighLoad(r.loadAvg()) })
@@ -612,9 +617,9 @@ func withUnfinished(m map[string]string, units []brief.Unit) map[string]string {
 	return m
 }
 
-// rerunKindSuffix marks the index line of a slow test's re-run: same check run
+// RerunKindSuffix marks the index line of a slow test's re-run: same check run
 // (so the soak skips it like the run's own lines), a kind no result reads.
-const rerunKindSuffix = "-rerun"
+const RerunKindSuffix = "-rerun"
 
 // enforceSuite fails a passing full test run that took longer than limit. On a
 // loaded machine it only warns.

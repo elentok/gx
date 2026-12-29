@@ -158,6 +158,11 @@ const statsAnswer = {
   grilling: { words: [], questions: [], epic_avg: [], epic_max: [] },
   designs: { rows: [], before_change: { designs: 0 } },
   mental_health: { break_starts: [0], break_unlocks: [0], bedtime_unlocks: [0] },
+  checks: {
+    changed: { days: [], range: { passed: 0, failed: 0, failed_tests: 0 } },
+    auto: { days: [], range: { passed: 0, failed: 0, failed_tests: 0 } },
+    full: { days: [], range: { passed: 0, failed: 0, failed_tests: 0 } },
+  },
   claude_spend: { has_samples: false, currency: "", days: [], sum: 0, average: 0 },
   claude_usage: { days: [] },
   limit_burn: {

@@ -5,6 +5,7 @@ export const STATS_SECTIONS = [
   { slug: "grilling", label: "Grilling" },
   { slug: "friction", label: "Friction" },
   { slug: "launch", label: "Launch" },
+  { slug: "checks", label: "Checks" },
   { slug: "design", label: "Design" },
   { slug: "web-performance", label: "Web performance" },
   { slug: "mental-health", label: "Mental health" },

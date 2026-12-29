@@ -1066,6 +1066,7 @@ const LABELS = [
   "Grilling",
   "Friction",
   "Launch",
+  "Checks",
   "Design",
   "Web performance",
   "Mental health",
@@ -1091,7 +1092,7 @@ test("an unknown slug is replaced by Throughput, so Back does not return to it",
   expect(router.state.location.pathname).toBe("/stats/cost")
 })
 
-test("the sidebar lists the nine sections and marks the current one", async () => {
+test("the sidebar lists the ten sections and marks the current one", async () => {
   renderStats(async () => statsOf(), "/stats/friction")
   const nav = await screen.findByRole("navigation", { name: "Sections" })
   const links = within(nav).getAllByRole("link")
@@ -1100,7 +1101,7 @@ test("the sidebar lists the nine sections and marks the current one", async () =
   expect(current.map((l) => l.textContent)).toEqual(["Friction"])
 })
 
-test("on a phone the switcher is a Section dropdown with the same nine entries", async () => {
+test("on a phone the switcher is a Section dropdown with the same ten entries", async () => {
   const original = window.matchMedia
   window.matchMedia = ((query: string) => ({
     matches: false,

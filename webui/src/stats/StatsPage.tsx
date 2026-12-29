@@ -34,6 +34,7 @@ import { PinButton } from "../ui/stat-card/PinButton"
 import { StatCard, type ChartCard } from "../ui/stat-card/StatCard"
 import { exactCount, exactMoney, shortCount, shortMoney } from "../ui/stat-card/format"
 import type { Tone } from "../ui/tone"
+import { CHECK_BLOCKS, checksCards, hasCountedRuns, OldRunsNote } from "./ChecksCards"
 import { ClaudeGroupCard } from "./ClaudeGroupCard"
 import { amounts, costCardProps, formatDuration, groupSpendCard } from "./costCards"
 import { DesignStats } from "./DesignStats"
@@ -164,7 +165,8 @@ function mentalHealthCards(stats: Stats, axis: DayAxis): ChartCard[] {
 
 /** A card that is not a StatCard; it still pins, through the `titleControl` it is given. */
 type NodeCard = { id: string; title: string; render: (titleControl: ReactNode) => ReactNode }
-type PageCard = ChartCard | NodeCard
+// `block` tells apart cards that share a title once they are out of their block.
+type PageCard = (ChartCard | NodeCard) & { block?: string }
 
 function costCards(stats: Stats, axis: DayAxis, project: string): PageCard[] {
   const spend = stats.claude_spend
@@ -432,10 +434,13 @@ function sectionCards(stats: Stats, project: string) {
   const friction = frictionCards(stats, axis)
   const launch = launchCards(stats, axis)
   const mentalHealth = mentalHealthCards(stats, axis)
+  const checks = checksCards(stats, axis)
   const byId = new Map(
-    [throughput, cost, grilling, friction, launch, mentalHealth].flat().map((c) => [c.id, c]),
+    [throughput, cost, grilling, friction, launch, mentalHealth, ...Object.values(checks)]
+      .flat()
+      .map((c) => [c.id, c]),
   )
-  return { throughput, cost, grilling, friction, launch, mentalHealth, byId }
+  return { throughput, cost, grilling, friction, launch, mentalHealth, checks, byId }
 }
 type SectionCards = ReturnType<typeof sectionCards>
 
@@ -469,14 +474,15 @@ function ChartSections({
     toFocus.current = null
   })
 
-  const { throughput, cost, grilling, friction, launch, mentalHealth, byId } = cards
+  const { throughput, cost, grilling, friction, launch, mentalHealth, checks, byId } = cards
 
   const draw = (card: PageCard) => {
     const pinned = pins.includes(card.id)
+    const fullTitle = card.block ? `${card.title} · ${card.block}` : card.title
     const titleControl = (
       <PinButton
         id={card.id}
-        title={card.title}
+        title={fullTitle}
         pinned={pinned}
         onToggle={() => {
           toFocus.current = card.id
@@ -495,11 +501,12 @@ function ChartSections({
       />
     )
     if ("render" in card) return <Fragment key={card.id}>{card.render(titleControl)}</Fragment>
-    return <StatCard {...card} key={card.id} titleControl={titleControl} />
+    const title = slug === "pinned" ? fullTitle : card.title
+    return <StatCard {...card} title={title} key={card.id} titleControl={titleControl} />
   }
   const section = (
     id: string,
-    mockPart: string,
+    mockPart: string | undefined,
     title: string,
     tone: Tone,
     cards: PageCard[],
@@ -543,6 +550,24 @@ function ChartSections({
           launch,
           <LaunchSteps stats={stats} />,
         )}
+      {slug === "checks" && (
+        <Box role="region" aria-label="Checks">
+          {hasCountedRuns(stats) ? (
+            <>
+              <OldRunsNote stats={stats} />
+              {CHECK_BLOCKS.map(({ key, title, tone }) => (
+                <Fragment key={key}>
+                  {section(`checks-${key}`, undefined, title, tone, checks[key])}
+                </Fragment>
+              ))}
+            </>
+          ) : (
+            <Text data-mock-part="no-runs" mt="6" color="text.muted">
+              No check runs in this range.
+            </Text>
+          )}
+        </Box>
+      )}
       {(slug === "design" || slug === "web-performance") && children}
       {slug === "mental-health" &&
         section("stats-mental-health", "heading-mental", "Mental health", "waiting", mentalHealth)}

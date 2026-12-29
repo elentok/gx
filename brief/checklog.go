@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/brief/checkcount"
+	"github.com/elentok/gx/brief/failname"
 )
 
 var (
@@ -75,7 +76,7 @@ func ScanCheckLog(data []byte, visit func(test, line string)) []Unit {
 			tool, _, _ = strings.Cut(strings.TrimPrefix(line, "FAIL "), ":")
 			m := unhandledHeadRE.FindStringSubmatch(line)
 			if unhandled = m != nil; unhandled {
-				units = append(units, Unit{Name: unhandledTestName, Text: m[1], Kind: KindTest, Tool: tool})
+				units = append(units, Unit{Name: failname.Unhandled, Text: m[1], Kind: KindTest, Tool: tool})
 				owner = units[len(units)-1].String()
 			}
 		case !inFail:

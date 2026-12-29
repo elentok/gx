@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/elentok/gx/brief/failname"
 	"github.com/elentok/gx/brief/gooutput"
 )
 
@@ -39,15 +40,7 @@ const (
 )
 
 func (k UnitKind) label() string {
-	switch k {
-	case KindBuildFailed:
-		return "build failed"
-	case KindPackageFailed:
-		return "package failed"
-	case KindFileFailed:
-		return "file failed"
-	}
-	return ""
+	return [...]string{KindBuildFailed: failname.BuildFailed, KindPackageFailed: failname.PackageFailed, KindFileFailed: failname.FileFailed}[k]
 }
 
 // Unit is one failure: a failing test, or a package or file that fails as a whole.

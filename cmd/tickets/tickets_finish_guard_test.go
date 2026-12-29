@@ -64,7 +64,7 @@ func (f *finishFixture) recordTree(t *testing.T, tree string, exit int, kindFilt
 func (f *finishFixture) recordKinds(t *testing.T, tree string, exit int, kindFilter string, kinds ...check.KindRecord) {
 	t.Helper()
 	f.appendRecord(t, check.Record{
-		Run: "r", Time: "2026-01-02T03:04:05Z", Exit: exit, KindFilter: kindFilter, Branch: "ralph-loop/e-item-01", TreeID: tree,
+		Run: "r", Time: "2126-01-02T03:04:05Z", Exit: exit, KindFilter: kindFilter, Branch: "ralph-loop/e-item-01", TreeID: tree,
 		Kinds: kinds,
 	})
 }
@@ -263,7 +263,7 @@ func TestExecute_TicketsSet_FinishGuard(t *testing.T) {
 		if err == nil {
 			t.Fatal("want a refusal")
 		}
-		for _, want := range []string{"stale", "abcdef0", "2026-01-02T03:04:05Z", "rerun `gx check`"} {
+		for _, want := range []string{"stale", "abcdef0", "2126-01-02T03:04:05Z", "rerun `gx check`"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("err = %v, want it to contain %q", err, want)
 			}

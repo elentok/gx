@@ -149,6 +149,9 @@ func (Playwright) Plan(env []string, dir string, args []string) (Invocation, err
 // results (repeats and retries). An unreadable report yields nils.
 func (Playwright) ReadReport(path string) (durations map[string]int64, runs map[string]int) {
 	for _, sp := range readSpecs(path) {
+		if sp.runs == 0 {
+			continue // every result was skipped
+		}
 		if durations == nil {
 			durations, runs = map[string]int64{}, map[string]int{}
 		}
@@ -276,6 +279,7 @@ func readSpecs(path string) []reportSpec {
 			Line  int
 			Tests []struct {
 				Results []struct {
+					Status      string
 					Duration    float64
 					Attachments []struct{ Name, Path string }
 					Stdout      []reportChunk
@@ -297,8 +301,10 @@ func readSpecs(path string) []reportSpec {
 			r := reportSpec{file: sp.File, line: sp.Line, name: name, titles: parts, key: Unit{Location: sp.File, Name: name}.String()}
 			for _, t := range sp.Tests {
 				for _, res := range t.Results {
-					r.ms = max(r.ms, res.Duration)
-					r.runs++
+					if res.Status != "skipped" {
+						r.ms = max(r.ms, res.Duration)
+						r.runs++
+					}
 					r.output = append(r.output, chunkLines(res.Stdout)...)
 					r.output = append(r.output, chunkLines(res.Stderr)...)
 					for _, a := range res.Attachments {
