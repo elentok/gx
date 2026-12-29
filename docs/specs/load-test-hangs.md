@@ -292,6 +292,7 @@ Entry for story 15:
 - A Schedule shell action whose own command waits for a slot: the wait counts against its run limit.
 - A Daily run rerun of a whole package that failed with no named test: it runs outside the limit.
 - The cut-off label of a run that was killed before this change, when its log is read again.
+- Cleanup for a fixture that a lifetime test starts inside the run's process group. A hang kill there leaves its temp folder, and its web build runs until it ends.
 
 ## Further Notes
 
