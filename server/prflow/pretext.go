@@ -114,9 +114,10 @@ func StartPRText(epicPath string, job TextJob) (id string, started bool, err err
 }
 
 // ParseText reads a pr-text Resolution: a one-line `Title:` and a non-empty
-// `Body:` that runs to the end. The error is the reason it is not usable.
+// `Body:` that runs to the end, inside the fence `gx tickets section` puts round
+// it or bare. The error is the reason it is not usable.
 func ParseText(resolution string) (title, body string, err error) {
-	lines := strings.Split(resolution, "\n")
+	lines := strings.Split(schema.Unfence(resolution), "\n")
 	bodyAt := -1
 	for i, line := range lines {
 		switch {

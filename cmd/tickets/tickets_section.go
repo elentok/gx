@@ -47,6 +47,14 @@ func runTicketsSection(d Deps, path, heading, content string, opts sectionOption
 			}
 		}
 		updated := setSection(*body, heading, content)
+		// A PR body has its own "## " headings, which would end the section.
+		if t.Type == schema.TypePRText && heading == "Resolution" && !opts.Clear {
+			text := content
+			if old := schema.Unfence(schema.Section(*body, heading)); opts.Append && old != "" {
+				text = old + "\n\n" + strings.Trim(content, "\n")
+			}
+			updated = schema.SetSection(*body, heading, schema.Fence(text))
+		}
 		if t.Type == schema.TypeVerify && heading == schema.TableHeading {
 			if verr = checkTableRows(schema.Section(*body, heading), schema.Section(updated, heading)); verr != nil {
 				return

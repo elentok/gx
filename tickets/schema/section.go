@@ -26,6 +26,39 @@ func fenceRun(line string) (char byte, n int, hasInfo bool) {
 	return s[0], n, rest != ""
 }
 
+// Fence wraps content in a backtick fence longer than any inside it, so that no
+// line of it counts as a heading.
+func Fence(content string) string {
+	content = strings.Trim(content, "\n")
+	width := 3
+	for line := range strings.SplitSeq(content, "\n") {
+		if c, n, _ := fenceRun(line); c == '`' && n >= width {
+			width = n + 1
+		}
+	}
+	fence := strings.Repeat("`", width)
+	return fence + "\n" + content + "\n" + fence
+}
+
+// Unfence returns the content of a text that is one whole code fence, and any
+// other text unchanged.
+func Unfence(text string) string {
+	lines := strings.Split(text, "\n")
+	char, width, _ := fenceRun(lines[0])
+	if width == 0 {
+		return text
+	}
+	for i := 1; i < len(lines); i++ {
+		if c, n, info := fenceRun(lines[i]); c == char && n >= width && !info {
+			if i == len(lines)-1 {
+				return strings.Join(lines[1:i], "\n")
+			}
+			break
+		}
+	}
+	return text
+}
+
 // bodyLinesOutsideFences reports, for each line, whether it is plain body text:
 // neither a fence marker nor inside a fence. A fence closes on a line of the
 // same character, at least as long as the opener, with no info string
