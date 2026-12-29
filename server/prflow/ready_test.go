@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/git/pr"
 	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/testutil/ghfake"
@@ -93,6 +94,40 @@ func TestReady_OlderHeadFailureIsIgnored(t *testing.T) {
 	f.Tick(t)
 	if n := readyCalls(f); n != 1 {
 		t.Fatalf("pr ready calls = %d, want 1", n)
+	}
+}
+
+// The rollup stays PENDING on the optional check while the required one
+// finishes, so the detail must still be refreshed.
+func TestReady_OptionalChecksNeitherBlockNorFail(t *testing.T) {
+	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
+	openPR(f)
+	optional := ghfake.Check{Name: "extra", Status: "IN_PROGRESS", JobID: 2, RunID: 2, WorkflowID: 2}
+	required := ghfake.Check{Name: "build", Status: "IN_PROGRESS", JobID: 1, RunID: 1, WorkflowID: 1, Required: true}
+	setChecks(f, "sha1", required, optional)
+	f.StampPR(t, 5, prURL)
+	f.Tick(t)
+	if n := readyCalls(f); n != 0 {
+		t.Fatalf("pr ready calls = %d with the required check running, want 0", n)
+	}
+	required.Status, required.Conclusion = "COMPLETED", "SUCCESS"
+	setChecks(f, "sha1", required, optional)
+	f.Tick(t)
+	if n := readyCalls(f); n != 1 {
+		t.Fatalf("pr ready calls = %d with only an optional check running, want 1", n)
+	}
+
+	setChecks(f, "sha1", required, done("extra", "FAILURE", 2))
+	f.Tick(t)
+	v, _ := f.H.Server.PR.Watcher().View("proj", "epic-a")
+	if v.CI != pr.ChecksGreen || v.Checks != (pr.CheckCounts{Green: 1}) || len(v.FailedChecks) != 0 || len(v.HeadChecks) != 2 {
+		t.Fatalf("view = %+v, want green on the required check alone, with both on the head", v)
+	}
+	if got := ciFixTickets(f); len(got) != 0 {
+		t.Fatalf("ci-fix tickets = %d for an optional failure, want none", len(got))
+	}
+	if calls := f.GH.CallsMatching("run rerun"); len(calls) != 0 {
+		t.Fatalf("optional failure was rerun: %v", calls)
 	}
 }
 

@@ -212,16 +212,22 @@ func TestWatchQuery(t *testing.T) {
 func TestPRChecks_FeedsClassifier(t *testing.T) {
 	t.Parallel()
 	const body = `{"data":{"repository":{"pullRequest":{"commits":{"nodes":[{"commit":{"oid":"abc","statusCheckRollup":{"contexts":{"nodes":[
-		{"__typename":"CheckRun","databaseId":11,"name":"build","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://x/runs/22/job/11","checkSuite":{"workflowRun":{"databaseId":22,"workflow":{"databaseId":33}}}},
+		{"__typename":"CheckRun","databaseId":11,"name":"build","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://x/runs/22/job/11","isRequired":true,"checkSuite":{"workflowRun":{"databaseId":22,"workflow":{"databaseId":33}}}},
 		{"__typename":"CheckRun","databaseId":12,"name":"lint","status":"IN_PROGRESS","conclusion":null,"detailsUrl":"d","checkSuite":{"workflowRun":null}},
-		{"__typename":"StatusContext","context":"ci/legacy","state":"PENDING","targetUrl":"t"}]}}}}]}}}}}`
-	r, _ := fakeGH(t, t.TempDir(), body, "", 0)
+		{"__typename":"StatusContext","context":"ci/legacy","state":"PENDING","targetUrl":"t","isRequired":true}]}}}}]}}}}}`
+	r, log := fakeGH(t, t.TempDir(), body, "", 0)
 	sha, checks, err := r.PRChecks("o/r", 9)
 	if err != nil || sha != "abc" || len(checks) != 3 {
 		t.Fatalf("sha=%q checks=%+v err=%v", sha, checks, err)
 	}
 	if c := checks[0]; c.JobID != "11" || c.RunID != "22" || c.WorkflowID != "33" || c.URL != "https://x/runs/22/job/11" {
 		t.Fatalf("build: %+v", c)
+	}
+	if !checks[0].Required || checks[1].Required || !checks[2].Required {
+		t.Fatalf("required flags: %+v", checks)
+	}
+	if n := strings.Count(readLog(t, log), "isRequired(pullRequestNumber:$p)"); n != 2 {
+		t.Fatalf("query asks isRequired %d times, want on CheckRun and StatusContext", n)
 	}
 	s := pr.Summarize(sha, checks)
 	if s.Result != pr.ChecksFailed || len(s.Failed) != 1 || s.Failed[0].Name != "build" {

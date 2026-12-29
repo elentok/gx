@@ -350,13 +350,15 @@ func (w *Watcher) pollProject(project string, ts []Target) error {
 }
 
 // nextView folds a poll into the epic's view. The per-check detail call runs
-// only when the head or the rollup moved, or the rollup is failing.
+// only when the head or the rollup moved, or the rollup is failing or
+// unfinished: it covers optional checks too, so the required ones can change
+// while it stays put.
 func (w *Watcher) nextView(r pr.Runner, repo string, t Target, st pr.WatchState) (View, error) {
 	w.mu.Lock()
 	v := w.views[epicKey{t.Project, t.Epic}]
 	w.mu.Unlock()
-	failing := st.Rollup == "FAILURE" || st.Rollup == "ERROR"
-	detail := v.Number == 0 || v.HeadSHA != st.HeadSHA || v.Rollup != st.Rollup || failing
+	unsettled := slices.Contains([]string{"FAILURE", "ERROR", "PENDING", "EXPECTED"}, st.Rollup)
+	detail := v.Number == 0 || v.HeadSHA != st.HeadSHA || v.Rollup != st.Rollup || unsettled
 	next := View{Number: t.Number, URL: t.URL, State: st.State, Draft: st.IsDraft, HeadSHA: st.HeadSHA, MergeCommit: st.MergeCommit,
 		Rollup: st.Rollup, Mergeable: st.Mergeable, Checks: v.Checks, CI: v.CI, FailedChecks: v.FailedChecks,
 		HeadChecks: v.HeadChecks}

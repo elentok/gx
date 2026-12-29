@@ -250,14 +250,16 @@ func (s *State) checksResponse(number string) string {
 
 func (c Check) node() map[string]any {
 	if c.StatusState != "" {
-		return map[string]any{"__typename": "StatusContext", "context": c.Name, "state": c.StatusState, "targetUrl": c.DetailsURL}
+		return map[string]any{"__typename": "StatusContext", "context": c.Name, "state": c.StatusState, "targetUrl": c.DetailsURL,
+			"isRequired": c.Required}
 	}
 	var run any
 	if c.RunID != 0 {
 		run = map[string]any{"databaseId": c.RunID, "workflow": map[string]any{"databaseId": c.WorkflowID}}
 	}
 	return map[string]any{"__typename": "CheckRun", "databaseId": c.JobID, "name": c.Name, "status": c.Status,
-		"conclusion": c.Conclusion, "detailsUrl": c.DetailsURL, "checkSuite": map[string]any{"workflowRun": run}}
+		"conclusion": c.Conclusion, "detailsUrl": c.DetailsURL, "checkSuite": map[string]any{"workflowRun": run},
+		"isRequired": c.Required}
 }
 
 // flagValue is the argument after flag, or "" when flag is absent. The `-F p=5`

@@ -1112,6 +1112,10 @@ complete, without the person pressing Create PR. The `pr` counterpart of auto-ff
 It waits for Create PR (or **Auto-PR**) the way an Awaiting merge epic waits for Merge. It is in
 Needs you. If the PR closes without merging, the epic returns here.
 
+**Required check** — a GitHub check the PR cannot merge without. gx reads only these to decide CI,
+to fix failures and to mark a draft ready; an optional check is ignored. When the head has no
+required check, every check counts.
+
 **ci-fix ticket** — a system-generated ticket (`type: ci-fix`) the server forks into a complete epic
 that has an open PR, one per failed CI run. It runs like a **Merge ticket**, in the epic's worktree
 on the epic branch: it fixes the failure, pushes and exits. Its Resolution lists Check, Cause,

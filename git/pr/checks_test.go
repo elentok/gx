@@ -9,6 +9,11 @@ func done(wf, name, sha, conclusion string) Check {
 	return Check{WorkflowID: wf, Name: name, HeadSHA: sha, Status: "COMPLETED", Conclusion: conclusion}
 }
 
+func required(c Check) Check {
+	c.Required = true
+	return c
+}
+
 func TestCountChecks(t *testing.T) {
 	checks := []Check{
 		done("1", "a", "head", "SUCCESS"), done("1", "b", "head", "FAILURE"),
@@ -49,6 +54,16 @@ func TestClassifyChecks(t *testing.T) {
 		{"rerun of same key replaces earlier", []Check{
 			done("1", "a", "head", "FAILURE"), done("1", "a", "head", "SUCCESS"),
 		}, ChecksGreen, nil},
+		{"optional failure and pending ignored", []Check{
+			required(done("1", "a", "head", "SUCCESS")), done("1", "b", "head", "FAILURE"),
+			{Name: "c", HeadSHA: "head", Status: "IN_PROGRESS"},
+		}, ChecksGreen, nil},
+		{"required failure fails", []Check{
+			required(done("1", "a", "head", "FAILURE")), done("1", "b", "head", "FAILURE"),
+		}, ChecksFailed, []CheckKey{{"1", "a"}}},
+		{"required on an older head only counts all", []Check{
+			required(done("1", "a", "old", "SUCCESS")), done("1", "b", "head", "FAILURE"),
+		}, ChecksFailed, []CheckKey{{"1", "b"}}},
 		{"status context keyed by context", []Check{done("", "ci/legacy", "head", "FAILURE")}, ChecksFailed, []CheckKey{{"", "ci/legacy"}}},
 	}
 	for _, c := range cases {

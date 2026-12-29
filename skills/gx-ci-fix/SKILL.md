@@ -24,7 +24,8 @@ See [gx-local-tracker.md](../gx-local-tracker.md) for the ticket and "Skill conv
    `gh run view <run> --log-failed` (or `gh run view --job <job> --log`). For a check with no
    workflow run, read the check name and its `targetUrl`/`detailsUrl` from the ticket and fetch what
    they point to. When nothing can be read, or a code change cannot address the failure (runner
-   outage, expired credentials, missing secrets), the outcome is `unfixable`.
+   outage, expired credentials, missing secrets), the outcome is `unfixable`. Fix only the check the
+   ticket names: the run's log can also show optional jobs, which gx ignores.
 3. **Run the failing check locally** with the repo's own commands, and see it fail before you change
    anything.
 4. **Load the person's rules.** After reading the failure, read each skill in the ticket's

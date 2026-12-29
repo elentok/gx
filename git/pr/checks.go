@@ -1,5 +1,7 @@
 package pr
 
+import "slices"
+
 // CheckKey identifies a check across reruns: a legacy status is keyed by its
 // context with a nil WorkflowID, as is any check with no workflow run.
 type CheckKey struct {
@@ -14,6 +16,8 @@ type Check struct {
 	HeadSHA    string
 	Status     string
 	Conclusion string
+	// Required is whether this PR cannot merge without the check.
+	Required bool
 
 	// Detail for the fix agent; not part of the check's identity.
 	URL   string
@@ -76,12 +80,14 @@ func latestChecks(headSHA string, checks []Check) (order []CheckKey, latest map[
 // ChecksSummary is everything a poll derives from the checks of one head.
 type ChecksSummary struct {
 	Result ChecksResult
+	// Result, Failed, FailedChecks and Counts cover the required checks only,
+	// or every check when the head has no required one.
 	// Failed lists the keys of the failed checks.
 	Failed []CheckKey
 	// FailedChecks is the newest check of each failed key, with fix-agent detail.
 	FailedChecks []Check
 	Counts       CheckCounts
-	// Head is the newest check per key, in first-seen order.
+	// Head is the newest check per key, optional ones too, in first-seen order.
 	Head []Check
 }
 
@@ -92,12 +98,17 @@ func Summarize(headSHA string, checks []Check) ChecksSummary {
 	order, latest := latestChecks(headSHA, checks)
 	s := ChecksSummary{Head: make([]Check, 0, len(order))}
 	for _, k := range order {
-		c := latest[k]
-		s.Head = append(s.Head, c)
+		s.Head = append(s.Head, latest[k])
+	}
+	anyRequired := slices.ContainsFunc(s.Head, func(c Check) bool { return c.Required })
+	for _, c := range s.Head {
+		if anyRequired && !c.Required {
+			continue
+		}
 		switch classifyCheck(c.Status, c.Conclusion) {
 		case outcomeFailed:
 			s.Counts.Failed++
-			s.Failed = append(s.Failed, k)
+			s.Failed = append(s.Failed, c.Key())
 			s.FailedChecks = append(s.FailedChecks, c)
 		case outcomePending:
 			s.Counts.Pending++

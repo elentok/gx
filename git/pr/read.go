@@ -179,9 +179,9 @@ const maxPRChecksPages = 10
 const prChecksQuery = `query($o:String!,$n:String!,$p:Int!,$c:String){
   repository(owner:$o,name:$n){ pullRequest(number:$p){ commits(last:1){ nodes{ commit{ oid
     statusCheckRollup{ contexts(first:100,after:$c){ pageInfo{ hasNextPage endCursor } nodes{ __typename
-      ... on CheckRun{ databaseId name status conclusion detailsUrl
+      ... on CheckRun{ databaseId name status conclusion detailsUrl isRequired(pullRequestNumber:$p)
         checkSuite{ workflowRun{ databaseId workflow{ databaseId } } } }
-      ... on StatusContext{ context state targetUrl } } } } } } } } }
+      ... on StatusContext{ context state targetUrl isRequired(pullRequestNumber:$p) } } } } } } } } }
 }`
 
 // PRChecks fetches the per-check detail of a PR's current head, for the
@@ -280,12 +280,13 @@ type checkContextNode struct {
 	Context   string `json:"context"`
 	State     string `json:"state"`
 	TargetURL string `json:"targetUrl"`
+	Required  bool   `json:"isRequired"`
 }
 
 func (n checkContextNode) toCheck(headSHA string) Check {
 	if n.Typename != "CheckRun" {
 		// A legacy status has no status/conclusion pair: map it onto one.
-		c := Check{Name: n.Context, HeadSHA: headSHA, URL: n.TargetURL, Status: "COMPLETED"}
+		c := Check{Name: n.Context, HeadSHA: headSHA, URL: n.TargetURL, Status: "COMPLETED", Required: n.Required}
 		switch n.State {
 		case "SUCCESS":
 			c.Conclusion = "SUCCESS"
@@ -298,7 +299,7 @@ func (n checkContextNode) toCheck(headSHA string) Check {
 	}
 	c := Check{
 		Name: n.Name, HeadSHA: headSHA, Status: n.Status, Conclusion: n.Conclusion,
-		URL: n.DetailsURL, JobID: strconv.FormatInt(n.DatabaseID, 10),
+		URL: n.DetailsURL, JobID: strconv.FormatInt(n.DatabaseID, 10), Required: n.Required,
 	}
 	if wr := n.CheckSuite.WorkflowRun; wr != nil {
 		c.RunID = strconv.FormatInt(wr.DatabaseID, 10)

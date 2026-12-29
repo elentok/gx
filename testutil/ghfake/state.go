@@ -58,6 +58,7 @@ type Check struct {
 	WorkflowID  int64  `json:"workflowId"`
 	DetailsURL  string `json:"detailsUrl"`
 	StatusState string `json:"statusState"`
+	Required    bool   `json:"required"`
 }
 
 // Result is a check's status and conclusion after a rerun.

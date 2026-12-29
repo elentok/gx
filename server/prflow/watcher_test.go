@@ -87,6 +87,7 @@ func TestWatcher_PollsAnEpicWithAPRNumber(t *testing.T) {
 func TestWatcher_OneWatchQueryPerPoll(t *testing.T) {
 	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
 	openPR(f)
+	setChecks(f, "sha1", done("build", "SUCCESS", 1))
 	f.StampPR(t, 5, prURL)
 	f.Tick(t)
 	// A second pass with nothing changed asks the cheap query again but not the per-check detail.
