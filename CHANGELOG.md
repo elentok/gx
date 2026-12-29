@@ -1,15 +1,40 @@
 # Changelog
 
-## Unreleased
+## v0.64.3 - 2026-12-29
+
+### Breaking
+
+- A changed-file or `--since` `gx check` now skips tests when lint fails, and tickets cannot finish on that run; `--tests-on-red-guards` runs them anyway.
+- `gx tickets ask` now accepts `difference:` or `unit:` only on `yes-no` questions, or `options` questions with an `approve` option (`fork: chain` is exempt).
+- `gx tickets verify-plan` now refuses plans that leave a spec's Mock states line without a story.
+- `gx tickets mock check` now fails when two shown parts share a `data-mock-part` name; give each part its own name.
+- `gx tickets verify-parts` now refuses duplicate draft slugs and corrupt Design draft manifests.
+- Ticket hand-in now refuses Go test runs over a `/...` tree with more than 20 test folders.
+- `gx agents link-worktree` now refuses a worktree subfolder; use the worktree root.
+- Epic detail JSON no longer includes `rebase` or `old_base_tickets`; update scripts that read them.
+
+### Features
+
+- A new Stats → Checks page shows run times, run counts and failed tests for your checks, and you can pin its cards.
+- A new "Tickets per Ready epic" setting (default 40) caps each batch of follow-ups, and gx opens another epic when one is full.
 
 ### Changes
 
-- A changed-file or `--since` `gx check` now skips the tests when lint fails, and a ticket cannot finish on such a run; `--tests-on-red-guards` runs them anyway.
-- The spec writer now checks layout, spacing and focus choices against the mock and asks you when the mock cannot show them.
+- Claude implement tickets and their subagents now use the 5-minute prompt cache, which lowers cost.
+- Related follow-ups, including those in neighbouring folders, can now share a ticket, even across waiting Ready epics.
+- gx now uses less CPU and memory and logs fewer repeated warnings.
+- The spec writer now checks layout, spacing and focus choices against the mock, and asks you when the mock cannot show them.
+- Check records are now kept for 90 days instead of 30.
 
 ### Fixes
 
+- Only required pull request checks now decide CI state, so an optional failure no longer shows "CI failed" or starts a fix.
+- A pull request description with `##` headings is no longer read as empty, which cancelled the PR text.
+- A dirty feature worktree now delays the merge instead of starting a pointless conflict agent.
+- A stuck branch push no longer blocks stopping or restarting the server.
+- Claude Code's folder trust dialog is recognised again.
 - `gx tickets section --help` now shows that flags go before the address.
+- Plus smaller fixes to the web UI, mocks, the queue, pull requests, test reports and `gx` commands.
 
 ## v0.64.2 - 2026-12-29
 
