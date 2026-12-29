@@ -265,7 +265,10 @@ func mapCompletedBy(root, name, kind string) (mapPath string, entry *designslice
 	}
 	design := tickets.LoadEpicTicketMD(mapPath)
 	design.Name = mapName // the loader leaves Name to its caller
-	planned, _ := designslices.ReadPlanned(mapPath)
+	planned, err := designslices.ReadPlanned(mapPath)
+	if err != nil {
+		return "", nil, err
+	}
 	first := designslices.Of(mapName, design.Branch(), design.Slices, planned)[0]
 	if first.Epic != name {
 		return "", nil, nil

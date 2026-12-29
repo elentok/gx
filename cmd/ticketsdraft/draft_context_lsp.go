@@ -88,7 +88,22 @@ type lspClient struct {
 	opened map[string]bool
 	root   string
 	once   sync.Once
+	// stderr is what the server said about itself; read it only after Close.
+	stderr headBuffer
 }
+
+// headBuffer keeps the first bytes written to it and drops the rest.
+type headBuffer struct{ b []byte }
+
+func (h *headBuffer) Write(p []byte) (int, error) {
+	h.b = append(h.b, p[:min(len(p), 4096-len(h.b))]...)
+	return len(p), nil
+}
+
+// lspAnswerError is an error the server answered with: it is alive.
+type lspAnswerError string
+
+func (e lspAnswerError) Error() string { return string(e) }
 
 // lspMessage is one JSON-RPC message from the server.
 type lspMessage struct {
@@ -100,7 +115,8 @@ type lspMessage struct {
 	} `json:"error,omitempty"`
 }
 
-// startLSP starts `bin args...` in dir and does the handshake.
+// startLSP starts `bin args...` in dir and does the handshake. When the
+// handshake fails it returns the closed client with the error, for its stderr.
 func startLSP(ctx context.Context, bin string, args []string, dir string, env []string) (*lspClient, error) {
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = dir
@@ -113,21 +129,24 @@ func startLSP(ctx context.Context, bin string, args []string, dir string, env []
 	if err != nil {
 		return nil, err
 	}
+	c := &lspClient{cmd: cmd, in: in, msgs: make(chan lspMessage), done: make(chan struct{}), opened: map[string]bool{}, root: dir}
+	cmd.Stderr = &c.stderr
+	// gopls leaves a telemetry child holding stderr; Wait must not wait for it.
+	cmd.WaitDelay = time.Second
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	c := &lspClient{cmd: cmd, in: in, msgs: make(chan lspMessage), done: make(chan struct{}), opened: map[string]bool{}, root: dir}
 	go c.read(bufio.NewReader(out))
 	_, err = c.request(ctx, "initialize", map[string]any{
 		"processId": nil, "rootUri": fileURI(dir), "capabilities": map[string]any{},
 	})
 	if err != nil {
 		c.Close()
-		return nil, err
+		return c, err
 	}
 	if err := c.send(map[string]any{"jsonrpc": "2.0", "method": "initialized", "params": map[string]any{}}); err != nil {
 		c.Close()
-		return nil, err
+		return c, err
 	}
 	return c, nil
 }
@@ -200,12 +219,20 @@ func (c *lspClient) request(ctx context.Context, method string, params any) (jso
 				_ = c.send(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": nil})
 			case m.Method == "" && bytes.Equal(bytes.TrimSpace(m.ID), []byte(strconv.Itoa(id))):
 				if m.Error != nil {
-					return nil, errors.New(m.Error.Message)
+					return nil, lspAnswerError(m.Error.Message)
 				}
 				return m.Result, nil
 			}
 		}
 	}
+}
+
+// shutdown asks the server to end, then closes it.
+func (c *lspClient) shutdown(ctx context.Context) {
+	if _, err := c.request(ctx, "shutdown", nil); err == nil {
+		_ = c.send(map[string]any{"jsonrpc": "2.0", "method": "exit"})
+	}
+	c.Close()
 }
 
 // Close kills the server. It is safe to call twice.
@@ -226,19 +253,55 @@ func fileURI(path string) string {
 type lspLocation struct {
 	URI   string `json:"uri"`
 	Range struct {
-		Start struct {
-			Line int `json:"line"`
-		} `json:"start"`
+		Start lspPosition `json:"start"`
+		End   lspPosition `json:"end"`
 	} `json:"range"`
 }
 
-// references opens file (a path relative to the server's root) as language
-// lang and asks for the references of the symbol at the 1-based line and
-// column, without its declaration. It returns absolute-path:line text, each
-// line once.
+// lspPosition is 0-based; Character counts UTF-16 units.
+type lspPosition struct {
+	Line      int `json:"line"`
+	Character int `json:"character"`
+}
+
+// path is the file of the location, or "" when its URI does not parse.
+func (l lspLocation) path() string {
+	u, err := url.Parse(l.URI)
+	if err != nil {
+		return ""
+	}
+	return filepath.FromSlash(u.Path)
+}
+
+// references is locations as absolute-path:line text, each line once.
 func (c *lspClient) references(ctx context.Context, file, lang, text string, line, col int) ([]string, error) {
-	uri := fileURI(filepath.Join(c.root, file))
-	if !c.opened[uri] {
+	locs, err := c.locations(ctx, file, lang, text, line, col)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, l := range locs {
+		path := l.path()
+		if path == "" {
+			continue
+		}
+		// pyrefly answers once per use, so a line with two uses comes twice.
+		if ref := fmt.Sprintf("%s:%d", path, l.Range.Start.Line+1); !slices.Contains(out, ref) {
+			out = append(out, ref)
+		}
+	}
+	return out, nil
+}
+
+// locations opens file (absolute, or relative to the server's root) as language
+// lang and asks for the references of the symbol at the 1-based line and
+// column, without its declaration. An empty text opens nothing.
+func (c *lspClient) locations(ctx context.Context, file, lang, text string, line, col int) ([]lspLocation, error) {
+	if !filepath.IsAbs(file) {
+		file = filepath.Join(c.root, file)
+	}
+	uri := fileURI(file)
+	if text != "" && !c.opened[uri] {
 		c.opened[uri] = true
 		err := c.send(map[string]any{"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": map[string]any{
 			"textDocument": map[string]any{"uri": uri, "languageId": lang, "version": 1, "text": text},
@@ -259,18 +322,7 @@ func (c *lspClient) references(ctx context.Context, file, lang, text string, lin
 	if err := json.Unmarshal(raw, &locs); err != nil {
 		return nil, err
 	}
-	var out []string
-	for _, l := range locs {
-		u, err := url.Parse(l.URI)
-		if err != nil {
-			continue
-		}
-		// pyrefly answers once per use, so a line with two uses comes twice.
-		if ref := fmt.Sprintf("%s:%d", filepath.FromSlash(u.Path), l.Range.Start.Line+1); !slices.Contains(out, ref) {
-			out = append(out, ref)
-		}
-	}
-	return out, nil
+	return locs, nil
 }
 
 // lspLang is what the servers of one language need.

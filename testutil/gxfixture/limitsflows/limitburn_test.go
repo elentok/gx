@@ -17,7 +17,7 @@ import (
 	"github.com/elentok/gx/server/wire/statspage"
 )
 
-// Large: a seeded shape could load differently in the live server, which only a started fixture shows.
+// Large: the server could drop or misread a seeded shape's weekly limit; the seed tests never load it through a server.
 // The per-shape numbers are asserted on the seed in limitseed's TestShapes_SeedTheHistory.
 func TestLimitBurnFixture_ServerLoadsSeededShape(t *testing.T) {
 	r := startWith(t, "limit-burn", nil, "--shape", "menu")
@@ -162,7 +162,7 @@ func todaysTokens(t *testing.T, socket string) map[string]float64 {
 	return out
 }
 
-// Large: the live shape could seed limits the running server shows differently, which only a started fixture shows.
+// Large: the live poll could miss or double-count usage appended to a group's transcript; only a running server polls.
 func TestLimitBurnFixtureLive(t *testing.T) {
 	r := startWith(t, "limit-burn", nil, "--shape", "live")
 	defer r.Stop(t)

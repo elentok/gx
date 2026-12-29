@@ -1,6 +1,8 @@
 package readyepic_test
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -15,6 +17,44 @@ func whereToLook(files ...string) string {
 		body += "- `" + f + "`\n"
 	}
 	return body
+}
+
+func TestOldersFollowsAChangedTicket(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "01.md")
+	save := func(file string) {
+		raw := "---\nid: \"01\"\ntype: implement\nstatus: open\nfiles:\n    - " + file + "\n---\n"
+		if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tk := tickets.Ticket{
+		Identifier: "01", Type: "implement", Status: "open", File: path,
+		OriginalAddress: schema.OriginalAddresses{"proj:follow-ups/01"},
+	}
+	blocks := func(file string) bool {
+		epic := tickets.Epic{Name: "ready-follow-ups", ReadyFollowUps: true, Tickets: []tickets.Ticket{tk}}
+		n := readyepic.Newer{Epic: "ready-follow-ups-2", Created: time.Now(), Files: []string{file}}
+		return len(readyepic.Olders("proj", []tickets.Epic{epic}, false, n)) == 1
+	}
+
+	save("pkg/a.go")
+	for range 2 {
+		if !blocks("pkg/a.go") {
+			t.Fatal("a saved file does not block on every call")
+		}
+	}
+
+	save("pkg/longer.go")
+	if blocks("pkg/a.go") || !blocks("pkg/longer.go") {
+		t.Error("Olders does not follow the rewritten ticket file")
+	}
+
+	// A caller may hold a body that is older or newer than the file.
+	tk.Body = whereToLook("pkg/body.go")
+	if !blocks("pkg/body.go") {
+		t.Error("Olders does not follow the changed body")
+	}
 }
 
 func TestOlders(t *testing.T) {

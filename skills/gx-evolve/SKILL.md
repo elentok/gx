@@ -59,6 +59,7 @@ epic's `code-review` ticket.
   session used and does not hold their full text. Put the question text in the reader's prompt, with:
   "Report this Huh? question with the names of the skills the session used." The follow-up carries the
   question, the skill names and the session id. Store no gx version.
+  A ticket row lists the sessions its rounds and Huh? answers were counted from.
   `spec-round-cap` fires on the `spec-round-` row that reached gx-design's 2-round cap (the
   2nd in ticket order) and on later ones. The 1st round is not flagged. A `spec-round-` ticket records no session, so its
   row's session is inferred from the round's time: the conversation record that asked the latest
@@ -272,8 +273,8 @@ Read the consultant file. Hand over the approved findings by level, in this orde
 A nit is never filed as a new follow-up. Hand each finding to the
 [gx-follow-up](../gx-follow-up/SKILL.md) skill, **unattended**, with:
 
-- the finding, its evidence and suggested fix; Source names this epic, the ticket addresses, the
-  session ids and `gx-evolve`;
+- the finding, its evidence and suggested fix, with the date of each failure it cites; Source names
+  this epic, the ticket addresses, the session ids and `gx-evolve`;
 - the consultant's target as the target project, and its `category`;
 - `match: <addr>`, only when the consultant named an address. For its `match: none`, pass no match,
   so that the skill runs its own search and catches a duplicate the candidates missed.

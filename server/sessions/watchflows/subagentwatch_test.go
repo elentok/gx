@@ -305,7 +305,7 @@ func TestSessionChatChanged_RunningSubagentWatchEndsWhenItsCallEnds(t *testing.T
 	}
 }
 
-// Large: a watch ending with its call before any file exists needs the real transcript poll and a late-created file.
+// Large: a watch with no file yet could outlive its call and report a late file; only the real transcript poll on a real clock shows it.
 func TestSessionChatChanged_StartingSubagentWatchEndsWhenItsCallEndsWithNoFile(t *testing.T) {
 	t.Parallel()
 	f := startSubWatch(t, false, claudeCall)

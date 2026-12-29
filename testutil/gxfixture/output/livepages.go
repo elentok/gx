@@ -18,15 +18,12 @@ func LivePages(ctx context.Context, cl *apiclient.Client, webURL string) (map[st
 	if err != nil {
 		return nil, fmt.Errorf("pages: sessions: %w", err)
 	}
-	var design, chat, sessions []string
+	var design, chat []string
 	for _, d := range snap.DesignDrafts {
 		design = append(design, d.ID)
 	}
 	for _, d := range snap.ChatDrafts {
 		chat = append(chat, d.ID)
 	}
-	for _, si := range list {
-		sessions = append(sessions, si.ID)
-	}
-	return BuildPages(webURL, design, chat, sessions), nil
+	return BuildPages(webURL, design, chat, list), nil
 }

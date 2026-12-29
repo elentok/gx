@@ -87,7 +87,7 @@ func TestMigratePending_RealServerMigratesTheOldShapeTicketWithNoFlag(t *testing
 	}
 }
 
-// Large: a held migration must stay migrating until the file goes; only a running server shows the state.
+// Large: the server could finish migrating, or run tickets, while the hold file still exists; only a running server shows it.
 func TestMigrateHeld_StaysMigratingUntilTheHoldFileIsRemoved(t *testing.T) {
 	t.Parallel()
 	r := start(t, "migrate-held")
@@ -106,7 +106,7 @@ func TestMigrateHeld_StaysMigratingUntilTheHoldFileIsRemoved(t *testing.T) {
 	waitUntil(t, "the ready ticket to leave open", func() bool { return r.TicketStatus(t, "demo:ready-epic/01") != "open" })
 }
 
-// Large: a broken migration must keep its saved failure while the demo runs; only a running server shows both.
+// Large: one broken project could stop the demo's migration or queue, or lose its failure; only a running server shows both.
 func TestMigrateBroken_BrokenKeepsASavedFailureAndDemoRuns(t *testing.T) {
 	t.Parallel()
 	r := start(t, "migrate-broken")

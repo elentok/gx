@@ -5,7 +5,8 @@ import "time"
 // EventWorkspacesChanged announces that a workspace, a membership or a hold mark changed.
 const EventWorkspacesChanged = "workspaces-changed"
 
-// EventProjectsChanged announces that a project was added, removed or pointed at another repo.
+// EventProjectsChanged announces that a project was added, removed or pointed
+// at another repo, or that its check config was saved.
 const EventProjectsChanged = "projects-changed"
 
 // EventDesignDraftsChanged announces that a Design draft row was created, changed or deleted. The address is "".

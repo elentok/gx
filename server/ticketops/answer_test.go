@@ -171,7 +171,8 @@ func TestAnswer_BudgetRefusalLogsAndPromptsNothing(t *testing.T) {
 
 // A finish that arrived after a zero-commit pause is adopted by the answer
 // verb, as it is by resume: the reply is not delivered.
-// Large: a unit test cannot see the answer verb racing a real zero-commit pause, where a finish that lands late must be adopted instead of delivered.
+// Large: the answer verb could deliver a reply to work that already finished late; only the state a zero-commit pause really
+// leaves (ticket, worktree, commits) shows the adoption.
 func TestAnswer_LateFinishIsAdoptedAndWritesNoAnswer(t *testing.T) {
 	t.Parallel()
 	p := pauseZeroCommit(t, false)

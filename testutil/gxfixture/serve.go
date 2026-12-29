@@ -25,6 +25,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/coreseed"
 	"github.com/elentok/gx/testutil/gxfixture/draftseed"
 	"github.com/elentok/gx/testutil/gxfixture/fixturectl"
+	"github.com/elentok/gx/testutil/gxfixture/lifetime"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/serverenv"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
@@ -480,17 +481,24 @@ func printOutput(o opts, res output.Output) error {
 func (f *fixture) waitForEnd(ctx context.Context, sc scenario, exited <-chan error) error {
 	select {
 	case <-ctx.Done():
-		return nil
 	case err := <-exited:
 		// A migrate scenario's flow kills and starts the server itself (migrate.go);
 		// a cache-gate flow stops it to run gx brief go-clean-cache without one.
 		if sc.Restart == nil && !sc.Migrate && !sc.ServerControl && !sc.FakeGo && !sc.ServerStops {
-			return fmt.Errorf("server exited: %v\n%s", err, f.serverOutput())
+			why := fmt.Sprint(err)
+			// Status 0 does not tell a restart from a stop.
+			if err == nil {
+				why = "by itself with status 0, as on a restart or a stop, but the scenario declares neither:" +
+					" set Restart (a restart spec with StartsUp: true brings the server back) for a restart," +
+					" or ServerStops or ServerControl for a flow that stops and starts the server itself"
+			}
+			return fmt.Errorf("server exited: %s\n%s", why, f.serverOutput())
 		}
 		f.restarted = true
 		<-ctx.Done()
-		return nil
 	}
+	fmt.Fprintln(os.Stderr, "gxfixture: stopping:", lifetime.EndReason("", context.Cause(ctx), lifetime.TTL))
+	return nil
 }
 
 // runShutdown joins the shutdown error onto err.

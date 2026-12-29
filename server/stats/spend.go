@@ -113,7 +113,7 @@ func pickWindow(cur limits.SpendLimit, step *int64, past []limits.SpendLimit) (w
 // limit shows the named past window instead of its current one.
 func (s *Stats) buildSpend(v *spendView, stepValues []string, now time.Time) (out statsspend.Spend, err error) {
 	out = statsspend.Spend{Windows: []statsspend.Window{}, Lines: []statsspend.Line{}, Coverage: []statsspend.DayCoverage{}, Groups: []string{}}
-	v.fill(&out)
+	v.meta(&out)
 	steps, err := parseSteps(stepValues)
 	if err != nil {
 		return out, err
@@ -169,7 +169,7 @@ func (s *Stats) buildSpend(v *spendView, stepValues []string, now time.Time) (ou
 			}
 			win := statsspend.Window{
 				PreviousStart: previous, NextStart: next, NoReading: l.NoReading,
-				Harness: h.Name, LimitID: l.ID, Start: l.Start, End: l.End, Open: l.Open, Percent: l.Percent,
+				Harness: h.Name, HarnessKey: h.Key, LimitID: l.ID, Start: l.Start, End: l.End, Open: l.Open, Percent: l.Percent,
 				Bars: []statsspend.Bar{}, Segments: []statsspend.Segment{}, Outages: []statsspend.Outage{}, ResetEarly: []time.Time{},
 				GapMark: l.GapMark, ShowDollars: l.ShowDollars, Dollars: l.Dollars,
 				// Set for a closed window too: the page names its card by the bar size.
@@ -192,12 +192,14 @@ func (s *Stats) buildSpend(v *spendView, stepValues []string, now time.Time) (ou
 					first = l.Start
 				}
 			}
+			markSpikes(&win)
 			out.Windows = append(out.Windows, win)
 		}
 	}
 	v.fill(&out)
 
-	cov, err := spendcollect.Coverage(st, first.Format(time.DateOnly), now.Format(time.DateOnly))
+	// A gateway window starts in UTC; coverage is listed per local day.
+	cov, err := spendcollect.Coverage(st, first.In(now.Location()).Format(time.DateOnly), now.Format(time.DateOnly))
 	if err != nil {
 		return out, err
 	}
@@ -262,7 +264,6 @@ func fillBars(win *statsspend.Window, unit time.Duration, now time.Time, harness
 	for b := first; b.Before(win.End); b = b.Add(unit) {
 		win.Bars = append(win.Bars, statsspend.Bar{At: b, Groups: map[string]float64{}, Partial: !now.Before(b) && now.Before(b.Add(unit))})
 	}
-	defer markSpikes(win)
 	for _, r := range spent {
 		key, keep := v.add(harness, r.Group, r.Step)
 		if !keep {

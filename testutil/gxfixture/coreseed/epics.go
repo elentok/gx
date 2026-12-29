@@ -87,27 +87,30 @@ func Archived(store, root string, archived []spec.ArchivedEpic) error {
 		}
 		for _, tk := range a.Tickets {
 			// Not WriteTicketFile: it would write a project.json into .archive.
+			var front string
 			if a.Full {
-				body := servertest.TicketFrontMatter(tk.ID, tk.Opts) + "# " + tk.Slug + "\n"
-				if err := os.WriteFile(filepath.Join(dir, "issues", tk.ID+"-"+tk.Slug+".md"), []byte(body), 0o644); err != nil {
-					return err
-				}
-				continue
+				front = servertest.TicketFrontMatter(tk.ID, tk.Opts)
+			} else {
+				front = thinFrontMatter(tk)
 			}
-			extra := ""
-			if tk.Opts.Unique != "" {
-				extra += "unique: " + tk.Opts.Unique + "\n"
-			}
-			if tk.Opts.OriginalAddress != "" {
-				extra += "original_address: " + tk.Opts.OriginalAddress + "\n"
-			}
-			body := "---\nid: \"" + tk.ID + "\"\nstatus: " + cmp.Or(tk.Opts.Status, "open") + "\ntype: implement\n" + extra + "---\n# " + tk.Slug + "\n"
+			body := front + "# " + tk.Slug + "\n"
 			if err := os.WriteFile(filepath.Join(dir, "issues", tk.ID+"-"+tk.Slug+".md"), []byte(body), 0o644); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+func thinFrontMatter(tk spec.Ticket) string {
+	extra := ""
+	if tk.Opts.Unique != "" {
+		extra += "unique: " + tk.Opts.Unique + "\n"
+	}
+	if tk.Opts.OriginalAddress != "" {
+		extra += "original_address: " + tk.Opts.OriginalAddress + "\n"
+	}
+	return "---\nid: \"" + tk.ID + "\"\nstatus: " + cmp.Or(tk.Opts.Status, "open") + "\ntype: implement\n" + extra + "---\n"
 }
 
 // WriteEpicMD writes an epic's ticket.md. meta is the frontmatter lines, and

@@ -52,6 +52,23 @@ func TestLabelIsTheLatestSave(t *testing.T) {
 	}
 }
 
+func TestTarget(t *testing.T) {
+	t.Parallel()
+	s := diffcomments.Open(t.TempDir())
+	key := diffcomments.ChatKey(proj, "7")
+	if _, err := s.Add(proj, "Chat 7", comment(key, "hi")); err != nil {
+		t.Fatal(err)
+	}
+	got, label, err := s.Target(proj, key)
+	if err != nil || label != "Chat 7" || len(got) != 1 || got[0].Text != "hi" {
+		t.Errorf("target = %v, %q, %v", got, label, err)
+	}
+	got, label, err = s.Target(proj, diffcomments.ChatKey(proj, "unknown"))
+	if err != nil || label != "" || got == nil || len(got) != 0 {
+		t.Errorf("unknown target = %#v, %q, %v", got, label, err)
+	}
+}
+
 func TestBlankRefused(t *testing.T) {
 	s := diffcomments.Open(t.TempDir())
 	key := diffcomments.DesignKey(proj, "d")

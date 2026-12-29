@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/recovery"
 	"github.com/elentok/gx/server"
+	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
@@ -89,12 +90,19 @@ func TestRecovery_InvestigatorRetryOnRemovedEpicIsRefused(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	// Paused, so the claim loop cannot start an agent between Add and Remove.
+	if _, err := h.Client.Queue.Pause(ctx); err != nil {
+		t.Fatal(err)
+	}
 	if res, err := h.Client.Queue.Add(ctx, "proj:epic-a/01", ""); err != nil || res.Refused {
 		t.Fatalf("add: %+v, %v", res, err)
 	}
 	if res, err := h.Client.Queue.Remove(ctx, "proj:epic-a"); err != nil || res.Refused {
 		t.Fatalf("remove: %+v, %v", res, err)
 	}
+	servertest.Await(t, func() bool {
+		return len(rigs.QueueAddresses(t, h)) == 0 && h.Server.Queue().Removed(queue.RootRef{Project: "proj", Epic: "epic-a"})
+	})
 	before := len(starts())
 
 	res := servertest.RetryAs(t, h, servertest.InvestigateAddr)

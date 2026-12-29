@@ -3,6 +3,7 @@ package catalog
 import (
 	"slices"
 
+	"github.com/elentok/gx/testutil/gxfixture/imageseed"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 )
 
@@ -13,7 +14,7 @@ func agentsImagesScenario() scenario {
 	sc.Sessions = slices.Clone(sc.Sessions)
 	for i := range sc.Sessions {
 		if i == 0 || sc.Sessions[i].Harness == "codex" {
-			sc.Sessions[i].Images = true
+			sc.Sessions[i].ImageSet = imageseed.ChatImages
 		}
 	}
 	return sc

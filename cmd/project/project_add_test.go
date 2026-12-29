@@ -58,10 +58,10 @@ func TestProjectAdd_RegistersAndListsAndRefuses(t *testing.T) {
 		desc, reason string
 		req          ops.AddProjectRequest
 	}{
-		{"scratch reserved", ops.AddRefusedReservedName, ops.AddProjectRequest{Path: notRepo, Name: "scratch", VCS: "none"}},
-		{"duplicate name", ops.AddRefusedNameTaken, ops.AddProjectRequest{Path: notRepo, Name: name, VCS: "none"}},
-		{"non-repo", ops.AddRefusedNotRepo, ops.AddProjectRequest{Path: notRepo}},
-		{"bad name", ops.AddRefusedBadName, ops.AddProjectRequest{Path: notRepo, Name: "a/b", VCS: "none"}},
+		{"scratch reserved", ops.ProjectRefusedReservedName, ops.AddProjectRequest{Path: notRepo, Name: "scratch", VCS: "none"}},
+		{"duplicate name", ops.ProjectRefusedNameTaken, ops.AddProjectRequest{Path: notRepo, Name: name, VCS: "none"}},
+		{"non-repo", ops.ProjectRefusedNotRepo, ops.AddProjectRequest{Path: notRepo}},
+		{"bad name", ops.ProjectRefusedBadName, ops.AddProjectRequest{Path: notRepo, Name: "a/b", VCS: "none"}},
 	} {
 		if _, err := add(tc.req); err == nil || !strings.Contains(err.Error(), tc.reason) {
 			t.Errorf("%s: err = %v, want reason %s", tc.desc, err, tc.reason)

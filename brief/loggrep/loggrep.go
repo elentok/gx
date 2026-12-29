@@ -24,30 +24,36 @@ const (
 // logLine is one plain-text line of a log. test is empty outside any test.
 type logLine struct{ test, text string }
 
+// Matcher returns the byte range of the first match in a line; from is negative
+// when there is none.
+type Matcher func(line string) (from, to int)
+
+// NewMatcher matches text literally, or with regex as an RE2 expression.
+func NewMatcher(text string, regex bool) (Matcher, error) {
+	if !regex {
+		return func(s string) (int, int) {
+			i := strings.Index(s, text)
+			return i, i + len(text)
+		}, nil
+	}
+	re, err := regexp.Compile(text)
+	if err != nil {
+		return nil, fmt.Errorf("invalid regular expression %q: %v", text, err)
+	}
+	return func(s string) (int, int) {
+		loc := re.FindStringIndex(s)
+		if loc == nil {
+			return -1, -1
+		}
+		return loc[0], loc[1]
+	}, nil
+}
+
 // Run prints the lines of a go test -json log, a vitest log or a `gx check`
-// test.log that contain text, each with its test name. logPath empty means the
-// log of the latest failed go-test run in the index. With regex, text is an RE2
-// expression instead of literal text. It exits 0 with matches, 1 with none and 2
-// when the log cannot be read or the expression is invalid.
-func Run(dataDir, logPath, text string, regex bool, w io.Writer) int {
-	// find returns the byte range of the first match in a line.
-	find := func(s string) (int, int) {
-		i := strings.Index(s, text)
-		return i, i + len(text)
-	}
-	if regex {
-		re, err := regexp.Compile(text)
-		if err != nil {
-			return brief.CantRun(w, fmt.Sprintf("invalid regular expression %q: %v", text, err))
-		}
-		find = func(s string) (int, int) {
-			loc := re.FindStringIndex(s)
-			if loc == nil {
-				return -1, -1
-			}
-			return loc[0], loc[1]
-		}
-	}
+// test.log that find matches, each with its test name. text is what was searched
+// for. logPath empty means the log of the latest failed go-test run in the
+// index. It exits 0 with matches, 1 with none and 2 when the log cannot be read.
+func Run(dataDir, logPath, text string, find Matcher, w io.Writer) int {
 	if logPath == "" {
 		last, _, err := brief.LastIndexEntry(dataDir, func(e brief.IndexEntry) bool {
 			return e.Exit != 0 && e.Tool == (brief.GoTest{}).Name()

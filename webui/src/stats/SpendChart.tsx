@@ -1,12 +1,13 @@
 import { Box } from "@chakra-ui/react"
-import { useEffect, useId, useRef, useState } from "react"
+import { type KeyboardEvent, type SVGAttributes, useEffect, useId, useRef, useState } from "react"
 import type { Window } from "../generated/server"
+import type { Split } from "../generated/statsspend"
 import { chartColorVar } from "../ui/day-chart/DayChart"
 import { useDevice } from "../useWide"
 import { CoverageBands } from "./CoverageBands"
 import { LimitLayer } from "./LimitLayer"
 import { exactMoney } from "../ui/stat-card/format"
-import { type BarSlot, barSlots, entryColor, groupTotals, type SplitBy } from "./spendBars"
+import { type BarSlot, barSlots, entryColor, groupTotals } from "./spendBars"
 import type { WindowCoverage } from "./spendCoverage"
 import { Axes, TICKS } from "./SpendAxes"
 import { FONT, type Geometry, Svg, SvgText, TOP } from "./spendGeometry"
@@ -57,6 +58,16 @@ export function thinTicks(count: number, phone: boolean): Set<number> {
 /** Back-slanted, against the forward slant of the "No limit reading" band. */
 export const NO_DATA_HATCH = "M0 0 L6 6"
 
+/** An SVG rect is not a native button, so Enter and Space are handled here. */
+function activateOnKey(
+  e: KeyboardEvent<SVGRectElement>,
+  activate: (target: SVGRectElement) => void,
+) {
+  if (e.key !== "Enter" && e.key !== " ") return
+  e.preventDefault()
+  activate(e.currentTarget)
+}
+
 export function SpendChart({
   w,
   now,
@@ -67,15 +78,15 @@ export function SpendChart({
   range = false,
   onActivate,
 }: {
-  /** Called with the bar when a bar with spend is clicked or opened by Enter or Space. */
-  onActivate?: (slot: BarSlot) => void
+  /** Called when a bar with spend is clicked or opened by Enter or Space, with the element to give focus back to. */
+  onActivate?: (slot: BarSlot, target: SVGRectElement) => void
   w: Window
   now: number
   coverage?: WindowCoverage
   /** The Agent group filter; its legend entry stays even with no spend. */
   group?: string
   /** What bars and legend are keyed by. */
-  split?: SplitBy
+  split?: Split
   /** Step key to label, from the read's entries. */
   labels?: Record<string, string>
   /** A custom range card: dollars only, no limit line, axis or reading. */
@@ -123,6 +134,17 @@ export function SpendChart({
   }
   const slot = hover === null ? null : slots[hover]
   const reading = slot ? percentAt(line, slot.to - 1) : undefined
+  /** What makes a bar's slot a button; an empty or future bar is a hover target only. */
+  const buttonProps = (s: BarSlot, i: number): SVGAttributes<SVGRectElement> => ({
+    role: "button",
+    tabIndex: 0,
+    "aria-label": `${slotRange(s, daily)}, ${exactMoney(s.total)}`,
+    style: { cursor: onActivate ? "pointer" : undefined },
+    onFocus: () => setHover(i),
+    onBlur: () => setHover(null),
+    onClick: (e) => onActivate?.(s, e.currentTarget),
+    onKeyDown: (e) => activateOnKey(e, (bar) => onActivate?.(s, bar)),
+  })
 
   return (
     <Box mt="3">
@@ -186,43 +208,18 @@ export function SpendChart({
                     fill="var(--chakra-colors-text)"
                   />
                 )}
-                {s.total > 0 && s.from <= now ? (
-                  // biome-ignore lint/a11y/useSemanticElements: an SVG rect cannot be a <button>
-                  <rect
-                    data-testid="spend-bar-slot"
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`${slotRange(s, daily)}, ${exactMoney(s.total)}`}
-                    x={x(s.from)}
-                    y={TOP}
-                    width={bw}
-                    height={plotH}
-                    fill="transparent"
-                    style={{ cursor: onActivate ? "pointer" : undefined }}
-                    onMouseEnter={() => setHover(i)}
-                    onMouseLeave={() => setHover(null)}
-                    onFocus={() => setHover(i)}
-                    onBlur={() => setHover(null)}
-                    onClick={() => onActivate?.(s)}
-                    onKeyDown={(e) => {
-                      if (e.key !== "Enter" && e.key !== " ") return
-                      e.preventDefault()
-                      onActivate?.(s)
-                    }}
-                  />
-                ) : (
-                  // biome-ignore lint/a11y/noStaticElementInteractions: pointer-only hover target; an empty or future bar has nothing to open
-                  <rect
-                    data-testid="spend-bar-slot"
-                    x={x(s.from)}
-                    y={TOP}
-                    width={bw}
-                    height={plotH}
-                    fill="transparent"
-                    onMouseEnter={() => setHover(i)}
-                    onMouseLeave={() => setHover(null)}
-                  />
-                )}
+                {/* biome-ignore lint/a11y/noStaticElementInteractions: a bar with spend gets role and keys from the spread; the rest are pointer-only hover targets */}
+                <rect
+                  data-testid="spend-bar-slot"
+                  x={x(s.from)}
+                  y={TOP}
+                  width={bw}
+                  height={plotH}
+                  fill="transparent"
+                  onMouseEnter={() => setHover(i)}
+                  onMouseLeave={() => setHover(null)}
+                  {...(s.total > 0 && s.from <= now ? buttonProps(s, i) : undefined)}
+                />
               </g>
             )
           })}

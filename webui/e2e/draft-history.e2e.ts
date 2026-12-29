@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test"
-import { composer, go, messageBox, sessions } from "./agentsKit"
+import { composer, composerMenuButton, go, messageBox, sessions } from "./agentsKit"
 import { draftPage, editedAt, history } from "./draftKit"
 import { expect, nav, test, type Fixture } from "./fixture"
 import { stillMotion } from "./sidebarKit"
@@ -212,7 +212,7 @@ test("Draft history popup", async ({ page, start }) => {
     await leaderH(page, "Sent messages")
 
     const popup = history(page, "Sent messages")
-    await popup.open(true)
+    await popup.openFromMenu()
     await expect(popup.rows).toHaveCount(8)
     await expect(popup.rows.first()).toContainText("/history-command run it")
     await expect(rowOf(popup.popup, "History sent message with images").locator("svg")).toHaveCount(
@@ -221,12 +221,12 @@ test("Draft history popup", async ({ page, start }) => {
     await popup.close()
 
     await messageBox(page).fill("Unsent chat words")
-    await popup.open(true)
+    await popup.openFromMenu()
     await rowOf(popup.popup, "History sent chat message").click()
     await expect(popup.popup).toHaveCount(0)
     await expect(messageBox(page)).toHaveValue("History sent chat message")
     await expect(messageBox(page)).toBeFocused()
-    await popup.open(true)
+    await popup.openFromMenu()
     await expect(popup.rows.first()).toContainText("Unsent chat words")
     await rowOf(popup.popup, "History sent message with images").click()
     await expect(
@@ -241,7 +241,7 @@ test("Draft history popup", async ({ page, start }) => {
     await go(page, `#/agents/${codex.id}`)
     await expect(messageBox(page)).toBeVisible()
     const popup = history(page, "Sent messages")
-    await popup.open(true)
+    await popup.openFromMenu()
     await rowOf(popup.popup, "/history-command run it").click()
     await expect(popup.popup).toHaveCount(0)
     await expect(messageBox(page)).toHaveValue("/history-command run it")
@@ -253,7 +253,7 @@ test("Draft history popup", async ({ page, start }) => {
     await expect(historyButton(page)).toHaveCount(0)
     await leaderH(page, "Sent messages")
     const popup = history(page, "Sent messages")
-    await popup.open(true)
+    await popup.openFromMenu()
     await expect(rowOf(popup.popup, "History sent design message")).toContainText(
       "Design · history-sent-slug",
     )
@@ -280,17 +280,17 @@ test("Draft history popup", async ({ page, start }) => {
     await expect(historyButton(page)).toHaveText("")
     await go(page, "#/d/demo:history-design")
     await expect(composer(page)).toBeVisible()
-    const menuButton = page.getByRole("button", nav("Composer menu"))
+    const menuButton = composerMenuButton(page)
     await expect(menuButton).toHaveText("")
     await expect
       .poll(async () => {
         const b = await box(menuButton)
         return b && [b.width, b.height]
       })
-      .toEqual([28, 28])
+      .toEqual([32, 32])
 
     const popup = history(page, "Sent messages")
-    await popup.open(true)
+    await popup.openFromMenu()
     await expect
       .poll(async () => {
         const b = await box(popup.popup)
@@ -314,7 +314,7 @@ test("Draft history popup", async ({ page, start }) => {
     await expect(text).toHaveCount(0)
     await popup.popup.getByRole("button", nav("Close")).click()
     await expect(popup.popup).toHaveCount(0)
-    await popup.open(true)
+    await popup.openFromMenu()
     await rowOf(popup.popup, "History sent plain C").click()
     await popup.popup.getByRole("button", nav("Restore")).click()
     await expect(popup.popup).toHaveCount(0)

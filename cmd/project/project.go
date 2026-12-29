@@ -223,9 +223,9 @@ func runProjectAdd(ctx context.Context, cl *apiclient.Client, d Deps, w io.Write
 	if res.Refused {
 		msg := res.Message
 		switch {
-		case res.Reason == ops.AddRefusedNotRepo:
+		case res.Reason == ops.ProjectRefusedNotRepo:
 			msg += " (use --vcs none for a project without one)"
-		case res.Reason == ops.AddRefusedNameTaken && res.TakenTicketOnly:
+		case res.Reason == ops.ProjectRefusedNameTaken && res.TakenTicketOnly:
 			msg += "; to turn that ticket-only project into this clone, run gx project set-path " + res.Name + " <clone>"
 		}
 		return fmt.Errorf("refused (%s): %s", res.Reason, msg)

@@ -69,8 +69,8 @@ first. A shown red is recorded as `yes: <the failing assertion line>`. When only
 some new tests were shown red, finish the red run for the rest: a partial red is not a `no:` case.
 
 **Tests on skill text pin structure, not prose.** Collapse whitespace (newlines included) in both the
-skill text and the expected phrase, so a reflow never breaks the test. In Go, reuse `normalizeSpace`
-and `checkAnchors` from `skills/skilltext/mock_rules_test.go`. Pin only structural anchors: headings, link
+skill text and the expected phrase, so a reflow never breaks the test. In Go, reuse `NormalizeSpace`
+(`skills/skilltext/skilltext.go`) and `CheckAnchors` (`skills/skilltext/assert.go`). Pin only structural anchors: headings, link
 paths, selector names, numbers. Assert a phrase once, in one shared test file per skill area.
 
 You can't test everything — agreeing the seams up front (in the ticket) is how testing effort goes

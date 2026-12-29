@@ -1,6 +1,7 @@
 package ticketspec
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/tickets/schema"
@@ -26,5 +27,22 @@ func TestVerifyBodies_FencesBalanced(t *testing.T) {
 				t.Errorf("%s: %s: %v\n%s", name, vt.Slug, err, vt.Body)
 			}
 		}
+	}
+
+	// One story alone over the part limit, so the packer sets the note.
+	big := VerifyPlan{Stories: []PlanStory{story(1, "", 3)}}
+	ts, err := BuildVerifyTicketBodies(big, PackVerifyParts(big), spec, "docs/specs/x.md", 2, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	noted := false
+	for _, vt := range ts {
+		noted = noted || strings.Contains(vt.Body, "\nNote: over budget:")
+		if err := schema.ValidateFences(vt.Body); err != nil {
+			t.Errorf("over budget: %s: %v\n%s", vt.Slug, err, vt.Body)
+		}
+	}
+	if !noted {
+		t.Errorf("no body holds the over-budget note: %+v", ts)
 	}
 }

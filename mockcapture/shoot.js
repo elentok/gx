@@ -1,13 +1,14 @@
-async page => {
+async caller => {
   const job = __JOB__;
   const opts = { scale: 'css', animations: 'disabled', caret: 'hide', timeout: 5000 };
-  await page.unroute(job.url);
-  await page.route(job.url, route => route.fulfill({
-    path: job.file,
-    contentType: 'text/html; charset=utf-8',
-    headers: job.headers,
-  }));
+  // A tab of its own: the open page and its state belong to the caller.
+  const page = await caller.context().newPage();
   try {
+    await page.route(job.url, route => route.fulfill({
+      path: job.file,
+      contentType: 'text/html; charset=utf-8',
+      headers: job.headers,
+    }));
     await page.setViewportSize({ width: job.width, height: job.height });
     await page.goto(job.url);
     await page.evaluate(async () => {
@@ -53,6 +54,6 @@ async page => {
     }
     return { hidden, boxes };
   } finally {
-    await page.unroute(job.url);
+    await page.close();
   }
 }

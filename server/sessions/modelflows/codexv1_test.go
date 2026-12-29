@@ -12,7 +12,7 @@ import (
 
 // Each case marks only the model it is about, so the worker case switches to an
 // unmarked one.
-// Large: the refusal keeping the run and model on disk needs a real Codex session with a marked home through the switch route.
+// Large: a refused switch could still bump the run or save the new model; only a live Codex session switched through the real route shows it.
 func TestSwitchSession_CodexV1IsRefusedAndKeepsTheRun(t *testing.T) {
 	t.Parallel()
 	writer := config.DefaultAgentsConfig().Codex.Model

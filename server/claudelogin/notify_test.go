@@ -251,7 +251,7 @@ func TestClaudeLoginNotifyWithoutAWebURLSendsNoLink(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see repeated ticks sending more than one notice per episode and cause.
+// Large: a repeated check or a restart could resend a notice for the same cause, which needs a real server restart.
 func TestClaudeLoginNotifyOncePerEpisodeAndCause(t *testing.T) {
 	fake := claudefake.New(t)
 	h := start(t, fake, onChannels)

@@ -1,7 +1,15 @@
 import { appendFileSync } from "node:fs"
 import type { Locator, Page } from "@playwright/test"
 import { card, expect, test } from "./fixture"
-import { appendSubagentCall, chatOf, go, sessions, sidebar, WORKING_CARD } from "./agentsKit"
+import {
+  appendSubagentCall,
+  chatOf,
+  expandCard,
+  go,
+  sessions,
+  sidebar,
+  WORKING_CARD,
+} from "./agentsKit"
 
 const list = (scope: Page | Locator) => scope.getByRole("list", { name: "Tasks" })
 const rows = (scope: Page | Locator) => list(scope).getByRole("listitem")
@@ -16,15 +24,6 @@ const noSideScroll = (page: Page) =>
     .toBe(false)
 
 const workingRow = (page: Page) => page.getByRole("status").filter({ hasText: /^Working/ })
-
-/** Open the card with its chevron (it starts as one line), the way a person reaches every row. */
-async function expandCard(scope: Page | Locator) {
-  const chevron = scope.getByRole("button", { name: /^(Expand|Collapse) tasks$/ })
-  await expect(chevron).toBeVisible()
-  if ((await chevron.getAttribute("aria-expanded")) !== "true") await chevron.click()
-  await expect(chevron).toHaveAccessibleName("Collapse tasks")
-  await expect(chevron).toHaveAttribute("aria-expanded", "true")
-}
 
 // Why a flow: a real server round trip from the fixture's transcripts and rollouts to the chat read to the page,
 // the same rows on two pages, a real clock ticking and real layout at 390px. WorkingCard.test.tsx (vitest) covers

@@ -67,6 +67,12 @@ func TestAgentsLinkWorktree(t *testing.T) {
 	if err := run("not-this-one", "--session", id, wt); err != nil || linked() != wt {
 		t.Fatalf("--session link: err = %v, linked %q, want %q", err, linked(), wt)
 	}
+	before := dialed
+	for name, args := range map[string][]string{"--clear with a path": {"--clear", wt}, "no arguments": nil} {
+		if err := run(id, args...); err == nil || dialed != before {
+			t.Errorf("%s: err = %v, dialed %d, want an error and %d", name, err, dialed, before)
+		}
+	}
 }
 
 func TestAgentsResume_RestoresARemovedChat(t *testing.T) {

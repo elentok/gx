@@ -2,10 +2,13 @@ package fixturetest
 
 import (
 	"fmt"
+	"maps"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/statspage"
 )
@@ -117,8 +120,13 @@ func (g *sharedRegistry) stopAll(stop func(*Running)) {
 	}
 }
 
-// StateDir identifies the fixture: views of one key share it.
-func (v *View) StateDir() string { return v.r.StateDir }
+// Root and Repo are the fixture's temp directory and demo repository, only for
+// reading files and running read-only git. A test that writes, or needs a
+// server it changes, takes its own fixture with Start.
+func (v *View) Root() string { return v.r.Root() }
+
+// Repo is under the same read-only limit as Root.
+func (v *View) Repo() string { return v.r.Repo() }
 
 func (v *View) TicketStatus(t *testing.T, address string) string {
 	t.Helper()
@@ -158,6 +166,32 @@ func (v *View) WaitPermission(t *testing.T, address string) wire.TicketDetail {
 func (v *View) WaitPermissionBlock(t *testing.T, address string) wire.TicketDetail {
 	t.Helper()
 	return v.r.WaitPermissionBlock(t, address)
+}
+
+// SeededAt is the clock reading the fixture's seeded times are relative to.
+func (v *View) SeededAt() time.Time { return v.r.SeededAt }
+
+// Pages are the page URLs the fixture printed.
+func (v *View) Pages() map[string]string { return maps.Clone(v.r.Pages) }
+
+func (v *View) Sessions(t *testing.T) []wire.SessionInfo {
+	t.Helper()
+	return v.r.Sessions(t)
+}
+
+func (v *View) Chat(t *testing.T, id string) wire.SessionChatResponse {
+	t.Helper()
+	return v.r.Chat(t, id)
+}
+
+// ImageFiles are the paths of the images one session saved.
+func (v *View) ImageFiles(t *testing.T, sessionID string) []string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(v.r.Root(), "data", "gx", "sessions", sessionID, chat.ImagesDir, "*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
 }
 
 // Stats reads the served stats page data.

@@ -26,8 +26,15 @@ const (
 
 var (
 	webPerfMetrics = []string{"lcp", "inp", "cls", "fcp", "app_ready", "route_ready"}
-	webPerfRoutes  = []string{"epics", "epic", "archive", "archive-epic", "map", "archive-map", "agents", "stats", "cleanup", "schedules", "schedule", "tips", "settings", "design", "ticket", "answer", "mock-review", "closed-chats"}
-	webPerfEnums   = map[string][]string{
+	// webPerfRoutes holds every name in the web UI's ROUTE_NAMES; its
+	// routes.test.tsx reads this literal.
+	webPerfRoutes = []string{
+		"epics", "epic", "archive", "archive-epic", "map", "archive-map", "agents", "stats", "cleanup",
+		"schedules", "schedule", "tips", "settings", "design", "ticket", "answer", "mock-review",
+		"closed-chats", "backlog", "one-offs", "presentations", "presentation", "follow-ups", "projects",
+		"initiatives", "initiative", "design-draft", "chat-draft", "diff", "files", "epic-costs",
+	}
+	webPerfEnums = map[string][]string{
 		"outcome":          {"ready", "error", "empty"},
 		"trigger":          {"click", "keyboard", "history", "programmatic"},
 		"data_source":      {"cache", "network"},

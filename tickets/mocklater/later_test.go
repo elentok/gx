@@ -8,6 +8,7 @@ import (
 
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/mocklater"
+	"github.com/elentok/gx/tickets/mockmisses"
 )
 
 // ticket is "<id> <status> <parts>" with optional blocked_by and parent.
@@ -81,10 +82,10 @@ func TestLaterParts(t *testing.T) {
 	})
 }
 
-func states(parts []string) map[mocklater.StateKey][]string {
-	out := map[mocklater.StateKey][]string{}
+func states(parts []string) map[mockmisses.StateKey][]string {
+	out := map[mockmisses.StateKey][]string{}
 	if parts != nil {
-		out[mocklater.StateKey{File: "/m.html", State: "down"}] = parts
+		out[mockmisses.StateKey{File: "/m.html", State: "down"}] = parts
 	}
 	return out
 }

@@ -22,7 +22,10 @@ func newTicketsMockReviewCmd(d Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "review <project:epic>",
 		Short: "read an epic's mock review",
-		Args:  cobra.ExactArgs(1),
+		Long: "A review becomes readable once gx pauses the mock review ticket for the\n" +
+			"Person, after that ticket reports finished. Before that, the groups and mock\n" +
+			"updates already recorded are listed as not shown yet.",
+		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			return cmdbase.ServerRead(d.Dial(), c.Context(), jsonOut, c.OutOrStdout(),
 				func(ctx context.Context, cl *apiclient.Client) (mockreview.Review, error) {
@@ -60,15 +63,45 @@ func printOpenDifferences(w io.Writer, r mockreview.Review) error {
 }
 
 func printMockReview(w io.Writer, r mockreview.Review) error {
+	if r.State != mockreview.StateNone {
+		if err := printShownReview(w, r); err != nil {
+			return err
+		}
+	}
+	if r.Pending != nil {
+		return printPendingRound(w, *r.Pending)
+	}
 	if r.State == mockreview.StateNone {
 		_, err := fmt.Fprintln(w, "no mock review")
 		return err
 	}
+	return nil
+}
+
+func printPendingRound(w io.Writer, p mockreview.PendingRound) error {
+	if _, err := fmt.Fprintln(w, "round recorded, not shown yet: the review shows it once gx pauses the mock review ticket for the Person, after that ticket reports finished"); err != nil {
+		return err
+	}
+	for _, g := range p.Groups {
+		if err := printGroupLine(w, g.ID, g.Title, g.Screens); err != nil {
+			return err
+		}
+	}
+	_, err := fmt.Fprintf(w, "%d mock updates\n", p.Updates)
+	return err
+}
+
+func printGroupLine(w io.Writer, id, title string, screens int) error {
+	_, err := fmt.Fprintf(w, "%s  %s (%d screens)\n", id, title, screens)
+	return err
+}
+
+func printShownReview(w io.Writer, r mockreview.Review) error {
 	if _, err := fmt.Fprintf(w, "%s: %d of %d groups answered, %d mock updates\n", r.State, r.Answered, r.Total, r.Updates); err != nil {
 		return err
 	}
 	for _, g := range r.Groups {
-		if _, err := fmt.Fprintf(w, "%s  %s (%d screens)\n", g.ID, g.Title, len(g.Screens)); err != nil {
+		if err := printGroupLine(w, g.ID, g.Title, len(g.Screens)); err != nil {
 			return err
 		}
 	}

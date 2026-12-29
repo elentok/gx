@@ -3,12 +3,11 @@ package main
 import (
 	"image/png"
 	"os"
-	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/gxfixture/catalog"
@@ -17,8 +16,22 @@ import (
 
 func TestComposerStates(t *testing.T) {
 	t.Parallel()
-	r := start(t, "composer-states")
+	r := sharedComposer(t)
 	list := r.Sessions(t)
+	pages := r.Pages()
+	for name, m := range map[string]string{
+		"design_demo_composer_idle":     spec.ComposerIdleMap,
+		"design_demo_composer_continue": spec.ComposerContinueMap,
+		"design_demo_composer_working":  spec.ComposerWorkingMap,
+	} {
+		if !strings.HasSuffix(pages[name], "#/d/"+m) {
+			t.Errorf("pages[%q] = %q, want the Design page of %s", name, pages[name], m)
+		}
+	}
+	idle := slices.IndexFunc(list, func(s wire.SessionInfo) bool { return s.Name == "idle chat" })
+	if idle < 0 || !strings.HasSuffix(pages["session_idle_chat"], "#/agents/"+list[idle].ID) {
+		t.Errorf("pages[session_idle_chat] = %q, want the idle chat's agent page", pages["session_idle_chat"])
+	}
 	var chats, designs int
 	var withImages []wire.SessionInfo
 	for _, s := range list {
@@ -48,8 +61,7 @@ func TestComposerStates(t *testing.T) {
 	// Seam 2: one saved image is taller than twice its width.
 	tall := false
 	for _, s := range withImages {
-		files, _ := filepath.Glob(filepath.Join(r.Root(), "data", "gx", "sessions", s.ID, chat.ImagesDir, "*"))
-		for _, name := range files {
+		for _, name := range r.ImageFiles(t, s.ID) {
 			f, err := os.Open(name)
 			if err != nil {
 				t.Fatal(err)
@@ -81,7 +93,7 @@ func byDesign(list []wire.SessionInfo, flowKey string) wire.SessionInfo {
 // Seam 1: the usage Designs, the priced idle Chat and the working Design with a queued note.
 func TestComposerStates_UsageStates(t *testing.T) {
 	t.Parallel()
-	r := start(t, "composer-states")
+	r := sharedComposer(t)
 	byName := map[string]wire.SessionInfo{}
 	testutil.WaitFor(t, 30*time.Second, "the working Design to show its queued note", func() bool {
 		byName = map[string]wire.SessionInfo{}
@@ -153,7 +165,7 @@ func TestComposerStates_UsageStates(t *testing.T) {
 // Seam 1 and 2: each core state is visible through the session API.
 func TestComposerStates_CoreStates(t *testing.T) {
 	t.Parallel()
-	r := start(t, "composer-states")
+	r := sharedComposer(t)
 	byName := map[string]wire.SessionInfo{}
 	byMap := map[string]wire.SessionInfo{}
 	// Each Design gets its card on its own, after its turn: wait for the countdown and for Continue.
@@ -180,10 +192,11 @@ func TestComposerStates_CoreStates(t *testing.T) {
 	if !cont.Actionable.DesignContinue || cont.AutoAdvance || cont.AutoAdvanceAt != nil {
 		t.Errorf("Continue Design: continue=%v auto=%v at=%v, want Continue offered with no countdown", cont.Actionable.DesignContinue, cont.AutoAdvance, cont.AutoAdvanceAt)
 	}
-	// Seam 2: the countdown is running and long enough to outlast a mock check.
+	// Seam 2: the countdown is running. The shared fixture has aged by an
+	// unknown time, so only the full delay bounds what is left.
 	cd := byMap[spec.ComposerCountdownMap]
 	want, _ := time.ParseDuration(spec.ComposerAutoAdvanceDelay)
-	if left := time.Until(*cd.AutoAdvanceAt); !cd.AutoAdvance || left < want/2 || left > want {
+	if left := time.Until(*cd.AutoAdvanceAt); !cd.AutoAdvance || left <= 0 || left > want {
 		t.Errorf("countdown Design: auto=%v, %v left, want a running countdown of up to %v", cd.AutoAdvance, left, want)
 	}
 	// The notice Design's countdown was stopped by a model switch.
@@ -212,7 +225,7 @@ func TestComposerStates_CoreStates(t *testing.T) {
 // that stand for a missing reading or only hold images.
 func TestComposerStates_UsageReadings(t *testing.T) {
 	t.Parallel()
-	r := start(t, "composer-states")
+	r := sharedComposer(t)
 	var missing []string
 	testutil.WaitFor(t, 60*time.Second, "every session to read its usage", func() bool {
 		missing = nil
@@ -229,7 +242,7 @@ func TestComposerStates_UsageReadings(t *testing.T) {
 // The failure, held-queue and question states of the mock checks.
 func TestComposerStates_FailureStates(t *testing.T) {
 	t.Parallel()
-	r := start(t, "composer-states")
+	r := sharedComposer(t)
 	byName := map[string]wire.SessionInfo{}
 	testutil.WaitFor(t, 60*time.Second, "the failure sessions to settle", func() bool {
 		byName = map[string]wire.SessionInfo{}

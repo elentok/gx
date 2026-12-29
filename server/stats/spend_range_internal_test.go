@@ -70,8 +70,8 @@ func TestSpendRange_BarSizeFollowsTheDateCount(t *testing.T) {
 		{"2026-02-25", "2026-03-10", 60}, {"2026-02-24", "2026-03-10", 1440}, {"2025-12-11", "2026-03-10", 1440},
 	} {
 		out := rangeRead(t, "", c.from, c.to)
-		if out.Error != "" || len(out.Windows) != 2 || out.Windows[0].BarMinutes != c.minutes || out.Windows[1].BarMinutes != c.minutes {
-			t.Errorf("%s..%s: want two windows of %d-minute bars, got %+v", c.from, c.to, c.minutes, out)
+		if out.Error != "" || len(out.Windows) != 2 || out.Windows[0].BarMinutes != c.minutes || out.Windows[1].BarMinutes != c.minutes || out.Windows[0].HarnessKey != "claude" || out.Windows[1].HarnessKey != "codex" {
+			t.Errorf("%s..%s: want claude and codex windows of %d-minute bars, got %+v", c.from, c.to, c.minutes, out)
 		}
 	}
 }

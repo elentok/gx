@@ -256,30 +256,43 @@ func (r *Reads) StatsPins(ctx context.Context) (ops.StatsPins, error) {
 // harness and limit id, and the bar start in unix seconds.
 type SessionsBar struct{ Harness, Limit, At string }
 
-// StatsSpend reads what the Spend page draws. group is one exact group name;
-// empty means every group. steps are "<limit id>@<window start in unix
-// seconds>" values: each shows that past window instead of the limit's current one.
-// split is "group" or "step" ("" is group); stepKey filters by one step key.
-// bar, when set, adds the sessions behind that bar to the read.
-func (r *Reads) StatsSpend(ctx context.Context, group, split, stepKey string, steps []string, from, to string, bar SessionsBar) (statsspend.Spend, error) {
-	q := url.Values{"step": steps}
-	if bar != (SessionsBar{}) {
-		q.Set("sessions_harness", bar.Harness)
-		q.Set("sessions_limit", bar.Limit)
-		q.Set("sessions_at", bar.At)
+// SpendQuery narrows a Spend read. The zero value reads everything.
+type SpendQuery struct {
+	// Group is one exact group name; empty means every group.
+	Group string
+	// Split is "group" or "step" ("" is group).
+	Split string
+	// StepKey filters by one step key.
+	StepKey string
+	// Steps are "<limit id>@<window start in unix seconds>" values: each shows
+	// that past window instead of the limit's current one.
+	Steps []string
+	// From and To are the first and last day of a custom range.
+	From, To string
+	// Bar, when set, adds the sessions behind that bar to the read.
+	Bar SessionsBar
+}
+
+// StatsSpend reads what the Spend page draws.
+func (r *Reads) StatsSpend(ctx context.Context, sq SpendQuery) (statsspend.Spend, error) {
+	q := url.Values{"step": sq.Steps}
+	if sq.Bar != (SessionsBar{}) {
+		q.Set("sessions_harness", sq.Bar.Harness)
+		q.Set("sessions_limit", sq.Bar.Limit)
+		q.Set("sessions_at", sq.Bar.At)
 	}
-	if split != "" {
-		q.Set("split", split)
+	if sq.Split != "" {
+		q.Set("split", sq.Split)
 	}
-	if stepKey != "" {
-		q.Set("step_key", stepKey)
+	if sq.StepKey != "" {
+		q.Set("step_key", sq.StepKey)
 	}
-	if from != "" || to != "" {
-		q.Set("from", from)
-		q.Set("to", to)
+	if sq.From != "" || sq.To != "" {
+		q.Set("from", sq.From)
+		q.Set("to", sq.To)
 	}
-	if group != "" {
-		q.Set("group", group)
+	if sq.Group != "" {
+		q.Set("group", sq.Group)
 	}
 	var s statsspend.Spend
 	err := r.t.get(ctx, "/v1/stats/spend?"+q.Encode(), &s)

@@ -169,7 +169,7 @@ playwright-cli console warning
 playwright-cli requests
 playwright-cli request 5
 playwright-cli run-code "async page => await page.context().grantPermissions(['geolocation'])"
-playwright-cli run-code --filename=script.js
+playwright-cli --raw run-code --filename=script.js
 ```
 
 The `run-code` code, also in a `--filename` file, is a single function expression with no `require`

@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/harness"
 )
 
@@ -33,13 +33,10 @@ func (i fileIndex) lost(kind, id string) bool {
 	return (k == harness.Claude || k == harness.Codex) && i.path(kind, id) == ""
 }
 
-// rolloutID picks the conversation id off the end of a rollout's name.
-var rolloutID = regexp.MustCompile(`[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
-
 // indexFiles lists the Claude project folders and the Codex rollout trees. A
 // folder that cannot be read is logged, and its conversations count as missing.
 func indexFiles(claudeProjects, codexHome string, log *slog.Logger) fileIndex {
-	index := fileIndex{claude: map[string]string{}, codex: map[string]string{}}
+	index := fileIndex{claude: map[string]string{}}
 	warn := func(err error) {
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			log.Warn("list conversation files", "err", err)
@@ -59,17 +56,7 @@ func indexFiles(claudeProjects, codexHome string, log *slog.Logger) fileIndex {
 			}
 		}
 	}
-	for _, tree := range []string{"sessions", "archived_sessions"} {
-		warn(filepath.WalkDir(filepath.Join(codexHome, tree), func(path string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() {
-				return err
-			}
-			name, ok := strings.CutSuffix(strings.TrimSuffix(entry.Name(), ".zst"), ".jsonl")
-			if id := rolloutID.FindString(name); ok && id != "" {
-				index.codex[id] = path
-			}
-			return nil
-		}))
-	}
+	index.codex, err = codexsession.RolloutsByID(codexHome)
+	warn(err)
 	return index
 }

@@ -344,7 +344,7 @@ func (o *OneOffs) NotifyResult(addr tickets.Address, ticketPath string) {
 		o.Log.Warn("read result", "ticket", addr.String(), "err", err)
 		return
 	}
-	dir := filepath.Dir(filepath.Dir(filepath.Dir(ticketPath))) // project/epic/issues/file
+	dir := tickets.ProjectDirOf(ticketPath)
 	o.Chat.Result(addr.Project, o.Projects.ChatOverride(addr.Project), dir, addr.Epic, ticketPath, addr.ID, schema.Section(schema.ParseBody(string(raw)), "Result"))
 }
 

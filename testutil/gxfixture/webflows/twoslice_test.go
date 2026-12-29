@@ -71,7 +71,7 @@ func TestTwoSliceScenario(t *testing.T) {
 	}
 }
 
-// Large: the retro-links slice list is read by no flow.
+// Large: a seeded epic could lose its slice list on disk or gain another's; no flow reads these lists.
 func TestOneSliceFixturesHoldTheirList(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

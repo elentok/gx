@@ -1,6 +1,7 @@
 package migrations
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,14 +29,73 @@ func TestDefault_RunFillsSliceListOnce(t *testing.T) {
 	}
 }
 
-func TestDefault_LastStepsAndBacklogEpicKindRewritesAreaKind(t *testing.T) {
-	names := Default.Names()
-	// The epic step sums what the session step lowered, and the reprice runs on
-	// the recomputed totals, so the order matters.
-	last := names[len(names)-29:]
-	if want := []string{"design-writer-stats", "backfill-design-stats", "login-held-event", "judge-skip-pace-field", "follow-up-urgent-mark", "slice-list", "slice-entry-fields", "slice-entry-needs", "impl-step-stats", "design-grilling-stats", "ticket-model-costs", "impl-step-models", "design-step-models", "removable-blockers", "codex-cwd-project", "claude-root-fill", "epic-rebase-fields", "mock-review", "mock-measurements", "mock-repair-record", "mock-review-told", "mock-review-finished", "mock-review-each", "mock-review-fix-verifies", "mock-review-told-repairs", "mock-review-fix-tickets", "mock-review-screen-reason", "mock-repair-boxes", "mock-review-screen-note"}; !slices.Equal(last, want) {
-		t.Fatalf("last steps = %q, want %q", last, want)
+// releasedSteps is frozen: a new step is not added here. Its names are recorded
+// as applied on users' machines, so none may be renamed, removed or reordered.
+var releasedSteps = []string{"design-writer-stats", "backfill-design-stats", "login-held-event", "judge-skip-pace-field", "follow-up-urgent-mark", "slice-list", "slice-entry-fields", "slice-entry-needs", "impl-step-stats", "design-grilling-stats", "ticket-model-costs", "impl-step-models", "design-step-models", "removable-blockers", "codex-cwd-project", "claude-root-fill", "epic-rebase-fields", "mock-review", "mock-measurements", "mock-repair-record", "mock-review-told", "mock-review-finished", "mock-review-each", "mock-review-fix-verifies", "mock-review-told-repairs", "mock-review-fix-tickets", "mock-review-screen-reason", "mock-repair-boxes", "mock-review-screen-note"}
+
+// totalsSteps depend on each other: the epic totals step sums what the session
+// totals step lowered, and the reprice runs on the recomputed totals.
+var totalsSteps = []string{"recompute-session-totals", "recompute-epic-totals", "reprice-claude-costs"}
+
+// checkReleasedSteps returns an error naming the first step of either list that
+// names lacks or holds out of order.
+func checkReleasedSteps(names []string) error {
+	for _, list := range [][]string{releasedSteps, totalsSteps} {
+		prev := -1
+		for i, step := range list {
+			at := slices.Index(names, step)
+			switch {
+			case at < 0:
+				return fmt.Errorf("released step %q is not registered", step)
+			case at < prev:
+				return fmt.Errorf("released step %q must run before %q", list[i-1], step)
+			}
+			prev = at
+		}
 	}
+	return nil
+}
+
+func TestDefault_ReleasedStepsKeepTheirOrder(t *testing.T) {
+	names := Default.Names()
+	replaced := func(name, with string) []string {
+		out := slices.Clone(names)
+		out[slices.Index(out, name)] = with
+		return out
+	}
+	swapped := func(a, b string) []string {
+		out := slices.Clone(names)
+		i, j := slices.Index(out, a), slices.Index(out, b)
+		out[i], out[j] = out[j], out[i]
+		return out
+	}
+	without := func(name string) []string {
+		return slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == name })
+	}
+	for _, tc := range []struct {
+		name  string
+		steps []string
+		want  string // a step the error names; "" for no error
+	}{
+		{"registry", names, ""},
+		{"appended step", append(slices.Clone(names), "a-new-step"), ""},
+		{"renamed", replaced("slice-list", "slice-lists"), "slice-list"},
+		{"removed", without("mock-review"), "mock-review"},
+		{"removed totals step", without("reprice-claude-costs"), "reprice-claude-costs"},
+		{"swapped", swapped("slice-list", "mock-review"), "slice-list"},
+		{"swapped totals steps", swapped("recompute-session-totals", "recompute-epic-totals"), "recompute-epic-totals"},
+	} {
+		err := checkReleasedSteps(tc.steps)
+		switch {
+		case tc.want == "" && err != nil:
+			t.Errorf("%s: %v", tc.name, err)
+		case tc.want != "" && (err == nil || !strings.Contains(err.Error(), `"`+tc.want+`"`)):
+			t.Errorf("%s: error = %v, want one naming %q", tc.name, err, tc.want)
+		}
+	}
+}
+
+func TestDefault_BacklogEpicKindRewritesAreaKind(t *testing.T) {
 	root := t.TempDir()
 	epic := filepath.Join(root, "e", "ticket.md")
 	if err := os.MkdirAll(filepath.Dir(epic), 0o755); err != nil {

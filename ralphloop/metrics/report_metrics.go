@@ -288,11 +288,11 @@ func readAgentSessionStats(homes SessionHomes, key sessionKey) (sessionStats, er
 	if homes.Codex == "" {
 		return sessionStats{}, nil
 	}
-	read := codexsession.ReadStatsIn
+	var opts []codexsession.ReadOption
 	if key.anyFolder {
-		read = codexsession.ReadChatStatsIn
+		opts = append(opts, codexsession.OrAnyFolder())
 	}
-	stats, ok, err := read(homes.Codex, key.cwd, key.sessionID)
+	stats, ok, err := codexsession.ReadStatsIn(homes.Codex, key.cwd, key.sessionID, opts...)
 	if err != nil || !ok {
 		return sessionStats{}, err
 	}

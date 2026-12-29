@@ -52,7 +52,7 @@ func (r *running) offersAttach(t *testing.T, address string) bool {
 	return slices.Contains(kinds(r.detail(t, address).PRActions), wire.CardActionAttachPR)
 }
 
-// Large: the verb, the fake gh and the detail JSON only meet in a real server.
+// Large: Attach PR could adopt a closed or missing PR, or keep the Create PR ticket; the verb, fake gh and detail only meet in a real server.
 func TestPRFlow_AttachPRRefusesThenAdoptsAnOpenPR(t *testing.T) {
 	t.Parallel()
 	r := startImplemented(t, "pr-flow-awaiting")
@@ -83,7 +83,7 @@ func TestPRFlow_AttachPRRefusesThenAdoptsAnOpenPR(t *testing.T) {
 	r.Stop(t)
 }
 
-// Large: only a real watcher shows that an attached PR is polled like an opened one.
+// Large: an attached PR could never be polled, so conflicts and merges go unseen; only a real watcher shows it.
 func TestPRFlow_AnAttachedPRIsFollowedToMerged(t *testing.T) {
 	t.Parallel()
 	r := startImplemented(t, "pr-flow-awaiting")
@@ -102,7 +102,7 @@ func TestPRFlow_AnAttachedPRIsFollowedToMerged(t *testing.T) {
 	r.Stop(t)
 }
 
-// Large: the delivery setting is read by the running server, not by the rule alone.
+// Large: switching delivery could offer Merge on an epic with an open PR; only the running server rereads the setting.
 func TestPRFlow_SwitchingToMergeDeliveryKeepsAnAttachedPROpen(t *testing.T) {
 	t.Parallel()
 	r := startImplemented(t, "pr-flow-awaiting")
@@ -126,7 +126,7 @@ func TestPRFlow_SwitchingToMergeDeliveryKeepsAnAttachedPROpen(t *testing.T) {
 	r.Stop(t)
 }
 
-// Large: the confirm travels through the verb's flag to the server's merge stamp.
+// Large: a merged PR could stamp the epic before the confirm; only the verb against a real server shows it.
 func TestPRFlow_AttachingAMergedPRNeedsConfirmation(t *testing.T) {
 	t.Parallel()
 	r := startImplemented(t, "pr-flow-awaiting")
@@ -145,7 +145,7 @@ func TestPRFlow_AttachingAMergedPRNeedsConfirmation(t *testing.T) {
 	r.Stop(t)
 }
 
-// Large: the project's delivery reaches both the detail and the verb from config.
+// Large: a merge project could offer or accept Attach PR; only a real server reads delivery for both.
 func TestPRFlow_AMergeProjectHasNoAttachPR(t *testing.T) {
 	t.Parallel()
 	r := start(t, "pr-flow-merge-project")
@@ -157,7 +157,7 @@ func TestPRFlow_AMergeProjectHasNoAttachPR(t *testing.T) {
 	r.Stop(t)
 }
 
-// Large: each epic kind is read from seeded files by the real server.
+// Large: Attach PR could be offered on the wrong epic kind or during a merge; only a real server reads the seeded files.
 func TestPRFlow_AttachPRIsOfferedByEpicKind(t *testing.T) {
 	t.Parallel()
 	r := start(t, "pr-flow-attach-kinds")
@@ -175,7 +175,7 @@ func TestPRFlow_AttachPRIsOfferedByEpicKind(t *testing.T) {
 	r.Stop(t)
 }
 
-// Large: the allowed base comes from the server's Slice order and real Trunk.
+// Large: a later Slice could attach a PR into the wrong base; the allowed base needs the server's Slice order and real Trunk.
 func TestPRFlow_ALaterSliceAttachesOnlyAnAllowedBase(t *testing.T) {
 	t.Parallel()
 	r := start(t, "pr-flow-later-slice")
@@ -190,7 +190,7 @@ func TestPRFlow_ALaterSliceAttachesOnlyAnAllowedBase(t *testing.T) {
 	r.Stop(t)
 }
 
-// Large: the card data of a merged epic is assembled by the real server.
+// Large: a merged epic could lose its PR card and activity; only a real server assembles the detail.
 func TestPRFlow_AMergedEpicKeepsItsPRCard(t *testing.T) {
 	t.Parallel()
 	r := start(t, "pr-flow-merged-pr")

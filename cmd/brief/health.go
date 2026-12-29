@@ -135,7 +135,11 @@ func newLog(d Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if code := loggrep.Run(dataDir, logPath, grep, regex, c.OutOrStdout()); code != brief.ExitPass {
+			find, err := loggrep.NewMatcher(grep, regex)
+			if err != nil {
+				return &cmdbase.ExitError{Code: brief.CantRun(c.OutOrStdout(), err.Error())}
+			}
+			if code := loggrep.Run(dataDir, logPath, grep, find, c.OutOrStdout()); code != brief.ExitPass {
 				return &cmdbase.ExitError{Code: code}
 			}
 			return nil

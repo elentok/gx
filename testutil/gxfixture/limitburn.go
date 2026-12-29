@@ -104,8 +104,8 @@ func (f *fixture) liveTranscripts(ctx context.Context) (map[string]string, error
 
 // seedLimitBurn writes the Claude limits file and the limit history the server
 // loads at start, and the token ledger of a shape that has one.
-func (f *fixture) seedLimitBurn(shape string) error {
-	seed := limitseed.Shapes[shape](time.Now())
+func (f *fixture) seedLimitBurn(shape string, now time.Time) error {
+	seed := limitseed.Shapes[shape](now)
 	if err := limits.SeedState(f.stateD, seed.Report); err != nil {
 		return err
 	}

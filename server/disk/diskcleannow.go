@@ -8,13 +8,9 @@ import (
 	"github.com/elentok/gx/server/wire"
 )
 
-// cleanNow runs the disk's cleanup work in the caller and ends it through the
+// cleanDisk runs the disk's cleanup work in the caller and ends it through the
 // same rule as the automatic clean. It never touches armed/spent and never sets
 // the hold at its start.
-func (s *Disk) cleanNow(id string) wire.CleanNowResult {
-	return s.cleanDisk(s.stop, id, nil)
-}
-
 func (s *Disk) cleanDisk(ctx context.Context, id string, onWait func(waiting bool)) wire.CleanNowResult {
 	d := &s.disks
 	d.mu.Lock()
@@ -54,5 +50,5 @@ func (s *Disk) cleanWrite(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	wire.WriteJSON(w, s.cleanNow(req.Disk))
+	wire.WriteJSON(w, s.cleanDisk(s.stop, req.Disk, noWait))
 }

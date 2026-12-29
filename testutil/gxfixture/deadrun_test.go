@@ -75,6 +75,13 @@ func (r *running) killServerAndAgent(t *testing.T) []string {
 	}) {
 		t.Fatal("the server did not come back")
 	}
+	// The socket accepts later than `server status` reports a running server.
+	if !testutil.Poll(30*time.Second, 100*time.Millisecond, func() bool {
+		_, err := r.TrySnapshot()
+		return err == nil
+	}) {
+		t.Fatal("the server did not serve a snapshot after the restart")
+	}
 	return dead
 }
 

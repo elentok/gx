@@ -156,6 +156,19 @@ func TestRepair_ACancelledMapTicketIsNoProof(t *testing.T) {
 	}
 }
 
+func TestRepair_APropertyAndAHeadingMayHoldAnEqualsSign(t *testing.T) {
+	t.Parallel()
+	p := newProject(t)
+	testutil.WriteFile(t, p.repo, "spec.md", "# Spec\n\n## A=B\n")
+
+	err := p.repair("spec=spec spec.md#A=B", tickets.Ticket{},
+		mockreview.Difference{Part: "pill", Property: "border-radius=spec"})
+
+	if !errors.Is(err, errProofsAccepted) {
+		t.Errorf("repair = %v, want the proof accepted", err)
+	}
+}
+
 func TestRepair_AHeadingInACodeFenceIsNoProof(t *testing.T) {
 	t.Parallel()
 	p := newProject(t)

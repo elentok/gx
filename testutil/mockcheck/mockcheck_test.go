@@ -129,6 +129,35 @@ func TestValidateReportsEachImage(t *testing.T) {
 	}
 }
 
+func TestSummary(t *testing.T) {
+	cases := []struct {
+		name                  string
+		text                  string
+		pass, fail, unchecked int
+	}{
+		{"all fail", "a: fail gap\nb: fail colour\nc: fail size\n", 0, 3, 0},
+		{"mix", "a: pass x.png y.png\nb: fail gap\nc: unchecked empty read\nd: pass helper look.tsv\n", 2, 1, 1},
+		{"blank and malformed lines", "\n  \nno colon here\na: matches\nb: fail gap\n", 0, 1, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pass, fail, unchecked := Summary(tc.text)
+			if pass != tc.pass || fail != tc.fail || unchecked != tc.unchecked {
+				t.Errorf("Summary = %d/%d/%d, want %d/%d/%d", pass, fail, unchecked, tc.pass, tc.fail, tc.unchecked)
+			}
+		})
+	}
+}
+
+func TestValidateEmptyFile(t *testing.T) {
+	for _, text := range []string{"", " \n\t\n"} {
+		problems, _ := Validate(text)
+		if len(problems) != 1 || problems[0] != "no result lines" {
+			t.Errorf("Validate(%q) problems = %v, want [no result lines]", text, problems)
+		}
+	}
+}
+
 func TestValidate(t *testing.T) {
 	good := writePNG(t, "a.png")
 	tiny := writePNGSize(t, "tiny.png", 1)

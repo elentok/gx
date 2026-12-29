@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/elentok/gx/brief/gooutput"
 )
 
 // Limits shared by every tool's failure report.
@@ -79,18 +81,26 @@ type Detail struct {
 	// Unfinished names the tests a failed package started and never finished,
 	// joined by ", ". It is apart from Text so the line cap cannot drop it.
 	Unfinished string
-	Finding    bool // a file's type or lint findings, not a test
+	CutOff     string // report line naming the hang kill that ended the package
+	Finding    bool   // a file's type or lint findings, not a test
 }
 
-// UnfinishedLine is the report line that names Unfinished, or "".
-func (u Unit) UnfinishedLine() string {
-	if u.Unfinished == "" {
-		return ""
+// NoteLines are the report lines under a failed package's heading.
+func (u Unit) NoteLines() []string {
+	var lines []string
+	if u.CutOff != "" {
+		lines = append(lines, u.CutOff)
 	}
-	return unfinishedPrefix + u.Unfinished
+	if u.Unfinished != "" {
+		lines = append(lines, unfinishedPrefix+u.Unfinished)
+	}
+	return lines
 }
 
-const unfinishedPrefix = "started and never finished: "
+const (
+	unfinishedPrefix = "started and never finished: "
+	cutOffPrefix     = "cut off: "
+)
 
 func (u Unit) FullText() string {
 	if u.Rest == "" {
@@ -111,6 +121,9 @@ func (u Unit) FirstErrorLine() string {
 func (u Unit) String() string {
 	if u.Kind != KindTest {
 		return u.Location + " " + u.Kind.label()
+	}
+	if u.Location == "" { // a failure that no test carries
+		return u.Name
 	}
 	return u.Location + "." + u.Name
 }
@@ -342,7 +355,7 @@ func renderUnitsText(w io.Writer, units []Unit, o renderOpts) {
 			}
 		}
 		fmt.Fprintf(w, "  %s\n", head)
-		if l := u.UnfinishedLine(); l != "" {
+		for _, l := range u.NoteLines() {
 			fmt.Fprintf(w, "    %s\n", l)
 		}
 		if named {
@@ -542,11 +555,9 @@ const (
 // compiler error has a column after the line number, so it does not match.
 var goTestAssertion = regexp.MustCompile(`^\s*[\w.-]+_test\.go:\d+:(\s|$)`)
 
-var goLogPrefix = regexp.MustCompile(`^[\w.-]+\.go:\d+: `)
-
 // isJSONLogLine reports whether l is a server-log JSON line, even behind a file:line.
 func isJSONLogLine(l string) bool {
-	l = goLogPrefix.ReplaceAllString(strings.TrimSpace(l), "")
+	l = gooutput.LogPrefix.ReplaceAllString(strings.TrimSpace(l), "")
 	return strings.HasPrefix(l, `{"`) && (strings.Contains(l, `"level"`) || strings.Contains(l, `"msg"`))
 }
 

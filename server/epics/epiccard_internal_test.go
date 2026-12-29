@@ -45,24 +45,27 @@ func TestClaimedPhase_LatestPhaseWins(t *testing.T) {
 
 func TestDecorateLoopCard_WorkingFlagAndWords(t *testing.T) {
 	t.Parallel()
+	verifying := []tickets.Ticket{typed("01", "claimed", schema.TypeVerify)}
+	implementing := []tickets.Ticket{typed("01", "claimed", schema.TypeImplement)}
 	cases := []struct {
 		state     wire.EpicListState
-		phase     string
+		ts        []tickets.Ticket
 		working   bool
 		word      string
 		wantWords string
 	}{
-		{wire.EpicListRunning, "Verifying", true, "Verifying", "Verifying..."},
-		{wire.EpicListRunning, "Implementing", true, "Implementing", "Implementing..."},
-		{wire.EpicListMerging, "Implementing", true, "Merging", "Merging..."},
-		{wire.EpicListWritingPRText, "Writing PR text", true, "Writing PR text", "Writing PR text"},
-		{wire.EpicListFixingCI, "Implementing", true, "Fixing CI", "Not started"},
-		{wire.EpicListPaused, "Verifying", false, "", "Implementing..."},
-		{wire.EpicListQueued, "Implementing", false, "", "Queued #2"},
+		{wire.EpicListRunning, verifying, true, "Verifying", "Verifying..."},
+		{wire.EpicListRunning, implementing, true, "Implementing", "Implementing..."},
+		{wire.EpicListMerging, implementing, true, "Merging", "Merging..."},
+		{wire.EpicListWritingPRText, []tickets.Ticket{typed("01", "claimed", schema.TypePRText)}, true, "Writing PR text", "Writing PR text"},
+		{wire.EpicListWritingPRText, []tickets.Ticket{typed("01", "open", schema.TypePRText)}, false, "", "Writing PR text"},
+		{wire.EpicListFixingCI, implementing, true, "Fixing CI", "Not started"},
+		{wire.EpicListPaused, verifying, false, "", "Implementing..."},
+		{wire.EpicListQueued, implementing, false, "", "Queued #2"},
 	}
 	for _, tc := range cases {
 		row := wire.EpicListRow{Address: "p:e", State: tc.state}
-		decorateLoopCard(&row, 2, tc.phase)
+		decorateLoopCard(&row, 2, tickets.Epic{Tickets: tc.ts})
 		wantKind := wire.WorkKind("")
 		if tc.working {
 			wantKind = wire.WorkKindImplementation

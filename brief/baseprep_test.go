@@ -34,6 +34,7 @@ func TestBaseRunner_ArgNames(t *testing.T) {
 		{Vitest{}, []string{"src/a.test.ts:3", "b.spec.tsx", "filter", "-t", `^(does x|2\.)$`}, []string{"a.test.ts", "b.spec.tsx", "does x"}},
 		{Vitest{}, []string{"--testNamePattern=does y"}, []string{"does y"}},
 		{Playwright{}, []string{"e2e/disk.e2e.ts", "a.test.ts", "--grep=shows disk"}, []string{"disk.e2e.ts", "shows disk"}},
+		{Playwright{}, []string{"disk.e2e.ts", "69", "--workers", "4", "--headed", "70"}, []string{"disk.e2e.ts", "69", "70"}},
 	} {
 		if got := tc.tool.ArgNames(tc.args); !slices.Equal(got, tc.want) {
 			t.Errorf("%s.ArgNames(%q) = %q, want %q", tc.tool.Name(), tc.args, got, tc.want)
@@ -81,6 +82,13 @@ func TestBaseRunner_MissingOnBase(t *testing.T) {
 			[]string{"webui/e2e/playwright.config.ts", "webui/e2e/old.e2e.ts"},
 			[]string{"new.e2e.ts", "old.e2e.ts"}, []string{"new.e2e.ts"}, false},
 		{"go-test names no files", GoTest{}, []string{"new_test.go"}, nil, []string{"new_test.go"}, nil, false},
+		{"go-test, relative path, some missing", GoTest{}, []string{"new/a_test.go", "old/a.go"}, []string{"old/a.go"}, []string{"./new", "./old"}, []string{"./new"}, false},
+		{"go-test, all missing", GoTest{}, []string{"new/a.go"}, nil, []string{"-v", "./new/"}, []string{"./new/"}, true},
+		{"go-test, ... pattern", GoTest{}, []string{"new/deep/b.go", "old/deep/a.go"}, []string{"old/deep/a.go"}, []string{"./new/...", "./old/..."}, []string{"./new/..."}, false},
+		{"go-test, import path", GoTest{}, []string{"go.mod", "new/a.go", "old/a.go"}, []string{"go.mod", "old/a.go"},
+			[]string{"example.com/tiny/new", "example.com/tiny/old", "example.com/other/new"}, []string{"example.com/tiny/new"}, false},
+		{"go-test, base directory with no Go source", GoTest{}, []string{"new/a.go"}, []string{"new/README.md"}, []string{"./new"}, []string{"./new"}, true},
+		{"go-test, a flag value is no package", GoTest{}, []string{"new/a.go", "old/a.go"}, []string{"old/a.go"}, []string{"-run", "./new", "./old", "-args", "./new"}, nil, false},
 	} {
 		write := func(files []string) string {
 			dir := t.TempDir()
@@ -89,17 +97,21 @@ func TestBaseRunner_MissingOnBase(t *testing.T) {
 				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(path, nil, 0o644); err != nil {
+				var content []byte
+				if f == "go.mod" {
+					content = []byte("module example.com/tiny\n")
+				}
+				if err := os.WriteFile(path, content, 0o644); err != nil {
 					t.Fatal(err)
 				}
 			}
 			return dir
 		}
 
-		missing, all := tc.tool.MissingOnBase(write(tc.caller), write(tc.base), tc.args)
+		got := tc.tool.MissingOnBase(write(tc.caller), write(tc.base), tc.args)
 
-		if !slices.Equal(missing, tc.want) || all != tc.all {
-			t.Errorf("%s: missing = %q (all: %v), want %q (all: %v)", tc.name, missing, all, tc.want, tc.all)
+		if !slices.Equal(got.Names, tc.want) || got.All != tc.all {
+			t.Errorf("%s: missing = %q (all: %v), want %q (all: %v)", tc.name, got.Names, got.All, tc.want, tc.all)
 		}
 	}
 }

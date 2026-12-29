@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"time"
 
@@ -254,10 +255,24 @@ func (f *fixture) initRepo(dir string) error {
 }
 
 // git runs a git command in dir with the fixture's identity.
+// git runs a git command, again while it meets a worktree entry that another
+// process is still writing: the server adds worktrees beside the post-start
+// steps, and git takes no lock between them.
 func (f *fixture) git(dir string, args ...string) error {
-	_, _, err := git.Run(dir, f.env, args...)
-	return err
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		_, stderr, err := git.Run(dir, f.env, args...)
+		if err == nil || !halfWrittenWorktree.MatchString(stderr) || time.Now().After(deadline) {
+			return err
+		}
+		// git has made the -b branch by the time it reads the other entries.
+		if i := slices.Index(args, "-b"); i >= 0 && args[0] == "worktree" {
+			args = slices.Clone(args)
+			args[i] = "-B"
+		}
+	}
 }
+
+var halfWrittenWorktree = regexp.MustCompile(`failed to read \S*worktrees/\S+/commondir`)
 
 // linkSession marks the session id a design session of the map at addr.
 func (f *fixture) linkSession(id, addr string) error {

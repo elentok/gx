@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
+	"github.com/elentok/gx/transcript"
 )
 
 func TestIdleWithGrillingRound_WaitsForTheOpeningReply(t *testing.T) {
@@ -204,6 +205,42 @@ func TestControlSender_CodexFollowsTheIdThatHasAFake(t *testing.T) {
 	}
 	if got := string(buf[:n]); !strings.Contains(got, agentfake.ActionExit) {
 		t.Fatalf("fake's control file: want the exit control, got %q", got)
+	}
+}
+
+func TestChatFilePath_WaitsForTheClaudeTranscriptToExist(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "data", "gx", "sessions", "sess-1")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cwd := filepath.Join(root, "repo")
+	if err := sessions.WriteMeta(dir, sessions.Meta{ID: "sess-1", Dir: cwd, ConversationID: "conv-1"}); err != nil {
+		t.Fatal(err)
+	}
+	want := transcript.PathIn(filepath.Join(root, "home"), cwd, "conv-1")
+
+	done := make(chan error, 1)
+	var got string
+	go func() {
+		var err error
+		got, err = sessionSeeder{&fixture{root: root}}.chatFilePath("sess-1", "")
+		done <- err
+	}()
+	// The meta names the conversation before the fake writes its first record.
+	select {
+	case err := <-done:
+		t.Fatalf("returned before the transcript existed: path %q, err %v", got, err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := os.MkdirAll(filepath.Dir(want), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(want, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil || got != want {
+		t.Fatalf("path = %q, err = %v; want %q", got, err, want)
 	}
 }
 

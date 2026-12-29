@@ -43,6 +43,20 @@ func TestGoTestRerunArgs_PackageFailures(t *testing.T) {
 	}
 }
 
+func TestGoTestRerunArgs_ACutOffPackageRunsWhole(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, stream string }{
+		{"with an open test", goStream("run cut TestOpen")},
+		{"with no test started", goStream("start cut")},
+	} {
+		stream := hangKilled(t, goStream("run hung TestHung")+tc.stream, "hung", "TestHung")
+		got := GoTest{}.RerunArgs([]string{"./..."}, GoTest{}.Parse(stream, 1).Failures)
+		if want := []string{"hung", "cut"}; !slices.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", tc.name, got, want)
+		}
+	}
+}
+
 func TestPlaywrightRerunArgs_RunsOnlyTheFailingFilesAndTitles(t *testing.T) {
 	t.Parallel()
 	out := "  1) [chromium] › a.e2e.ts:12:5 › 2. Epic (wide) › open it ───\n\n    Error: boom\n\n" +

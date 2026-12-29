@@ -17,6 +17,11 @@ const (
 	Fresh = "fresh"
 )
 
+// Key is the state s belongs to.
+func (s UnitStatus) Key() mockmisses.StateKey {
+	return mockmisses.StateKey{File: s.File, State: s.State}
+}
+
 // UnitStatus is one listed unit and what its recorded result is worth.
 type UnitStatus struct {
 	File, State, Width, Part string
@@ -41,14 +46,14 @@ func Statuses(projectDir, addr, body string, ids IDs) []UnitStatus {
 	}
 	var out []UnitStatus
 	units := mockmisses.Units(projectDir, body)
-	var later map[mocklater.StateKey][]string
+	var later map[mockmisses.StateKey][]string
 	if a, err := tickets.ParseAddress(addr, tickets.AddressContext{}); err == nil && len(units) > 0 {
 		// Without the sets a result measured on a variant reads as stale, which
 		// is the safe side.
 		later, _ = mocklater.ForTicket(projectDir, a.Epic, a.ID)
 	}
 	for _, u := range units {
-		leftOut := later[mocklater.StateKey{File: u.File, State: u.State}]
+		leftOut := later[u.Key()]
 		unreachable := mockmisses.Unreachable(u.File, u.State, leftOut)
 		for _, part := range u.Parts {
 			s := UnitStatus{File: u.File, State: u.State, Width: u.Width, Part: part, Freshness: None, Unreachable: unreachable}

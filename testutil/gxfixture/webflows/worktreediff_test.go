@@ -214,7 +214,8 @@ func TestWorktreeDiffSeedsOneComment(t *testing.T) {
 	}
 }
 
-// Large: the diff of a real worktree against real git state cannot be seen by a unit test.
+// Large: a seeded target could point outside its worktree or lose its commits and dirty edits, leaving an empty diff;
+// only real git and server sessions show it.
 func TestWorktreeDiffScenario(t *testing.T) {
 	t.Parallel()
 	r := start(t, "worktree-diff")

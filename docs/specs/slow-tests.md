@@ -233,6 +233,8 @@ Time limits in `gx check`
   core, `gx check` re-runs that test alone once. It blocks if the test is still over, and warns
   and records otherwise. The suite limit only warns under high load, because there is no cheap
   re-run. The implementer picks the load-per-core threshold and notes it in the code and docs.
+  A test that failed over `slow` under high load, and passes alone within it, is flaky and does
+  not fail the check, whatever the number of failures.
 - The run record keeps the load average at the start and end of the run, and the lock wait as its
   own field.
 - Per-test times: the brief index (`brief/brief.go` indexEntry) gains per-test durations. Per-test

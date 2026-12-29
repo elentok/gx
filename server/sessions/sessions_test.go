@@ -386,12 +386,20 @@ func TestRemoveSession_RefusedWhileLiveThenDeletesDir(t *testing.T) {
 
 func TestRemoveExited_DryRunListsThenSweepsOnlyExited(t *testing.T) {
 	t.Parallel()
-	h, ctx, evs, exited, _ := startFakeSession(t)
+	h, ctx, evs, exited, conv := startFakeSession(t)
 	res, err := h.Client.Sessions.Create(ctx, wire.CreateSessionRequest{Project: "proj", Dir: t.TempDir(), Harness: string(agentfake.HarnessKind)})
 	if err != nil || res.Session == nil {
 		t.Fatalf("create live = %+v, %v", res, err)
 	}
 	live := res.Session.ID
+	report(t, conv, agentfake.Control{State: "working"})
+	waitForSession(ctx, t, h, evs, exited, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionWorking })
+	if res, err := h.Client.Sessions.ReportStep(ctx, wire.ReportStepRequest{ID: exited, Step: "resolve-tickets", Title: "Add the cache"}); err != nil || res.Refused {
+		t.Fatalf("report step = %+v, %v", res, err)
+	}
+	// The report reaches spend.db only when the session goes idle.
+	report(t, conv, agentfake.Control{State: "done"})
+	waitForSession(ctx, t, h, evs, exited, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionIdle })
 	servertest.StopFakeSession(ctx, t, h, evs, exited)
 
 	dry, err := h.Client.Sessions.RemoveExited(ctx, true)
@@ -411,6 +419,9 @@ func TestRemoveExited_DryRunListsThenSweepsOnlyExited(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(h.SessionsDir, live)); err != nil {
 		t.Errorf("sweep touched the live session: %v", err)
+	}
+	if r := lastStored(t, h.StateDir, exited); r.Step != "resolve-tickets" {
+		t.Errorf("stored report after sweep = %+v, want the step kept", r)
 	}
 }
 

@@ -98,7 +98,7 @@ type SaveRequest struct {
 	// Switcher keeps a switcher between the variants of the list in the mock.
 	Switcher bool
 	// replace, when set, writes Out itself once the render check passed, in place
-	// of the checked page.
+	// of the stored page. Only Repair sets it.
 	replace func() error
 }
 
@@ -127,7 +127,7 @@ func Save(b Browser, req SaveRequest, w io.Writer) error {
 		}
 		return saveFromFixture(b, req, w)
 	}
-	states, err := readStateList(req.List, req.Switcher)
+	states, variants, err := readStateList(req.List, req.Switcher)
 	if err != nil {
 		return fmt.Errorf("%s: %w", req.List, err)
 	}
@@ -150,10 +150,9 @@ func Save(b Browser, req SaveRequest, w io.Writer) error {
 		if err != nil {
 			return fmt.Errorf("state %q: %w", s.Name, err)
 		}
-		saved.add(s.Name, s.Width, s.Height, "", req.LeaveOut, got)
-		saved.setVariant(s.variantFields)
+		saved.add(s.Name, s.Width, s.Height, "", s.variantFields, req.LeaveOut, got)
 	}
-	return writeMock(b, req, stamp, saved, w)
+	return writeMock(b, req, stamp, saved, variants, w)
 }
 
 // section is the stored form of one state.
@@ -172,7 +171,7 @@ type savedStates struct {
 	unreachable []string
 }
 
-func (saved *savedStates) add(name string, width, height int, attrs string, leftOut []string, got capturedState) {
+func (saved *savedStates) add(name string, width, height int, attrs string, variant variantFields, leftOut []string, got capturedState) {
 	if len(leftOut) > 0 {
 		attrs += fmt.Sprintf(" %s=\"%s\" hidden", leftOutAttr, html.EscapeString(strings.Join(leftOut, " ")))
 	}
@@ -184,14 +183,9 @@ func (saved *savedStates) add(name string, width, height int, attrs string, left
 	} else {
 		writeSection(&b, name, width, height, attrs, got.Doc)
 	}
-	saved.sections = append(saved.sections, section{name: name, text: b.String()})
+	saved.sections = append(saved.sections, section{name: name, text: b.String(), variant: variant})
 	saved.sample = saved.sample || got.Sample
 	saved.match(got.Matched)
-}
-
-// setVariant puts the state added last into a variant.
-func (saved *savedStates) setVariant(v variantFields) {
-	saved.sections[len(saved.sections)-1].variant = v
 }
 
 func (saved *savedStates) match(parts []string) {
@@ -205,8 +199,9 @@ func (saved *savedStates) match(parts []string) {
 
 // writeMock puts the sections into one mock file and prints its path. A
 // --leave-out run adds them to the file that is there.
-func writeMock(b Browser, req SaveRequest, stamp string, saved savedStates, w io.Writer) error {
-	var page string
+func writeMock(b Browser, req SaveRequest, stamp string, saved savedStates, variants []variantName, w io.Writer) error {
+	// The render check opens page; stored is what goes to Out.
+	var page, stored string
 	if len(req.LeaveOut) > 0 {
 		src, err := os.ReadFile(req.Out)
 		if err != nil {
@@ -229,6 +224,7 @@ func writeMock(b Browser, req SaveRequest, stamp string, saved savedStates, w io
 		if page, err = mergeVariants(src, saved.sections, req.LeaveOut); err != nil {
 			return fmt.Errorf("%s: %w", req.Out, err)
 		}
+		stored = page
 	} else {
 		note := ""
 		if saved.sample {
@@ -242,15 +238,15 @@ func writeMock(b Browser, req SaveRequest, stamp string, saved savedStates, w io
 			return "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n" + head +
 				"<title>Mock</title>\n" + stamp + "</head>\n<body>\n" + note + body + "</body>\n</html>\n"
 		}
+		// Without the switcher, the checked page shows every variant.
 		page = document("", sections.String())
+		stored = page
 		if req.Switcher {
-			body, err := switcherPage(saved.sections)
+			body, err := switcherPage(saved.sections, variants)
 			if err != nil {
 				return err
 			}
-			// The render check opens page, which shows every variant.
-			final := document(switcherHead, body)
-			req.replace = func() error { return fsutil.WriteFileAtomic(req.Out, []byte(final)) }
+			stored = document(switcherHead, body)
 		}
 	}
 	shoot := ShootRequest{LeftOut: req.LeaveOut}
@@ -268,15 +264,15 @@ func writeMock(b Browser, req SaveRequest, stamp string, saved savedStates, w io
 	if len(saved.unreachable) == len(saved.sections) {
 		shoot.States = nil
 	}
-	if err := writeChecked(b, req, page, shoot, w); err != nil {
+	if err := writeChecked(b, req, page, stored, shoot, w); err != nil {
 		return err
 	}
 	fmt.Fprintln(w, req.Out)
 	return nil
 }
 
-// writeChecked puts page at Out only once its render check passed.
-func writeChecked(b Browser, req SaveRequest, page string, shoot ShootRequest, w io.Writer) error {
+// writeChecked puts stored at Out only once the render check of page passed.
+func writeChecked(b Browser, req SaveRequest, page, stored string, shoot ShootRequest, w io.Writer) error {
 	if err := os.MkdirAll(filepath.Dir(req.Out), 0o755); err != nil {
 		return err
 	}
@@ -305,6 +301,9 @@ func writeChecked(b Browser, req SaveRequest, page string, shoot ShootRequest, w
 	}
 	if req.replace != nil {
 		return req.replace()
+	}
+	if stored != page {
+		return fsutil.WriteFileAtomic(req.Out, []byte(stored))
 	}
 	return os.Rename(draft.Name(), req.Out)
 }
@@ -365,26 +364,27 @@ func checkState(i int, name string, width int, height *int, seen map[string]bool
 	return nil
 }
 
-func readStateList(file string, switcher bool) ([]saveState, error) {
+func readStateList(file string, switcher bool) ([]saveState, []variantName, error) {
 	states, err := decodeList[saveState](file, "name, width, height, url, clicks, variant and variant_label")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	seen := map[string]bool{}
 	variants := variantCheck{switcher: switcher}
 	for i := range states {
 		s := &states[i]
 		if err := checkState(i, s.Name, s.Width, &s.Height, seen); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if err := variants.add(s.Name, s.variantFields); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if s.URL == "" {
-			return nil, fmt.Errorf("state %q: no url", s.Name)
+			return nil, nil, fmt.Errorf("state %q: no url", s.Name)
 		}
 	}
-	return states, variants.done()
+	names, err := variants.done()
+	return states, names, err
 }
 
 // captureState brings the page to the state and returns its document.
@@ -481,6 +481,7 @@ func (c capturedState) check() error {
 func writeSection(w *strings.Builder, state string, width, height int, attrs, doc string) {
 	name := html.EscapeString(state)
 	fmt.Fprintf(w, "<section data-mock-state=\"%s\" data-mock-width=\"%d\" data-mock-height=\"%d\"%s>\n", name, width, height, attrs)
-	fmt.Fprintf(w, "  <iframe title=\"%s\" width=\"%d\" height=\"%d\" srcdoc='%s'></iframe>\n</section>\n",
+	// No border, or the state shows wider than its stated width.
+	fmt.Fprintf(w, "  <iframe title=\"%s\" width=\"%d\" height=\"%d\" style=\"border:0\" srcdoc='%s'></iframe>\n</section>\n",
 		name, width, height, strings.NewReplacer("&", "&amp;", "'", "&#39;").Replace(doc))
 }

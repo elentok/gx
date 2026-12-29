@@ -96,8 +96,10 @@ func TestCreatePR_WaitsForAnOpenAlreadyPushing(t *testing.T) {
 	if errs[0] != nil || errs[1] != nil {
 		t.Fatal(errs)
 	}
-	if results[0].State != string(prflow.OutcomeOpened) || results[1].Reason != wire.ReasonHasPR {
-		t.Errorf("results = %+v, want opened, then already has a PR", results)
+	for i, res := range results {
+		if res.Refused || res.State != string(prflow.OutcomeOpened) {
+			t.Errorf("result %d = %+v, want opened", i, res)
+		}
 	}
 	if pushCount() != 1 || creates(f) != 1 {
 		t.Errorf("pushes = %d, pr create calls = %d, want one of each", pushCount(), creates(f))

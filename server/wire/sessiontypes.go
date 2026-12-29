@@ -35,13 +35,14 @@ type ModelAlias struct {
 	Latest string `json:"latest,omitempty"`
 }
 
-// SessionModelsResponse is the model list of a session's harness, in its order.
-// Refreshing is true while a background read is still running.
+// SessionModelsResponse is the model list of a session's harness, in the
+// harness's order. Refreshing is true while a background read is still running.
 type SessionModelsResponse struct {
 	Models     []SessionModelRow `json:"models"`
 	Aliases    []ModelAlias      `json:"aliases"`
 	Refreshing bool              `json:"refreshing"`
-	// DefaultModel is the resolved id a launch with no model runs; empty when unknown.
+	// DefaultModel is the resolved id of the model a launch with no model runs
+	// (Claude's "default" row, Codex's isDefault row); empty when unknown.
 	DefaultModel string `json:"default_model"`
 	// DefaultEffort is that model's default effort; empty when the harness does not say.
 	DefaultEffort string `json:"default_effort"`
@@ -68,7 +69,8 @@ func (s SessionInfo) ShowsUnread() bool {
 	return s.Unread.Unread && s.Flow != string(schema.FlowTriage)
 }
 
-// SessionInfo is an interactive session on the wire: all the Agents tab shows.
+// SessionInfo is an interactive session on the wire: everything the Agents
+// tab shows.
 type SessionInfo struct {
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
@@ -80,11 +82,13 @@ type SessionInfo struct {
 	Ticket   string `json:"ticket,omitempty"`
 	// Design marks a gx-design run (ticket on a map epic): true when Flow is "design".
 	Design bool `json:"design,omitempty"`
-	// Flow is the Flow the session runs ("design" or "triage"); empty for a plain session.
-	// FlowKey is the identity it runs on: a Design's map address, a Triage's project name.
+	// Flow is the Flow the session runs ("design" or "triage"); empty for a
+	// plain session. FlowKey is the identity it runs on: a Design's map
+	// address, a Triage's project name.
 	Flow    string `json:"flow,omitempty"`
 	FlowKey string `json:"flow_key,omitempty"`
-	// FixOf marks a Fix agent: the ticket address it fixes, or the bare project name for a failed migration.
+	// FixOf marks a Fix agent: the address of the ticket it fixes, or the bare
+	// project name for a failed migration.
 	FixOf string `json:"fix_of,omitempty"`
 	// OffersHistory is true for a session that has a Sent messages list: a
 	// Design or a plain chat.

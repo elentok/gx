@@ -65,11 +65,11 @@ stop and fix the ticket's frontmatter before doing anything else.
   section, they judge against the whole spec.
 - M comes from `index.md`: the number of code-changing tickets, which are the epic's `implement`
   tickets plus their fix children, cancelled ones excluded. Verify, investigate and merge tickets
-  never change code, so they stay out of M, and so does a split parent with no commit of its own.
+  never change code, so they stay out of M, and so does a commitless `implement` ticket with no
+  trailer commit in the review range.
   Don't reuse a scope written into an older prompt or ticket body.
-- `index.md` also lists the **split parents with no commit of their own**: each such parent with
-  its direct code-changing children, or `none`. They have no digest entry. The Coverage rule in
-  step 3 uses it.
+- `index.md` also lists the **tickets with no commit, left out of M**: one address per bullet, split
+  parents included, or `none`. They have no digest entry. The Coverage rule in step 3 uses it.
 - The **known spec deviations** and the tickets filed after this code-review ticket (with their
   statuses) are in the bundle's `deviations.md`; read it once. The post-handoff tickets are follow-ups of the review,
   so the Spec axis must not flag them as scope creep. When the bundle is not at hand, collect the
@@ -184,7 +184,7 @@ reports yourself".
   rest with `offset` and `limit`, and a chunk read after the write or never opened goes under
   `Not read:`. End with the
   `Not read:` line as `rules.md` describes. Write this to your report file. Reply with the report
-  path plus the `Not read:` line, not the report."
+  path plus the `Not read:` and `Findings:` lines, not the report."
 - The `rules.md` path: "Read rules.md first and follow it, and read bundle files as "Reading the bundle" in rules.md says."
 
 **Spec subagents** (one per ticket digest, whatever the configured skill list holds) each also get:
@@ -199,7 +199,11 @@ reports yourself".
   (b) of the brief below.
 - Its range's diff files, as `index.md` lists them under `## Range diff files`. Give it no whole
   `diff-<area>-<n>.diff` file. Add: "Your scope is these range files. Other ranges' files are not in
-  your diff, so check the worktree before you report a requirement as missing."
+  your diff, so check the worktree before you report a requirement as missing. A file shared with
+  another range shows one section per commit of your range, and a later commit of another range may
+  have changed those lines, so read the file before you report." In every reviewer
+  brief, pass real file names or copy the `wc -l` line from `## Line counts` in `index.md`. Never
+  write a range such as `go-1..3` or `1..7` in place of file names.
 - Its range's digest path. The digest holds the range's tickets and their deviation lines, so add:
   "Read the digest instead of looping `gx tickets show`." The last range's digest also lists the
   deviation lines of verify and merge tickets; they are claims to check like the others. Do not pass
@@ -215,7 +219,7 @@ reports yourself".
   you read the rest with `offset` and `limit`, and a chunk read after the write or never opened goes
   under `Not read:`. Under 400 words of findings, then the `Covered: <addresses reviewed> of <R> code-changing
   tickets` line and the `Not read:` line as `rules.md` describes. Write this to your report file.
-  Reply with the report path plus the `Covered:` and `Not read:` lines, not the report."
+  Reply with the report path plus the `Covered:` and `Not read:` lines and the `Findings:` line, not the report."
 - The `rules.md` path: "Read rules.md first and follow it, and read bundle files as "Reading the bundle" in rules.md says."
 
 A Spec subagent's range is its digest's range, so ranges never overlap. `<R>` is the ticket count of
@@ -227,8 +231,8 @@ covered, re-dispatch a Spec subagent for the tickets left out, with a new report
 review read as a full one: step 7 records `Spec reviewed N of M code-changing tickets`, with N counted from the
 `Covered:` lines. Only tickets with digest entries count.
 
-A parent on `index.md`'s split-parent list is not in M or N and is never re-dispatched. A split
-parent that is not on the list has its own commit and must be in a `Covered:` line.
+A ticket on `index.md`'s left-out list is not in M or N and is never re-dispatched. A split
+parent that is not on the list counts and must be in a `Covered:` line.
 
 After saving any report that came back as a reply, check that each report file exists and is not
 empty, in one shell call. Re-dispatch once a subagent that left neither a file nor a report in its
@@ -236,7 +240,11 @@ reply. Do not read the reviewer reports yourself (exception: [Report files](#rep
 
 ## 4. Triage with a higher-tier consultant
 
-Once every review subagent has returned, start **one** fresh-context, read-only consultant subagent
+Skip the consultant only when all of these hold: every reply (re-dispatches too) has
+`Findings: 0` and `Not read: none`, and the Coverage check passed. A missing `Findings:` line, a
+non-zero count or any unread part means the consultant runs. On a skip, go to step 7.
+
+Otherwise, once every review subagent has returned, start **one** fresh-context, read-only consultant subagent
 (same pattern as `~/.dotfiles/core/ai/skills/consult`'s consultant-selection step: request the
 strongest tier — pass the output of `gx agent model strongest` as the subagent call's model; a second word is its `reasoning_effort`, see
 [Skill conventions](../gx-local-tracker.md#skill-conventions)).
@@ -257,8 +265,11 @@ yourself, with command, result and log path. It also gets the rg path rule: give
 is not a path), one search per call. Ask it to:
 
 - Treat a finding that only restates a known spec deviation as **rejected** (reason: deliberate
-  deviation, with the ticket address), but only after checking the deviation against the code. Keep
-  a finding that says a deviation is stale or wrong.
+  deviation, with the ticket address) only when the deviation is a deliberate decision (a narrowing,
+  skip or substitution) that you verified against the code. Do not reject when the deviation line
+  describes a defect or gap, says it is not filed or has no tracked address, or when the code shows
+  the gap is real: give it **approved** or **deferred** like any finding. Keep a finding that says a
+  deviation is stale or wrong.
 
 - List every finding a reviewer put under `Spec-mandated` in the review results under that heading,
   with no verdict: they are not approved, deferred or rejected, and they file nothing.
@@ -278,12 +289,16 @@ is not a path), one search per call. Ask it to:
   group naming the same fix, and for each deferred group. An approved body follows the fix-ticket
   Body template in [fix-tickets.md](../gx-to-tickets/fix-tickets.md), with the reachability facts
   inside; hold to its rules (paths checked against the diff, small fixes merged, no live-server Run
-  lines, a split at the 60K cap, "Verification item N" not "flow N") and use no line numbers. Give
+  lines, a split at the 60K cap, "Verification item N" not "flow N") and use no line numbers. A look
+  finding takes its state ids, part ids and spec headings by the two lookups in
+  [Mock ids and spec headings](../gx-to-tickets/fix-tickets.md#mock-ids-and-spec-headings). Give
   each approved body its slug, an `--expected-context-window` estimate and the other approved
   findings whose files it overlaps, so the lead can set `--blocked-by`. A deferred body has the
   [gx-follow-up](../gx-follow-up/SKILL.md) step 3 shape: frontmatter `category: bug|idea`, `# title`,
-  Source (this epic and the code-review ticket address the lead passes in the brief), Problem,
-  Evidence, Suggested fix. An `unverified` bug's Problem starts with `unverified` and the check command.
+  then the level-2 headings `## Source` (this epic and the code-review ticket address the lead
+  passes in the brief), `## Problem`, `## Evidence` and `## Suggested fix`. Each is a heading line
+  with its text below it, never a `Name:` line, and each must be non-empty. An `unverified` bug's
+  Problem starts with `unverified` and the check command.
 - Prove that each bug finding it approves can happen, and write under the finding: the entry point,
   the call chain to the faulty code (the entry point and every chain step written as `file:func`, a
   symbol name, never a line number or `line N`; each entry is the repo-root path, a colon, then one
@@ -357,10 +372,13 @@ If the consultant deferred zero findings, skip this step.
     reply (or from the reply that held the whole report). Never reword, merge or summarize it, even
     when it does not follow the form. A partial review then never reads as a full one. Also record a
     size-gate skip. A reply with no `Not read:` line counts as unknown: record that too.
-  - **Consultant triage**: append the consultant file from step 4.
+  - **Consultant triage**: append the consultant file from step 4. On a skip, append instead a
+    short scratch file that says the consultant was skipped because every reviewer reported
+    `Findings: 0` and nothing unread.
   - **Final disposition**: write it yourself. For each finding: the fix ticket it became; for a
     deferred finding, the follow-up it became, was appended to, or was dropped against; or why it was
-    rejected.
+    rejected. On a skip, write "No findings; consultant skipped". The iteration summary's
+    `Decisions` line then names the skip.
 - Append your entry to `## Iteration summaries`
   ([format](../gx-local-tracker.md#iteration-summaries), inlined here so you need not look it up):
   `gx tickets summary add <addr> --did '...' --went-wrong '...' --decisions '...' --left '...' --red-first '...'`.

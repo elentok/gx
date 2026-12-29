@@ -22,7 +22,7 @@ func (c tuiChat) runAction(t *testing.T, steps ...string) {
 }
 
 // TestActionDeliver holds the Action step flows that type through Deliver.
-// Large: only a fake agent TUI shows each Action step being typed and submitted in order through the real input.
+// Large: an Action step whose Enter is swallowed could stay unsent, be retyped or raise a start-timeout card; needs the TUI fake on a real pty and the real grace clock.
 func TestActionDeliver(t *testing.T) {
 	t.Parallel()
 	t.Run("SwallowedEnterOnAPlainStepIsNudged", func(t *testing.T) {

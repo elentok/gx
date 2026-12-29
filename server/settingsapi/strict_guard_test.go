@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 )
@@ -22,14 +23,18 @@ var (
 
 func strictGuardPost(t *testing.T, path string, st *tls.ConnectionState, changes ...ops.SettingChange) ops.SettingsWriteResult {
 	t.Helper()
-	w := newWriter(path)
+	return postStrict(t, newWriter(path), "", st, changes...)
+}
+
+func postStrict(t *testing.T, w *Writer, project string, st *tls.ConnectionState, changes ...ops.SettingChange) ops.SettingsWriteResult {
+	t.Helper()
 	var handler http.HandlerFunc
 	for _, rt := range Routes(func() *Writer { return w }, func() []string { return nil }, func() wire.ReloadResult { return wire.ReloadResult{} }) {
 		if rt.Pattern == "POST /v1/settings" {
 			handler = rt.Handler
 		}
 	}
-	body, err := json.Marshal(ops.SettingsWriteRequest{Changes: changes})
+	body, err := json.Marshal(ops.SettingsWriteRequest{Project: project, Changes: changes})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,6 +72,29 @@ func TestStrictGuardRefusesLockout(t *testing.T) {
 			}
 			if got := readFile(t, path); got != "{}\n" {
 				t.Errorf("config changed: %q", got)
+			}
+		})
+	}
+}
+
+func TestStrictGuardIgnoresProjectWrites(t *testing.T) {
+	cases := map[string]ops.SettingChange{
+		"value true": strictChange("true"),
+		"remove":     {Key: strictKeyName, Remove: true},
+	}
+	for name, change := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, config.ProjectFileName)
+			writeFile(t, path, "{}\n")
+			w := newWriter(filepath.Join(t.TempDir(), "config.json"))
+			w.ProjectDir = func(string) (string, error) { return dir, nil }
+			res := postStrict(t, w, "demo", refusedConn, change)
+			if !res.Refused || res.Reason != "This setting cannot be set per project." {
+				t.Fatalf("result = %+v, want per-project refusal", res)
+			}
+			if got := readFile(t, path); got != "{}\n" {
+				t.Errorf("project config changed: %q", got)
 			}
 		})
 	}

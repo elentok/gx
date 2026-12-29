@@ -58,7 +58,7 @@ func TestLogNotificationSentAndFailed_RecordChannelAndTriggeringKind(t *testing.
 	}
 }
 
-// Large: a unit test cannot see the background goroutine retry after the real backoff and log only one sent event.
+// Large: a retried send could log a failure or two events, which needs the background goroutine and the real backoff clock.
 func TestSendNotification_FailsOnceThenSucceeds_LogsOneSentAndNoFailed(t *testing.T) {
 	t.Parallel()
 	dir := fixture.EpicScratchDir(t, "epic")
@@ -93,7 +93,7 @@ func TestSendNotification_FailsOnceThenSucceeds_LogsOneSentAndNoFailed(t *testin
 	}
 }
 
-// Large: a unit test cannot see the background goroutine exhaust both attempts across the real backoff and log exactly one failure.
+// Large: a lost send could log no failure or one per attempt, which needs the background goroutine and the real backoff clock.
 func TestSendNotification_FailsEveryAttempt_LogsOneFailedAndCallsOnFailed(t *testing.T) {
 	t.Parallel()
 	dir := fixture.EpicScratchDir(t, "epic")
@@ -134,7 +134,7 @@ func TestSendNotification_FailsEveryAttempt_LogsOneFailedAndCallsOnFailed(t *tes
 	}
 }
 
-// Large: a unit test cannot see the second attempt run only after the real fixed backoff and report the degraded result.
+// Large: the retry could report the first attempt's result and hide a degraded send, which needs the real fixed backoff clock.
 func TestSendWithRetry_FirstAttemptFailsSecondSucceedsDegraded_ReturnsDegradedResult(t *testing.T) {
 	t.Parallel()
 	var attempts atomic.Int32
@@ -185,7 +185,7 @@ func TestSendWithRetry_NonRetryable4xx_MakesOnlyOneAttempt(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see the retry wait for the server's Retry-After delay on the real clock.
+// Large: the retry could ignore Retry-After and use the fixed backoff, which only the real clock shows.
 func TestSendWithRetry_429WithRetryAfterUnderCap_HonorsRetryAfterAsDelay(t *testing.T) {
 	t.Parallel()
 	retryAfter := 1
@@ -237,7 +237,7 @@ func TestSendWithRetry_429AboveCap_SkipsRetry(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see each retryable status code retry exactly once after the real fixed backoff.
+// Large: a retryable status could be dropped without a retry, which needs the real fixed backoff clock.
 func TestSendWithRetry_OtherRetryableFailures_KeepFixedBackoffRetryOnce(t *testing.T) {
 	t.Parallel()
 	statusCodes := []int{0, 408, 429, 500, 503}

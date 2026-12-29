@@ -75,7 +75,8 @@ type ContextCapState struct {
 // ForkGuardMargin (implement). It sends a wrap-up prompt and never compacts.
 // The stop waits while a background task is live and the agent is not in a
 // running turn: interrupting a session that is idle and waiting on a task can
-// end with the agent quitting. A working agent is stopped even with a task live.
+// end with the agent quitting. An agent in a running turn is stopped even with a
+// task live.
 type ContextCap struct {
 	limit int
 	event events.Type
@@ -197,7 +198,7 @@ func (c *ContextCap) follow(sessionID string) {
 // the hold cap it pauses the ticket and returns the pause as err.
 func (c *ContextCap) deferForTask(d deps.Deps, p LaunchParams, sessionID string, occupancy int) (bool, error) {
 	task, live, _ := readLiveTask(d, p, sessionID)
-	if !live || turnRunning(d, p) {
+	if !live || turnRunning(d, p, sessionID) {
 		c.state.deferredSince = time.Time{}
 		return false, nil
 	}
@@ -232,13 +233,21 @@ func reportedFinished(p LaunchParams) bool {
 
 // turnRunning reports whether the runner shows a running turn. Codex reports a
 // background terminal as working with Background true, so the state alone is no
-// test.
-func turnRunning(d deps.Deps, p LaunchParams) bool {
+// test. Claude seems to report busy while only a sub-agent runs, so its
+// transcript showing an ended turn overrides the status.
+func turnRunning(d deps.Deps, p LaunchParams, sessionID string) bool {
 	if d.Runner == nil {
 		return false
 	}
 	st, err := d.Runner.Status(p.SessionOrDefault())
-	return err == nil && st.State == agentrunner.StateWorking && !st.Background
+	if err != nil || st.State != agentrunner.StateWorking || st.Background {
+		return false
+	}
+	if p.Agent != agent.AgentClaude || d.ReadTurnEnded == nil {
+		return true
+	}
+	ended, err := d.ReadTurnEnded(p.SessionCwd, sessionID)
+	return err != nil || !ended
 }
 
 // deferring reports whether a live background task is holding the stop back.

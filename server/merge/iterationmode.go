@@ -104,6 +104,11 @@ func (s *Landing) IterationModeFor(addr tickets.Address, t tickets.Ticket) Itera
 // has prflow fork the next, or store pr-text-failed after the last.
 func (s *Landing) prTextMode(addr tickets.Address) IterationMode {
 	m := IterationMode{Commitless: true, ScratchDir: filepath.Join(s.projects.WorktreeDir(addr.Project), addr.Epic)}
+	m.AfterDone = func() {
+		if s.kickPRWatch != nil {
+			s.kickPRWatch()
+		}
+	}
 	m.finishCheck = func(d deps.Deps, o ralphloop.OneIteration, w ralphloop.IterationWorktree, pane string) (ralphloop.FinishOutcome, bool, error) {
 		t, err := schema.ParseTicket(o.Ticket.Path)
 		if err != nil || t.IterationStatus != schema.IterationStatusFinished {

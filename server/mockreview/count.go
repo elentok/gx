@@ -6,18 +6,29 @@ import (
 	reviewdata "github.com/elentok/gx/tickets/mockreview"
 )
 
-// Answered counts the groups of round. A group is answered when an answer, its
-// own or the group's, settles each of its screens. Repairs never count.
+// Answered counts the groups of round. Repairs never count.
 func Answered(round reviewdata.Round) (answered, total int) {
+	return len(answeredGroups(round)), len(round.Groups)
+}
+
+// answeredGroups are the IDs of the groups Answered counts, never nil.
+func answeredGroups(round reviewdata.Round) []string {
+	ids := []string{}
 	for _, g := range round.Groups {
-		open := slices.ContainsFunc(g.Screens, func(s reviewdata.GroupScreen) bool {
-			return !s.Settles(round.AnswerFor(g.ID, s.Screen))
-		})
-		if !open && (len(g.Screens) > 0 || answerOf(round, g.ID, nil) != nil) {
-			answered++
+		if isAnswered(round, g) {
+			ids = append(ids, g.ID)
 		}
 	}
-	return answered, len(round.Groups)
+	return ids
+}
+
+// isAnswered is true when an answer, its own or the group's, settles each of
+// the group's screens.
+func isAnswered(round reviewdata.Round, g reviewdata.Group) bool {
+	open := slices.ContainsFunc(g.Screens, func(s reviewdata.GroupScreen) bool {
+		return !s.Settles(round.AnswerFor(g.ID, s.Screen))
+	})
+	return !open && (len(g.Screens) > 0 || answerOf(round, g.ID, nil) != nil)
 }
 
 // answerOf is the answer for the group's screen, or for the whole group when

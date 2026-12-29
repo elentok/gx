@@ -493,7 +493,7 @@ describe("SettingsRow", () => {
       return { ...view, onWrite }
     }
     const inherits = (v: { container: HTMLElement }) =>
-      v.container.querySelector("[data-mock-part=inherits-global]")?.textContent
+      v.container.querySelector("[data-mock-part^=inherits-global]")?.textContent
 
     it("starts directory additions with an empty list and saves new directories", async () => {
       const view = inProject(
@@ -801,7 +801,7 @@ describe("notes row", () => {
 
     it("shows only the first global line and Override writes the global value", async () => {
       const v = inProject({})
-      expect(v.container.querySelector("[data-mock-part=inherits-global]")?.textContent).toBe(
+      expect(v.container.querySelector("[data-mock-part^=inherits-global]")?.textContent).toBe(
         "Uses the global value first…",
       )
       fireEvent.click(v.getByRole("button", { name: "Override for gx" }))

@@ -6,17 +6,13 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/bgtx"
-	"github.com/elentok/gx/tickets"
 )
 
 // ComposerFailureSessions are the sessions of the delivery, failure, held-queue,
 // question and failed-task states. Each reads a ring and a cost. The two
 // question Designs are linked to maps of their own, added to sc.
 func ComposerFailureSessions(sc *scenario, longModel string) []sessionSpec {
-	for _, m := range []string{ComposerAskIdleMap, ComposerAskBusyMap} {
-		sc.Epics = append(sc.Epics, epic{project, m[len(project)+1:], nil})
-		sc.EpicMeta[m] = mapMeta(string(tickets.StepChart))
-	}
+	addComposerMaps(sc, composerAskIdleSlug, composerAskBusySlug)
 	usage := func(id string) func(time.Time, bgtx.Paths) bgtx.Seed { return ComposerSonnetUsage(id) }
 	questions := func(id string) func(time.Time, bgtx.Paths) bgtx.Seed {
 		return ComposerWithUsage(id, func(now time.Time, p bgtx.Paths) bgtx.Seed {

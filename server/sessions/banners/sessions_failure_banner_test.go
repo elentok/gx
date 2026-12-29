@@ -83,8 +83,8 @@ func (f failureBannerFixture) stall(t *testing.T) {
 	}
 }
 
-// Large: a login failure reaching both banner and push once needs a real session, transcript poll and notifier.
-func TestFailureBanner_AuthSendsOneBanner(t *testing.T) {
+// Large: a lasting login failure could miss the banner or push, or repeat it; only a real session, transcript poll and notifier show it.
+func TestFailureBanner_AuthSendsOneLoginBannerAndOneUrgentPushWhileItStays(t *testing.T) {
 	t.Parallel()
 	f := startFailureBannerSession(t, false)
 	writeTranscript(t, f.path, apiError401)
@@ -105,8 +105,8 @@ func TestFailureBanner_AuthSendsOneBanner(t *testing.T) {
 	}
 }
 
-// Large: a stall banner sent once, then again after the failure clears, needs the transcript poll and notifier running together.
-func TestFailureBanner_AFailureThatClearsAndReturnsSendsAgain(t *testing.T) {
+// Large: a stall could banner on every poll, or stay silent when it returns; only the real transcript poll and notifier together show it.
+func TestFailureBanner_AStallSendsOneBannerWhileItStaysAndAnotherAfterItClearsAndReturns(t *testing.T) {
 	t.Parallel()
 	f := startFailureBannerSession(t, false)
 	f.stall(t)
@@ -126,7 +126,7 @@ func TestFailureBanner_AFailureThatClearsAndReturnsSendsAgain(t *testing.T) {
 	}
 }
 
-// Large: the banner link depending on the web listener needs a real Design session, a stall and the notifier together.
+// Large: the banner could link to a web listener that is off, or leak its token; only a real server, stalled session and notifier show it.
 func TestFailureBanner_CarriesTheDesignLinkOnlyWithTheWebListener(t *testing.T) {
 	t.Parallel()
 	for _, web := range []bool{true, false} {
@@ -146,7 +146,7 @@ func TestFailureBanner_CarriesTheDesignLinkOnlyWithTheWebListener(t *testing.T) 
 	}
 }
 
-// Large: the click action chosen by whether a focused TUI is connected needs a real session, a stall and the notifier together.
+// Large: a banner click could run a focus command with no TUI, or skip the connected one; only a real stalled session and notifier show it.
 func TestFailureBanner_ClickFocusesTheTUIOrCarriesTheLink(t *testing.T) {
 	t.Parallel()
 	f := startFailureBannerSession(t, true)
@@ -166,7 +166,7 @@ func TestFailureBanner_ClickFocusesTheTUIOrCarriesTheLink(t *testing.T) {
 	}
 }
 
-// Large: the Design link reaching the AFK chat post needs a real stalled session, the web listener and the chat hook together.
+// Large: the AFK chat post could lose the Design link; only a real stalled session, web listener and chat hook together show it.
 func TestFailureBanner_AFKChatCarriesTheLink(t *testing.T) {
 	t.Parallel()
 	chat := newSlackHook(t)

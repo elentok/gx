@@ -83,11 +83,11 @@ func runTicketsFollowUpAdd(d Deps, epicPath, body, category string, opts followU
 
 	var mark schema.UrgentMark
 	if opts.Urgent {
-		reason := strings.TrimSpace(opts.Reason)
-		if reason == "" {
+		agentMark, ok := schema.NewAgentUrgentMark(opts.Reason)
+		if !ok {
 			return &tickets.AddressError{Code: string(judges.UrgentRefusedNoReason), Msg: "an urgent follow-up needs --reason"}
 		}
-		mark = schema.AgentUrgentMark(reason)
+		mark = agentMark
 	}
 
 	if !opts.Force {

@@ -122,6 +122,11 @@ func TestPtyCodex_OpenRestrictedNamesTheFolderAccessBlock(t *testing.T) {
 	if !strings.Contains(err.Error(), "Folder access") || strings.Contains(err.Error(), "gx claude doctor") {
 		t.Errorf("Start = %v; want it to name the Folder access dialog and no doctor hint", err)
 	}
+	for _, want := range []error{agentrunner.ErrMissingCapability, agentrunner.ErrFolderAccess} {
+		if !errors.Is(err, want) {
+			t.Errorf("Start = %v; want it to wrap %v", err, want)
+		}
+	}
 }
 
 func TestPtyCodex_OpenRestrictedFailsTheStartAtATrustDialog(t *testing.T) {

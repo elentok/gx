@@ -35,7 +35,15 @@ import { picture } from "./picture"
 import { SaveFailed } from "./SaveFailed"
 import { Summary } from "./Summary"
 import { UpdateCard } from "./UpdateCard"
-import { isMixed, needsNote, useAnswers, type Answers, type Draft } from "./useAnswers"
+import {
+  draftOf,
+  isMixed,
+  needsNote,
+  stampedRead,
+  useAnswers,
+  type Answers,
+  type Draft,
+} from "./useAnswers"
 import { useFocusOn, useReviewEscape } from "./useReviewKeys"
 
 const ANSWERS: Record<Choice, { words: string; consequence: string }> = {
@@ -355,7 +363,7 @@ function AddressedReview({
   const wide = useWide()
   const { data, failed, source, retry } = useFetched(
     "mock-review",
-    () => fetchReview(address),
+    () => stampedRead(() => fetchReview(address)),
     conn,
     { id: address },
   )
@@ -417,7 +425,7 @@ function AddressedReview({
         review && (
           <Box ref={root} display="flex" flexDirection="column" gap="4" mt="4" pb="6">
             {review.state === "finished" ? (
-              <Summary review={review} answerWords={(g) => status(g, answers.draft(g), false)[1]} />
+              <Summary review={review} answerWords={(g) => status(g, draftOf(g), false)[1]} />
             ) : (
               <>
                 <Body

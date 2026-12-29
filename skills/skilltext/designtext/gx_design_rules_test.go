@@ -396,7 +396,11 @@ func TestGxDesignFindingAmendments(t *testing.T) {
 		"(../gx-to-spec/SKILL.md)", "Mock states list",
 		"other lines that state the old rule",
 		"`Source:` line", "every map ticket the spec now rests on",
-		"new mock path, state names and part names")
+		"new mock path, state names and part names",
+		"Search by the rule's own terms", "every copy holds the same members",
+		"the other specs, the skills and the project's agent docs",
+		"Implementation Decisions", "read that ticket's question section against the amended rule")
+	requirePhrases(t, "gx-design step 6 search terms", step6, "names the search terms used")
 }
 
 func TestGxDesignSpecRoundSlugScope(t *testing.T) {
@@ -437,6 +441,26 @@ func TestGxGrillingLowRiskDefaults(t *testing.T) {
 	if !strings.Contains(designStep(t, "review.md", "6"), `"(default)"`) {
 		t.Error("gx-design/review.md step 6 lacks the (default) rule")
 	}
+}
+
+func TestGxGrillingMissingCaseChecklist(t *testing.T) {
+	text := collapseSpace(readFile(t, "gx-grilling/SKILL.md"))
+	requirePhrases(t, "gx-grilling missing-case checklist",
+		sectionAfter(t, text, "## Missing-case checklist", "## Pre-send checklist"),
+		"size caps", "every status", "Gone resources", "go stale", "merge base", "room",
+		"state changes", "Initiative", "delivery mode")
+}
+
+func TestGxGrillingConstraintsFirst(t *testing.T) {
+	text := collapseSpace(readFile(t, "gx-grilling/SKILL.md"))
+	requirePhrases(t, "gx-grilling constraints rule", sectionAfter(t, text, "## Constraints before places", "## Low-risk questions"),
+		"one card that asks which constraints apply", "a gx file in the repo", "a per-user switch",
+		"editable in the web UI", "wait for that answer", "`Decisions so far`", "no separate switch")
+	requirePhrases(t, "gx-grilling never-defaulted kinds", sectionAfter(t, text, "## Low-risk questions", "## Pre-send checklist"),
+		"a default value", "a note or message text the Person will see",
+		"which setting wins when two apply", "where a setting lives")
+	requirePhrases(t, "gx-grilling pre-send checklist", sectionAfter(t, text, "## Pre-send checklist", "## Sourced facts"),
+		"places or owners of a setting", "constraints are known or asked")
 }
 
 // grillingSkipRuleGaps returns the phrases of the skip-the-question rule that
@@ -623,6 +647,7 @@ func TestQuestionBlocksAreFlatYAML(t *testing.T) {
 		for _, want := range []string{
 			"Each is a flat string. A nested map",
 			"is not accepted",
+			"`recommended: no` is refused",
 			"type: yes-no recommended: yes yes: \"The Agent renames the helper.\" no: \"The Agent leaves it as it is.\"",
 		} {
 			if !strings.Contains(text, want) {
@@ -806,6 +831,20 @@ func TestSpecWriterNotes(t *testing.T) {
 		"With no map, write no notes", "`gx tickets section --clear <project:epic> \"Writer notes\"`", "only when the map has the section")
 }
 
+func TestGxDesignLayoutFocusChecksAgainstMock(t *testing.T) {
+	requirePhrases(t, "gx-design step 4", designStep(t, "spec.md", "4"),
+		"never a layout, spacing, placement, Tab order or focus choice",
+		"read the stored mock state that shows the part and the renderer code that draws it",
+		"in Code areas as a claim with file and function",
+		"writes no spec and returns it as a design question with a suggested answer",
+		"cites the mock state and does not ask")
+	requirePhrases(t, "gx-to-spec", collapseSpace(readFile(t, "gx-to-spec/SKILL.md")),
+		"## Layout, spacing and focus are checked against the mock",
+		"read the stored mock state that shows the part", "the renderer code that draws it",
+		"in Code areas as a claim", "write no spec", "with a suggested answer",
+		"cite the mock state and do not ask")
+}
+
 func TestGxDesignClaimRules(t *testing.T) {
 	claims := collapseSpace(readFile(t, "gx-design/claims.md"))
 	requirePhrases(t, "gx-design Claim cards", sectionAfter(t, claims, "## Claim cards", "## Scope answers"),
@@ -819,7 +858,8 @@ func TestGxDesignClaimRules(t *testing.T) {
 	requirePhrases(t, "gx-design claim check", sectionAfter(t, claims, "## Claim check", "## Claim cards"),
 		"`## Claim list`", "`gx agent model worker`",
 		"`claim check pass 1`", "`claim check pass 2`", "`claim_check_1`", "`claim_check_2`",
-		"`<root>/<map-slug>/claim-check/pass-1.md`", "`pass-2.md`", "[claim-check.md](claim-check.md)", "values stored per source", "one sample per source")
+		"`<root>/<map-slug>/claim-check/pass-1.md`", "`pass-2.md`", "[claim-check.md](claim-check.md)", "values stored per source", "one sample per source",
+		"`gx agent context-window --fits claim-check`", "not a `--design-step` value", "`--allow-backward`")
 	if _, err := os.Stat("gx-design/claim-check.md"); err != nil {
 		t.Errorf("claim-check.md link does not resolve: %v", err)
 	}
@@ -879,7 +919,14 @@ func TestAmendClosedDecision(t *testing.T) {
 		"edit the spec too",
 		"prints only the section",
 		"each ticket's block starts with an `<addr> <title>` header line",
-		"never write it back")
+		"never write it back",
+		"Before any rewrite or brief, list what is affected",
+		"one list of ticket addresses plus the map sections to edit",
+		"names every ticket on the list and says the list is complete",
+		"report it and why the search missed it")
+	requirePhrases(t, "tracker Amend step 1", sectionAfter(t, amendBullet(t, maps), "1. Before any rewrite", "2. Rewrite"),
+		"Destination, Notes, Decisions so far, Not yet specified, Out of scope", "every closed ticket's Resolution", "open tickets' Questions")
+	requirePhrases(t, "gx-design amend-spec", doc("gx-design/amend-spec.md"), "Build **Amend**'s list first")
 	if strings.Contains(amendBullet(t, maps), "A section read of one ticket, and each block") {
 		t.Error("tracker Amend still says a one-ticket section read has a header line")
 	}

@@ -163,7 +163,13 @@ the run happens anyway. It combines with --repeat: one worktree, N runs.
 vitest and playwright first run the frozen install of the nearest lockfile in
 that worktree, and playwright builds the web UI from its sources; either failing
 exits 2. A named test file the base lacks is reported, and exits 1 when the base
-lacks all of them.
+lacks all of them. A go-test package the base lacks (./pkg, ./pkg/... or an
+import path of the module) is left out of the run and reported as new on the
+branch; the rest run, and it exits 1 when every named package is new. --against
+copies changed test files first, so a new package with such a file runs.
+
+A go-test report also lists the skipped tests with their skip message, one
+"skipped:" line per package and message.
 
 go-test takes --against <ref>, to see new tests fail on the old code: a --base
 run whose checkout also gets your changed *_test.go and testdata files,

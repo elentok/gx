@@ -26,9 +26,9 @@ type Projects interface {
 
 // Judges answers what only the judges package knows.
 type Judges interface {
-	// Failure reports whether the follow-up with this current judge failed, and why,
-	// reading the judge from its project's loaded epics.
-	Failure(currentJudge string, epics []tickets.Epic) (reason string, failed bool, err error)
+	// Phase says where an open follow-up stands, reading its judge from the
+	// project's loaded epics.
+	Phase(followUp schema.Ticket, epics []tickets.Epic) judges.Phase
 }
 
 // Lister reads the Follow-ups page. A nil Log drops the warnings.
@@ -117,7 +117,7 @@ func (l *Lister) build(q wirelist.FollowUpQuery, withResults bool) (wirelist.Fol
 	}
 	// Waiting is the order Judges start in, so the urgent ones lead it.
 	slices.SortFunc(out.Waiting, func(a, b wirelist.FollowUpRow) int {
-		return cmp.Or(urgentFirst(a, b), oldestFirst(a, b))
+		return cmp.Or(schema.CompareUrgent(a.Urgent, b.Urgent), oldestFirst(a, b))
 	})
 	slices.SortFunc(results, func(a, b pendingResult) int {
 		return cmp.Or(b.At.Compare(a.At), cmp.Compare(a.Address, b.Address))
@@ -132,16 +132,6 @@ func (l *Lister) build(q wirelist.FollowUpQuery, withResults bool) (wirelist.Fol
 
 func oldestFirst(a, b wirelist.FollowUpRow) int {
 	return cmp.Or(a.Since.Compare(b.Since), cmp.Compare(a.Address, b.Address))
-}
-
-func urgentFirst(a, b wirelist.FollowUpRow) int {
-	switch {
-	case a.Urgent == b.Urgent:
-		return 0
-	case a.Urgent:
-		return -1
-	}
-	return 1
 }
 
 // matchesText reports whether the title or the follow-up number, the last
@@ -185,13 +175,13 @@ func (l *Lister) read(project string, epics []tickets.Epic, pace judgepace.Asker
 // the loaded epics may be older than the last judge's write.
 func (l *Lister) openRow(addr tickets.Address, t tickets.Ticket, epics []tickets.Epic, pace judgepace.Asker) (wirelist.FollowUpRow, bool) {
 	tk, err := parsed.parse(t.FilePath())
-	if err != nil || (tk.Status != schema.StatusDraft && tk.Status != schema.StatusOpen) {
+	if err != nil {
 		return wirelist.FollowUpRow{}, false
 	}
 	row := wirelist.FollowUpRow{Address: addr.String(), Project: addr.Project, Title: t.Title, Problem: firstParagraph(schema.Section(t.Body, "Problem")), Judge: tk.CurrentJudge}
 	row.Urgent, row.UrgentBy, row.UrgentReason = tk.Urgent(), wirelist.FollowUpUrgentBy(tk.UrgentSetBy()), tk.UrgentReason()
-	switch {
-	case tk.CurrentJudge != "" && tk.JudgeState == schema.JudgeStateAsking && tk.JudgeResult == schema.JudgeResultQuestion:
+	switch phase := l.Judges.Phase(tk, epics); phase.Kind {
+	case judges.PhaseAsking:
 		events, err := ticketlog.ReadLog(t.FilePath())
 		if err != nil {
 			return wirelist.FollowUpRow{}, false
@@ -205,28 +195,19 @@ func (l *Lister) openRow(addr tickets.Address, t tickets.Ticket, epics []tickets
 		row.Question = &wirelist.FollowUpQuestion{
 			Text: asked.Question.Text, Options: append([]string{}, asked.Question.Options...), Recommended: asked.Question.Recommended,
 		}
-	case tk.CurrentJudge != "" && tk.JudgeResult == "":
-		reason, failed, err := l.Judges.Failure(tk.CurrentJudge, epics)
-		judge := findJudge(tk.CurrentJudge, epics)
-		row.State, row.Since = wirelist.FollowUpStateJudging, judgeTime(judge)
-		// The scan writes current_judge when it creates the judge, before the
-		// judge limit lets it be claimed, so an unclaimed judge is queued.
-		if s := schema.Status(judge.Status); s == schema.StatusOpen || s == schema.StatusDraft {
-			row.State, row.Since = wirelist.FollowUpStateWaiting, tk.CreatedAt
-		}
-		if err == nil && failed {
-			row.State, row.Reason = wirelist.FollowUpStateFailed, reason
-		}
-		if row.State == wirelist.FollowUpStateWaiting {
-			if judgeAddr, err := tickets.ParseAddress(tk.CurrentJudge, tickets.AddressContext{}); err == nil {
-				if a := pace(judgeAddr, judge); a.Held {
-					row.PaceCause, row.NextStart = a.Cause, a.Next
-				}
+	case judges.PhaseJudging:
+		row.State, row.Since = wirelist.FollowUpStateJudging, judgeTime(phase.Judge)
+	case judges.PhaseFailed:
+		row.State, row.Since, row.Reason = wirelist.FollowUpStateFailed, judgeTime(phase.Judge), phase.Reason
+	case judges.PhaseWaiting:
+		row.State, row.Since = wirelist.FollowUpStateWaiting, tk.CreatedAt
+		if tk.CurrentJudge == "" {
+			row.WaitingOn = l.WaitingOn(tk.SourceEpics)
+		} else if judgeAddr, err := tickets.ParseAddress(tk.CurrentJudge, tickets.AddressContext{}); err == nil {
+			if a := pace(judgeAddr, phase.Judge); a.Held {
+				row.PaceCause, row.NextStart = a.Cause, a.Next
 			}
 		}
-	case tk.CurrentJudge == "" && tk.JudgeResult == "":
-		row.State, row.Since = wirelist.FollowUpStateWaiting, tk.CreatedAt
-		row.WaitingOn = l.WaitingOn(tk.SourceEpics)
 	default:
 		return wirelist.FollowUpRow{}, false
 	}
@@ -245,25 +226,6 @@ func lastResultTime(events []ticketlog.LogEvent) time.Time {
 		}
 	}
 	return time.Time{}
-}
-
-// findJudge locates the judge one-off at address among epics, zero when it is gone.
-func findJudge(address string, epics []tickets.Epic) tickets.Ticket {
-	addr, err := tickets.ParseAddress(address, tickets.AddressContext{})
-	if err != nil {
-		return tickets.Ticket{}
-	}
-	for _, e := range epics {
-		if e.Name != tickets.OneOffsEpic {
-			continue
-		}
-		for _, t := range e.Tickets {
-			if t.DisplayNumber() == addr.ID {
-				return t
-			}
-		}
-	}
-	return tickets.Ticket{}
 }
 
 func judgeTime(t tickets.Ticket) time.Time {

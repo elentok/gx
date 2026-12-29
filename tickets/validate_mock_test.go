@@ -18,7 +18,21 @@ func TestValidateProject_MockCheckPaths(t *testing.T) {
 		body   string
 		mocks  []string // files created under the project dir
 		want   []string // empty: validation passes
+		reject string   // text the error must not hold
 	}{
+		{
+			name:   "missing mock at its expected path",
+			body:   check + "- Mock file: `{root}/demo/mocks/01.html`\n",
+			want:   []string{"## Mock check names a missing mock {root}/demo/mocks/01.html (there is no file at this path)"},
+			reject: "(expected",
+		},
+		{
+			name:   "stat fails for another reason",
+			body:   check + "- Mock file: `{root}/demo/mocks/01.html/mocks/02.html`\n",
+			mocks:  []string{"demo/mocks/01.html"},
+			want:   []string{"## Mock check names a mock {root}/demo/mocks/01.html/mocks/02.html that cannot be checked (not a directory)"},
+			reject: "missing mock",
+		},
 		{
 			name: "missing Mock file path",
 			body: check + "- Mock file: `{root}/mocks/01.html`\n",
@@ -147,6 +161,9 @@ func TestValidateProject_MockCheckPaths(t *testing.T) {
 				if !strings.Contains(err.Error(), expand(want)) {
 					t.Errorf("err = %q, want it to contain %q", err, expand(want))
 				}
+			}
+			if tc.reject != "" && strings.Contains(err.Error(), tc.reject) {
+				t.Errorf("err = %q, want no %q", err, tc.reject)
 			}
 			if n := len(strings.Split(err.Error(), "\n")); n != 1 {
 				t.Errorf("want one error, got %d: %v", n, err)

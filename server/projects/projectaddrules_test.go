@@ -14,6 +14,24 @@ import (
 	"github.com/elentok/gx/testutil"
 )
 
+// The reason strings are the wire contract. This pins them across renames, so it
+// passes on the code from before the rename too.
+func TestProjectRefusedValuesAreStable(t *testing.T) {
+	t.Parallel()
+	for got, want := range map[string]string{
+		ops.ProjectRefusedBadName:      "bad-name",
+		ops.ProjectRefusedReservedName: "reserved-name",
+		ops.ProjectRefusedNameTaken:    "name-taken",
+		ops.ProjectRefusedNotRepo:      "not-a-repo",
+		ops.AddRefusedBadVCS:           "bad-vcs",
+		ops.AddRefusedRelativePath:     "relative-path",
+	} {
+		if got != want {
+			t.Errorf("reason = %q, want %q", got, want)
+		}
+	}
+}
+
 func TestExpandHome(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ in, home, want string }{
@@ -79,13 +97,13 @@ func TestProjectAdd_RefusalMessagesAreNeutral(t *testing.T) {
 		}
 	}
 
-	neutral(add(ops.AddProjectRequest{Path: t.TempDir()}), ops.AddRefusedNotRepo)
+	neutral(add(ops.AddProjectRequest{Path: t.TempDir()}), ops.ProjectRefusedNotRepo)
 
 	if res := add(ops.AddProjectRequest{Path: t.TempDir(), Name: "ob", VCS: config.VCSNone}); res.Refused {
 		t.Fatalf("setup add = %+v", res)
 	}
 	res := add(ops.AddProjectRequest{Path: testutil.TempRepo(t), Name: "ob"})
-	neutral(res, ops.AddRefusedNameTaken)
+	neutral(res, ops.ProjectRefusedNameTaken)
 	if !res.TakenTicketOnly {
 		t.Errorf("clash with a VCS-none project: TakenTicketOnly = false")
 	}
@@ -94,7 +112,7 @@ func TestProjectAdd_RefusalMessagesAreNeutral(t *testing.T) {
 		t.Fatalf("setup add = %+v", res)
 	}
 	res = add(ops.AddProjectRequest{Path: testutil.TempRepo(t), Name: "gitp"})
-	neutral(res, ops.AddRefusedNameTaken)
+	neutral(res, ops.ProjectRefusedNameTaken)
 	if res.TakenTicketOnly {
 		t.Errorf("clash with a git project: TakenTicketOnly = true")
 	}

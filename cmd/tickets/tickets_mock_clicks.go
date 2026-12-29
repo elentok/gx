@@ -1,9 +1,8 @@
 package tickets
 
 import (
-	"path/filepath"
-
 	"github.com/elentok/gx/cmd/ticketref"
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/mockrun"
 
 	"github.com/spf13/cobra"
@@ -25,7 +24,7 @@ func newTicketsMockClicksCmd(d Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			o.TicketPath, o.ProjectDir = path, filepath.Dir(filepath.Dir(filepath.Dir(path)))
+			o.TicketPath, o.ProjectDir = path, tickets.ProjectDirOf(path)
 			if err := mockrun.SetClicks(o); err != nil {
 				return err
 			}

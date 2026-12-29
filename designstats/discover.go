@@ -2,8 +2,6 @@ package designstats
 
 import (
 	"bytes"
-	"encoding/json"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -39,6 +37,7 @@ func Measure(homes Homes, project, mapName, mapDir string) (schema.DesignStats, 
 // Claude transcript for its owner only once however many Designs it measures.
 type Scanner struct {
 	homes Homes
+	cache *Cache
 	scan  sync.Once
 	// records and sessions are what the one scan found, err why it failed.
 	records  []conversations.Record
@@ -48,15 +47,12 @@ type Scanner struct {
 
 // session is what tells whether a main transcript is a Design's.
 type session struct {
-	path, cwd string
-	// mentionsStep says whether the transcript can have set a design step; calls
-	// are kept only then.
-	mentionsStep bool
-	calls        []toolCall
+	path string
+	mainState
 }
 
 // NewScanner is a Scanner that has read nothing yet.
-func NewScanner(homes Homes) *Scanner { return &Scanner{homes: homes} }
+func NewScanner(homes Homes) *Scanner { return (*Cache)(nil).Scanner(homes) }
 
 // Measure is the package's Measure over the scanner's one scan.
 func (s *Scanner) Measure(project, mapName, mapDir string) (schema.DesignStats, error) {
@@ -69,7 +65,7 @@ func (s *Scanner) Measure(project, mapName, mapDir string) (schema.DesignStats, 
 	if err != nil {
 		return schema.DesignStats{}, err
 	}
-	agents, err := readAgents(mains)
+	agents, err := s.cache.readAgents(mains)
 	if err != nil {
 		return schema.DesignStats{}, err
 	}
@@ -150,19 +146,11 @@ func (s *Scanner) read() error {
 		return err
 	}
 	for _, path := range paths {
-		raw, err := os.ReadFile(path)
+		found, err := s.cache.main(path)
 		if err != nil {
 			return err
 		}
-		found := session{path: path, cwd: firstCwd(raw), mentionsStep: mentionsStep(raw)}
-		if found.mentionsStep {
-			a, err := readAgent(path)
-			if err != nil {
-				return err
-			}
-			found.calls = a.calls
-		}
-		s.sessions = append(s.sessions, found)
+		s.sessions = append(s.sessions, session{path: path, mainState: found})
 	}
 	return nil
 }
@@ -182,16 +170,6 @@ func (s *Scanner) findMains(design designRef) ([]string, error) {
 		}
 	}
 	return mains, nil
-}
-
-// firstCwd is the directory the session started in, "" when no line names one.
-func firstCwd(raw []byte) string {
-	var cwd string
-	if m := cwdField.FindSubmatch(raw); m != nil {
-		// A value that does not decode leaves the cwd unknown.
-		_ = json.Unmarshal(m[1], &cwd)
-	}
-	return cwd
 }
 
 // setsDesignStep reports whether one of calls sets the design step of one of

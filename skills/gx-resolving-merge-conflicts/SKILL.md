@@ -40,9 +40,10 @@ Change files with a file edit (Edit) or file write (Write) only, never `sed -i`,
    stated goal and confirm it still holds in the resolved files; a build that passes does not
    show the kept side is the right one.
 
-5. **Finish the merge/rebase.** Run `gx brief conflicts --check` to find leftover markers; don't
-   `rg` for them by hand. Stage the resolved files by name (`git add <file>...`), never
-   `git add -A` or a directory, then commit. If rebasing, continue the rebase
+5. **Finish the merge/rebase.** Run `gx brief conflicts --check` first and fix every marker it
+   lists; don't `rg` for them by hand. Only when it reports none, stage the resolved files by name
+   (`git add <file>...`), never `git add -A` or a directory, then commit. If you find a marker after
+   staging, fix it and stage the file again. If rebasing, continue the rebase
    process until all commits are rebased.
 
 6. **Never edit a ticket file or its status.** You may read tickets for context, but gx closes the

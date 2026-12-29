@@ -71,7 +71,12 @@ test("251. Slices on the wire and the web", async ({ page, start }) => {
   const noReload = () => page.evaluate(() => (window as unknown as { noReload?: boolean }).noReload)
 
   // Ticket event: a ticket of the second Slice changes the open Design page with no reload.
-  await goto(page, "#/d/demo:two")
+  // A Design's Slices sit behind their segment of the view switch.
+  const openSlices = async (hash: string) => {
+    await goto(page, hash)
+    await page.getByRole("button", { name: /^Slices \(\d+\)$/ }).click()
+  }
+  await openSlices("#/d/demo:two")
   const twoRows = page.getByRole("list", { name: "Slices" }).getByRole("listitem")
   await expect(twoRows).toHaveCount(2)
   await expect(twoRows.nth(1)).toContainText("0/2")
@@ -83,7 +88,7 @@ test("251. Slices on the wire and the web", async ({ page, start }) => {
   // A six-Slice Design: no sideways scroll and a live state change.
   const big = await start("slice-pages", { shape: "list" })
   const { rowMenu, closeMenus } = sidebarKit(page)
-  await goto(page, "#/d/demo:big")
+  await openSlices("#/d/demo:big")
   const rows = page.getByRole("list", { name: "Slices" }).getByRole("listitem")
   await expect(rows).toHaveCount(6)
   for (const width of [1440, 390]) {
@@ -157,7 +162,7 @@ test("251. Slices on the wire and the web", async ({ page, start }) => {
   await expect(page.getByRole("button", { name: "Remove from queue" })).toHaveCount(0)
 
   // Slice arrows: rows 1 and 2 have none; the edges and the started rows are greyed.
-  await goto(page, "#/d/demo:big")
+  await openSlices("#/d/demo:big")
   await expect(rows).toHaveCount(6)
   const move = (n: number, dir: "up" | "down") =>
     rows.nth(n - 1).getByRole("button", { name: `Move big-impl-${n} ${dir}` })

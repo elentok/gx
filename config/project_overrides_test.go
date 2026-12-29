@@ -72,6 +72,46 @@ func TestReadProjectFile_SeesAnEditAndADeletionAtTheNextCall(t *testing.T) {
 	}
 }
 
+func TestReadProjectFile_SeesAReplaceByRenameOfTheSameSizeAndMtime(t *testing.T) {
+	dir := writeProjectJSON(t, `{"max-agents": 1}`)
+	path := filepath.Join(dir, ProjectFileName)
+	next := filepath.Join(writeProjectJSON(t, `{"max-agents": 2}`), ProjectFileName)
+	stamp := time.Now().Add(-time.Hour)
+	for _, p := range []string{path, next} {
+		if err := os.Chtimes(p, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := ReadProjectFile(dir); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Rename(next, path); err != nil {
+		t.Fatal(err)
+	}
+	if pf, err := ReadProjectFile(dir); err != nil || pf.MaxAgents == nil || *pf.MaxAgents != 2 {
+		t.Fatalf("after a replace by rename: %+v, %v", pf, err)
+	}
+}
+
+func TestReadProjectFile_CachesNoMoreThanTheCap(t *testing.T) {
+	prev := projectBytesCap
+	projectBytesCap = 2
+	t.Cleanup(func() { projectBytesCap = prev })
+
+	for range 5 {
+		if _, err := ReadProjectFile(writeProjectJSON(t, `{}`)); err != nil {
+			t.Fatal(err)
+		}
+		projectBytesMu.Lock()
+		n := len(projectBytesCache)
+		projectBytesMu.Unlock()
+		if n > 2 {
+			t.Fatalf("cache holds %d entries, want at most 2", n)
+		}
+	}
+}
+
 func TestReadProjectFile_RejectsNonWhitelistedKeysByName(t *testing.T) {
 	cases := map[string]string{
 		"use-nerdfont-icons":                   `{"use-nerdfont-icons": true}`,

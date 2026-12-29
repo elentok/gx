@@ -33,6 +33,31 @@ until the fetch lands.
 5. While a page has no data yet, show `Spinner` from `src/ui/spinner/Spinner.tsx` with a label such
    as "Loading epics". It centers itself both ways. Do not draw skeleton placeholders.
 
+## Adding a web route
+
+Register a new route in every place below, then run the guarding tests before `gx check`:
+
+1. The route itself, in `pageRoutes` in `src/routes.tsx`.
+2. Its pattern and name in `ROUTE_NAMES` in `src/routeNames.ts`. The test
+   `every page route pattern has a known route name` (`src/routes.test.tsx`) fails otherwise.
+3. For a new name only, the expected name list in that same test.
+4. A readiness case in `READY_WIRING` in `src/useFetched.test.ts`. The test
+   `every normalized route has a readiness case` fails otherwise.
+5. A row in `rows` in `src/pageHeaders.test.tsx`. The test `every page route pattern has a row`
+   fails otherwise.
+6. For a new name only, `webPerfRoutes` in `server/web/webperf.go`. The test
+   `the server accepts every route name` (`src/routes.test.tsx`) fails otherwise, and the server
+   drops the page's performance samples.
+
+```sh
+gx brief -C webui vitest src/routes.test.tsx src/useFetched.test.ts src/pageHeaders.test.tsx
+```
+
+No test forces these, but a page usually needs them: an href constant (`src/hrefs.ts`), a title kind
+(`PageTitle` in `src/page/title.ts`) and a sidebar entry (`src/shell/SidebarFooter.tsx`).
+
+A new server route behind the page has its own list: "Adding a server route" in `.ai/index.md`.
+
 ## Testing a Chakra menu
 
 Chakra v3 menus run on zag-js. Don't read zag sources in `node_modules`; the recipe is short.

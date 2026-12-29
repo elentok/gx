@@ -605,8 +605,9 @@ func (o *Ops) promptLiveAgent(dir string, addr tickets.Address, reason schema.Pa
 }
 
 // backgroundTaskLive reports whether the agent waits on a background task: the
-// runner's Background flag (Codex), or an outstanding task in the Claude
-// transcript. A failed or unknown reading counts as no live task.
+// runner's Background flag (Codex), or a Claude transcript that reads as live:
+// an outstanding fresh task or a turn that has not ended. A failed or unknown
+// reading counts as no live task.
 func backgroundTaskLive(d deps.Deps, cwd string, runner agentrunner.Runner, sess agentrunner.Session) bool {
 	if st, err := runner.Status(sess); err == nil && st.Background {
 		return true
@@ -618,8 +619,7 @@ func backgroundTaskLive(d deps.Deps, cwd string, runner agentrunner.Runner, sess
 	if err != nil {
 		return false
 	}
-	reading := backgroundtask.Resolve(backgroundtask.PidUnknown, tr, nil)
-	return len(reading.Tasks) > 0
+	return backgroundtask.Resolve(backgroundtask.PidUnknown, tr, nil).Live
 }
 
 // iterationSession finds the iteration's agent session, if it is still running.

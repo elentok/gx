@@ -33,8 +33,6 @@ const (
 	Plain  = "fix-login"
 )
 
-const doneAt = "2026-02-10T10:00:00Z"
-
 // Scenario is the slice-pages scenario in the given shape.
 func Scenario(shape string) (spec.Scenario, bool) {
 	switch shape {
@@ -59,7 +57,7 @@ type Slice struct {
 
 const stampLayout = "2006-01-02T15:04:05Z"
 
-var doneTime, _ = time.Parse(stampLayout, doneAt)
+var doneTime = time.Date(2026, 2, 10, 10, 0, 0, 0, time.UTC)
 
 // numbered is total tickets, the first done of them done at the given time.
 func numbered(done, total int, at time.Time) []spec.Ticket {
@@ -78,12 +76,8 @@ func numbered(done, total int, at time.Time) []spec.Ticket {
 // chained by blocked_by. The first Slice is merged: completed at done, merged
 // an hour later.
 func Slices(all []Slice, done time.Time) spec.Scenario {
-	design := project + ":" + Design
-	sc := spec.Scenario{
-		DesignSteps: map[string]string{},
-		EpicMeta:    map[string]string{design: "status: open\nkind: map\n"},
-	}
-	AddSlices(&sc, project, Design, all)
+	var sc spec.Scenario
+	AddSlices(&sc, project, Design, "status: open\nkind: map\n", all)
 	if len(all) > 0 {
 		sc.EpicMeta[project+":"+all[0].Epic] += "completed_at: " + done.UTC().Format(stampLayout) + "\nmerged_at: " + done.Add(time.Hour).UTC().Format(stampLayout) + "\n"
 	}
@@ -91,8 +85,14 @@ func Slices(all []Slice, done time.Time) spec.Scenario {
 }
 
 // AddSlices appends an unqueued Design at Branch and its Slice epics to sc.
-// The caller supplies the Design's frontmatter in EpicMeta.
-func AddSlices(sc *spec.Scenario, project, design string, all []Slice) {
+// meta is the Design's frontmatter, without the slices list.
+func AddSlices(sc *spec.Scenario, project, design, meta string, all []Slice) {
+	if sc.EpicMeta == nil {
+		sc.EpicMeta = map[string]string{}
+	}
+	if sc.DesignSteps == nil {
+		sc.DesignSteps = map[string]string{}
+	}
 	addr := project + ":" + design
 	sc.Epics = append(sc.Epics, spec.Epic{Project: project, Name: design})
 	sc.DesignSteps[addr] = string(tickets.StepBranch)
@@ -102,14 +102,14 @@ func AddSlices(sc *spec.Scenario, project, design string, all []Slice) {
 		if s.Needs != "" {
 			fmt.Fprintf(&entries, "    needs: [%s]\n", s.Needs)
 		}
-		meta := "status: open\n"
+		sliceMeta := "status: open\n"
 		if i > 0 {
-			meta += "blocked_by: [" + all[i-1].Epic + "]\n"
+			sliceMeta += "blocked_by: [" + all[i-1].Epic + "]\n"
 		}
-		sc.EpicMeta[project+":"+s.Epic] = meta
+		sc.EpicMeta[project+":"+s.Epic] = sliceMeta
 		sc.Epics = append(sc.Epics, spec.Epic{Project: project, Name: s.Epic, Tickets: s.Tickets})
 	}
-	sc.EpicMeta[addr] += "slices:\n" + entries.String()
+	sc.EpicMeta[addr] = meta + "slices:\n" + entries.String()
 }
 
 // list is the Design at its Branch step with six Slices: the first merged, the

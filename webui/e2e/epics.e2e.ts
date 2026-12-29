@@ -16,10 +16,10 @@ import {
 import { expectOption } from "./question"
 import { CACHE_PREFIX } from "../src/pwa/workerCore"
 
-// The PWA steps of flow 2 need a registered worker, which only registers with the fixture's untrusted root ignored.
+// The PWA steps of flow 283 need a registered worker, which only registers with the fixture's untrusted root ignored.
 test.use({ serviceWorkers: "allow", launchOptions: { args: ["--ignore-certificate-errors"] } })
 
-// The step of flow 2 that needs feature branches, which the mixed scenario has none of.
+// The step of flow 284 that needs feature branches.
 async function rebaseOnMainMenus(page: Page) {
   const menu = page.getByRole("menu", nav("More actions"))
   const open = async (address: string) => {
@@ -166,8 +166,7 @@ async function rebaseOnMainOutcomes(page: Page) {
 
 test("2. Epic looks right", async ({ page, start, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"])
-  // 06 asks while 02 merges. With a live paused sibling the run only re-reads the epic on its 30s pause poll,
-  // so 03 can start up to 30s after 02 merges, and 03's own merge waits out the debounce after that.
+  // Several fixtures and real merges, each waiting out the server's finish debounce.
   test.setTimeout(240_000)
   // Recovery would fork an investigation off the failed ticket and turn it into a waiting parent.
   await start("mixed", { config: { "recovery.enabled": "false" } })
@@ -430,7 +429,10 @@ test("2. Epic looks right", async ({ page, start, context }) => {
     await expect(retrying).toBeVisible({ timeout: 60_000 })
     await expect(retrying).toHaveCount(0, { timeout: 60_000 })
   })
+})
 
+// Its own flow: with these steps flow 2 ran over the 45 s limit.
+test("284. Rebase on main: menus, running and outcome screens", async ({ page, start }) => {
   await test.step("Rebase on main: offered, greyed with a reason, or absent", async () => {
     await start("rebase-on-main")
     await rebaseOnMainMenus(page)
@@ -447,7 +449,7 @@ test("2. Epic looks right", async ({ page, start, context }) => {
 
 // Its own flow: with the other steps it ran close to the 45 s limit.
 // On a fresh `mixed` fixture: Force refresh reloads the page once, and the cold open stops the server.
-test("2. Epic PWA: Force refresh and cold open", async ({ page, start, context }) => {
+test("283. Epic PWA: Force refresh and cold open", async ({ page, start, context }) => {
   await test.step("PWA: manifest, worker, Force refresh, offline cold open", async () => {
     const fixture = await start("mixed", { config: { "recovery.enabled": "false" }, reloads: 1 })
     await expect(card(page, "mixed-epic")).toBeVisible()

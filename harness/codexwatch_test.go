@@ -283,19 +283,9 @@ func TestCodexSessionStartHook_SavesPayloadForTheWatcher(t *testing.T) {
 	if !slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "hooks.SessionStart=") }) {
 		t.Fatalf("CodexArgs has no SessionStart hook: %v", args)
 	}
-	// The fake keeps the test away from the installed gx and its live server.
-	bin := t.TempDir()
-	fake := "#!/bin/sh\necho \"$*\" > \"$0.args\"\ncat > \"$0.stdin\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "gx"), []byte(fake), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	bin := fakeGx(t)
 	const payload = `{"session_id":"thread-7","hook_event_name":"SessionStart"}`
-	runHook := func(file string) ([]byte, error) {
-		cmd := exec.Command("sh", "-c", harness.CodexSessionStartCommand)
-		cmd.Env = append(os.Environ(), harness.CodexSessionFileEnv+"="+file, "PATH="+bin+":"+os.Getenv("PATH"))
-		cmd.Stdin = strings.NewReader(payload)
-		return cmd.CombinedOutput()
-	}
+	runHook := func(file string) ([]byte, error) { return runSessionStartHook(bin, file, payload) }
 
 	_, _ = runHook("") // a Judge has no session file: it fails and reports nothing
 	if _, err := os.Stat(filepath.Join(bin, "gx.args")); !os.IsNotExist(err) {
@@ -313,6 +303,65 @@ func TestCodexSessionStartHook_SavesPayloadForTheWatcher(t *testing.T) {
 		if got, err := os.ReadFile(filepath.Join(bin, name)); string(got) != want {
 			t.Errorf("%s = %q (%v), want %q", name, got, err, want)
 		}
+	}
+}
+
+// fakeGx returns a PATH dir whose gx records its call, which keeps the hook
+// away from the installed gx and its live server.
+func fakeGx(t *testing.T) string {
+	t.Helper()
+	bin := t.TempDir()
+	fake := "#!/bin/sh\necho \"$*\" > \"$0.args\"\ncat > \"$0.stdin\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "gx"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return bin
+}
+
+func runSessionStartHook(bin, sessionFile, payload string) ([]byte, error) {
+	cmd := exec.Command("sh", "-c", harness.CodexSessionStartCommand)
+	cmd.Env = append(os.Environ(), harness.CodexSessionFileEnv+"="+sessionFile, "PATH="+bin+":"+os.Getenv("PATH"))
+	cmd.Stdin = strings.NewReader(payload)
+	return cmd.CombinedOutput()
+}
+
+func TestCodexSessionStartHook_SideChatKeepsTheMainID(t *testing.T) {
+	t.Parallel()
+	bin, dir := fakeGx(t), t.TempDir()
+	file := filepath.Join(dir, harness.CodexSessionFile)
+	// start runs the hook for a thread whose rollout names threadSource, and
+	// returns the payload it sent.
+	start := func(id, threadSource, source string) string {
+		t.Helper()
+		rollout := filepath.Join(dir, id+".jsonl")
+		meta := `{"type":"session_meta","payload":{"id":"` + id + `","thread_source":"` + threadSource + `"}}` + "\n"
+		if err := os.WriteFile(rollout, []byte(meta), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		payload := `{"session_id":"` + id + `","transcript_path":"` + rollout + `","source":"` + source + `"}`
+		if out, err := runSessionStartHook(bin, file, payload); err != nil {
+			t.Fatalf("hook failed: %v\n%s", err, out)
+		}
+		return payload
+	}
+	watcher := watchCodex(t, file, nil)
+
+	main := start("main", "user", "startup")
+	start("side", "tui_side_chat", "fork")
+	if got := watcher.ConversationID(); got != "main" {
+		t.Errorf("ConversationID after a side chat = %q, want main", got)
+	}
+	if got, err := os.ReadFile(filepath.Join(bin, "gx.stdin")); string(got) != main {
+		t.Errorf("gx.stdin after a side chat = %q (%v), want the main payload", got, err)
+	}
+	if _, err := os.Stat(file + ".tmp"); !os.IsNotExist(err) {
+		t.Errorf("temp file left after a skip: %v", err)
+	}
+
+	// /fork sends the same source as /side, and the chat follows it.
+	start("forked", "user", "fork")
+	if got := watcher.ConversationID(); got != "forked" {
+		t.Fatalf("ConversationID after /fork = %q, want forked", got)
 	}
 }
 

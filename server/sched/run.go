@@ -278,6 +278,7 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 	// check finds this agent.
 	if noLongerWanted(t.Path) {
 		l.takeDown(runContext{deps, root, mode, one, wt, run, ticketAddr})
+		l.Registry.Delete(ticketAddr)
 		return false, nil
 	}
 	l.Registry.Replace(runs.TrackedRun{
@@ -597,7 +598,7 @@ func (l *Launcher) relaunchHung(rc *runContext, hung error, hold claudeauth.Logi
 // before relaunch, not inside it: a resume after a Login hold has already waited.
 func (l *Launcher) waitLoginToRelaunch(rc *runContext, hold claudeauth.LoginHold) error {
 	return supervise.WaitClaudeLogin(rc.deps, supervise.LaunchParams{
-		Agent: rc.one.Agent, Label: rc.run.Session.Label, Sink: rc.one.Sink,
+		Agent: rc.one.Agent, Runner: rc.run.Runner, Label: rc.run.Session.Label, Sink: rc.one.Sink,
 		ScratchDir: rc.one.ScratchDir, EpicName: rc.one.Epic, Ticket: rc.one.Ticket.Identifier, TicketPath: rc.one.Ticket.Path,
 		OnLoginHold: rc.one.OnLoginHold,
 		Stopped:     func() bool { return runs.Stopping(l.Registry, rc.ticketAddr) },

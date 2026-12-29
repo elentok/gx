@@ -10,6 +10,7 @@ import (
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -30,8 +31,11 @@ most %d characters, then optional detail) and "## Handoff" (non-empty).
 A gx-question block may carry one key about a mock check: difference:
 "<state> | <part> | <property>" names a difference of the recorded mock fail
 the Person may approve; unit: "<state>" or "<state> | <part>" names a unit of
-the ticket's ## Mock check the Person may remove. Use one key, not both. A key
-that names nothing, or one the Person already answered no, is refused.
+the ticket's ## Mock check the Person may remove. It is a top-level key of the
+block, not an option's, and there is one per question: one question approves one
+difference or removes one unit. It goes only on "type: yes-no", or on "type:
+options" with an option whose id is "approve". A key that names nothing, or one
+the Person already answered no, is refused.
 
 A unit: "<state> | <part>" key stores the state's mock and build pictures with
 the question, shown on the web. A part that can have no pictures asks without
@@ -51,15 +55,27 @@ without the gx fixture may still ask.`, ticketlog.MaxQuestionSummary),
 			if err := refuseLongSummary(args[0], text); err != nil {
 				return err
 			}
+			addr, err := ticketref.FullAddress(d.Env, args[0])
+			if err != nil {
+				return err
+			}
+			var res wire.QueueResult
 			err = cmdbase.ServerQueueWrite(d.Dial(), c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.QueueResult, error) {
-				return cl.Tickets.Ask(ctx, args[0], text)
+				var err error
+				res, err = cl.Tickets.Ask(ctx, addr, text)
+				return res, err
 			})
 			if err != nil || jsonOut {
 				return err
 			}
+			// A server older than this CLI replies without the event.
+			number := ""
+			if res.Question != nil {
+				number = fmt.Sprintf(" (question %d)", res.Question.Seq)
+			}
 			// The server refuses a body that does not parse, so a success parses here too.
 			q, _ := ticketlog.ParseQuestionStrict(text)
-			_, err = fmt.Fprintf(c.OutOrStdout(), "asked %s: %s\n", args[0], q.Summary)
+			_, err = fmt.Fprintf(c.OutOrStdout(), "asked %s%s: %s\n", addr, number, q.Summary)
 			return err
 		},
 	}
@@ -101,13 +117,17 @@ Only a live iteration with no commit and a clean worktree can report it. After
 a success the agent must end its turn.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			err := cmdbase.ServerQueueWrite(d.Dial(), c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.QueueResult, error) {
-				return cl.Tickets.Block(ctx, args[0], on)
+			addr, err := ticketref.FullAddress(d.Env, args[0])
+			if err != nil {
+				return err
+			}
+			err = cmdbase.ServerQueueWrite(d.Dial(), c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.QueueResult, error) {
+				return cl.Tickets.Block(ctx, addr, on)
 			})
 			if err != nil || jsonOut {
 				return err
 			}
-			_, err = fmt.Fprintf(c.OutOrStdout(), "recorded: %s is blocked on %s; end your turn now\n", args[0], on)
+			_, err = fmt.Fprintf(c.OutOrStdout(), "recorded: %s is blocked on %s; end your turn now\n", addr, on)
 			return err
 		},
 	}
@@ -130,7 +150,11 @@ func NewAnswerCmd(d Deps, serverTree bool) *cobra.Command {
 		Short: "answer the question a paused ticket's live agent is waiting on",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			req.Address, req.Source = args[0], "cli"
+			addr, err := ticketref.FullAddress(env, args[0])
+			if err != nil {
+				return err
+			}
+			req.Address, req.Source = addr, "cli"
 			if body != "" {
 				text, err := cmdbase.ReadBodyArg(env.Stdin, body)
 				if err != nil {

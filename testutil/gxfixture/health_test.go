@@ -49,7 +49,7 @@ func (r *running) waitCauses(t *testing.T, what string, ok func(ops.HealthReport
 	})
 }
 
-// Large: the process row label and the row order after the control file changes are not asserted by the e2e flow.
+// Large: the sampler could lose the agent's ticket or keep stale rows after the files change; only a live server samples them.
 func TestHealth_TheProcessTableNamesTheAgentByItsTicket(t *testing.T) {
 	r := start(t, "health")
 	defer r.Stop(t)
@@ -87,7 +87,7 @@ func TestHealth_TheProcessTableNamesTheAgentByItsTicket(t *testing.T) {
 	})
 }
 
-// Large: every non-health flow runs on the calm default, and no flow asserts it.
+// Large: another scenario could start with alarming health and disturb its flow; only a live server samples the seeded file, and no flow checks it.
 func TestHealth_EveryOtherScenarioStartsCalm(t *testing.T) {
 	r := start(t, "empty")
 	defer r.Stop(t)

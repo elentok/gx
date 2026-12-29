@@ -11,6 +11,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
@@ -90,31 +91,46 @@ type verifyPartIndexEntry struct {
 	BodyFile              string   `yaml:"body_file"`
 }
 
+type verifyPartFile struct {
+	name string
+	data []byte
+}
+
 // writeVerifyPartFiles writes one body file per draft plus index.yaml into
-// dir and prints one line per part. It writes nothing when a file exists.
+// dir and prints one line per part. It writes nothing when a file exists or two
+// drafts share a slug, and a write error removes the files it wrote.
 func writeVerifyPartFiles(dir string, drafts []verifyPartDraft, w io.Writer) error {
 	index := make([]verifyPartIndexEntry, len(drafts))
-	files := map[string]string{"index.yaml": ""}
+	files := make([]verifyPartFile, len(drafts), len(drafts)+1)
+	seen := map[string]bool{}
 	for i, dr := range drafts {
+		if seen[dr.Slug] {
+			return fmt.Errorf("two parts have the slug %q; nothing written", dr.Slug)
+		}
+		seen[dr.Slug] = true
 		name := dr.Slug + ".md"
 		index[i] = verifyPartIndexEntry{dr.Slug, dr.Type, dr.ExpectedContextWindow, dr.BlockedBy, name}
-		files[name] = dr.Body
-	}
-	for name := range files {
-		if _, err := os.Lstat(filepath.Join(dir, name)); err == nil {
-			return fmt.Errorf("%s already exists in %s; nothing written", name, dir)
-		}
+		files[i] = verifyPartFile{name, []byte(dr.Body)}
 	}
 	data, err := yaml.Marshal(index)
 	if err != nil {
 		return err
 	}
-	files["index.yaml"] = string(data)
+	// Last, so an index exists only when every body it names was written.
+	files = append(files, verifyPartFile{"index.yaml", data})
+	for _, f := range files {
+		if _, err := os.Lstat(filepath.Join(dir, f.name)); err == nil {
+			return fmt.Errorf("%s already exists in %s; nothing written", f.name, dir)
+		}
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	for name, body := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+	for i, f := range files {
+		if err := fsutil.WriteFileAtomic(filepath.Join(dir, f.name), f.data); err != nil {
+			for _, written := range files[:i] {
+				err = errors.Join(err, os.Remove(filepath.Join(dir, written.name)))
+			}
 			return err
 		}
 	}

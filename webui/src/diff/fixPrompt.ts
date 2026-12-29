@@ -2,12 +2,11 @@
 // See `### Fix prompt` in docs/specs/human-review-comment-and-copy.md.
 import type { DiffComment } from "../generated/diffwire"
 import { ticketOf } from "./commentMatch"
+import { SHORT_SHA } from "./commentsApi"
 import { UNCOMMITTED } from "./diffUrl"
 
 export const FIX_PROMPT_OPENING =
   "Fix the review comments below. Each comment gives a file, a line range, the quoted lines and the Person's text. Change only what a comment asks for. When done, run the project's checks and list the comments you did not fix, with a reason."
-
-const SHORT_SHA = 7
 
 /** Up to two origin lines, each at most once; a stored commit never gets a separate ticket line. */
 function originLines(c: DiffComment): string[] {

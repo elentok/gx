@@ -120,7 +120,7 @@ func wantTaskEnd(t *testing.T, task wire.SessionTask, outcome string, exit *int,
 	}
 }
 
-// Large: the claude, many, timed-out-shell and codex task rows (durations, exit codes, two Codex versions) have no other flow.
+// Large: the server could read real transcripts and rollouts into wrong task rows (end, exit code, Codex version); only a live server reads the seeded files.
 func TestBgProgress_Shapes(t *testing.T) {
 	t.Parallel()
 	t.Run("codex", checkCodexProgress)
@@ -185,8 +185,12 @@ func TestBgProgress_Shapes(t *testing.T) {
 func checkCodexProgress(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "bg-progress", nil, "--shape", "codex")
-	// The sessions settle in parallel, so their run start times can swap.
-	for _, key := range []string{"codex-items", "codex-cells"} {
+	keys := []string{spec.BgKeyCodexItems, spec.BgKeyCodexCells}
+	list := r.sessions(t)
+	if len(list) != 2 || list[0].ID != r.Filers[keys[0]].Session || list[1].ID != r.Filers[keys[1]].Session {
+		t.Fatalf("sessions listed out of order: got %+v, want %v", list, keys)
+	}
+	for _, key := range keys {
 		tasks := r.Chat(t, r.Filers[key].Session).Tasks
 		wantKinds := []string{"shell", "shell", "subagent"}
 		if !slices.Equal(kindsOf(tasks), wantKinds) || countFinished(tasks) != 1 {
@@ -196,7 +200,7 @@ func checkCodexProgress(t *testing.T) {
 		if !done.Finished || done.Command != "make build" {
 			t.Fatalf("session %s done command = %+v", key, done)
 		}
-		if key == "codex-items" {
+		if key == spec.BgKeyCodexItems {
 			if done.ExitCode == nil || *done.ExitCode != 0 || done.Outcome != "success" || done.OutputBytes == 0 {
 				t.Fatalf("item_completed command = %+v, want exit 0 with output", done)
 			}
@@ -251,7 +255,7 @@ func codexLaunch(t *testing.T, path, command string) {
 // TestBgProgress_ExitedThenResumed: an Exited session has no open group, and
 // after a resume the tasks of the earlier run stay finished while a task of the
 // new run runs. Both the Claude and the Codex session.
-// Large: the resume wiring over real appended transcripts; unit tests cover only the group rule.
+// Large: a resumed session could bring back the exited process's tasks; only a real resume over appended transcripts shows it.
 func TestBgProgress_ExitedThenResumed(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "bg-progress", nil, "--shape", "exited")
@@ -293,7 +297,7 @@ func TestBgProgress_ExitedThenResumed(t *testing.T) {
 
 // TestBgProgress_NoEnd: tasks with no end line are finished by the reader's
 // rules, and the Monitor row alone changes when its timeout passes.
-// Large: the trailer end from the output file's mtime and the live Monitor timeout flip have no other test.
+// Large: a shell with no end line could stay running, or a timed-out Monitor never finish; only a live server reads file mtimes and the clock.
 func TestBgProgress_NoEnd(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "bg-progress", nil, "--shape", "no-end")

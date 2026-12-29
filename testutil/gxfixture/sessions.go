@@ -359,9 +359,6 @@ func (f sessionSeeder) settleSession(s sessionSpec, id string) error {
 			return err
 		}
 	}
-	if s.Images {
-		return f.seedImages(id, s.Harness)
-	}
 	if s.ImageSet != "" {
 		return f.seedImageMessages(id, s.Harness, imageseed.Sets[s.ImageSet])
 	}

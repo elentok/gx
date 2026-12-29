@@ -1,4 +1,4 @@
-import { Box } from "@chakra-ui/react"
+import { Box, Flex } from "@chakra-ui/react"
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react"
 import { PROMPT_BOX_ATTR } from "../../ui/expandable-text/look"
 import { useKeyboardCompact } from "../useKeyboardOpen"
@@ -98,12 +98,10 @@ export function ComposerCard({
       ps={wide ? "0" : sideInset("left", edge?.clipLeft ?? 0)}
       pe={wide ? "0" : sideInset("right", edge?.clipRight ?? 0)}
     >
-      {above && (
-        // An empty slot (no card, no strip) must not add a gap of the column.
-        <Box w="full" css={{ "&:has(> :only-child:empty)": { display: "none" } }}>
-          {above}
-        </Box>
-      )}
+      {/* Hidden while empty (no card, no strip) so it adds no gap over the card. */}
+      <Flex w="full" direction="column" gap="2" _empty={{ display: "none" }}>
+        {above}
+      </Flex>
       <Box
         role="form"
         aria-label="Composer"

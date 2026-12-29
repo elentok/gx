@@ -28,7 +28,7 @@ func toastWithin(evs <-chan wire.Event, d time.Duration) (wire.Event, bool) {
 	}
 }
 
-// Large: the toast channel kind filter on a design round needs a real grilling session and transcript through the notifier.
+// Large: a design round could toast with design-question unchecked, or never toast; a filter test misses how a real grilling session and transcript reach the notifier.
 func TestSessionWebToast_ADesignRoundNeedsDesignQuestionChecked(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -55,7 +55,7 @@ func TestSessionWebToast_ADesignRoundNeedsDesignQuestionChecked(t *testing.T) {
 	}
 }
 
-// Large: the toast channel kind filter on a done session needs a real session status change through the notifier.
+// Large: a done session could toast with session-alert unchecked, or never toast; a filter test misses how a real status change reaches the notifier.
 func TestSessionWebToast_ADoneSessionNeedsSessionAlertChecked(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

@@ -66,11 +66,15 @@ func TestMain(m *testing.M) {
 			}
 		}
 		for _, p := range prestarts {
-			if !fixturetest.RunMatches(p.tests...) {
+			tests, err := fixturetest.TestNames(p.prefix)
+			if err != nil {
+				return teardown, err
+			}
+			if !fixturetest.RunMatches(tests...) {
 				continue
 			}
 			if p.raw == nil { // a read-only view: Run stops it, readView hands it out
-				if err := fixturetest.PrestartShared(p.scenario, p.tests...); err != nil {
+				if err := fixturetest.PrestartShared(p.scenario, tests...); err != nil {
 					return teardown, err
 				}
 				continue
@@ -94,23 +98,14 @@ func TestMain(m *testing.M) {
 // attached, gx calls); the rest are read-only views.
 var prestarts = []struct {
 	scenario string
-	tests    []string
+	prefix   string
 	raw      **running
 }{
-	{"agents-blocked", []string{
-		"TestBlockedScenario_EachKindOfQuestionListsItsCard", "TestBlockedScenario_TheAskingQueueAgentListsATicketAskCard",
-		"TestBlockedScenario_BlockedSessionsSettleBlocked", "TestBlockedScenario_RemainingStatesExist", "TestBlockedScenario_ChatsHoldThePillsAndOutput",
-	}, &blocked},
-	{"workspaces", []string{
-		"TestWorkspacesScenario_SeedsADraftWithNoMembership", "TestWorkspacesScenario_SeedsWorkspacesHoldsAgentsAndACardPerSection",
-		"TestWorkspacesScenario_ServesClaudeLimitsAndTwoPausedEpicFixAgentsOneWorking", "TestWorkspacesScenario_SeedsFixAgentsAndAnInvestigateAgentInOtherAndUnderEpics",
-	}, &workspaces},
-	{"project-names", []string{
-		"TestProjectNamesScenario_SeedsJudgeRows", "TestProjectNamesScenario_SeedsAgentsAndTheHomeWorkspace",
-		"TestProjectNamesScenario_SeedsTheDefaultWorkspaceCards", "TestProjectNamesScenario_SeedsChatsAndDrafts",
-	}, &projectNames},
-	{"paused", []string{"TestPausedScenario_OneTicketPerRecoveryPath", "TestPausedScenario_EachPauseHasTheRoundOfItsKind"}, nil},
-	{"design", []string{"TestDesignScenario_HasATimedDoneTicket", "TestDesignScenario_StampsTheMapsDesignStart"}, nil},
+	{"agents-blocked", "TestBlockedScenario_", &blocked},
+	{"workspaces", "TestWorkspacesScenario_", &workspaces},
+	{"project-names", "TestProjectNamesScenario_", &projectNames},
+	{"paused", "TestPausedScenario_", nil},
+	{"design", "TestDesignScenario_", nil},
 }
 
 // readView is the shared read-only fixture of a nil-raw scenario in prestarts.

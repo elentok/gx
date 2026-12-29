@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // Judge is an open Judge and the queue entry that keeps its root queued.
@@ -23,7 +24,7 @@ func Sort(queued []Judge, from *judges.Judges) {
 	urgent := urgentOf(queued, from)
 	slices.SortFunc(queued, func(a, b Judge) int {
 		return cmp.Or(
-			compareUrgent(urgent[a.Address], urgent[b.Address]),
+			schema.CompareUrgent(urgent[a.Address], urgent[b.Address]),
 			a.Ticket.CreatedAt.Compare(b.Ticket.CreatedAt),
 			cmp.Compare(a.Address.String(), b.Address.String()),
 		)
@@ -40,15 +41,4 @@ func urgentOf(queued []Judge, from *judges.Judges) map[tickets.Address]bool {
 		addrs[i] = j.Address
 	}
 	return from.FollowUps.UrgentJudges(addrs)
-}
-
-func compareUrgent(a, b bool) int {
-	switch {
-	case a == b:
-		return 0
-	case a:
-		return -1
-	default:
-		return 1
-	}
 }

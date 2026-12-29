@@ -72,9 +72,11 @@ func composerStatesScenario() scenario {
 // runs, which stops the countdown and raises the "Countdown stopped" notice.
 func switchNoticeDesign(env output.PostStartEnv) error {
 	var id string
+	var countdownErr, settleErr error
 	if !testutil.Poll(30*time.Second, 100*time.Millisecond, func() bool {
 		list, err := env.Sessions()
 		if err != nil {
+			countdownErr = err
 			return false
 		}
 		for _, s := range list {
@@ -84,13 +86,17 @@ func switchNoticeDesign(env output.PostStartEnv) error {
 		}
 		return id != ""
 	}) {
-		return fmt.Errorf("composer-states: the notice Design never showed a countdown")
+		return fmt.Errorf("composer-states: the notice Design never showed a countdown%s", sessionsErrNote(countdownErr))
 	}
 	if out, err := env.Gx(env.Repo, "agents", "switch", id, ComposerSwitchModel); err != nil {
 		return fmt.Errorf("composer-states: switch %s: %v: %s", id, err, out)
 	}
 	if !testutil.Poll(60*time.Second, 100*time.Millisecond, func() bool {
-		list, _ := env.Sessions()
+		list, err := env.Sessions()
+		if err != nil {
+			settleErr = err
+			return false
+		}
 		for _, s := range list {
 			if s.ID == id {
 				return s.Status.State == wire.SessionIdle && s.ModelSwitched
@@ -98,7 +104,15 @@ func switchNoticeDesign(env output.PostStartEnv) error {
 		}
 		return false
 	}) {
-		return fmt.Errorf("composer-states: the notice Design never settled after the switch")
+		return fmt.Errorf("composer-states: the notice Design never settled after the switch%s", sessionsErrNote(settleErr))
 	}
 	return nil
+}
+
+// sessionsErrNote names the last error a poll of the session list got, if any.
+func sessionsErrNote(err error) string {
+	if err == nil {
+		return ""
+	}
+	return fmt.Sprintf(" (last session list error: %v)", err)
 }

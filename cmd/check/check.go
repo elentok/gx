@@ -67,11 +67,12 @@ Every run of the test kind holds the check lock shared; a --full run and a
 fallback run hold it exclusive and wait for the others.
 
 format always runs first, then the other kinds in parallel. Changed (the
-default) and --since runs also finish guards before they start the rest: when
-guards fail, test is skipped ("guards failed"), lint and typecheck still run, and
-the exit code is 1. --staged and --full do not wait for guards.
---tests-on-red-guards runs test although guards fail; the run still exits 1. The
-ticket finish gate refuses a failed run that skipped test for red guards.
+default) and --since runs also finish guards and lint before they start the rest:
+when either fails, test is skipped ("guards failed", or "lint failed" when only
+lint is red), typecheck still runs, and the exit code is 1. --staged and --full do
+not wait for them. --tests-on-red-guards runs test although guards or lint fail;
+the run still exits 1. The ticket finish gate refuses a failed run that skipped
+test for either reason.
 
 A built-in "filesize" check fails a run when a file a commit would hold is over
 1,000,000 bytes. Every mode sizes the staged files as staged. The changed
@@ -121,7 +122,7 @@ recorded. A repo that is not registered is not such a failure.
 	cmd.Flags().BoolVar(&auto, "auto", false, "run what the project's affected-verify toggle asks for: --affected --since <last passing auto run of the epic, else trunk>, else --full")
 	cmd.Flags().BoolVar(&requireQuiet, "require-quiet", false, "with --full or a full --affected run, exit 2 before running when the machine is loaded")
 	cmd.Flags().StringVar(&kinds, "kind", "", "comma-separated kinds to run (default: all)")
-	cmd.Flags().BoolVar(&testsOnRed, "tests-on-red-guards", false, "run test although guards fail")
+	cmd.Flags().BoolVar(&testsOnRed, "tests-on-red-guards", false, "run test although guards or lint fail")
 	cmd.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
 		return checkUsageError(c, err.Error())
 	})

@@ -19,6 +19,10 @@ func init() {
 func codexV1Scenario() scenario {
 	var models []agentfake.ProbeModel
 	for _, m := range agentfake.DefaultCodexModels() {
+		// The picker mock's short list has no family newer than 5.5.
+		if m.ID == "gpt-6-mini" || m.ID == "gpt-5.6-codex" {
+			continue
+		}
 		m.Harness = "codex"
 		models = append(models, m)
 	}
@@ -43,7 +47,7 @@ func codexV1Scenario() scenario {
 		Epics:        epics,
 		DesignSteps:  steps,
 		OpenDesigns:  []string{codexv1seed.ExitedMap, codexv1seed.LiveMap},
-		ProjectExtra: map[string]string{project: `,"agents":{"default-harness":"codex","codex":{"model":"gpt-5.5-codex","effort":"medium","light":{"model":"gpt-6-mini"},"strongest":{"model":"` + codexv1seed.V1Model + `","effort":"high"}}}`},
+		ProjectExtra: map[string]string{project: `,"agents":{"default-harness":"codex","codex":{"model":"gpt-5.5-codex","effort":"medium","light":{"model":"gpt-5.5-codex"},"strongest":{"model":"` + codexv1seed.V1Model + `","effort":"high"}}}`},
 		PostStart:    codexv1seed.Seed,
 	}
 }

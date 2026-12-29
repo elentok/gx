@@ -2,9 +2,14 @@ package promptflows_test
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 
@@ -20,6 +25,18 @@ const (
 	grillReason = "Grilling: waiting for your answers"
 )
 
+// assistantLine is one transcript line in the shape writeAssistantMessage writes.
+func assistantLine(t *testing.T, text string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "line.jsonl")
+	writeAssistantMessage(t, path, text)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(data))
+}
+
 // designPromptSession is servertest.StartPromptSession spread into the
 // arguments the helpers here take.
 func designPromptSession(t *testing.T) (*servertest.Harness, context.Context, <-chan wire.Event, string, string, string) {
@@ -32,6 +49,11 @@ func designPromptSession(t *testing.T) (*servertest.Harness, context.Context, <-
 func idleWith(ctx context.Context, t *testing.T, h *servertest.Harness, evs <-chan wire.Event, id, conv, path, text string) {
 	t.Helper()
 	writeAssistantMessage(t, path, text)
+	idleAfterWork(ctx, t, h, evs, id, conv)
+}
+
+func idleAfterWork(ctx context.Context, t *testing.T, h *servertest.Harness, evs <-chan wire.Event, id, conv string) {
+	t.Helper()
 	report(t, conv, agentfake.Control{State: "working"})
 	waitForSession(ctx, t, h, evs, id, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionWorking })
 	report(t, conv, agentfake.Control{State: "idle"})
@@ -103,17 +125,48 @@ func TestDerivedActionable_RoundWhileSubagentRuns(t *testing.T) {
 	report(t, conv, agentfake.Control{State: "background"})
 	waitForSession(ctx, t, h, evs, id, func(s wire.SessionInfo) bool { return s.Status.Background && s.Actionable.Grilling })
 
-	list, err := h.Client.Reads.Epics(ctx)
+	// The snapshot can show the question before its event is out, and the card
+	// list is cached until then.
+	for {
+		list, err := h.Client.Reads.Epics(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(list.Epics, func(r wire.EpicListRow) bool { return slices.Contains(r.Addresses, "proj:map") })
+		if i < 0 {
+			t.Fatalf("no row for proj:map in %+v", list.Epics)
+		}
+		r := list.Epics[i]
+		if r.Section == wire.SectionNeedsYou && !r.Working {
+			return
+		}
+		t.Logf("row = section %q working %v, want needs-you and not working", r.Section, r.Working)
+		servertest.WaitForEvent(ctx, t, evs, wire.EventSessionChanged, id)
+	}
+}
+
+// A question read after the turn settles has no status change to announce it, so
+// the detection has to.
+func TestDerivedActionable_SettledQuestionIsAnnounced(t *testing.T) {
+	t.Parallel()
+	f := rigs.StartPromptSessionWith(t, longPromptGrace, func(c *server.Config) { c.TurnSettleTimeout = time.Minute })
+	h, ctx, evs, id := f.H, f.Ctx, f.Evs, f.ID
+	// No end-of-turn line, so the idle turn stays unsettled until one is added.
+	writeAssistantMessage(t, f.Transcript, plainTurn)
+	idleAfterWork(ctx, t, h, evs, id, f.Conv)
+
+	// A fresh stream: an event of the turn still unread in evs would wake the
+	// wait below in place of the detection's own.
+	snap, err := h.Client.Snapshot(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	i := slices.IndexFunc(list.Epics, func(r wire.EpicListRow) bool { return slices.Contains(r.Addresses, "proj:map") })
-	if i < 0 {
-		t.Fatalf("no row for proj:map in %+v", list.Epics)
+	evs, err = h.Client.Events(ctx, snap.Seq)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if r := list.Epics[i]; r.Section != wire.SectionNeedsYou || r.Working {
-		t.Errorf("row = section %q working %v, want needs-you and not working", r.Section, r.Working)
-	}
+	servertest.AppendLines(t, f.Transcript, assistantLine(t, grillTurn), servertest.TurnDurationLine)
+	waitForSession(ctx, t, h, evs, id, func(s wire.SessionInfo) bool { return s.Actionable.Grilling })
 }
 
 func TestDerivedActionable_AgentRaised(t *testing.T) {

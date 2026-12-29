@@ -29,6 +29,8 @@ func TestExecute_AgentContextWindow_Fits(t *testing.T) {
 		{"spec", 104_631, 1},
 		{"spec-redraft", 104_999, 0},
 		{"spec-redraft", 105_000, 1},
+		{"claim-check", 104_999, 0},
+		{"claim-check", 105_000, 1},
 		{"review", 109_999, 0},
 		{"review", 110_000, 1},
 		{"resolve-tickets", 79_999, 0},
@@ -122,7 +124,7 @@ func TestExecute_AgentContextWindow_FitsUnknownStepErrors(t *testing.T) {
 	if err == nil || errors.As(err, &exitErr) {
 		t.Fatalf("err = %v, want a plain error", err)
 	}
-	for _, want := range []string{"chart", "spec", "spec-redraft", "branch"} {
+	for _, want := range []string{"chart", "spec", "spec-redraft", "claim-check", "branch"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("err %q does not list %q", err, want)
 		}

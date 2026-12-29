@@ -176,7 +176,7 @@ func TestJudgeRestart_LostAgentIsRelaunchedWithoutAPause(t *testing.T) {
 	}
 }
 
-// Large: the owed relaunch is what starts a Judge of a removed epic again, which needs a real restart with a runner that cannot reattach.
+// Large: a restart could lose the Judge of an epic removed from the queue, which needs a real restart and the owed relaunch when no runner can reattach.
 func TestJudgeRestart_RemovedEpicJudgeOfAnUnreachableRunnerIsRelaunched(t *testing.T) {
 	t.Parallel()
 	h, fake, _ := queueJudge(t, "claude", "2.1.328", losingJudge(nativerunner.VerdictDied, errors.New("runner unreachable")))

@@ -19,7 +19,7 @@ func removedDone() spec.Scenario {
 		}
 	}
 	addr := project + ":" + Slice2
-	sc.EpicMeta[addr] += "completed_at: " + doneAt + "\n"
+	sc.EpicMeta[addr] += "completed_at: " + doneTime.Format(stampLayout) + "\n"
 	sc.Queue = nil
 	sc.GitSetup = func(git spec.Git, repo string) error {
 		return spec.CommitOnBranch(git, repo, Slice2, "slice-2.txt", "work\n")

@@ -5,6 +5,7 @@ package slicereorder
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -54,21 +55,25 @@ func Started(e tickets.Epic, archived bool, repo, branch string) bool {
 	})
 }
 
-func refuse(reason, msg string) wire.QueueResult {
-	return queue.Refusal(reason, msg)
+// refusal is a check's "no", which Order answers as a result and not an error.
+type refusal struct{ res wire.QueueResult }
+
+func (f refusal) Error() string { return f.res.Message }
+
+func refuse(reason, msg string) error {
+	return refusal{queue.Refusal(reason, msg)}
 }
 
 // Order applies req.
 func (r *Reorderer) Order(req ops.SliceOrderRequest) (wire.QueueResult, error) {
 	var (
-		res   wire.QueueResult
 		wrote bool
 		err   error
 	)
 	func() {
 		defer r.LockBlockers()()
 		defer r.Queue.LockClaims()()
-		res, wrote, err = r.orderLocked(req)
+		wrote, err = r.orderLocked(req)
 	}()
 	if wrote {
 		if r.Rescan != nil {
@@ -78,7 +83,11 @@ func (r *Reorderer) Order(req ops.SliceOrderRequest) (wire.QueueResult, error) {
 			r.Kick()
 		}
 	}
-	return res, err
+	var ref refusal
+	if errors.As(err, &ref) {
+		return ref.res, nil
+	}
+	return wire.QueueResult{}, err
 }
 
 // state is what the check reads, once, under the locks.
@@ -91,53 +100,45 @@ type state struct {
 	started                          []bool
 }
 
-func (r *Reorderer) orderLocked(req ops.SliceOrderRequest) (wire.QueueResult, bool, error) {
-	st, refused, err := r.read(req)
-	if refused != nil || err != nil {
-		res := wire.QueueResult{}
-		if refused != nil {
-			res = *refused
-		}
-		return res, false, err
+// orderLocked reports whether it wrote, which can be true beside an error.
+func (r *Reorderer) orderLocked(req ops.SliceOrderRequest) (bool, error) {
+	st, err := r.read(req)
+	if err != nil {
+		return false, err
 	}
 	old := make([]string, len(st.list))
 	for i, e := range st.list {
 		old[i] = e.Epic
 	}
-	if refused := st.judge(old, req.Epics); refused != nil {
-		return *refused, false, nil
+	if err := st.judge(old, req.Epics); err != nil {
+		return false, err
 	}
 	if slices.Equal(old, req.Epics) {
-		return wire.QueueResult{}, false, nil
+		return false, nil
 	}
-	if refused := r.judgeLinks(st, req.Epics); refused != nil {
-		return *refused, false, nil
+	if err := r.judgeLinks(st, req.Epics); err != nil {
+		return false, err
 	}
 	if r.ReorderHeld != nil {
 		r.ReorderHeld()
 	}
 	if err := st.write(old, req.Epics); err != nil {
-		return wire.QueueResult{}, false, err
+		return false, err
 	}
 	// Under the lock, so a queue add that waited sees the new order.
-	if err := r.Refresh(); err != nil {
-		return wire.QueueResult{}, true, err
-	}
-	return wire.QueueResult{}, true, nil
+	return true, r.Refresh()
 }
 
-func (r *Reorderer) read(req ops.SliceOrderRequest) (*state, *wire.QueueResult, error) {
+func (r *Reorderer) read(req ops.SliceOrderRequest) (*state, error) {
 	st := &state{}
 	var ok bool
 	st.project, st.design, ok = tickets.ParseEpicAddress(req.Design)
 	if !ok {
-		res := refuse(wire.ReasonInvalidAddress, req.Design+" is not an epic address (want project:epic)")
-		return nil, &res, nil
+		return nil, refuse(wire.ReasonInvalidAddress, req.Design+" is not an epic address (want project:epic)")
 	}
 	dir, err := r.Projects.Dir(st.project)
 	if err != nil {
-		res := refuse(tickets.CodeUnknownProject, "no project "+st.project)
-		return nil, &res, nil
+		return nil, refuse(tickets.CodeUnknownProject, "no project "+st.project)
 	}
 	// A project with no repo has no branches.
 	_, repo, _ := r.Projects.Of(st.project)
@@ -145,24 +146,21 @@ func (r *Reorderer) read(req ops.SliceOrderRequest) (*state, *wire.QueueResult, 
 	st.designPath = filepath.Join(dir, st.design)
 	if _, err := os.Stat(st.designPath); err != nil {
 		if _, aerr := os.Stat(filepath.Join(tickets.ArchiveDir(dir), st.design)); aerr == nil {
-			res := refuse(ops.ReasonSliceReorderDesign, req.Design+" is archived")
-			return nil, &res, nil
+			return nil, refuse(ops.ReasonSliceReorderDesign, req.Design+" is archived")
 		}
-		res := refuse(tickets.CodeUnknownEpic, "no epic "+req.Design)
-		return nil, &res, nil
+		return nil, refuse(tickets.CodeUnknownEpic, "no epic "+req.Design)
 	}
 	st.list = tickets.LoadEpicTicketMD(st.designPath).Slices
 	if len(st.list) < 2 {
-		res := refuse(ops.ReasonSliceReorderDesign, req.Design+" lists fewer than 2 Slices")
-		return nil, &res, nil
+		return nil, refuse(ops.ReasonSliceReorderDesign, req.Design+" lists fewer than 2 Slices")
 	}
 	all, err := tickets.LoadResolved(st.project, dir)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	archived, err := tickets.ArchivedEpicNames(dir)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	st.all, st.archived = all, archived
 	st.live = map[string]tickets.Epic{}
@@ -173,15 +171,13 @@ func (r *Reorderer) read(req ops.SliceOrderRequest) (*state, *wire.QueueResult, 
 		e, live := st.live[entry.Epic]
 		switch {
 		case live && e.Status == string(schema.StatusDraft):
-			res := refuse(ops.ReasonSliceReorderDesign, req.Design+" is not published yet: "+entry.Epic+" is a draft")
-			return nil, &res, nil
+			return nil, refuse(ops.ReasonSliceReorderDesign, req.Design+" is not published yet: "+entry.Epic+" is a draft")
 		case !live && !archived[entry.Epic]:
-			res := refuse(ops.ReasonSliceReorderDesign, req.Design+" is not published yet: "+entry.Epic+" is missing")
-			return nil, &res, nil
+			return nil, refuse(ops.ReasonSliceReorderDesign, req.Design+" is not published yet: "+entry.Epic+" is missing")
 		}
 		st.started = append(st.started, Started(e, !live, repo, entry.Branch))
 	}
-	return st, nil, nil
+	return st, nil
 }
 
 // Movable says, per Slice, whether it may move up or down. The first Slice, the
@@ -208,10 +204,9 @@ func Movable(started []bool) (up, down []bool) {
 
 // judge refuses an order that is not a permutation of the list, or that moves
 // the first Slice, a started one, or any Slice past a started one.
-func (st *state) judge(old, next []string) *wire.QueueResult {
+func (st *state) judge(old, next []string) error {
 	if len(next) != len(old) || !sameSet(old, next) {
-		res := refuse(ops.ReasonSliceReorderSet, st.project+":"+st.design+" lists "+strings.Join(old, ", ")+"; the order must hold each of them exactly once")
-		return &res
+		return refuse(ops.ReasonSliceReorderSet, st.project+":"+st.design+" lists "+strings.Join(old, ", ")+"; the order must hold each of them exactly once")
 	}
 	last := -1
 	for i, v := range st.started {
@@ -226,15 +221,13 @@ func (st *state) judge(old, next []string) *wire.QueueResult {
 		}
 		switch {
 		case i == 0:
-			res := refuse(ops.ReasonSliceReorderPlace, old[0]+" is the first Slice and keeps its place")
-			return &res
+			return refuse(ops.ReasonSliceReorderPlace, old[0]+" is the first Slice and keeps its place")
 		case !up[i] && !down[i]:
 			named := old[last]
 			if st.started[i] {
 				named = old[i]
 			}
-			res := refuse(ops.ReasonSliceReorderPlace, named+" has started, so it and the Slices before it keep their place")
-			return &res
+			return refuse(ops.ReasonSliceReorderPlace, named+" has started, so it and the Slices before it keep their place")
 		}
 	}
 	return nil

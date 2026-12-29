@@ -44,12 +44,19 @@ func CodexContextNoteArgs() []string {
 // names, then reports the saved payload as a session start. Every event reports:
 // the file holds the last one only, so a later compact would hide a clear. The
 // command is a constant, like the guards, and the path travels in the env.
+//
+// A side chat (/side, /btw) is skipped: it would leave its id as the chat's, as
+// closing it sends no event. Its payload looks like a /fork one, so only the
+// first line of the rollout it names tells them apart.
 const (
 	CodexSessionFileEnv = "GX_CODEX_SESSION_FILE"
 	// CodexSessionFile is the file's name in the agent dir.
 	CodexSessionFile = "codex-session.json"
 	// The temp file and rename keep the watcher from reading half a payload.
-	CodexSessionStartCommand = `[ -n "$GX_CODEX_SESSION_FILE" ] && cat > "$GX_CODEX_SESSION_FILE.tmp" && mv "$GX_CODEX_SESSION_FILE.tmp" "$GX_CODEX_SESSION_FILE" && ` + SessionStartHookCommand + ` < "$GX_CODEX_SESSION_FILE"`
+	CodexSessionStartCommand = `[ -n "$GX_CODEX_SESSION_FILE" ] && cat > "$GX_CODEX_SESSION_FILE.tmp" && ` +
+		`if head -n 1 "$(sed -n 's/.*"transcript_path":"\([^"]*\)".*/\1/p' "$GX_CODEX_SESSION_FILE.tmp")" 2>/dev/null | grep -q '"thread_source":"tui_side_chat"'; ` +
+		`then rm "$GX_CODEX_SESSION_FILE.tmp"; ` +
+		`else mv "$GX_CODEX_SESSION_FILE.tmp" "$GX_CODEX_SESSION_FILE" && ` + SessionStartHookCommand + ` < "$GX_CODEX_SESSION_FILE"; fi`
 )
 
 // CodexSwitchedAtEnv carries the time of the session's last model switch (RFC
@@ -313,14 +320,10 @@ const FolderAccessRepeat = 500 * time.Millisecond
 // FolderAccessMaxEnters caps the Enters sent at one restricted dialog.
 const FolderAccessMaxEnters = 5
 
-// FolderAccessBlock names a launch held at the Folder access dialog. A reader
-// that sees it knows `gx claude doctor` is no help.
-const FolderAccessBlock = "codex is held at the Folder access dialog (Open restricted)"
-
-// Holds reports whether s is the restricted dialog that this launch answers,
-// still up.
-func (f *FolderAccess) Holds(s Startup) bool {
-	return f.OpenRestricted && s.Dialog == RestrictedDialog
+// Blocked reports whether this launch is still held at the restricted dialog
+// that it answers.
+func (f *FolderAccess) Blocked(scrolled, rows []string) bool {
+	return f.OpenRestricted && codexHarness{}.StartupScreen(scrolled, rows).Dialog == RestrictedDialog
 }
 
 // Answer is the part of s that gx types for this launch.

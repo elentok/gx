@@ -7,10 +7,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elentok/gx/server/wire"
 )
 
 // Filer is a seeded session a flow can act as: its id (the GX_AGENT_SESSION
@@ -40,7 +43,9 @@ type Output struct {
 	WebURL string `json:"web_url"`
 	// Pages maps a page name to its full URL, for every scenario: "home", then
 	// "draft_1".. (Design drafts), "chat_draft_1".. and "session_1.." (agent sessions,
-	// by id). `--env` exports each as GXF_PAGE_<NAME>.
+	// by id), plus "design_<address>" per Design session (its Design page) and
+	// "session_<name>" per session with a set name (see BuildPages). `--env` exports
+	// each as GXF_PAGE_<NAME>.
 	Pages      map[string]string `json:"pages"`
 	CookieName string            `json:"cookie_name"`
 	Cookie     string            `json:"cookie"`
@@ -219,7 +224,7 @@ type ModelFakesOutput struct {
 }
 
 // BuildPages names the pages of a started fixture. The web routes use the hash.
-func BuildPages(webURL string, designDrafts, chatDrafts, sessions []string) map[string]string {
+func BuildPages(webURL string, designDrafts, chatDrafts []string, sessions []wire.SessionInfo) map[string]string {
 	pages := map[string]string{"home": webURL}
 	add := func(prefix, route string, ids []string) {
 		for i, id := range ids {
@@ -228,8 +233,39 @@ func BuildPages(webURL string, designDrafts, chatDrafts, sessions []string) map[
 	}
 	add("draft_", "drafts", designDrafts)
 	add("chat_draft_", "chat-drafts", chatDrafts)
-	add("session_", "agents", sessions)
+	var sessionIDs []string
+	for _, si := range sessions {
+		sessionIDs = append(sessionIDs, si.ID)
+	}
+	add("session_", "agents", sessionIDs)
+
+	// The named entries come after the numbered ones, so a name never takes a number.
+	// A repeated name is suffixed in the order of sessions.
+	addNamed := func(name, url string) {
+		key := pageName(name)
+		for i := 2; pages[key] != ""; i++ {
+			key = pageName(name) + "_" + strconv.Itoa(i)
+		}
+		pages[key] = url
+	}
+	designs := map[string]bool{}
+	for _, si := range sessions {
+		if si.Flow == "design" && !designs[si.FlowKey] {
+			designs[si.FlowKey] = true
+			addNamed("design_"+si.FlowKey, webURL+"#/d/"+si.FlowKey)
+		}
+		if si.Name != "" && !si.AutoName {
+			addNamed("session_"+si.Name, webURL+"#/agents/"+si.ID)
+		}
+	}
 	return pages
+}
+
+var notInPageName = regexp.MustCompile(`[^a-z0-9]`)
+
+// pageName makes name usable in a GXF_PAGE_<NAME> variable.
+func pageName(name string) string {
+	return notInPageName.ReplaceAllString(strings.ToLower(name), "_")
 }
 
 func writeExport(b *strings.Builder, k, v string) {

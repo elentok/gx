@@ -173,7 +173,7 @@ func TestRecoveryNotify_RecoveredPauseSendsNothingAndIsCounted(t *testing.T) {
 // and no chat message or recovery follows. The caller sees no error, since a
 // done ticket has nothing left to pause.
 //
-// Large: the refusal races a real merge, so only a live server shows no message and no recovery after a pause of a done ticket.
+// Large: a pause of a done ticket could reopen it, send a message or start recovery; only a live server's pause path shows all three.
 func TestRecoveryNotify_PauseOfDoneTicketIsRefusedAndLogged(t *testing.T) {
 	t.Parallel()
 	h, sent := startNotifyRecovery(t, time.Minute, func(recovery.Failure, recovery.Verbs) error {

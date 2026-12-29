@@ -176,7 +176,8 @@ func assertStopped(t *testing.T, run func([]string, string, time.Duration) readi
 	f.assertGroupGone(t)
 }
 
-// Large: a reading could misparse the real Claude screen or leak its session, which only a running agent shows.
+// Large: a reading could leave a hung claude's process group alive or pass it extra args or env; only a real child process
+// shows it.
 func TestRunClaudeReading(t *testing.T) {
 	const stream = `{"type":"system","subtype":"init"}
 {"type":"assistant","message":{},"usage_report":{"rate_limits":{"limits":[{"kind":"session","percent":41,"resets_at":"2026-12-01T20:20:00+00:00"},{"kind":"weekly_all","percent":5,"resets_at":"2026-12-05T12:00:00+00:00"}]}}}`
@@ -232,7 +233,8 @@ wait`)
 	})
 }
 
-// Large: a reading could misparse the real Codex screen or leak its session, which only a running agent shows.
+// Large: the exchange with codex app-server could stall until the timeout or leave its process group alive; only a real child
+// process on real pipes shows it.
 func TestRunCodexReading(t *testing.T) {
 	// answers reads the exchange and ends the fake with then. The initialize
 	// result and a notification come before anything else.

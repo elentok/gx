@@ -3,6 +3,7 @@ package claudeui
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"strings"
 )
 
@@ -20,15 +21,15 @@ type DirDialog struct {
 const DirDialogNo = "No, exit"
 
 type dirDialogFacts struct {
-	title    string // the screen title the directory is read under
+	titles   []string // the screen titles, one per variant, the directory is read under
 	idPrefix string
 	yes      string
 	paced    bool
 }
 
 var dirDialogs = map[Startup]dirDialogFacts{
-	StartupTrust:  {title: "Accessing workspace:", idPrefix: "trust-", yes: trustYes},
-	StartupAddDir: {title: addDirTitle, idPrefix: "adddir-", yes: addDirYes, paced: true},
+	StartupTrust:  {titles: []string{"Accessing workspace:", trustV2Title}, idPrefix: "trust-", yes: trustYes},
+	StartupAddDir: {titles: []string{addDirTitle}, idPrefix: "adddir-", yes: addDirYes, paced: true},
 }
 
 // Yes is the label of the option that accepts the dialog.
@@ -50,7 +51,7 @@ func ParseDirDialog(rows []string) (DirDialog, bool) {
 	}
 	// The directory is the block of rows under the title.
 	for i, r := range rows {
-		if !strings.Contains(r, facts.title) {
+		if !slices.ContainsFunc(facts.titles, func(title string) bool { return strings.Contains(r, title) }) {
 			continue
 		}
 		var dir string

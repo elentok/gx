@@ -206,7 +206,7 @@ func TestClaudeLogin_APersonEndsTheWait(t *testing.T) {
 	}
 }
 
-// Large: only a running server with a real login screen shows the advance firing at once instead of waiting out the countdown.
+// Large: a logged-out Claude login could hold a Codex advance, or an unclear one a Claude advance, so the step is never sent; needs the live login checks and a real pty.
 func TestClaudeLogin_AdvanceIsNotDelayed(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {

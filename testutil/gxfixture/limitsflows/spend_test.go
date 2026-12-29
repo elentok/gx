@@ -85,7 +85,7 @@ func TestSpendFixture_NowMovesTheLedgerAndTheSummary(t *testing.T) {
 	}
 }
 
-// Large: appended usage must reach today's total through the live poll; the ledger unit tests miss the wiring.
+// Large: the live poll could miss appended usage so today's total stays still; the ledger unit tests skip that wiring.
 func TestSpendFixture_AppendedUsageRaisesTodaysTotal(t *testing.T) {
 	r := startWith(t, "spend", nil, "--shape", "short")
 	defer r.Stop(t)

@@ -53,17 +53,18 @@ test("269. Send and draft", async ({ page, start }) => {
 
   // The sent text is the newest Sent messages row, with the session's name in its pill.
   const sent = history(page, "Sent messages")
-  await sent.open(true)
+  await sent.openFromMenu()
   await expect(sent.rows.first()).toContainText("a draft to keep")
   await expect(sent.rows.first()).toContainText(`Chat · ${idle.name}`)
   await sent.close()
 
-  // Add image is an icon-only 44px paperclip at every width, as tall as the round 44px Send.
+  // Add image is an icon-only paperclip at every width: narrower than the round Send, as the mock draws it,
+  // and as tall as Send.
   const add = composer(page).getByRole("button", { name: "Add image" })
   for (const width of [1280, 744, 390]) {
     await page.setViewportSize({ width, height: 800 })
     await expect(add).not.toContainText("Add")
-    await expect(add).toHaveCSS("width", "44px")
+    await expect(add).toHaveCSS("width", "32px")
     await expect(add).toHaveCSS("height", "44px")
   }
   await composer(page)

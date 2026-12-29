@@ -495,9 +495,9 @@ func (l ptyLauncher) noPidFileErr(ss *ptySession, waited time.Duration) error {
 			agentrunner.ErrMissingCapability, waited, err)
 	}
 	text := claudeui.ScreenText(scrolled, rows)
-	if h, herr := harness.Lookup(harness.Codex); herr == nil && ss.folder.Holds(h.StartupScreen(scrolled, rows)) {
-		return fmt.Errorf("%w: %s: no pid status file within %v; screen: %s",
-			agentrunner.ErrMissingCapability, harness.FolderAccessBlock, waited, text)
+	if ss.folder.Blocked(scrolled, rows) {
+		return fmt.Errorf("%w: %w: no pid status file within %v; screen: %s",
+			agentrunner.ErrMissingCapability, agentrunner.ErrFolderAccess, waited, text)
 	}
 	return fmt.Errorf("%w: no pid status file within %v; screen: %s",
 		agentrunner.ErrMissingCapability, waited, text)

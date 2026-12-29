@@ -1,10 +1,10 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/gxfixture/browsersession"
 	"github.com/elentok/gx/testutil/gxfixture/devbuildseed"
 	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
@@ -58,17 +58,35 @@ func TestShellEnv_HoldsNoLoginSecrets(t *testing.T) {
 }
 
 func TestBuildPages_NamesHomeDraftsAndSessionsAndShellEnvExportsThem(t *testing.T) {
-	pages := output.BuildPages("https://h", []string{"d1"}, []string{"c1", "c2"}, []string{"s1"})
+	design := func(id, name, key string) wire.SessionInfo {
+		return wire.SessionInfo{ID: id, Name: name, AutoName: true, Flow: "design", FlowKey: key}
+	}
+	pages := output.BuildPages("https://h", []string{"d1"}, []string{"c1", "c2"}, []wire.SessionInfo{
+		{ID: "s1", Name: "Idle chat: v2"},
+		{ID: "s2", Name: "idle chat  v2"},
+		{ID: "s3", Name: "terminal title", AutoName: true},
+		{ID: "s4"},
+		{ID: "s5", Name: "1"},
+		design("s6", "x", "demo:composer-idle"),
+		design("s7", "y", "demo:composer-idle"),
+		{ID: "s8", Flow: "triage", FlowKey: "demo"},
+	})
 	want := map[string]string{
 		"home": "https://h", "draft_1": "https://h#/drafts/d1",
 		"chat_draft_1": "https://h#/chat-drafts/c1", "chat_draft_2": "https://h#/chat-drafts/c2",
-		"session_1": "https://h#/agents/s1",
+		"session_idle_chat__v2": "https://h#/agents/s1", "session_idle_chat__v2_2": "https://h#/agents/s2",
+		// The numbered name is taken, so the session named "1" gets a suffix.
+		"session_1_2":               "https://h#/agents/s5",
+		"design_demo_composer_idle": "https://h#/d/demo:composer-idle",
+	}
+	for i := 1; i <= 8; i++ {
+		want["session_"+strconv.Itoa(i)] = "https://h#/agents/s" + strconv.Itoa(i)
 	}
 	if !maps.Equal(pages, want) {
 		t.Errorf("pages = %v, want %v", pages, want)
 	}
 	env := output.Output{WebURL: "https://h", Pages: pages}.ShellEnv()
-	for _, line := range []string{"export GXF_PAGE_HOME='https://h'\n", "export GXF_PAGE_CHAT_DRAFT_2='https://h#/chat-drafts/c2'\n", "export GXF_PAGE_SESSION_1='https://h#/agents/s1'\n"} {
+	for _, line := range []string{"export GXF_PAGE_HOME='https://h'\n", "export GXF_PAGE_CHAT_DRAFT_2='https://h#/chat-drafts/c2'\n", "export GXF_PAGE_SESSION_1='https://h#/agents/s1'\n", "export GXF_PAGE_DESIGN_DEMO_COMPOSER_IDLE='https://h#/d/demo:composer-idle'\n", "export GXF_PAGE_SESSION_IDLE_CHAT__V2='https://h#/agents/s1'\n"} {
 		if !strings.Contains(env, line) {
 			t.Errorf("ShellEnv() lacks %q:\n%s", line, env)
 		}
@@ -172,30 +190,6 @@ func TestIsolatedEnv_TurnsNotificationsOffEvenWhenTheCallerSetsThemOn(t *testing
 		if strings.HasPrefix(kv, "GX_NOTIFY=") {
 			t.Errorf("cliEnv carries %s; it should name only what reaches the server", kv)
 		}
-	}
-}
-
-func TestWatchLifetime_EndsWhenTheParentDiesOrTheTTLPasses(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name   string
-		ppid   int
-		ttl    time.Duration
-		reason string
-	}{
-		{"parent died", 1, time.Hour, "parent"},
-		{"ttl passed", 42, time.Millisecond, "ttl"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			got := watchLifetime(ctx, 42, func() int { return tc.ppid }, tc.ttl, time.Millisecond)
-			if got != tc.reason {
-				t.Errorf("watchLifetime() = %q, want %q", got, tc.reason)
-			}
-		})
 	}
 }
 

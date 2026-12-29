@@ -115,7 +115,7 @@ func (r *restRig) wantSent(t *testing.T, want ...notice) {
 	}
 }
 
-// Large: a unit test cannot see the real timer sending the current notice when its rest period ends.
+// Large: a rest could leak a notice to a channel or send a stale one at its end, which needs the live timer and server.
 func TestClaudeLoginNotifyRestSendsTheCurrentNoticeAtItsEnd(t *testing.T) {
 	for name, tc := range map[string]struct {
 		before, during func(*restRig, *testing.T)
@@ -166,7 +166,7 @@ func TestClaudeLoginNotifyRestSendsTheCurrentNoticeAtItsEnd(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see a problem that began and ended inside a rest staying hidden over time.
+// Large: a problem that ended inside a rest could still be announced afterwards, which needs the live loop and rest timer.
 func TestClaudeLoginNotifyRestHidesAProblemThatEndedInIt(t *testing.T) {
 	r := startRest(t)
 	r.bedtime()
@@ -179,7 +179,7 @@ func TestClaudeLoginNotifyRestHidesAProblemThatEndedInIt(t *testing.T) {
 	r.wantSent(t, loggedOutNotice)
 }
 
-// Large: a unit test cannot see a held notice surviving a server restart and being sent after it.
+// Large: a restart could lose a held notice or send it during the rest, which needs a real server restart.
 func TestClaudeLoginNotifyRestHeldNoticeSurvivesARestart(t *testing.T) {
 	r := startRest(t)
 	r.bedtime()
@@ -195,7 +195,7 @@ func TestClaudeLoginNotifyRestHeldNoticeSurvivesARestart(t *testing.T) {
 	r.wantSent(t, lockedNotice)
 }
 
-// Large: a unit test cannot see a rest that ended while the server was down being handled on startup.
+// Large: a rest that ended while the server was down could drop or repeat its notice, which needs a real server restart.
 func TestClaudeLoginNotifyRestThatEndedWhileTheServerWasDown(t *testing.T) {
 	r := startRest(t)
 	r.bedtime()

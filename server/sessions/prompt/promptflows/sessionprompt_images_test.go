@@ -1,7 +1,6 @@
 package promptflows_test
 
 import (
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,15 +16,7 @@ func pasted(path string) string { return "\x1b[200~" + path + "\x1b[201~" }
 // upload saves n images to the session and returns their ids and paths.
 func (f promptFixture) upload(t *testing.T, n int) (ids, paths []string) {
 	t.Helper()
-	for range n {
-		res := f.addImage(t, f.id, imageBytes(pngHead, 16))
-		if res.Refused {
-			t.Fatalf("upload = %+v", res)
-		}
-		ids = append(ids, res.ID)
-		paths = append(paths, filepath.Join(f.h.SessionsDir, f.id, "images", res.Name))
-	}
-	return ids, paths
+	return f.fixture().Upload(t, n)
 }
 
 func (f promptFixture) promptImages(t *testing.T, text string, ids ...string) wire.SessionResult {
@@ -37,17 +28,6 @@ func (f promptFixture) promptImages(t *testing.T, text string, ids ...string) wi
 	return res
 }
 
-// wantEntry is the submitted-log line of a prompt: each path pasted, a space,
-// the text.
-func wantEntry(text string, paths ...string) string {
-	var sb strings.Builder
-	for _, p := range paths {
-		sb.WriteString(pasted(p))
-	}
-	sb.WriteString(" " + text)
-	return strconv.Quote(sb.String()) + "\n"
-}
-
 func (f promptFixture) deleteImage(t *testing.T, id string) wire.SessionImageResult {
 	t.Helper()
 	res, err := f.h.Client.Sessions.RemoveImage(f.ctx, wire.SessionImageRequest{ID: f.id, Image: id})
@@ -57,7 +37,7 @@ func (f promptFixture) deleteImage(t *testing.T, id string) wire.SessionImageRes
 	return res
 }
 
-// Large: only a fake agent TUI shows each image pasted into the input before the text.
+// Large: images could reach the input after the text, or go missing; only a fake agent on a real pty shows the order of the bytes.
 func TestSessionPromptImages_PastesEachImageThenTheText(t *testing.T) {
 	t.Parallel()
 	f := startPromptSession(t)
@@ -78,7 +58,7 @@ func TestSessionPromptImages_ImagesOnlySends(t *testing.T) {
 	waitForSubmitted(t, f.conv, wantEntry("", paths...))
 }
 
-// Large: only the running server shows the image refusals (limits, state) reaching the client before anything is typed.
+// Large: a sent, foreign or extra image, or a busy session, could be accepted; no strong reason it must be large, only the setup uses a live server and a fake agent.
 func TestSessionPromptImages_Refusals(t *testing.T) {
 	t.Parallel()
 	f := startPromptSession(t)
@@ -113,7 +93,7 @@ func TestSessionPromptImages_Refusals(t *testing.T) {
 	}
 }
 
-// Large: only the running server shows the text cap ignoring the image bytes on a real send.
+// Large: an at-cap prompt with an image could be refused, or mangled by the long paste; the paste shows only in a fake agent on a real pty.
 func TestSessionPromptImages_TextCapCountsOnlyTheText(t *testing.T) {
 	t.Parallel()
 	f := startPromptSession(t)
@@ -129,7 +109,7 @@ func TestSessionPromptImages_TextCapCountsOnlyTheText(t *testing.T) {
 	waitForSubmitted(t, f.conv, strconv.Quote(pasted(paths[0])+"\x1b[200~ "+atCap+"\x1b[201~")+"\n")
 }
 
-// Large: only a fake agent TUI shows a slash command typed once after the image pastes.
+// Large: a slash command with images could be typed twice or ahead of the pastes; only a fake agent on a real pty shows what it received.
 func TestSessionPromptImages_SlashCommandPastesImagesThenTypesItOnce(t *testing.T) {
 	t.Parallel()
 	f := startPromptSession(t)
@@ -143,7 +123,7 @@ func TestSessionPromptImages_SlashCommandPastesImagesThenTypesItOnce(t *testing.
 // Two swallowed Enters: the first submit's, then the nudge's bare Enter. The
 // screen did not change in between, so the nudge clears and types the prompt
 // again, and the images have to be pasted again with it.
-// Large: only a fake agent TUI shows a retype pasting the images again.
+// Large: a retype after swallowed Enters could send the text without its images; needs a fake agent on a real pty and the real grace clock.
 func TestSessionPromptImages_RetypePastesTheImagesAgain(t *testing.T) {
 	t.Parallel()
 	f := startPromptSessionWithShortGrace(t)

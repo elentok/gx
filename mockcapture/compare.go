@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"image/png"
+	"slices"
+	"strings"
 
 	"github.com/elentok/gx/tickets/mockreview"
 )
@@ -16,13 +18,17 @@ type CompareRequest struct {
 	File  string
 	State State
 	Parts []string
+	// Unlisted also looks for the parts that State marks and Parts lacks. Only
+	// their presence is judged, and only an absent one is reported.
+	Unlisted bool
 	// URL is the running page. SignIn is as in StateOpen.
 	URL, SignIn string
 }
 
-// ComparedPart is one listed part.
+// ComparedPart is one listed part, or an absent unlisted one.
 type ComparedPart struct {
-	Name string
+	Name     string
+	Unlisted bool
 	// InvalidMock is "missing", "hidden" or "duplicated" when the mock cannot
 	// be compared, else empty.
 	InvalidMock string
@@ -44,17 +50,22 @@ type Compared struct {
 }
 
 // CompareState opens the built page at the state and compares it with the mock.
-// A state that did not open, or a page with none of the parts, is a
-// *StateFailure.
+// A state that did not open, a page with none of the parts, or a page with two
+// shown parts of one name is a *StateFailure.
 func CompareState(ctx context.Context, b Browser, req CompareRequest) (Compared, error) {
 	var out Compared
 	wanted := unique(req.Parts)
+	var unlisted, absent, repeated []string
+	if req.Unlisted {
+		unlisted = slices.DeleteFunc(unique(req.State.Parts), func(name string) bool { return slices.Contains(wanted, name) })
+	}
 	report := lookReport{counts: make(map[string]int)}
 	read := func(parts []lookPart) (lookResult, error) {
-		result, err := openAndRead(ctx, b, req, parts)
+		result, err := openAndRead(ctx, b, req, parts, unlisted)
 		if err != nil {
 			return result, err
 		}
+		absent, repeated = result.Absent, result.Repeated
 		if out.Mock, err = picture(result.MockPNG); err != nil {
 			return result, fmt.Errorf("mock picture: %w", err)
 		}
@@ -90,6 +101,13 @@ func CompareState(ctx context.Context, b Browser, req CompareRequest) (Compared,
 	if errors.As(errors.Join(problems...), &wrong) {
 		return Compared{Mock: out.Mock}, &StateFailure{Kind: "open", Message: wrong.Error()}
 	}
+	if len(repeated) > 0 {
+		messages := make([]string, len(repeated))
+		for i, name := range repeated {
+			messages[i] = fmt.Sprintf("two rendered parts are named %q", name)
+		}
+		return Compared{Mock: out.Mock}, &StateFailure{Kind: "names", Message: strings.Join(messages, "; ")}
+	}
 	for _, name := range wanted {
 		part := ComparedPart{Name: name}
 		for _, row := range report.differences {
@@ -107,11 +125,17 @@ func CompareState(ctx context.Context, b Browser, req CompareRequest) (Compared,
 		}
 		out.Parts = append(out.Parts, part)
 	}
+	for _, name := range absent {
+		out.Parts = append(out.Parts, ComparedPart{
+			Name: name, Unlisted: true,
+			Differences: []mockreview.Difference{{Part: name, Property: "part", MockValue: "present", BuiltValue: "absent"}},
+		})
+	}
 	return out, nil
 }
 
 // openAndRead runs the compare script as the step of the opened state.
-func openAndRead(ctx context.Context, b Browser, req CompareRequest, parts []lookPart) (lookResult, error) {
+func openAndRead(ctx context.Context, b Browser, req CompareRequest, parts []lookPart, presence []string) (lookResult, error) {
 	var result lookResult
 	job, cleanup, err := newLookJob(req.File, req.State, parts)
 	if err != nil {
@@ -119,6 +143,7 @@ func openAndRead(ctx context.Context, b Browser, req CompareRequest, parts []loo
 	}
 	defer cleanup()
 	job.Measure = true
+	job.Presence = presence
 	step, err := job.script()
 	if err != nil {
 		return result, err
@@ -139,7 +164,7 @@ func openAndRead(ctx context.Context, b Browser, req CompareRequest, parts []loo
 func mockPicture(ctx context.Context, b Browser, req CompareRequest, wanted []string) (Picture, error) {
 	req.URL, req.SignIn = "about:blank", ""
 	req.State.Clicks, req.State.BuildClicks = nil, nil
-	result, err := openAndRead(ctx, b, req, namedParts(wanted))
+	result, err := openAndRead(ctx, b, req, namedParts(wanted), nil)
 	if err != nil {
 		return Picture{}, err
 	}

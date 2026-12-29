@@ -30,12 +30,17 @@ func init() {
 
 // runFakeLSP speaks LSP on stdio. FAKE_LSP_LOG gets one line per event,
 // FAKE_LSP_REFS is a comma list of answers, as paths below the root and a line, FAKE_LSP_MODE is "ok",
-// "hang" (never answers a references request) or "crash" (exits at it).
+// "hang" (never answers a references request), "crash" (exits at it) or "boom"
+// (fails at start, with a message on stderr).
 func runFakeLSP() {
 	logf, _ := os.OpenFile(os.Getenv("FAKE_LSP_LOG"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	record := func(format string, a ...any) { fmt.Fprintf(logf, format+"\n", a...) }
 	record("pid %d", os.Getpid())
 	record("args %s", strings.Join(os.Args[1:], " "))
+	if os.Getenv("FAKE_LSP_MODE") == "boom" {
+		fmt.Fprintln(os.Stderr, "boom: no packages")
+		os.Exit(1)
+	}
 	in := bufio.NewReader(os.Stdin)
 	write := func(v any) {
 		b, _ := json.Marshal(v)
@@ -118,6 +123,9 @@ func runFakeLSP() {
 				})
 			}
 			write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": locs})
+		case m.Method == "shutdown":
+			record("shutdown")
+			write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": nil})
 		default:
 			write(map[string]any{"jsonrpc": "2.0", "id": m.ID, "result": nil})
 		}
@@ -389,7 +397,7 @@ func TestTicketsDraftContext_EmptyTypeScriptAnswerFallsBackToRgAndIsLogged(t *te
 func TestTicketsDraftContext_EmptyGoplsAnswerFallsBackToRgAndIsLogged(t *testing.T) {
 	d, manifest := contextFixture(t)
 	onlyTools(t, true, "rg", "git") // the fake that loggingGopls rewrites, never the real gopls
-	loggingGopls(t, "")
+	loggingGopls(t, "ok", "")
 	env := cmdtest.EnvFor(t)
 	d.Env.Env = env
 	// runAlpha has a caller; runBeta has none.

@@ -11,7 +11,6 @@ import (
 	"github.com/elentok/gx/server/epics/ticketdetail"
 	"github.com/elentok/gx/server/followuplist"
 	"github.com/elentok/gx/server/judges"
-	"github.com/elentok/gx/server/merge"
 	"github.com/elentok/gx/server/merge/rebaseoffer"
 	"github.com/elentok/gx/server/merge/rebasepanel"
 	"github.com/elentok/gx/server/prflow"
@@ -69,7 +68,7 @@ func (f followUpsLate) Open() (wirelist.FollowUpList, error) {
 // are bound late, so a test that swaps a Server member is still seen.
 func epicsDeps(s *Server) epics.Deps {
 	progress := func(root queue.RootRef) (rebaseprogress.RebaseProgress, bool) {
-		return merge.RebaseProgressOf(s.merger, root)
+		return s.rebaser.ProgressOf(root)
 	}
 	oldBase := func(root queue.RootRef, e tickets.Epic) []string {
 		return rebasenote.OldBaseTickets(s.projects.Dir, root.Project, e)
@@ -94,13 +93,11 @@ func epicsDeps(s *Server) epics.Deps {
 		Workspaces: s.workspaces,
 		Seen:       epics.OpenSeen(s.cfg.StateDir),
 
-		CapHeld:        func(root queue.RootRef, e tickets.Epic) (wire.Explanation, bool) { return s.explain.CapHeld(root, e) },
-		AutoFFMerge:    func(project string, e tickets.Epic) bool { return s.merger.AutoFFMerge(project, e) },
-		Delivery:       func(project string) string { return s.merger.Delivery(project) },
-		RebaseProgress: progress,
-		RebasePanel:    rebasepanel.For(rebasepanel.Sources{Dir: s.projects.Dir, Live: progress, OldBase: oldBase}),
-		RebaseOffer:    rebaseoffer.For(rebaseoffer.Sources{Projects: s.projects, Refs: s.merger.EpicRefs, Merging: s.guards.TrunkMerges.Has}),
-		OldBaseTickets: oldBase,
+		CapHeld:     func(root queue.RootRef, e tickets.Epic) (wire.Explanation, bool) { return s.explain.CapHeld(root, e) },
+		AutoFFMerge: func(project string, e tickets.Epic) bool { return s.merger.AutoFFMerge(project, e) },
+		Delivery:    func(project string) string { return s.merger.Delivery(project) },
+		RebasePanel: rebasepanel.For(rebasepanel.Sources{Dir: s.projects.Dir, Live: progress, OldBase: oldBase}),
+		RebaseOffer: rebaseoffer.For(rebaseoffer.Sources{Projects: s.projects, Refs: s.merger.EpicRefs, Merging: s.guards.TrunkMerges.Has}),
 		RepoOf: func(project string) string {
 			_, repo, _ := s.projects.Of(project)
 			return repo

@@ -38,7 +38,7 @@ There is no Resume button for the "Rebasing on main" pause, and no manual epic p
 22. As a Person, I want a ticket branch that the conflict agent cannot rebase restored to its old tip, with the epic going on, so that one hard ticket does not block the fix for the rest.
 23. As a Person, I want the epic to say which tickets are still on the old base, so that I know where the fix is missing.
 24. As a Person, I want that note to clear when the ticket finishes or when a new "Rebase on main" rebases it, so that the note is never stale.
-25. As a Person, I want a running ticket cut from a finished or failed base kept on the old base too, so that gx never rebases a branch whose base did not move.
+25. As a Person, I want a running ticket cut from a finished, cancelled or failed base kept on the old base too, so that gx never rebases a branch whose base did not move. A "failed base" is a base whose own branch rebase failed and was restored. It is not a paused ticket (story 31).
 26. As a Person, I want the "Rebasing on main" pause to end by itself on success, so that I do not have to remember to resume.
 27. As a Person, I want stopped agents to continue in their old session, so that they keep their context.
 28. As a Person, I want a fresh agent started when no session id was saved or the resume fails, so that a ticket never sticks.
@@ -110,7 +110,7 @@ There is no Resume button for the "Rebasing on main" pause, and no manual epic p
 
 - Order: the feature branch is rebased onto trunk first. Then each running or paused ticket branch is rebased after its base: branches cut from the feature tip first, then branches cut from those, in chain order.
 - Each ticket branch moves with a rebase that names the new base tip and the old base tip (`--onto <new base tip> <old base tip>`). The old base tip comes from the marker (for the feature branch, the tip before the feature work-in-progress commit), because the merge base is wrong once the base branch was rewritten. The new base tip is the rebased feature tip after the feature work-in-progress commit was undone.
-- A ticket branch whose base did not move is not rebased: it is a straggler. A finished ticket A waiting to merge is not rebased, so a running ticket B cut from A stays on the old base. When a ticket branch cannot be rebased and is restored, every ticket branch cut from it is a straggler too.
+- A ticket branch whose base did not move is not rebased: it is a straggler. A finished ticket A waiting to merge is not rebased, so a running ticket B cut from A stays on the old base. A cancelled ticket's branch is left alone in the same way: no work-in-progress commit, rebase, conflict agent or rebase note, and a ticket cut from it is a straggler. When a ticket branch cannot be rebased and is restored (a "failed base"), every ticket branch cut from it is a straggler too.
 - A straggler keeps its session. The resume path treats its old tip like any other (see "After the rebase"). The cherry-pick merge puts finished tickets and stragglers on the new feature tip later, and a conflict there goes to the conflict agent as usual.
 - A rebase conflict starts the existing conflict agent (`/gx-resolving-merge-conflicts`) in the worktree being rebased: the feature worktree for the feature branch, the ticket worktree for a ticket branch.
 

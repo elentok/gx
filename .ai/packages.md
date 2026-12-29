@@ -71,10 +71,10 @@ A command package exports `New...` and a `Deps` of test hooks (some have `Defaul
   - `cmd/ticketsflow/runlogview`: prints the filtered run log (`Filter`, `Print`, `IsSchedulerScan`)
 - `cmd/ticketspublish`: `gx tickets publish` (`New`; `Deps` has `WriteFile`, `CloseFollowUp`
   and a lazy `CommandTree`)
-- `cmd/ticketsdraft`: `gx tickets draft` (manifest and body skeletons)
+- `cmd/ticketsdraft`: `gx tickets draft` (publish manifest and body skeletons)
 - `cmd/ticketsmigrate`: `gx tickets migrate` (`gx restart-check` calls `DryRunChanges`)
 - `cmd/ticketsvalidate`: `gx tickets validate`
-- `cmd/ticketsreview`: `gx tickets review-bundle` (`CodeChangingTickets`)
+- `cmd/ticketsreview`: `gx tickets review-bundle` (`ensure-code-review` uses `CodeChangingTickets`)
 - `cmd/ticketsslices`: `gx tickets slices show`, `order`
 - `cmd/ticketref`: ticket, epic and project resolution: addresses, paths, bare epic names
   (`FindTicket`, `ProjectRoot`, `ResolveEpicArg`, `TicketLabel`, `NewEpicScopedCmd`,
@@ -89,10 +89,18 @@ A command package exports `New...` and a `Deps` of test hooks (some have `Defaul
 
 - `cmdrules/`: shell rules of guard-bash, claim lint and Design stats (leaf, stdlib only)
 
+## `timeutil/`
+
+- `timeutil/`: `Later` and `Earlier` of two times (leaf, stdlib only)
+
 ## `brief/`
 
 - `brief/`: runs a developer tool and prints a short report (core of `gx brief`: tools, log, index, exit codes).
   Sub-packages may import it, never the reverse
+  - `brief/argnames/`: reads the test files and names a tool's args name
+    (`TestFiles`, `TitleNames`, `FlagValues`, `Missing`; never imports `brief`)
+  - `brief/gooutput/`: reads pieces of go test output: skipped tests with their messages and
+    a dump's project frames (`NewSkip`, `SkipLines`, `ProjectFrames`; never imports `brief`)
   - `brief/conflicts/`: merge conflicts and leftover markers (`Conflicts`, `CheckConflictMarkers`)
   - `brief/loggrep/`: `gx brief log --grep` (`Run`)
   - `brief/basetree/`: checks out a branch's merge base with the changed tests
@@ -248,6 +256,7 @@ New knob or scenario: `.ai/fixture-knobs.md`.
 - `storeseed` seeds records before server start; `holderdiag` describes a session that did not start
 - `presentationsseed`: the `presentations*` scenarios and the files they put on disk
 - `stableroot` claims the fixture's root dir (`--stable-root`: one locked fixed dir, leftovers reaped)
+- `lifetime` says when a fixture ends and why (parent gone, lifetime limit, signal, `stop`)
 - `testutil/gxfixture/catalog`: scenario registry (`catalog.Scenarios`, `catalog.Names()`; data only)
 - `hostfileseed`: `host-files` repo files and second origin (layout and chat lines in `main`'s `hostfiles.go`)
 - `designflows`, `limitsflows`, `loginflows` (Claude login), `webflows`: test-only scenario tests

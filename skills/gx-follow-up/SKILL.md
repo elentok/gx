@@ -129,9 +129,20 @@ not.
   caller cites for the new failure. A failure dated after the archive date is a repeat of something
   the archive did not stop: file a regression, citing that address in `## Source` and `## Evidence`.
   A failure dated on or before the archive date, or a caller that cites no date → drop it as below.
-- **Any other archived ticket** (`not-worth-it`, `promoted`), **or a closed or cancelled one in
-  `test-health`**, or a `duplicate` or `obsolete` one that fails the date test above → drop it. File
-  nothing; report the address and its reason, and for a `promoted` one the targets and their status.
+- **An archived `promoted` ticket** → run `gx tickets show` on each target ticket (the close reason
+  names them: `promoted to <address>, ...`). The first case that fits wins:
+  - The note names no target address → drop it.
+  - A target that was found and is not `done` or `cancelled` → drop it, as it still carries the work.
+  - No target has a `done_at` (all cancelled or not found) and the caller cites a date → file a
+    regression.
+  - A finding dated after the latest `done_at` of the targets → file a regression.
+  - A failure dated on or before that time, or a caller that cites no date → drop it.
+
+  A regression cites the archived follow-up and the targets in `## Source` and `## Evidence`.
+- **Any other archived ticket** (`not-worth-it`), **or a closed or cancelled one in
+  `test-health`**, or a `duplicate` or `obsolete` one that fails the date test above → drop it.
+- **Every drop** files nothing: report the address and its reason, and for a `promoted` one the
+  targets and their status.
 
 ## 3. Fill and file
 

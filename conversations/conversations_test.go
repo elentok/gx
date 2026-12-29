@@ -87,6 +87,117 @@ func TestLaterWritesKeepTheCloseFields(t *testing.T) {
 	}
 }
 
+// chatOnTwo saves chat "a", which closed on conversation c2 after it used c0
+// and then c1. c1 holds target, the details of an earlier close, or nil.
+func chatOnTwo(t *testing.T, root string, target *conversations.Closed) {
+	t.Helper()
+	for _, r := range []conversations.Record{
+		{ID: "c0", ChatID: "a", LastUsedAt: at},
+		{ID: "c1", ChatID: "a", LastUsedAt: at.Add(time.Hour), Closed: target},
+		{ID: "c2", ChatID: "a", LastUsedAt: at.Add(2 * time.Hour), Closed: &conversations.Closed{At: at.Add(2 * time.Hour), Name: "taken"}},
+	} {
+		if err := conversations.Save(root, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// take saves conversation c2 for chat "b".
+func take(root string) error {
+	return conversations.Save(root, conversations.Record{ID: "c2", ChatID: "b", LastUsedAt: at.Add(3 * time.Hour)})
+}
+
+func readRecord(t *testing.T, root, id string) conversations.Record {
+	t.Helper()
+	r, err := conversations.Read(root, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func TestTakeoverKeepsTheOldChatsCloseDetails(t *testing.T) {
+	for name, tc := range map[string]struct {
+		target *conversations.Closed
+		want   string
+	}{
+		"target has none":           {nil, "taken"},
+		"target has an earlier one": {&conversations.Closed{At: at, Name: "earlier"}, "taken"},
+		"target has a later one":    {&conversations.Closed{At: at.Add(4 * time.Hour), Name: "later"}, "later"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			chatOnTwo(t, root, tc.target)
+
+			if err := take(root); err != nil {
+				t.Fatal(err)
+			}
+
+			got := readRecord(t, root, "c1")
+			if got.Closed == nil || got.Closed.Name != tc.want {
+				t.Errorf("c1 Closed = %+v, want the %q details", got.Closed, tc.want)
+			}
+			if !got.LastUsedAt.Equal(at.Add(time.Hour)) {
+				t.Errorf("c1 LastUsedAt = %v, want it unchanged", got.LastUsedAt)
+			}
+			if older := readRecord(t, root, "c0"); older.Closed != nil {
+				t.Errorf("c0 Closed = %+v, want none", older.Closed)
+			}
+			if taken := readRecord(t, root, "c2"); taken.Closed != nil || taken.ChatID != "b" {
+				t.Errorf("c2 = %+v, want chat b with no close details", taken)
+			}
+		})
+	}
+}
+
+func TestTakeoverOfAChatsOnlyConversationCopiesNothing(t *testing.T) {
+	root := t.TempDir()
+	for _, r := range []conversations.Record{
+		{ID: "c2", ChatID: "a", LastUsedAt: at, Closed: &conversations.Closed{At: at}},
+		{ID: "other", ChatID: "x", LastUsedAt: at},
+	} {
+		if err := conversations.Save(root, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := take(root); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := readRecord(t, root, "other"); got.Closed != nil {
+		t.Errorf("another chat's Closed = %+v, want none", got.Closed)
+	}
+}
+
+func TestTakeoverWithABrokenRecordStillCopies(t *testing.T) {
+	root := t.TempDir()
+	chatOnTwo(t, root, nil)
+	if err := os.WriteFile(filepath.Join(root, "broken.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Only a takeover reads the other records.
+	if err := conversations.Save(root, conversations.Record{ID: "c2", ChatID: "a"}); err != nil {
+		t.Fatalf("same chat save = %v, want no error", err)
+	}
+	late := conversations.Record{ID: "c2", ChatID: "b", LastUsedAt: at}
+	if err := conversations.Save(root, late); err != nil {
+		t.Fatalf("late save = %v, want no error", err)
+	}
+
+	err := take(root)
+
+	if err == nil || !strings.Contains(err.Error(), "broken.json") {
+		t.Errorf("takeover = %v, want the broken record's error", err)
+	}
+	if got := readRecord(t, root, "c1"); got.Closed == nil {
+		t.Error("c1 has no close details")
+	}
+	if got := readRecord(t, root, "c2"); got.ChatID != "b" {
+		t.Errorf("c2 chat = %q, want b", got.ChatID)
+	}
+}
+
 func TestOldJSONReadsWithEmptySessionFields(t *testing.T) {
 	root := t.TempDir()
 	old := `{"id":"c3","dir":"/d","harness":"claude","ticket":"p:e/01","recorded_at":"2026-01-02T03:04:05Z","grilling":null}`

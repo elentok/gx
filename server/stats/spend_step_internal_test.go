@@ -210,6 +210,38 @@ func TestSpendRead_GroupSplitListsStepsWithLabels(t *testing.T) {
 	}
 }
 
+func TestSpendRead_EarlyReturnsKeepParamsAndEmptyLists(t *testing.T) {
+	s := stepRig(t)
+	now := stepNow.Local()
+	for _, c := range []struct {
+		name string
+		read func(*spendView) statsspend.Spend
+	}{
+		{"bad step value", func(v *spendView) statsspend.Spend {
+			out, err := s.buildSpend(v, []string{"nope"}, now)
+			if err == nil {
+				t.Error(`buildSpend(step "nope") err = nil, want an error`)
+			}
+			return out
+		}},
+		{"to before from", func(v *spendView) statsspend.Spend {
+			out, err := s.buildSpendRange(v, "2026-03-10", "2026-03-09", now)
+			if err != nil || out.Error == "" {
+				t.Errorf("buildSpendRange: err %v, Error %q, want a range error", err, out.Error)
+			}
+			return out
+		}},
+	} {
+		out := c.read(newSpendView("step", "Queue", "merge"))
+		if out.Split != "step" || out.Group != "Queue" || out.StepKey != "merge" {
+			t.Errorf("%s: split %q, group %q, step key %q", c.name, out.Split, out.Group, out.StepKey)
+		}
+		if !reflect.DeepEqual(out.Groups, []string{}) || !reflect.DeepEqual(out.Entries, []statsspend.Entry{}) || !reflect.DeepEqual(out.Steps, []statsspend.Entry{}) {
+			t.Errorf("%s: groups %#v, entries %#v, steps %#v, want empty non-nil", c.name, out.Groups, out.Entries, out.Steps)
+		}
+	}
+}
+
 func TestStepEntry_OldQueueGroups(t *testing.T) {
 	for _, g := range []string{"Queue", "Queue implement", "Queue verify", "Queue CI fix", "Queue PR text", "Code review", "Merge"} {
 		if key, label := stepEntry("claude", g, spendstore.StepOld); key != "old-queue" || label != "Queue, no step" {

@@ -25,37 +25,32 @@ func Handler(add func() AddFunc) http.HandlerFunc {
 			http.Error(w, "project and name required", http.StatusBadRequest)
 			return
 		}
-		path, reason, message := add()(body.Project, body.Name)
-		if reason != "" {
-			wire.WriteJSON(w, ops.WorktreeAddResult{}.Refuse(reason, message))
-			return
-		}
-		wire.WriteJSON(w, ops.WorktreeAddResult{Path: path})
+		wire.WriteJSON(w, add()(body.Project, body.Name))
 	}
 }
 
 // MakeFunc makes worktree name, and returns its path or why it could not.
 type MakeFunc func(project, name string) (path, message string)
 
-// AddFunc is a MakeFunc that also says why it refused: reason is empty on
-// success, wire.ReasonSessionWorktreeExists for a taken name and
+// AddFunc is a MakeFunc whose result also says why it refused: the reason is
+// wire.ReasonSessionWorktreeExists for a taken name and
 // wire.ReasonSessionBadRequest for any other failure.
-type AddFunc func(project, name string) (path, reason, message string)
+type AddFunc func(project, name string) ops.WorktreeAddResult
 
-// AddUnused is make, refused first when the folder or the local branch of that
-// name exists. git's own refusal would not say what to remove, and a failed
-// Start can leave either one behind. It is the one way to make a worktree for
-// the draft Start and for `gx worktrees add`.
-func AddUnused(reg *projects.Registry, make MakeFunc) AddFunc {
-	return func(project, name string) (string, string, string) {
+// AddUnused is create, refused first when the folder or the local branch of
+// that name exists. git's own refusal would not say what to remove, and a
+// failed Start can leave either one behind. It is the one way to make a
+// worktree for the draft Start and for `gx worktrees add`.
+func AddUnused(reg *projects.Registry, create MakeFunc) AddFunc {
+	return func(project, name string) ops.WorktreeAddResult {
 		if message := leftoverRefusal(reg, project, name); message != "" {
-			return "", wire.ReasonSessionWorktreeExists, message
+			return ops.WorktreeAddResult{}.Refuse(wire.ReasonSessionWorktreeExists, message)
 		}
-		path, message := make(project, name)
+		path, message := create(project, name)
 		if message != "" {
-			return "", wire.ReasonSessionBadRequest, message
+			return ops.WorktreeAddResult{}.Refuse(wire.ReasonSessionBadRequest, message)
 		}
-		return path, "", ""
+		return ops.WorktreeAddResult{Path: path}
 	}
 }
 

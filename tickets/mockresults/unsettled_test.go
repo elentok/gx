@@ -9,6 +9,7 @@ import (
 
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets/forkprogress"
+	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -339,14 +340,14 @@ func TestUnsettled_NamesTheForkRouteBesidesMockAdd(t *testing.T) {
 
 func TestUnsettled_NamesTheMockReviewHandOverForAnEligibleTicketOnly(t *testing.T) {
 	f := newFixture(t, perStateCheck)
-	down := f.mock + "|down"
+	down := mockmisses.StateKey{File: f.mock, State: "down"}
 	for name, tc := range map[string]struct {
 		marker forkprogress.Marker
 		want   bool
 	}{
-		"eligible":                    {forkprogress.Marker{Inherited: []string{down}, NoProgress: 1}, true},
-		"no no-progress link":         {forkprogress.Marker{Inherited: []string{down}}, false},
-		"one inherited state settled": {forkprogress.Marker{Inherited: []string{down, f.mock + "|gone"}, NoProgress: 1}, false},
+		"eligible":                    {forkprogress.Marker{Inherited: []mockmisses.StateKey{down}, NoProgress: 1}, true},
+		"no no-progress link":         {forkprogress.Marker{Inherited: []mockmisses.StateKey{down}}, false},
+		"one inherited state settled": {forkprogress.Marker{Inherited: []mockmisses.StateKey{down, {File: f.mock, State: "gone"}}, NoProgress: 1}, false},
 	} {
 		body := schema.SetSection(f.body(t), forkprogress.Heading, forkprogress.Section(tc.marker))
 

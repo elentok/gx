@@ -22,7 +22,7 @@ func agentError(key, name, code string, status int) claudeauth.AgentError {
 
 var loginFailed = agentError("line-1", "authentication_failed", "", 401)
 
-// Large: a unit test cannot see that a real agent error starts exactly one login test through the running timer and runner.
+// Large: an agent error could start no login test or several, which needs the live loop and real test processes.
 func TestClaudeLoginAgentErrorStartsOneTest(t *testing.T) {
 	fake := claudefake.New(t)
 	h := start(t, fake, onlyReports)
@@ -37,7 +37,7 @@ func TestClaudeLoginAgentErrorStartsOneTest(t *testing.T) {
 	assertTests(t, fake, 1)
 }
 
-// Large: a unit test cannot see the same agent error being acted on twice across repeated ticks of the real loop.
+// Large: a saved success or a restart could drop the error key and act on it twice, which needs a real server restart.
 func TestClaudeLoginAgentErrorIsActedOnOnce(t *testing.T) {
 	fake := claudefake.New(t)
 	h := start(t, fake, onlyReports)

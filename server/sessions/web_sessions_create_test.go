@@ -97,6 +97,7 @@ func TestWebSessionCreate_NewWorktreeRunsTheSessionThere(t *testing.T) {
 	}
 }
 
+// workspaceMembers is the member count of each workspace by name.
 func (f designsFixture) workspaceMembers(t *testing.T) map[string]int {
 	t.Helper()
 	l, err := f.h.Client.Reads.Workspaces(f.ctx)

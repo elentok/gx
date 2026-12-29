@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/brief/childproc"
+	"github.com/elentok/gx/brief/gooutput"
 	"github.com/elentok/gx/brief/hangwatch"
 	"github.com/elentok/gx/brief/machine"
 	"github.com/elentok/gx/git"
@@ -114,6 +115,11 @@ type ReportReader interface {
 	ReadReport(path string) (durations map[string]int64, runs map[string]int)
 }
 
+// LogReader is a Tool that reads Outcome.Logs from Invocation.ReportFile.
+type LogReader interface {
+	ReadLogs(path string) []Unit
+}
+
 // ContextReader is a Tool that reads failing tests' page snapshots from
 // Invocation.ReportFile.
 type ContextReader interface {
@@ -162,7 +168,8 @@ type Outcome struct {
 	// message and frame.
 	Unhandled string
 	// Skipped counts the tests that skipped themselves; Units leaves them out.
-	Skipped int
+	Skipped      int
+	SkippedTests []gooutput.Skip
 	// TimedOut names the packages that hit their time limit, such as
 	// "pkg timed out after 1m0s".
 	TimedOut string
@@ -174,7 +181,7 @@ type Outcome struct {
 	// verdict (both exit 2).
 	Err string
 	// Logs holds what each test printed besides its error messages, one unit per
-	// test. Only go test fills it, and only a -v report prints it.
+	// test. Only a -v report prints it.
 	Logs []Unit
 }
 
@@ -409,6 +416,9 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	}
 	if rr, ok := tool.(ReportReader); ok && plan.ReportFile != "" {
 		outcome.TestDurations, outcome.TestRuns = rr.ReadReport(plan.ReportFile)
+		if lr, ok := tool.(LogReader); ok {
+			outcome.Logs = lr.ReadLogs(plan.ReportFile)
+		}
 		if cr, ok := tool.(ContextReader); ok && exit != 0 {
 			outcome.Contexts, outcome.PathContexts = cr.ReadContexts(plan.ReportFile)
 			outcome.Refs = cr.ReadRefs(plan.ReportFile)
@@ -475,7 +485,7 @@ func noTestsRan(tool Tool, o Options, outcome Outcome) string {
 	if filter := runFilter(tool, o.Args); filter != "" && outcome.Skipped == 0 {
 		return fmt.Sprintf("-run '%s' matched no tests", filter)
 	}
-	return "no tests ran" + skipNote(outcome)
+	return "no tests ran" + gooutput.SkipNote(outcome.Skipped)
 }
 
 // hangLimit is the hang limit of a run; zero means none. Only go test is
@@ -607,6 +617,7 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 	flags, _ := splitArgs(o.Args)
 	_, verbose := stripFlag(flags, false, "v")
 	details := func(failed bool) {
+		renderSkipped(o.Out, outcome.SkippedTests, logHint(tool, e.Log))
 		if verbose {
 			renderLogs(o.Out, outcome.Logs, logHint(tool, e.Log))
 		}
@@ -649,7 +660,9 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 	case len(outcome.Listing) > 0:
 		fmt.Fprintf(o.Out, "LIST %s: %d tests\n%s\n%s\n", tool.Name(), len(outcome.Listing), strings.Join(outcome.Listing, "\n"), e.Log)
 	case outcome.Err != "":
-		fmt.Fprintf(o.Out, "NO VERDICT %s: %s in %s, this is not a red run\n%s\n", tool.Name(), outcome.Err, dur, e.Log)
+		fmt.Fprintf(o.Out, "NO VERDICT %s: %s in %s, this is not a red run\n", tool.Name(), outcome.Err, dur)
+		renderSkipped(o.Out, outcome.SkippedTests, logHint(tool, e.Log))
+		fmt.Fprintln(o.Out, e.Log)
 		return ExitCantRun
 	case outcome.Units == 0 && outcome.Skipped == 0 && runFilter(tool, o.Args) != "":
 		fmt.Fprintf(o.Out, "FAIL %s: -run '%s' matched no tests in %s\n", tool.Name(), runFilter(tool, o.Args), dur)
@@ -666,21 +679,26 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 		if _, isGo := tool.(GoTest); isGo && o.CheckRun == "" {
 			result, code = "FAIL", ExitFail
 		}
-		fmt.Fprintf(o.Out, "%s %s: no tests ran%s in %s\n%s\n", result, tool.Name(), skipNote(outcome), dur, e.Log)
+		fmt.Fprintf(o.Out, "%s %s: no tests ran%s in %s\n", result, tool.Name(), gooutput.SkipNote(outcome.Skipped), dur)
+		renderSkipped(o.Out, outcome.SkippedTests, logHint(tool, e.Log))
+		fmt.Fprintln(o.Out, e.Log)
 		return code
 	default:
-		fmt.Fprintf(o.Out, "PASS %s: %s%s in %s\n", tool.Name(), outcome.Summary, skipNote(outcome), dur)
+		fmt.Fprintf(o.Out, "PASS %s: %s%s in %s\n", tool.Name(), outcome.Summary, gooutput.SkipNote(outcome.Skipped), dur)
 		details(false)
 		fmt.Fprintln(o.Out, e.Log)
 	}
 	return ExitPass
 }
 
-func skipNote(o Outcome) string {
-	if o.Skipped == 0 {
-		return ""
+func renderSkipped(w io.Writer, tests []gooutput.Skip, log string) {
+	lines, more := gooutput.SkipLines(tests, maxNamedOnly)
+	for _, l := range lines {
+		fmt.Fprintln(w, cutLine(l, log))
 	}
-	return fmt.Sprintf(", %d skipped", o.Skipped)
+	if more > 0 {
+		fmt.Fprintln(w, cutNotice(more, "skipped tests", log))
+	}
 }
 
 // failureOpts points the cut notice of a parsed failure at the command that

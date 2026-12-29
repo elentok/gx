@@ -12,6 +12,7 @@ import (
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/testutil/agentfake/judgeplay"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
+	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
@@ -121,8 +122,9 @@ func Scenario(shape string) (spec.Scenario, bool) {
 		gxJudge("05"):                        {Hold: true, Record: record("1055")},
 		OtherProject + ":" + oneOffs + "/01": {Hold: true, Record: record("2001")},
 	}}
-	// The queue offers its items in this order and each offers its oldest judge
-	// first, so dotfiles goes first: its judge and gx 05 get the two slots.
+	// Judges of urgent follow-ups start first, older first inside each class, so
+	// gx 05 and the dotfiles judge get the two slots only while the dotfiles
+	// follow-up is urgent too.
 	sc.Queue = append(sc.Queue, OtherProject+":"+oneOffs, Project+":"+oneOffs)
 
 	sc.Epics = append(sc.Epics,
@@ -162,11 +164,11 @@ func Scenario(shape string) (spec.Scenario, bool) {
 	}
 	ask(gxJudge("02"), "1052", ago(6*time.Minute), "Should the Stats totals count cancelled tickets?")
 	ask(gxJudge("03"), "1053", ago(2*time.Minute), "Should the epic page name the blocker?")
+	backup := judging("2001", "Backup script skips files with spaces in the name", "The backup script drops any file whose name holds a space.", OtherProject+":"+oneOffs+"/01")
+	backup.opts.UrgentMark = storedMark(schema.PersonUrgentMark())
 	sc.Epics = append(sc.Epics,
 		spec.Epic{Project: Project, Name: followUps, Tickets: gxTickets},
-		spec.Epic{Project: OtherProject, Name: followUps, Tickets: []spec.Ticket{
-			judging("2001", "Backup script skips files with spaces in the name", "The backup script drops any file whose name holds a space.", OtherProject+":"+oneOffs+"/01").ticket(),
-		}},
+		spec.Epic{Project: OtherProject, Name: followUps, Tickets: []spec.Ticket{backup.ticket()}},
 	)
 	addResults(&sc, ago)
 	addReadyEpic(&sc, shape, now)

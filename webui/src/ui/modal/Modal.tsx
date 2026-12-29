@@ -16,7 +16,7 @@ interface ModalProps extends Omit<BoxProps, "children"> {
   label: string
   onClose: () => void
   /** Overrides for the backdrop, such as a bottom sheet's placement. */
-  backdrop?: BoxProps
+  backdrop?: BoxProps & { "data-mock-part"?: string }
   ref?: Ref<HTMLDivElement>
   /** Escape closes the topmost layer; false for a dialog that handles Escape itself. */
   closeOnEscape?: boolean

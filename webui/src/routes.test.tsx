@@ -8,6 +8,8 @@ import {
   waitFor,
   within,
 } from "@testing-library/react"
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { resetBuildBaseline, useBuildChanged } from "./restart/NewVersionStrip"
 import { useState } from "react"
 import { createMemoryRouter, Navigate, RouterProvider } from "react-router"
@@ -185,7 +187,7 @@ test("/stats/spend?group=Design keeps the choice and reaches the read", async ()
   }))
   renderAt("/stats/spend?group=Design", okFor, undefined, undefined, { spend })
   expect(await screen.findByRole("button", { name: "Design" })).toBeTruthy()
-  expect(spend).toHaveBeenCalledWith("Design", [], undefined)
+  expect(spend).toHaveBeenCalledWith(expect.objectContaining({ group: "Design" }))
 })
 
 test("the Stats header has no Spend button", async () => {
@@ -1485,7 +1487,16 @@ test("a route name comes from the pattern, never the URL", async () => {
   expect(JSON.stringify(samples())).not.toMatch(/proj|secret|frag/)
 })
 
-test("every page route pattern has one of the 31 route names", () => {
+// The server drops a web performance sample whose route name it does not list.
+test("the server accepts every route name", () => {
+  const source = readFileSync(resolve(process.cwd(), "../server/web/webperf.go"), "utf8")
+  const list = source.match(/webPerfRoutes\s*=\s*\[\]string\{([^}]*)\}/)?.[1]
+  if (list === undefined) throw new Error("no webPerfRoutes slice in server/web/webperf.go")
+  const accepted = [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1])
+  expect([...new Set(Object.values(ROUTE_NAMES))].filter((n) => !accepted.includes(n))).toEqual([])
+})
+
+test("every page route pattern has a known route name", () => {
   // /rest/* are demo routes on made-up state; they carry no route name on purpose.
   const real = pageRoutePatterns().filter((p) => !p.startsWith("/rest/"))
   for (const pattern of real) expect(ROUTE_NAMES[pattern], pattern).toBeTruthy()

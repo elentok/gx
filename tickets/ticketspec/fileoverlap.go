@@ -91,12 +91,16 @@ func FileOverlaps(epic tickets.Epic, focus map[string]string) []error {
 	return errs
 }
 
+// noEditLineRe matches a line whose files the ticket does not edit. "fixture-only"
+// is left out: it is an adjective on lines that do edit files.
+var noEditLineRe = regexp.MustCompile(`(?i)[^\n]*\b(read[ -]only|fixture only)\b[^\n]*`)
+
 // TouchedFiles are the files body's "Where to look" and "Test seams" sections
 // name with a directory and a known extension, sorted.
 func TouchedFiles(body string) []string {
 	var files []string
 	// No top directories: they only make claims of directories, which don't count.
-	body = regexp.MustCompile(`(?i)[^\n]*\bread[ -]only\b[^\n]*`).ReplaceAllString(body, "")
+	body = noEditLineRe.ReplaceAllString(body, "")
 	for _, c := range ExtractClaims(body, nil) {
 		if c.InCommand || c.Section != "Where to look" && c.Section != "Test seams" {
 			continue

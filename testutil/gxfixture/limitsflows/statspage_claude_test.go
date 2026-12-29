@@ -152,10 +152,10 @@ func dayOf(now time.Time, ago int) string {
 func TestStatsPageFixture_ClaudeUsageByGroupAndProject(t *testing.T) {
 	r := sharedStatsPage(t)
 	r.WaitMigrated(t)
-	now := time.Now()
-	seed := limitseed.ClaudeSeedWithOpenings(now)
+	seed := limitseed.ClaudeSeedWithOpenings(r.SeededAt())
 
-	all := r.Stats(t, 30, "")
+	// The quarter range still holds the oldest seeded day after midnight.
+	all := r.Stats(t, 90, "")
 	checkClaude(t, "all projects", all.ClaudeUsage, expectClaude(seed.Transcripts, func(tr limitseed.ClaudeTranscript) bool { return !tr.Late }))
 	// The legacy cost rows and the limit burn stay beside the corrected usage.
 	if len(all.Cost.Groups) == 0 || len(all.LimitBurn.ClaudeWeekly.Days) == 0 {
@@ -163,19 +163,20 @@ func TestStatsPageFixture_ClaudeUsageByGroupAndProject(t *testing.T) {
 	}
 
 	// The demo read drops the unassigned root and the second project's usage.
-	demo := r.Stats(t, 30, limitseed.Project)
+	demo := r.Stats(t, 90, limitseed.Project)
 	checkClaude(t, "demo", demo.ClaudeUsage, expectClaude(seed.Transcripts, func(tr limitseed.ClaudeTranscript) bool {
 		return !tr.Late && tr.Project == limitseed.Project
 	}))
 }
 
-// Large: the boundary day, observed-zero day and weekly partial need the served stats API; the ledger test misses them.
+// Large: the seed's edge days could reach the stats API with the wrong coverage; the ledger test never serves them.
 func TestStatsPageFixture_ClaudeUsageCoverageAndBoundary(t *testing.T) {
 	r := sharedStatsPage(t)
 	r.WaitMigrated(t)
-	now := time.Now()
+	now := r.SeededAt()
 	d := limitseed.ClaudeDaysAt(now)
-	u := r.Stats(t, 30, "").ClaudeUsage
+	// The quarter range still holds the boundary day after midnight.
+	u := r.Stats(t, 90, "").ClaudeUsage
 
 	for name, c := range map[string]struct {
 		ago  int
@@ -201,7 +202,7 @@ func TestStatsPageFixture_ClaudeUsageCoverageAndBoundary(t *testing.T) {
 	}
 }
 
-// Large: a child written live must add to its root's group total across a restart; the overlap test never writes one.
+// Large: a live-written child could miss its root's group, or count twice after a restart; the overlap test writes none.
 func TestStatsPageFixture_ClaudeUsageCollectedAfterRebuildSurvivesRestart(t *testing.T) {
 	r := start(t, "stats-page")
 	defer r.Stop(t)
@@ -289,7 +290,7 @@ func pastDays(u claudeusage.Usage, now time.Time) []claudeusage.Day {
 	return out
 }
 
-// Large: a grown transcript copy must replace the earlier one and survive restart and prune; needs the live collector.
+// Large: a fuller or pruned transcript copy could double-count or shrink spend; only the live collector across restarts shows it.
 func TestStatsPageFixture_ClaudeOverlapSurvivesRebuildCollectRestartAndPrune(t *testing.T) {
 	r := start(t, "stats-page")
 	defer r.Stop(t)

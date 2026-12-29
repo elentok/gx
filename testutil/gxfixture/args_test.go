@@ -78,6 +78,13 @@ func TestParseArgs(t *testing.T) {
 		{name: "claude agent-fail unknown switch", args: []string{"claude", "1", "agent-fail", "demo:epic/01", "maybe"}, wantErr: "agent-fail: wants <ticket> on|off, got \"demo:epic/01 maybe\"\nusage: gxfixture claude <scenario|pid> <action> [value]"},
 		{name: "add-results", args: []string{"add-results", "judge", "50"}, want: opts{add: []string{"add-results", "judge", "50"}}},
 		{name: "append-message", args: []string{"append-message", "ready", "s1", "hello"}, want: opts{add: []string{"append-message", "ready", "s1", "hello"}}},
+		{name: "gh fail", args: []string{"gh", "pr-flow-ready", "fail", "vet"}, want: opts{gh: []string{"pr-flow-ready", "fail", "vet"}}},
+		{name: "gh merge", args: []string{"gh", "1", "merge"}, want: opts{gh: []string{"1", "merge", ""}}},
+		{name: "gh needs an action", args: []string{"gh", "1"}, wantErr: "usage: gxfixture gh <scenario|pid> <action> [check]"},
+		{name: "gh takes one check", args: []string{"gh", "1", "pass", "a", "b"}, wantErr: "usage: gxfixture gh <scenario|pid> <action> [check]"},
+		{name: "gh unknown action", args: []string{"gh", "1", "nope"}, wantErr: "unknown action \"nope\" (actions: close, fail, merge, pass, poll)\nusage: gxfixture gh <scenario|pid> <action> [check]"},
+		{name: "gh fail needs a check", args: []string{"gh", "1", "fail"}, wantErr: "fail: needs a check name\nusage: gxfixture gh <scenario|pid> <action> [check]"},
+		{name: "gh poll takes no check", args: []string{"gh", "1", "poll", "vet"}, wantErr: "poll: takes no check name, got \"vet\"\nusage: gxfixture gh <scenario|pid> <action> [check]"},
 		{name: "append-message needs a text", args: []string{"append-message", "ready", "s1"}, wantErr: "usage: gxfixture append-message <scenario|pid> <session> <text>"},
 		{name: "add-ready-epic needs a project", args: []string{"add-ready-epic", "judge"}, wantErr: "usage: gxfixture add-ready-epic <scenario|pid> <project>"},
 		{name: "replace-question needs a ticket", args: []string{"replace-question", "ready"}, wantErr: "usage: gxfixture replace-question <scenario|pid> <project:epic/NN>"},
@@ -113,7 +120,7 @@ func TestParseArgs(t *testing.T) {
 
 func TestUsage_ListsFlagsAndScenarios(t *testing.T) {
 	got := usage()
-	for _, want := range []string{"--fakecodex <binary>", "--config <dotted.key>=<json>", "--hold", "--help", "--web-build", "--stable-root", "stop <scenario|pid>", "env <scenario|pid>", "env <pid>", "dirty-trunk", "--judge-usage <source>:<window>=<percent>", "start [flags] <scenario>", "judge-usage <scenario|pid> <value>...", "gx <scenario|pid>"} {
+	for _, want := range []string{"--fakecodex <binary>", "--config <dotted.key>=<json>", "--hold", "--help", "--web-build", "--stable-root", "stop <scenario|pid>", "env <scenario|pid>", "env <pid>", "dirty-trunk", "--judge-usage <source>:<window>=<percent>", "start [flags] <scenario>", "judge-usage <scenario|pid> <value>...", "gx <scenario|pid>", "gh <scenario|pid> <action> [check]", "fail <check>|pass <check>|merge|close|poll"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("usage lacks %q:\n%s", want, got)
 		}

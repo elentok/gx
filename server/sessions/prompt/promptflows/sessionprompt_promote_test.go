@@ -45,7 +45,7 @@ func TestSessionPrompt_PromoteTypesTheSkillCommandAndLogsIt(t *testing.T) {
 	}
 }
 
-// Large: only a real Codex TUI session shows the typed $command reaching the input, not the unit-level skill-name build.
+// Large: Promote could type /gx-promote-to-design into Codex, or never submit it; only a fake Codex on a real pty shows what reaches its input.
 func TestSessionPrompt_PromoteOnCodexTypesADollarCommand(t *testing.T) {
 	t.Parallel()
 	f := startCodexPromptSession(t)

@@ -1,11 +1,10 @@
 // Package answered finds the agent session a ticket restarts from once its
-// latest question has an answer, caching by file stat.
+// latest question has an answer, cached by file stat for callers that ask often.
 package answered
 
 import (
 	"os"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/elentok/gx/tickets"
@@ -35,31 +34,59 @@ type answeredEntry struct {
 	session string
 }
 
-// answeredCache holds AnsweredSession results by ticket path. A held Judge asks
-// every claim pass, so a stat of the ticket and its run log replaces the parse
-// and the log read; an edit of either changes the key.
-var answeredCache sync.Map
+const defaultCap = 4096
 
-// answeredComputes counts the parses behind AnsweredSession, for tests.
-var answeredComputes atomic.Int64
+// Cache holds Session results by ticket path, the empty ones too: most tickets
+// have no answered question. A held Judge asks every claim pass, so a stat of
+// the ticket and its run log replaces the parse and the log read; an edit of
+// either changes the key. The zero value is ready to use.
+type Cache struct {
+	mu      sync.Mutex
+	entries map[string]answeredEntry
+	// cap is the most entries held; zero means defaultCap.
+	cap int
+	// compute replaces computeSession; only tests set it.
+	compute func(tickets.Ticket) string
+}
+
+// Session is the package function Session, cached.
+func (c *Cache) Session(t tickets.Ticket) string {
+	key := answeredKey{ticket: stampOf(t.Path), log: stampOf(ticketlog.LogPath(t.Path))}
+	c.mu.Lock()
+	e, ok := c.entries[t.Path]
+	c.mu.Unlock()
+	if ok && e.key == key {
+		return e.session
+	}
+	compute := c.compute
+	if compute == nil {
+		compute = Session
+	}
+	session := compute(t)
+	c.store(t.Path, answeredEntry{key: key, session: session})
+	return session
+}
+
+func (c *Cache) store(path string, e answeredEntry) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = map[string]answeredEntry{}
+	}
+	limit := c.cap
+	if limit == 0 {
+		limit = defaultCap
+	}
+	if _, held := c.entries[path]; !held && len(c.entries) >= limit {
+		clear(c.entries)
+	}
+	c.entries[path] = e
+}
 
 // Session is the last agent session of a ticket whose latest question
 // has an answer, "" for any other ticket. Call it before the claim: claiming
 // clears the answered state.
 func Session(t tickets.Ticket) string {
-	key := answeredKey{ticket: stampOf(t.Path), log: stampOf(ticketlog.LogPath(t.Path))}
-	if v, ok := answeredCache.Load(t.Path); ok {
-		if e := v.(answeredEntry); e.key == key {
-			return e.session
-		}
-	}
-	session := computeAnsweredSession(t)
-	answeredCache.Store(t.Path, answeredEntry{key: key, session: session})
-	return session
-}
-
-func computeAnsweredSession(t tickets.Ticket) string {
-	answeredComputes.Add(1)
 	st, err := schema.ParseTicket(t.Path)
 	if err != nil || len(st.SessionIDs) == 0 {
 		return ""

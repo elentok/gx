@@ -34,7 +34,7 @@ func startAFKSession(t *testing.T, afk bool) (*servertest.Harness, *slackHook, i
 	}
 }
 
-// Large: the AFK chat post still going out while the session is on screen needs a real focus report and session status together.
+// Large: AFK chat could be silenced because the session is on screen; only a real focus report and session status together show it.
 func TestSessionAFK_DoneSendsBannerTextToChatEvenOnScreen(t *testing.T) {
 	t.Parallel()
 	h, chat, started, _, id, step := startAFKSession(t, true)
@@ -52,7 +52,7 @@ func TestSessionAFK_DoneSendsBannerTextToChatEvenOnScreen(t *testing.T) {
 	}
 }
 
-// Large: the chat alert text built from a real session status and its reason needs the session and chat hook together.
+// Large: the chat alert could show the wrong status word or drop the reason; a text-builder test misses what a real session status carries to the chat hook.
 func TestSessionAFK_AlertReadsStatusWordNameAndReason(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -81,7 +81,7 @@ func TestSessionAFK_AlertReadsStatusWordNameAndReason(t *testing.T) {
 	}
 }
 
-// Large: AFK off keeping chat silent while the banner still goes needs a real session and the chat hook together.
+// Large: AFK off could still post to chat or drop the banner; only a real session and the chat hook together show it.
 func TestSessionAFK_OffSendsNoChat(t *testing.T) {
 	t.Parallel()
 	h, chat, started, _, _, step := startAFKSession(t, false)
@@ -94,7 +94,7 @@ func TestSessionAFK_OffSendsNoChat(t *testing.T) {
 	}
 }
 
-// Large: the muted gate file suppressing chat while the banner continues needs a real session and the chat hook together.
+// Large: a muted gate file could be ignored, or mute the banner too; only a real session and the chat hook together show it.
 func TestSessionAFK_NotificationsDisabledSuppressesChat(t *testing.T) {
 	t.Parallel()
 	h, chat, started, gate, _, step := startAFKSession(t, true)

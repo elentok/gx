@@ -34,7 +34,7 @@ type iterationParams struct {
 	Runner string
 	Label  string
 	// Model and Effort are the resolved per-agent config the launched agent
-	// process starts under (see agent.ResolveTier); empty omits that one
+	// process starts under (see agenttier.ResolveTier); empty omits that one
 	// flag from the launch argv.
 	Model  string
 	Effort string
@@ -90,6 +90,7 @@ func (p iterationParams) launchAndPromptParams(label, pane, prompt, sessionCwd s
 	return supervise.LaunchParams{
 		Label:       label,
 		Agent:       p.Agent,
+		Runner:      p.Runner,
 		Model:       p.Model,
 		Effort:      p.Effort,
 		Pane:        pane,

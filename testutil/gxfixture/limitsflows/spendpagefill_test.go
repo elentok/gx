@@ -150,7 +150,7 @@ func seededCheckpoints(t *testing.T, r *running) (db *spendstore.Store, paths []
 	return db, paths, checkpoints
 }
 
-// Large: an append must re-read only its own transcript; needs the live poll over real files.
+// Large: an append could make the live poll re-read every transcript; only real files under a running server show it.
 func TestSpendPageFill_AppendingToOneTranscriptMovesOnlyItsCheckpoint(t *testing.T) {
 	r := fillRunning(t)
 	defer r.Stop(t)
@@ -191,7 +191,7 @@ func TestSpendPageFill_AppendingToOneTranscriptMovesOnlyItsCheckpoint(t *testing
 	}
 }
 
-// Large: a new transcript must be read without re-reading the others; needs the live poll over real files.
+// Large: a new transcript could be missed or restart the other checkpoints; only the live poll over real files shows it.
 func TestSpendPageFill_NewTranscriptIsReadAndOthersAreNot(t *testing.T) {
 	r := fillRunning(t)
 	defer r.Stop(t)
@@ -222,7 +222,7 @@ func TestSpendPageFill_NewTranscriptIsReadAndOthersAreNot(t *testing.T) {
 	}
 }
 
-// Large: a restarted server must skip the fill; the unit tests never see the marker survive restarts.
+// Large: a restart could lose the fill-done marker and import all spend again; only real server restarts show it.
 func TestSpendPageFill_SecondRestartRunsNoFill(t *testing.T) {
 	r := fillRunning(t)
 	defer r.Stop(t)

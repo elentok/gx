@@ -137,8 +137,10 @@ test.each([
 test("the grip sits on the divider line", () => {
   open()
   pick("Slider")
-  expect(slider().children).toHaveLength(1)
-  expect(slider().firstElementChild?.children).toHaveLength(1)
+  const line = slider().firstElementChild!
+  const { display, alignItems, justifyContent } = getComputedStyle(line)
+  expect([display, alignItems, justifyContent]).toEqual(["flex", "center", "center"])
+  expect(getComputedStyle(line.firstElementChild!).flexShrink).toBe("0")
 })
 
 test("change boxes sit on their own picture and Mark changes hides them", () => {

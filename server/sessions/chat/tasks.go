@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/timeutil"
 	"github.com/elentok/gx/transcript"
 )
 
@@ -42,7 +43,7 @@ func AssembleTasks(records []transcript.TaskRecord, meta Meta, now time.Time) []
 			groupStart = i
 		}
 		if s.finished {
-			ends = laterOf(ends, s.groupEnd)
+			ends = timeutil.Later(ends, s.groupEnd)
 		} else {
 			anyRunning = true
 		}
@@ -57,13 +58,6 @@ func AssembleTasks(records []transcript.TaskRecord, meta Meta, now time.Time) []
 		out = append(out, wireTask(s))
 	}
 	return out
-}
-
-func laterOf(a, b time.Time) time.Time {
-	if b.After(a) {
-		return b
-	}
-	return a
 }
 
 func resolveTask(r transcript.TaskRecord, meta Meta, now time.Time) taskState {

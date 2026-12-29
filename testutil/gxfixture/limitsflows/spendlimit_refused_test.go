@@ -64,7 +64,8 @@ func (f *timed) continues(t *testing.T) int {
 	return n
 }
 
-// Large: the real CLI and explain output must switch verdict after an override and refuse a second one.
+// Large: after an override the CLI and explain output could keep the spend verdict or accept a second override;
+// only a real server moves the ticket to rate-limited.
 func TestSpendLimitRefused_RefusedAgainAfterOverride(t *testing.T) {
 	t.Parallel()
 	f := startRefused(t)

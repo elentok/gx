@@ -65,16 +65,41 @@ export function NextPromptStrip({
   const oneRow = useKeyboardCompact()
   // The mock's .qb: 36px high, radius 10px, 8px side padding.
   const qb = { h: "36px", minW: "36px", px: "2", borderRadius: "control" } as const
-  const edit = (
-    <Button
-      size="sm"
-      emphasis="secondary"
-      {...qb}
-      disabled={disabled}
-      onClick={() => onOp(NextOpEdit)}
-    >
-      Edit
-    </Button>
+  const actions = (
+    <>
+      {held && (
+        <Button
+          size="sm"
+          emphasis="secondary"
+          {...qb}
+          disabled={disabled}
+          onClick={() => onOp(NextOpCancel)}
+        >
+          Cancel
+        </Button>
+      )}
+      <Button
+        size="sm"
+        emphasis="secondary"
+        {...qb}
+        disabled={disabled}
+        onClick={() => onOp(NextOpEdit)}
+      >
+        Edit
+      </Button>
+      {held && promptable && (
+        <Button
+          size="sm"
+          {...qb}
+          bg="text"
+          borderColor="transparent"
+          disabled={disabled}
+          onClick={() => onOp(NextOpSendNow)}
+        >
+          Send now
+        </Button>
+      )}
+    </>
   )
   return (
     <Box
@@ -135,7 +160,7 @@ export function NextPromptStrip({
               {held ? "Held: the agent stopped" : "Queued"}
               {oneRow && joined && ` · ${parts.length} messages`}
             </Box>
-            {autoAdvanceNote && !held && (
+            {autoAdvanceNote && (
               <Box as="span" color="text.muted">
                 {" · Auto-advance may go first"}
               </Box>
@@ -152,7 +177,7 @@ export function NextPromptStrip({
             </Box>
           )}
         </Box>
-        {!held && edit}
+        {!held && actions}
       </Box>
       {joined && !oneRow && (
         <Box mt="1" fontSize="13px">
@@ -170,29 +195,7 @@ export function NextPromptStrip({
       )}
       {held && (
         <Box display="flex" justifyContent="flex-end" gap="1.5" mt="14px">
-          <Button
-            size="sm"
-            emphasis="secondary"
-            {...qb}
-            disabled={disabled}
-            onClick={() => onOp(NextOpCancel)}
-          >
-            Cancel
-          </Button>
-          {edit}
-          {promptable && (
-            <Button
-              size="sm"
-              {...qb}
-              bg="text"
-              css={{ color: "var(--chakra-colors-surface)" }}
-              borderColor="transparent"
-              disabled={disabled}
-              onClick={() => onOp(NextOpSendNow)}
-            >
-              Send now
-            </Button>
-          )}
+          {actions}
         </Box>
       )}
       {viewing && (

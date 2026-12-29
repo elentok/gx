@@ -398,7 +398,8 @@ func (p *Registry) cachedProjectFile(project string) (config.ProjectFile, bool) 
 }
 
 // prFlowConfig is the config of the PR flow for project, with the project's
-// overrides on top. It is not a method because Registry is at its method limit.
+// overrides on top. A function, not a method, to keep Registry under its method
+// limit.
 func prFlowConfig(p *Registry, project string) config.Config {
 	set := p.settings.Load()
 	cfg := config.Config{

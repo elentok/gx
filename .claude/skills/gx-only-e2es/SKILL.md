@@ -67,6 +67,14 @@ After you write or edit a flow, run `gx brief go-test ./playwrightguard` before 
 It checks the rules above (state read before an `expect`, flow budget) in seconds. A browser run
 takes 20-55 s, and `gx check` finds the same failures only at the end.
 
+## Run a flow: no pipe, no polling
+
+- Run single flows with `gx brief -C webui playwright <file> <flow numbers>`.
+- Never pipe an e2e run, neither `gx brief` nor `make web-e2e`: a pipe into `tail` leaves the output
+  empty until the run ends.
+- If the call moves to the background, end the turn and wait for the completion notice. Do not write
+  a `sleep` or `until` loop, start Monitor, or read the output file before the notice.
+
 ## Red run of a flow
 
 The order of the steps is in `gx-implement` ("E2e work: one order"). This is the gx detail.

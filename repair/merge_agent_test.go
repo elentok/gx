@@ -7,6 +7,7 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/ralphloop/deps"
+	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/repair"
 	"github.com/elentok/gx/testutil/runnerfake"
 	"github.com/elentok/gx/tickets/schema"
@@ -69,6 +70,48 @@ func TestMerge_SummaryWithoutACommitHasNoBrackets(t *testing.T) {
 	}
 	if res.SHA != "" || !strings.HasSuffix(summary, "already-applied") {
 		t.Errorf("SHA = %q, summary = %q; want no sha and no brackets", res.SHA, summary)
+	}
+}
+
+func TestMerge_RefusesAnEmptyRange(t *testing.T) {
+	over, d, _, _ := startOverFixture(t, agentrunner.StateIdle)
+	d.RevParse = func(string, string) (string, error) { return "head", nil }
+	d.IsAncestor = func(string, string, string) (bool, error) { return false, nil }
+	d.PatchesApplied = func(string, string, string, string) (bool, error) { return false, nil }
+	d.PatchMatch = func(string, string, string, string) (string, error) { return "", nil }
+	d.CherryPickInProgress = func(string) (bool, error) { return false, nil }
+	d.CherryPickRange = func(string, string, string) error { return errors.New("empty commit set passed") }
+	d.CommitsAhead = func(string, string, string) (int, error) { return 0, nil }
+	d.MergeLockStateDir = t.TempDir()
+	cwd := t.TempDir()
+	in := repair.MergeInput{EpicPath: over.EpicPath, ID: over.ID, From: "tip", To: "tip",
+		Getwd: func() (string, error) { return cwd, nil }}
+
+	_, _, err := repair.Merge(in, d)
+	var r *repair.RefusalError
+	if !errors.As(err, &r) || r.Reason != "empty_range" {
+		t.Fatalf("err = %v, want an empty_range refusal", err)
+	}
+	if !strings.Contains(r.Message, "--from C^ --to C") {
+		t.Errorf("message = %q, want it to name --from C^ --to C", r.Message)
+	}
+	_, ticket, err := repair.FindEpicTicket(over.EpicPath, over.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tk, err := schema.ParseTicket(ticket.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tk.Status != schema.StatusClaimed {
+		t.Errorf("status = %s, want claimed", tk.Status)
+	}
+	lockDir, err := merge.MergeLockDirIn(d.MergeLockStateDir, over.EpicPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if owner, err := merge.ReadMergeLock(lockDir); err != nil || owner != nil {
+		t.Errorf("merge lock = %v, %v; want released", owner, err)
 	}
 }
 

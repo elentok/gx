@@ -1,8 +1,11 @@
 package prflow_test
 
 import (
+	"slices"
 	"testing"
+	"time"
 
+	"github.com/elentok/gx/server/merge"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/tickets"
@@ -17,6 +20,7 @@ func removeEpic(t *testing.T, f *rigs.PRFlow) {
 	if res, err := f.H.Client.Queue.Remove(t.Context(), "proj:epic-a/01"); err != nil || res.Refused {
 		t.Fatalf("remove: %+v, %v", res, err)
 	}
+	servertest.Await(t, func() bool { return f.H.Server.Queue().Removed(epicRoot) })
 }
 
 func queueAgain(t *testing.T, f *rigs.PRFlow) {
@@ -131,6 +135,34 @@ func TestRemoved_MergeClearsTheRemovedMark(t *testing.T) {
 	}
 	if f.H.Server.Queue().Removed(epicRoot) {
 		t.Error("epic is still removed after Merge")
+	}
+}
+
+// A completion loads the epic before it waits for the trunk, so it must not
+// dequeue the text ticket Create PR queued meanwhile.
+func TestRemoved_AStaleCompletionKeepsAnEpicCreatePRQueuedAgain(t *testing.T) {
+	f := writingRig(t)
+	release, err := f.H.Server.Merger().HoldTrunkLock("proj", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	removeEpic(t, f)
+	done := make(chan error, 1)
+	go func() { done <- f.H.Server.Merger().CompleteRootOf("proj:epic-a/01") }()
+	servertest.Await(t, func() bool { return merge.MergingRoot(f.H.Server.Merger(), "proj:epic-a") })
+
+	createPR(t, f)
+	release()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	// The claim loop's poll may have started a completion of its own.
+	if !f.H.Server.WaitSettled(15 * time.Second) {
+		t.Fatal("a completion never ended")
+	}
+
+	if got, want := queuedAddresses(t, f), []string{"proj:epic-a", "proj:epic-b"}; !slices.Equal(got, want) {
+		t.Errorf("queue = %v, want %v", got, want)
 	}
 }
 

@@ -181,7 +181,7 @@ func TestRead_ReturnsEveryPartOfTheLastRound(t *testing.T) {
 				},
 			}},
 			{
-				ID: "g2", Title: "Did not open", Failed: true, FixTickets: []string{},
+				ID: "g2", Title: "Did not open", Failed: true, Answered: true, FixTickets: []string{},
 				Answer:  &wirereview.Answer{Choice: wirereview.ChoiceKeep, Note: "later"},
 				Screens: []wirereview.Screen{{File: "m.html", State: "closed", Width: "390", Failed: true, Changes: []wirereview.Change{}}},
 			},
@@ -358,8 +358,8 @@ func TestRead_CountsAGroupOnlyWhenEveryScreenIsAnswered(t *testing.T) {
 
 			got := read(t, h)
 
-			if got.Answered != tc.want || got.Total != 1 {
-				t.Errorf("answered = %d of %d, want %d of 1", got.Answered, got.Total, tc.want)
+			if got.Answered != tc.want || got.Total != 1 || got.Groups[0].Answered != (tc.want == 1) {
+				t.Errorf("answered = %d of %d, flag %v, want %d of 1", got.Answered, got.Total, got.Groups[0].Answered, tc.want)
 			}
 		})
 	}
@@ -406,24 +406,74 @@ func TestRead_KeepsTheFinishedRoundWhileTheNextIsChecked(t *testing.T) {
 
 	got := read(t, h)
 
-	if got.State != wirereview.StateFinished || got.Total != 2 || len(got.Repairs) != 1 {
-		t.Fatalf("state = %q with %d groups and %d updates", got.State, got.Total, len(got.Repairs))
+	if got.State != wirereview.StateFinished || got.Total != 2 || len(got.Repairs) != 1 || got.Pending != nil {
+		t.Fatalf("state = %q with %d groups and %d updates, pending = %+v", got.State, got.Total, len(got.Repairs), got.Pending)
 	}
 	if picture, err := h.Client.Tickets.MockReviewPicture(t.Context(), got.Repairs[0].Before.URL); err != nil || len(picture) == 0 {
 		t.Errorf("picture of the finished round's update: %v", err)
 	}
 }
 
+func emptyReview() wirereview.Review {
+	return wirereview.Review{State: wirereview.StateNone, FixTickets: []string{}, Groups: []wirereview.Group{}, Repairs: []wirereview.Repair{}}
+}
+
 func TestRead_IsEmptyWithoutAReview(t *testing.T) {
+	t.Parallel()
+	h := reviewEpic(t, servertest.TicketOpts{}, func(*reviewdata.Data) {})
+
+	got := read(t, h)
+
+	if want := emptyReview(); !reflect.DeepEqual(got, want) {
+		t.Errorf("review = %+v, want %+v", got, want)
+	}
+}
+
+func TestRead_ReportsARecordedRoundThatDoesNotWaitYet(t *testing.T) {
 	t.Parallel()
 	// The review ticket is still open, so no review waits for the Person.
 	h := reviewEpic(t, servertest.TicketOpts{}, seedFullReview)
 
 	got := read(t, h)
 
-	want := wirereview.Review{State: wirereview.StateNone, FixTickets: []string{}, Groups: []wirereview.Group{}, Repairs: []wirereview.Repair{}}
+	want := emptyReview()
+	want.Pending = &wirereview.PendingRound{Updates: 1, Groups: []wirereview.PendingGroup{
+		{ID: "g1", Title: "Title color", Screens: 2},
+		{ID: "g2", Title: "Did not open", Screens: 1},
+	}}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("review = %+v, want %+v", got, want)
+		t.Errorf("review = %+v with pending %+v, want pending %+v", got, got.Pending, want.Pending)
+	}
+}
+
+func TestRead_ReportsARecordedRoundOfOnlyUpdates(t *testing.T) {
+	t.Parallel()
+	h := reviewEpic(t, servertest.TicketOpts{}, func(d *reviewdata.Data) {
+		seedFullReview(d)
+		d.Rounds[1].Groups = nil
+	})
+
+	got := read(t, h).Pending
+
+	want := &wirereview.PendingRound{Updates: 1, Groups: []wirereview.PendingGroup{}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("pending = %+v, want %+v", got, want)
+	}
+}
+
+func TestRead_ReportsARecordedRoundBesideTheFinishedOne(t *testing.T) {
+	t.Parallel()
+	h := reviewEpic(t, servertest.TicketOpts{}, func(d *reviewdata.Data) {
+		seedFullReview(d)
+		d.Rounds[1].Finished = true
+		d.Rounds = append(d.Rounds, reviewdata.Round{Number: 3, Groups: []reviewdata.Group{{ID: "g3", Title: "Next"}}})
+	})
+
+	got := read(t, h)
+
+	want := &wirereview.PendingRound{Groups: []wirereview.PendingGroup{{ID: "g3", Title: "Next"}}}
+	if got.State != wirereview.StateFinished || got.Total != 2 || !reflect.DeepEqual(got.Pending, want) {
+		t.Errorf("state = %q with %d groups and pending %+v, want %+v", got.State, got.Total, got.Pending, want)
 	}
 }
 

@@ -10,6 +10,9 @@ import (
 // the warning does not count.
 func ExitWarning(rows []string) bool {
 	return slices.ContainsFunc(rows, func(row string) bool {
-		return strings.HasPrefix(strings.TrimSpace(row), "Press Ctrl-C again to exit")
+		row = strings.TrimSpace(row)
+		// Older claude, then 2.1.355.
+		return strings.HasPrefix(row, "Press Ctrl-C again to exit") ||
+			strings.HasPrefix(row, "ctrl+c again to exit")
 	})
 }

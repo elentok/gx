@@ -49,7 +49,8 @@ func (r slotRig) shown(t *testing.T) (s shown) {
 	return s
 }
 
-// Large: the explain, pending and session rows per login state, across clock advances, need a real server.
+// Large: the explain, pending and session rows could disagree, go stale or change with time, or a nudge could
+// get through; only a real server builds them all.
 func TestClaudeLoginHoldIsShownByTheLoginState(t *testing.T) {
 	t.Parallel()
 	clock := filepath.Join(t.TempDir(), "login-clock")

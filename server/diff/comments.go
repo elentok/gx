@@ -20,7 +20,7 @@ import (
 const commentBodyMax = 3 << 20
 
 // commentTarget names a Diff target: the key its Comments are stored under,
-// and what the label is made of. refs is set for a two-refs target.
+// and what the label is made of. For two refs, id is "first...second".
 type commentTarget struct {
 	key, kind, id string
 }
@@ -45,7 +45,7 @@ func parseCommentTarget(project, target, first, second string) (commentTarget, b
 		if first == "" || second == "" {
 			return commentTarget{}, false
 		}
-		return commentTarget{key: diffcomments.RefsKey(project, first, second), kind: "refs", id: first + ".." + second}, true
+		return commentTarget{key: diffcomments.RefsKey(project, first, second), kind: "refs", id: first + "..." + second}, true
 	}
 	kind, id, found := strings.Cut(target, ":")
 	if !found || id == "" {
@@ -152,25 +152,29 @@ func (d *Diff) ListComments(w http.ResponseWriter, r *http.Request) {
 	}
 	var out diffwire.DiffComments
 	for i, key := range keys {
-		list, err := d.Comments.List(project, key)
-		if err == nil && i > 0 && len(list) == 0 {
+		tg, err := d.targetFor(project, key)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if i > 0 && len(tg.Comments) == 0 {
 			continue
 		}
-		if err == nil {
-			var label string
-			if label, err = d.Comments.Label(project, key); err == nil {
-				tg := diffwire.DiffCommentTarget{Key: key, Label: label, Comments: make([]diffwire.DiffComment, len(list))}
-				for i, c := range list {
-					tg.Comments[i] = diffwire.DiffComment(c)
-				}
-				out.Targets = append(out.Targets, tg)
-				continue
-			}
-		}
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+		out.Targets = append(out.Targets, tg)
 	}
 	wire.WriteJSON(w, out)
+}
+
+func (d *Diff) targetFor(project, key string) (diffwire.DiffCommentTarget, error) {
+	list, label, err := d.Comments.Target(project, key)
+	if err != nil {
+		return diffwire.DiffCommentTarget{}, err
+	}
+	tg := diffwire.DiffCommentTarget{Key: key, Label: label, Comments: make([]diffwire.DiffComment, len(list))}
+	for i, c := range list {
+		tg.Comments[i] = diffwire.DiffComment(c)
+	}
+	return tg, nil
 }
 
 // epicTicketKeys are the Comment keys of the epic's tickets whose Comments the
@@ -191,7 +195,8 @@ func (d *Diff) epicTicketKeys(project, epicName string) []string {
 		for _, tk := range e.Tickets {
 			switch schema.Status(tk.Status) {
 			case schema.StatusDone, schema.StatusOpen, schema.StatusCancelled:
-				keys = append(keys, diffcomments.TicketKey(project, project+":"+epicName+"/"+tk.Identifier))
+				addr := tickets.Address{Project: project, Epic: epicName, ID: tk.Identifier}
+				keys = append(keys, diffcomments.TicketKey(project, addr.String()))
 			}
 		}
 	}

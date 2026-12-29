@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil"
 )
 
@@ -108,6 +109,28 @@ func returns(done <-chan struct{}, wait time.Duration) bool {
 		return true
 	case <-time.After(wait):
 		return false
+	}
+}
+
+// A refusal travels as an error inside the package; a caller must still get it as
+// a result, not as a failed request.
+func TestOrder_ARefusalIsAResultAndNotAnError(t *testing.T) {
+	r := newRig(t)
+	c := r.h.Client
+	if _, err := c.Queue.Pause(r.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := c.Queue.Add(r.ctx, "proj:s2/01", ""); err != nil || res.Refused {
+		t.Fatalf("add: %+v, %v", res, err)
+	}
+	for reason, order := range map[string][]string{
+		ops.ReasonSliceReorderSet:   {"s1", "s2"},
+		ops.ReasonSliceReorderQueue: {"s1", "s3", "s2", "s4"},
+	} {
+		res, err := r.order(order...)
+		if err != nil || !res.Refused || res.Reason != reason {
+			t.Errorf("order %v = %+v, %v; want refusal %s", order, res, err, reason)
+		}
 	}
 }
 

@@ -18,6 +18,17 @@ var (
 	catalogEntry = regexp.MustCompile(`\*\*(\d+)\. `)
 )
 
+// splitFlows maps a flow number to how many titles carry it, for the flows
+// spread over several tests. Any other number allows one title.
+var splitFlows = map[string]int{
+	"75":  2,
+	"154": 2,
+	"155": 2,
+	"158": 2,
+	"234": 2,
+	"249": 2,
+}
+
 // duplicateFlowNumbers returns one message per flow number used by two
 // places. sources maps a file name to its text; a *.md name is read as the
 // catalog (bold `**N. ` entries), anything else as a flow file.
@@ -53,6 +64,9 @@ func duplicateFlowNumbers(sources map[string]string) []string {
 	for num, files := range flows {
 		if len(files) > 1 {
 			found = append(found, fmt.Sprintf("flow number %s is used in %s", num, strings.Join(files, " and ")))
+		} else if titles[num] > max(1, splitFlows[num]) {
+			found = append(found, fmt.Sprintf("flow number %s is used by %d tests in %s: renumber the new flow, "+
+				"or add the number to splitFlows when the tests really are one flow", num, titles[num], files[0]))
 		}
 	}
 	// A flow split over several tests in one file is listed once per test.
@@ -71,6 +85,24 @@ func TestFlowNumbersFindClashes(t *testing.T) {
 		"b.e2e.ts": "test(\"155. A; 159. /exit\", async () => {})\ntest(\"82. Again\", async () => {})",
 	})
 	want := []string{"flow number 82 is used in a.e2e.ts and b.e2e.ts"}
+	if !slices.Equal(got, want) {
+		t.Errorf("duplicateFlowNumbers = %q, want %q", got, want)
+	}
+}
+
+func TestFlowNumbersFindRepeatsInOneFile(t *testing.T) {
+	// 75 and 154 are declared in splitFlows with two titles each.
+	got := duplicateFlowNumbers(map[string]string{
+		"a.e2e.ts": "test(\"2. Epic\", f)\ntest(\"2. PWA\", f)\n" +
+			"test(\"75. Part one\", f)\ntest(\"75. Part two\", f)\n" +
+			"test(\"154. One\", f)\ntest(\"154. Two\", f)\ntest(\"154. Three\", f)",
+	})
+	want := []string{
+		"flow number 154 is used by 3 tests in a.e2e.ts: renumber the new flow, " +
+			"or add the number to splitFlows when the tests really are one flow",
+		"flow number 2 is used by 2 tests in a.e2e.ts: renumber the new flow, " +
+			"or add the number to splitFlows when the tests really are one flow",
+	}
 	if !slices.Equal(got, want) {
 		t.Errorf("duplicateFlowNumbers = %q, want %q", got, want)
 	}

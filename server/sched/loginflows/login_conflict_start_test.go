@@ -81,7 +81,8 @@ func quickSlotRelease(c *server.Config) {
 	c.WaitingSlotGrace, c.MaxReleasedAgents = time.Millisecond, 1
 }
 
-// Large: the resolver starting once on release, while holding the slot, needs a real conflict and slot release.
+// Large: a blocked login could still start the resolver, or start it twice on release; only a real git conflict
+// and the scheduler's slot release reach that wait.
 func TestClaudeLoginBlockedStartsNoMergeConflictAgent(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -104,7 +105,8 @@ func TestClaudeLoginBlockedStartsNoMergeConflictAgent(t *testing.T) {
 }
 
 // A gx stop or a cancel ends the wait to start the merge-conflict agent.
-// Large: a stop or cancel ending the wait, with the cherry-pick aborted, needs a real server and git.
+// Large: a stop or cancel could leave the cherry-pick open, or let the resolver start later; only the real
+// scheduler's stop against real git shows it.
 func TestClaudeLoginStoppedWaitStartsNoMergeConflictAgent(t *testing.T) {
 	t.Parallel()
 	for _, end := range []string{"gx stop", "cancel"} {
@@ -153,7 +155,8 @@ func TestClaudeLoginStoppedWaitStartsNoMergeConflictAgent(t *testing.T) {
 	}
 }
 
-// Large: Retry after a stopped wait creating a new conflict child needs a real server and merge.
+// Large: Retry after a stopped wait could reuse the old conflict child and never merge; only a second real
+// merge, over what the stop left, shows it.
 func TestClaudeLoginRetryAfterAStoppedWaitMergesWithANewConflictAgent(t *testing.T) {
 	t.Parallel()
 	g := startResumeRig(t, "pty", nil, quickSlotRelease)
@@ -194,7 +197,8 @@ func TestClaudeLoginRetryAfterAStoppedWaitMergesWithANewConflictAgent(t *testing
 	}
 }
 
-// Large: the wait to start survives a server restart, with the cherry-pick and the claimed child.
+// Large: a restart or crash could abort the cherry-pick, unclaim the child or start the resolver while blocked;
+// only a real restart over real git shows it.
 func TestClaudeLoginRestartKeepsTheWaitToStartAMergeConflictAgent(t *testing.T) {
 	t.Parallel()
 	// No conflict agent exists yet in this wait, so the runner changes nothing.
@@ -238,7 +242,8 @@ func TestClaudeLoginRestartKeepsTheWaitToStartAMergeConflictAgent(t *testing.T) 
 	}
 }
 
-// Large: a restored wait is built differently from a live one, and only a restart builds it.
+// Large: a wait restored after a restart could ignore a gx stop and start the resolver on release; only a
+// restart builds the restored wait.
 func TestClaudeLoginRestoredWaitToStartAMergeConflictAgentEndsOnAGxStop(t *testing.T) {
 	t.Parallel()
 	for _, runner := range resumingRunners[:1] {
@@ -281,7 +286,8 @@ func TestClaudeLoginRestoredWaitToStartAMergeConflictAgentEndsOnAGxStop(t *testi
 	}
 }
 
-// Large: a Codex ticket's resolver not held by the Claude login needs a fake codex and a real conflict.
+// Large: a blocked Claude login could hold a Codex ticket's resolver; only a real conflict shows which agent
+// kind the merge path gives it.
 func TestClaudeLoginBlockedStartsACodexMergeConflictAgent(t *testing.T) {
 	t.Parallel()
 	g := resumeRig{r: rigs.NewNamedFake(runnerfake.NewRunner(), "pty"), fake: claudefake.New(t)}

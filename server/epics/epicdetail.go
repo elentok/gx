@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/elentok/gx/server/epics/stoplist"
+	"github.com/elentok/gx/server/epics/removal"
 	"github.com/elentok/gx/server/oneofflist"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions/fixagent"
@@ -166,20 +166,15 @@ func (s *Epics) buildEpicDetail(root queue.RootRef, epics []tickets.Epic, byName
 // decorateLive adds the live state of an active epic to its static detail d.
 func (s *Epics) decorateLive(d *wire.EpicDetail, root queue.RootRef, e tickets.Epic) {
 	d.Queued = s.Queue.RootQueued(root)
-	d.Removed = e.MergedAt.IsZero() && s.Queue.Removed(root)
+	removed := removal.InfoOf(s.Queue, s.Runs, root, e)
+	d.Removed, d.Stopping = removed.Removed, removed.Stopping
 	d.Queueable = queue.EpicQueueable(e, d.Queued, d.Removed)
-	d.Stopping = stoplist.Tickets(s.Queue, s.Runs, root, e)
-	if s.RebaseProgress != nil {
-		if p, ok := s.RebaseProgress(root); ok {
-			d.Rebase = &p
-		}
+	if s.Workspaces != nil {
+		d.HoldRefusal = s.Workspaces.HoldRefusal(d.Address)
 	}
 	// A map epic has no feature branch to rebase.
 	if s.RebaseOffer != nil && !e.IsMap {
 		d.RebaseOffer = s.RebaseOffer(root, e)
-	}
-	if s.OldBaseTickets != nil {
-		d.OldBaseTickets = s.OldBaseTickets(root, e)
 	}
 	var labels map[string]string // by ticket id
 	if s.RebasePanel != nil && !e.IsMap {
@@ -211,7 +206,7 @@ func (s *Epics) decorateLive(d *wire.EpicDetail, root queue.RootRef, e tickets.E
 		return
 	}
 	d.State = EpicStateFor(root, e, s.Delivery(root.Project), s.Runs.StartedAtOf)
-	d.Working = loopWorkingWord(wire.EpicListState(d.State), claimedPhase(e)) != ""
+	d.Working = loopWorkingWord(wire.EpicListState(d.State), e) != ""
 	d.Reason = rebaseReason(e)
 	if EpicMergeBlocked(e) {
 		d.MergeBlockKind, d.MergeBlockReason, d.MergeBlockFiles = e.MergeBlockKind, e.MergeBlockReason, e.MergeBlockFiles

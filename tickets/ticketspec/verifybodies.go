@@ -10,6 +10,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketspec/mocklist"
 )
 
 // VerifyTicket is a packed entry with its body.
@@ -130,12 +131,14 @@ func BuildVerifyTicketBodies(plan VerifyPlan, entries []VerifyEntry, spec, specP
 				blocks.WriteString("\n## Mock states\n")
 				for _, m := range states {
 					units = append(units, schema.MockStatesKey(m))
-					line, ok := SpecMockLine(verification, m)
-					if !ok {
-						errs = append(errs, fmt.Errorf("mock state %q has no line in the Mock states list of %s", m, specPath))
+					lines := mocklist.Lines(verification, m)
+					if len(lines) == 0 {
+						errs = append(errs, fmt.Errorf("mock state %q has no line in the Mock states list of %s: "+
+							"the list opens with a line starting %s and holds one `- ` bullet per state, "+
+							"with the state name as its own comma or middle-dot field", m, specPath, mocklist.Marker))
 					}
 					fmt.Fprintf(&blocks, "\n(estimate %s)\n\n%s\n\nRecord this line now, before the next one:\n\n%s\n",
-						tokensK(MockStateTokens), fence(line), fence(schema.UnitRecordCommand("<addr>", schema.MockStatesKey(m))))
+						tokensK(MockStateTokens), fence(strings.Join(lines, "\n")), fence(schema.UnitRecordCommand("<addr>", schema.MockStatesKey(m))))
 				}
 			}
 			fmt.Fprintf(&b, "\n## Stories\n\n%s\n", schema.StoriesSection(units))

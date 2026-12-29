@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/elentok/gx/server/wire"
 )
 
 func TestTranscriptPaths_FoundPathIsGlobbedOnce(t *testing.T) {
@@ -102,6 +104,59 @@ func TestTranscriptPaths_StatusChangeEndsABackedOffMiss(t *testing.T) {
 	c.Resolve("c", "working", now, DefaultTranscriptMissTTL, find)
 	if finds != 2 {
 		t.Errorf("finds = %d, want the new miss cached", finds)
+	}
+}
+
+func TestTranscriptPaths_ExitedMissLastsAnHour(t *testing.T) {
+	t.Parallel()
+	var c TranscriptPaths
+	finds := 0
+	find := func() (string, bool) { finds++; return "", false }
+	ttl := DefaultTranscriptMissTTL
+	now := time.Now()
+	for _, after := range []time.Duration{0, 100 * ttl, ExitedMissTTL - time.Millisecond} {
+		c.Resolve("c", wire.SessionExited, now.Add(after), ttl, find)
+		if finds != 1 {
+			t.Fatalf("finds = %d %v after the miss, want 1", finds, after)
+		}
+	}
+	c.Resolve("c", wire.SessionExited, now.Add(ExitedMissTTL), ttl, find)
+	if finds != 2 {
+		t.Errorf("finds = %d an hour after the miss, want 2", finds)
+	}
+}
+
+func TestTranscriptPaths_ExitedMissEnds(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		forget bool
+		state  string
+		ttl    time.Duration
+	}{
+		"on a state change": {state: wire.SessionIdle, ttl: DefaultTranscriptMissTTL},
+		"on ForgetMiss":     {state: wire.SessionExited, ttl: DefaultTranscriptMissTTL, forget: true},
+		"on a negative TTL": {state: wire.SessionExited, ttl: -1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var c TranscriptPaths
+			finds := 0
+			find := func() (string, bool) { finds++; return "", false }
+			now := time.Now()
+			c.Resolve("c", wire.SessionExited, now, DefaultTranscriptMissTTL, find)
+			now = now.Add(ExitedMissTTL / 2)
+			c.Resolve("c", wire.SessionExited, now, DefaultTranscriptMissTTL, find)
+			if finds != 1 {
+				t.Fatalf("finds = %d half an hour after the miss, want 1", finds)
+			}
+			if tc.forget {
+				c.ForgetMiss("c")
+			}
+			c.Resolve("c", tc.state, now, tc.ttl, find)
+			if finds != 2 {
+				t.Errorf("finds = %d, want a fresh lookup", finds)
+			}
+		})
 	}
 }
 

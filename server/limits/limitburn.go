@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/limitburn"
 )
 
 // limitForecastMinDays is the full local days of history a forecast needs, and
@@ -86,12 +87,12 @@ func (s limitBurnSeries) fullDays(now time.Time) int {
 }
 
 // limitBurnDays is the burn of each day of the window.
-func limitBurnDays(samples []wire.LimitSample, win StatsWindow) []wire.LimitBurnDay {
+func limitBurnDays(samples []wire.LimitSample, win StatsWindow) []limitburn.LimitBurnDay {
 	s := newLimitBurnSeries(samples)
-	out := make([]wire.LimitBurnDay, len(win.Days))
+	out := make([]limitburn.LimitBurnDay, len(win.Days))
 	for i, day := range win.Days {
 		key := day.Format(DayLayout)
-		out[i] = wire.LimitBurnDay{
+		out[i] = limitburn.LimitBurnDay{
 			Date:     key,
 			Burn:     s.burn[key],
 			NoData:   !s.ok || key < s.first.In(time.Local).Format(DayLayout),
@@ -103,22 +104,22 @@ func limitBurnDays(samples []wire.LimitSample, win StatsWindow) []wire.LimitBurn
 
 // limitBurnChip compares today so far with yesterday. It is nil until yesterday
 // is a full local day on or after the first sample; a quiet day counts as 0.
-func limitBurnChip(samples []wire.LimitSample, now time.Time) *wire.LimitBurnChip {
+func limitBurnChip(samples []wire.LimitSample, now time.Time) *limitburn.LimitBurnChip {
 	s := newLimitBurnSeries(samples)
 	if !s.fullDay(now, 1) {
 		return nil
 	}
-	chip := &wire.LimitBurnChip{
+	chip := &limitburn.LimitBurnChip{
 		Today:     int(math.Round(s.dayBurn(now, 0))),
 		Yesterday: int(math.Round(s.dayBurn(now, 1))),
 	}
 	switch {
 	case chip.Today > chip.Yesterday:
-		chip.Direction = wire.LimitChipUp
+		chip.Direction = limitburn.LimitChipUp
 	case chip.Today < chip.Yesterday:
-		chip.Direction = wire.LimitChipDown
+		chip.Direction = limitburn.LimitChipDown
 	default:
-		chip.Direction = wire.LimitChipEqual
+		chip.Direction = limitburn.LimitChipEqual
 	}
 	return chip
 }
@@ -141,21 +142,21 @@ func limitPace(samples []wire.LimitSample, now time.Time) (pace float64, days in
 // limitForecast is the forecast line of a weekly limit; latest is the newest
 // reading, which may be newer than the last sample. Precedence: a past-reset
 // row, then too little history, then a full bar, then a zero pace.
-func limitForecast(samples []wire.LimitSample, latest wire.LimitSample, now time.Time) wire.LimitForecast {
+func limitForecast(samples []wire.LimitSample, latest wire.LimitSample, now time.Time) limitburn.LimitForecast {
 	pace, days := limitPace(samples, now)
-	none := wire.LimitForecast{Status: wire.LimitForecastNone, Pace: pace}
+	none := limitburn.LimitForecast{Status: limitburn.LimitForecastNone, Pace: pace}
 	if now.Unix() >= latest.ResetsAt {
 		return none
 	}
 	if days < limitForecastMinDays {
-		none.Status = wire.LimitForecastNeedsData
+		none.Status = limitburn.LimitForecastNeedsData
 		return none
 	}
 	used := latest.UsedPercentage
 	if used >= 100 {
 		return none
 	}
-	f := wire.LimitForecast{Status: wire.LimitForecastProjected, Pace: pace, AtReset: int(math.Round(used))}
+	f := limitburn.LimitForecast{Status: limitburn.LimitForecastProjected, Pace: pace, AtReset: int(math.Round(used))}
 	if pace == 0 {
 		return f
 	}

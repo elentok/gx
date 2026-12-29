@@ -66,7 +66,8 @@ func assertNothingReported(t *testing.T, h *servertest.Harness, fake *claudefake
 	}
 }
 
-// Large: a login error line in a finished turn starting one test request needs a server, a scheduler and a transcript.
+// Large: a login error in a finished turn could start no test request; only the real scheduler's wait reading a
+// real transcript hands it to the server's login.
 func TestClaudeLoginQueueTicketLoginErrorStartsOneTest(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -81,7 +82,8 @@ func TestClaudeLoginQueueTicketLoginErrorStartsOneTest(t *testing.T) {
 	assertLoggedOutByOneTest(t, f.H, fake)
 }
 
-// Large: a run that pauses must still report the login error, which goes through the real scheduler pause path.
+// Large: a run that pauses could lose its login error, or the report could stop the pause; only the real
+// scheduler runs both on one turn.
 func TestClaudeLoginPausingRunReportsAndStillPauses(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -116,7 +118,8 @@ func succeedAfterRestart(ctx context.Context, t *testing.T, h *servertest.Harnes
 	}
 }
 
-// Large: the one-off launch path wires the error reporter on its own, so it needs a real server.
+// Large: a one-off's login error could start no test request; only a real server runs its commitless launch,
+// which shares the queue ticket's reporter.
 func TestClaudeLoginOneOffLoginErrorStartsOneTest(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -147,7 +150,8 @@ func TestClaudeLoginOneOffLoginErrorStartsOneTest(t *testing.T) {
 	assertLoggedOutByOneTest(t, h, fake)
 }
 
-// Large: only a real transcript tail shows that a 403 line is never reported.
+// Large: a 403 refusal could lose its status between the real transcript and the login, and count as a login
+// error; the unit tests check the reading and the classing apart.
 func TestClaudeLogin403ReportsNothing(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -161,7 +165,8 @@ func TestClaudeLogin403ReportsNothing(t *testing.T) {
 	assertNothingReported(t, f.H, fake)
 }
 
-// Large: a Codex agent's 401 must not block the Claude login, which needs a real fake-codex launch.
+// Large: the server could run a Codex ticket's wait as a Claude one, so its 401 blocks the Claude login; only a
+// real queued Codex launch sets the agent kind.
 func TestClaudeLoginCodexAgentReportsNothing(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -193,7 +198,8 @@ func TestClaudeLoginCodexAgentReportsNothing(t *testing.T) {
 	assertNothingReported(t, f.H, fake)
 }
 
-// Large: the resolver's login error holds it across a real merge, which needs a server, git and a transcript.
+// Large: a resolver's login error could be missed, so the ticket never lands; only a real git conflict runs the
+// merge path's own wait and hold.
 func TestClaudeLoginMergeConflictAgentLoginErrorStartsOneTest(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -259,7 +265,8 @@ func pauseForRecovery(t *testing.T, h *servertest.Harness, fake *claudefake.Fake
 	})
 }
 
-// Large: the recovery agent has its own launch path and reporter, so it needs a real server.
+// Large: the investigation that recovery queues could end on a login error that reaches no test request; only a
+// real server queues and runs it.
 func TestClaudeLoginRecoveryAgentLoginErrorStartsOneTest(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -305,7 +312,8 @@ func headlessCommit(t *testing.T, fake *claudefake.Fake, end agentfake.Control) 
 	return f
 }
 
-// Large: the headless runner reads the error from its own stream, which needs the real scheduler.
+// Large: a headless agent's login error could never leave its stream; only the real scheduler with the real
+// headless runner connects the stream to the login.
 func TestClaudeLoginHeadlessQueueTicketLoginErrorStartsOneTest(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -318,7 +326,8 @@ func TestClaudeLoginHeadlessQueueTicketLoginErrorStartsOneTest(t *testing.T) {
 	assertLoggedOutByOneTest(t, f.H, fake)
 }
 
-// Large: only the headless stream carries a status, so a 403 line needs a real headless run.
+// Large: the headless runner could drop a 403's status, so the refusal counts as a login error; the unit tests
+// parse the stream without the runner.
 func TestClaudeLoginHeadless403ReportsNothing(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -332,7 +341,8 @@ func TestClaudeLoginHeadless403ReportsNothing(t *testing.T) {
 	assertNothingReported(t, f.H, fake)
 }
 
-// Large: the headless one-off launch has its own error reporter wiring, which needs a real server.
+// Large: a headless one-off's login error could start no test request; only a real server runs its commitless
+// launch, which shares the queue ticket's reporter.
 func TestClaudeLoginHeadlessOneOffLoginErrorStartsOneTest(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -364,7 +374,8 @@ func TestClaudeLoginHeadlessOneOffLoginErrorStartsOneTest(t *testing.T) {
 	assertLoggedOutByOneTest(t, h, fake)
 }
 
-// Large: the headless resolver reads the error from its own stream during a real merge.
+// Large: a headless resolver's login error could be missed, so the ticket never lands; only a real git conflict
+// runs the merge path's wait on the real stream.
 func TestClaudeLoginHeadlessMergeConflictAgentLoginErrorStartsOneTest(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -387,7 +398,8 @@ func TestClaudeLoginHeadlessMergeConflictAgentLoginErrorStartsOneTest(t *testing
 	assertResolverHeldByOneTest(t, f, fake)
 }
 
-// Large: the headless recovery agent has its own launch path, which needs a real server.
+// Large: a headless investigation queued by recovery could end on a login error that reaches no test request;
+// only a real server queues and runs it.
 func TestClaudeLoginHeadlessRecoveryAgentLoginErrorStartsOneTest(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -400,7 +412,8 @@ func TestClaudeLoginHeadlessRecoveryAgentLoginErrorStartsOneTest(t *testing.T) {
 	assertLoggedOutByOneTest(t, h, fake)
 }
 
-// Large: only the headless stream carries a subagent flag, so it needs a real headless run.
+// Large: the headless runner could drop the subagent mark, so a subagent's error blocks the login; the unit
+// tests parse the stream without the runner.
 func TestClaudeLoginHeadlessSubagentErrorReportsNothing(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -414,7 +427,8 @@ func TestClaudeLoginHeadlessSubagentErrorReportsNothing(t *testing.T) {
 	assertNothingReported(t, f.H, fake)
 }
 
-// Large: the saved hold and the old error line across a server restart need a real headless restart.
+// Large: a restart could lose the hold, or the replayed headless stream could start a second one; only a real
+// restart reads the saved hold beside the old error.
 func TestClaudeLoginHeadlessRestartKeepsTheHold(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -449,7 +463,8 @@ func TestClaudeLoginHeadlessRestartKeepsTheHold(t *testing.T) {
 	rigs.WaitHolds(t, f, events.LoginHeld, 1)
 }
 
-// Large: the saved hold and the old error line across a server restart need a real restart.
+// Large: a restart could lose a live agent's hold, or its old transcript line could start a second one; only a
+// real restart reads the saved hold beside that line.
 func TestClaudeLoginRestartKeepsTheHoldOfALiveAgent(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)

@@ -3,6 +3,7 @@ package judgetest_test
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,7 +15,9 @@ import (
 	"github.com/elentok/gx/server/servertest/explainwait"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/runnerfake"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 const judgeAddr = "proj:epic-a/01"
@@ -260,6 +263,43 @@ func TestJudgeStopMark_Codex(t *testing.T) {
 			h, _, _ := queueJudge(t, "codex", "unknown", append(tt.seeds, login)...)
 			waitHeld(t, h, tt.cause, later)
 		})
+	}
+}
+
+// The stop marks are per harness, unlike the hourly limit, so a held urgent
+// Judge can leave a later one free to start.
+func TestJudgeStopMark_HeldUrgentJudgeLetsCodexStart(t *testing.T) {
+	t.Parallel()
+	const codexLabel = "epic-a-iter-02"
+	soon := inFuture(time.Hour)
+	// The queue's harness is one per epic, so the second Judge pins its own on the
+	// ticket.
+	pinCodex := func(_ *runnerfake.Runner, c *server.Config) {
+		path := filepath.Join(c.TicketStore, "proj", "epic-a", "issues", "02-judge.md")
+		if err := schema.UpdateTicket(path, func(tk *schema.Ticket) { tk.Agent = "codex" }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	urgentFollowUp := func(_ *runnerfake.Runner, c *server.Config) {
+		servertest.WriteTicketWith(t, c.TicketStore, "proj", "follow-ups", "07", "urgent", servertest.TicketOpts{})
+		path := filepath.Join(c.TicketStore, "proj", "follow-ups", "issues", "07-urgent.md")
+		if err := schema.UpdateTicket(path, func(tk *schema.Ticket) {
+			tk.CurrentJudge, tk.UrgentMark = judgeAddr, schema.PersonUrgentMark()
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, login := withCodexLogin(t, true)
+	rows := []judgeRow{{id: "01", agent: "claude", followUp: "07"}, {id: "02", agent: "codex", followUp: "08"}}
+	h, fake, _ := queueJudgeRows(t, testutil.TempRepo(t), "", rows, "2.1.328", pinCodex, urgentFollowUp, login,
+		claudeSample(t, sample(0, usageWindow(75, soon), nil)))
+
+	servertest.WaitFor(t, 10*time.Second, "the codex judge run", func() bool {
+		return len(fake.Prompts(codexLabel)) == 1
+	})
+	waitHeld(t, h, "the 5-hour mark of 70% is reached (75% of the 5-hour window)", soon)
+	if starts := fake.StartOptions(judgeLabel); len(starts) != 0 {
+		t.Errorf("claude judge starts = %+v, want none", starts)
 	}
 }
 

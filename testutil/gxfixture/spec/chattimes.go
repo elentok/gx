@@ -15,8 +15,8 @@ func ChatTimesScenario() scenario {
 		DesignSteps: map[string]string{mapAddr: string(tickets.StepResolveTickets)},
 		Chat:        true,
 		Sessions: []sessionSpec{
-			{Project: project, Prompt: "hello", BgSeed: bgtx.ChatTimesSeed(false)},
-			{Project: project, Prompt: "hello", Link: mapAddr, BgSeed: bgtx.ChatTimesSeed(true)},
+			{Project: project, Prompt: "hello", BgSeed: bgtx.AgentsChatTimesSeed},
+			{Project: project, Prompt: "hello", Link: mapAddr, BgSeed: bgtx.DesignChatTimesSeed},
 		},
 	}
 }

@@ -65,28 +65,35 @@ that drives it.
   (`gx tickets show <project:epic> --section Resolution`) and the map's Decisions so far for the
   answer's topic. The file ends with one line, `Amends: <addr>[, <addr>]` naming each closed ticket
   whose decision the answer changes, or `Amends: none`. This covers a new grilling that overturns an
-  older ticket, not only a later reply. Run **Amend** for each named ticket before you close.
+  older ticket, not only a later reply. Run **Amend** for each named ticket before you close. This
+  search also feeds the list in **Amend**'s step 1.
 
   Under the epic lock it writes the Resolution, appends the line as `- [<title>](<addr>): <gist>`,
-  and sets the ticket done and commitless. It refuses a done ticket: change a decision with
+  and sets the ticket done and commitless. It removes `## Waiting for the Person`. It refuses a done ticket: change a decision with
   **Amend**. To append a Decisions so far line with no ticket to close (a promoted or forked
   brief), use `gx tickets section --append <project:epic> "Decisions so far" -`.
 - **Amend**: when a later answer changes a closed map ticket's decision, before or after the spec
   exists.
-  1. Rewrite the ticket's Resolution so it states the new decision, not a correction under the old
+  1. Before any rewrite or brief, list what is affected: run step 4's search for the old value across
+     the map's sections (Destination, Notes, Decisions so far, Not yet specified, Out of scope),
+     every closed ticket's Resolution and the open tickets' Questions. Write one list of ticket
+     addresses plus the map sections to edit. A brief or message that hands the amendment to a subagent or another session names every
+     ticket on the list and says the list is complete, so the recipient does not rediscover it.
+  2. Rewrite the ticket's Resolution so it states the new decision, not a correction under the old
      one. End it with a line `Changed <YYYY-MM-DD>: was <old value>`. Keep earlier Changed lines and
      add one per change. The ticket stays done: do not reopen or reclaim it.
-  2. Replace that ticket's line in the map's Decisions so far in place, never add a second line. Other
+  3. Replace that ticket's line in the map's Decisions so far in place, never add a second line. Other
      sessions append to the section, so read it right before writing, with
      `gx tickets section <project:epic> "Decisions so far"`. Change only that line and write the whole
      section back with `gx tickets section <project:epic> "Decisions so far" - < <file>`.
-  3. Search for the old value in the map's sections (Destination, Notes, Decisions so far, Not yet
+  4. Search for the old value in the map's sections (Destination, Notes, Decisions so far, Not yet
      specified, Out of scope), in the other closed tickets' Resolutions and in the open tickets'
      Questions. `gx tickets show <project:epic>` prints the map and
      `gx tickets show <project:epic> --section Resolution` gathers the Resolutions. Rewrite each
      statement of the old value as current. A Resolution rewritten this way gets its own Changed
-     line. A closed ticket's Question and the Changed lines themselves stay.
-  4. When the spec already exists, edit the spec too.
+     line. A closed ticket's Question and the Changed lines themselves stay. When this finds a ticket
+     that is not on the list, report it and why the search missed it.
+  5. When the spec already exists, edit the spec too.
 
   A section read of one ticket (`gx tickets show <addr> --section <heading>`) prints only the
   section, so it can be written back as it is. In the epic-wide read

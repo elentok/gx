@@ -55,7 +55,7 @@ func Routes(w func() *Writer, pending func() []string, reload func() wire.Reload
 					return
 				}
 			}
-			if locksBrowserOut(r.TLS, req.Changes) {
+			if locksBrowserOut(t, r.TLS, req.Changes) {
 				wire.WriteJSON(rw, ops.SettingsWriteResult{Refused: true, Keys: []string{strictKey}, Reason: lockoutReason})
 				return
 			}
@@ -70,9 +70,10 @@ var strictKey = registry.Key("server", "web", "strict-tls").String()
 
 // locksBrowserOut reports whether the changes leave strict mode on while the
 // request's own connection is one strict mode refuses. A nil state is the
-// unix socket. A non-bool value is left to the normal validation.
-func locksBrowserOut(st *tls.ConnectionState, in []ops.SettingChange) bool {
-	if st == nil || !webtls.StrictRefuses(st.Version, st.CurveID) {
+// unix socket. A non-bool value is left to the normal validation, and so is a
+// project write, which cannot set the key at all.
+func locksBrowserOut(t Target, st *tls.ConnectionState, in []ops.SettingChange) bool {
+	if t.Project != "" || st == nil || !webtls.StrictRefuses(st.Version, st.CurveID) {
 		return false
 	}
 	for _, c := range in {

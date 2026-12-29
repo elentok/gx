@@ -98,7 +98,8 @@ func notesOf(t *testing.T, f *rigs.PRFlow, id string) string {
 	return prflow.JobFromBody(schema.ParseBody(servertest.ReadFile(t, ticketFile(t, f, id)))).Notes
 }
 
-// Large: a unit test cannot see the notes surviving each real retry fork.
+// Large: a retry fork could drop or mangle the person's notes; only tickets forked by the running server after real agent
+// turns show it.
 func TestPRText_EveryTryOfARunHoldsTheSameNotes(t *testing.T) {
 	cases := map[string]string{"notes": trickyNotes, "no notes": ""}
 	for name, notes := range cases {
@@ -185,7 +186,8 @@ func prTextTickets(f *rigs.PRFlow) (all []tickets.Ticket) {
 	return all
 }
 
-// Large: a unit test cannot see a valid resolution leaving a done ticket whose text the real store returns.
+// Large: a finished pr-text run could commit to the repo, run outside the feature worktree or leave text nothing reads back;
+// only a queued agent run shows it.
 func TestPRText_ValidResolutionLeavesADoneTicketAndLatestTextReturnsIt(t *testing.T) {
 	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
 	head := servertest.GitOut(t, f.Origin.Local, "rev-parse", "HEAD")
@@ -215,7 +217,8 @@ func TestPRText_ValidResolutionLeavesADoneTicketAndLatestTextReturnsIt(t *testin
 	}
 }
 
-// Large: a unit test cannot see an invalid resolution cancelling its ticket and forking the next one in the real store.
+// Large: an invalid resolution could end the run as done with no next try; only the server settling a real agent turn, then
+// claiming the forked ticket, shows it.
 func TestPRText_InvalidResolutionCancelsAndForksTheNext(t *testing.T) {
 	cases := map[string]string{
 		"empty body":    "Title: T\nBody:\n",
@@ -240,7 +243,8 @@ func TestPRText_InvalidResolutionCancelsAndForksTheNext(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see the retry cap stopping after three invalid tries across real forked tickets.
+// Large: the retry cap could miscount across forked tickets and keep launching agents; only the running queue working
+// through every try shows it.
 func TestPRText_ThreeInvalidTriesStorePRTextFailedAndForkNoFourth(t *testing.T) {
 	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
 	run := runPRText(t, f, "", []string{"Title: T\nBody:\n", "Body:\nx", "Title:\nBody:\ny"})

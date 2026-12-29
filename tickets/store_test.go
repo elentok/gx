@@ -83,3 +83,11 @@ func TestProjectDirs_UnknownLandingDoesNotBreakTheScan(t *testing.T) {
 		t.Errorf("dirs = %v, want both projects", dirs)
 	}
 }
+
+func TestProjectDirOf(t *testing.T) {
+	t.Parallel()
+	project := filepath.Join("store", "proj")
+	if got := ProjectDirOf(filepath.Join(project, "epic", "issues", "01-a.md")); got != project {
+		t.Errorf("ProjectDirOf = %q, want %q", got, project)
+	}
+}

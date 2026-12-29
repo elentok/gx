@@ -104,7 +104,7 @@ func TestSessionLoginAlert_OnePerErrorLine(t *testing.T) {
 	waitLoginAlerts(t, f, 2)
 }
 
-// Large: the alert must wait for the slow login test request, which only a running login watcher and session show.
+// Large: the alert could go out before the slow login test request answers; only a running login watcher and session show it.
 func TestSessionLoginAlert_WaitsForTheTestRequest(t *testing.T) {
 	t.Parallel()
 	f, fake := startLoginDetect(t, wire.CreateSessionRequest{}, withAlerts(true, true),
@@ -118,7 +118,7 @@ func TestSessionLoginAlert_WaitsForTheTestRequest(t *testing.T) {
 	waitLoginAlerts(t, f, 1)
 }
 
-// Large: an API-key login alerting without waiting for a test request needs the real session and login watcher.
+// Large: an API-key login could send a test request and alert late or not at all; only a real session and login watcher show it.
 func TestSessionLoginAlert_NotApplicableSendsAtOnce(t *testing.T) {
 	t.Parallel()
 	f, fake := startLoginDetect(t, wire.CreateSessionRequest{}, withAlerts(true, true))
@@ -131,7 +131,7 @@ func TestSessionLoginAlert_NotApplicableSendsAtOnce(t *testing.T) {
 	assertTestRequests(t, fake, 0)
 }
 
-// Large: a queue ticket run staying silent on a logout needs the scheduler, an agent turn and the login watcher together.
+// Large: a queue ticket run's login error could send a session alert; only the scheduler, an agent turn and the login watcher together show it.
 func TestSessionLoginAlert_QueueAgentSendsNone(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)

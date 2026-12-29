@@ -81,7 +81,7 @@ func setTrunk(t *testing.T, r *running, project, trunk string) {
 // The producible notices are checked in three tests, each on its own server,
 // so each stays inside the per-test time limit.
 
-// Large: the start and disk chat posts only show against a real server and capture file.
+// Large: the server could miss the start or disk notices in its own loop; only a real server fires them.
 func TestChatServerScenario_StartAndDiskNoticesLandInTheCaptureFile(t *testing.T) {
 	t.Parallel()
 	r := start(t, "chat-server")
@@ -99,7 +99,7 @@ func TestChatServerScenario_StartAndDiskNoticesLandInTheCaptureFile(t *testing.T
 	waitForParts(t, r, map[string][]string{"disk-resume": {"Dispatch resumed"}})
 }
 
-// Large: the budget and long-ticket chat posts only show against a real server and capture file.
+// Large: the long-ticket and budget guards could read live transcripts and post nothing; only a real server runs them.
 func TestChatServerScenario_BudgetAndLongTicketNoticesLandInTheCaptureFile(t *testing.T) {
 	t.Parallel()
 	r := start(t, "chat-server")
@@ -126,7 +126,7 @@ func TestChatServerScenario_BudgetAndLongTicketNoticesLandInTheCaptureFile(t *te
 	waitForParts(t, r, map[string][]string{"budget-hard": {"Budget hard limit"}})
 }
 
-// Large: the project and trunk chat posts only show against a real server and capture file.
+// Large: a lost project or trunk, or a returned trunk, could post nothing; only the server's real git scans see it.
 func TestChatServerScenario_ProjectAndTrunkNoticesLandInTheCaptureFile(t *testing.T) {
 	t.Parallel()
 	r := start(t, "chat-server")

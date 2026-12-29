@@ -23,11 +23,11 @@ type ticketDigest struct {
 
 // reviewDigests packs the code-changing tickets into non-overlapping ranges that
 // are each safe to read in one Read.
-func reviewDigests(address string, e tickets.Epic, trailers map[string][]string) []*ticketDigest {
+func reviewDigests(address string, e tickets.Epic, committed map[string]bool) []*ticketDigest {
 	var out []*ticketDigest
-	parents := commitlessSplitParents(e, trailers)
+	leftOut := leftOutTickets(e, committed)
 	for _, tk := range typedticket.CodeChangingTickets(e) {
-		if parents[tk.Identifier] {
+		if leftOut[tk.Identifier] {
 			continue
 		}
 		addr := fmt.Sprintf("%s/%s", address, tk.Identifier)
@@ -41,20 +41,20 @@ func reviewDigests(address string, e tickets.Epic, trailers map[string][]string)
 		d.ids = append(d.ids, tk.Identifier)
 	}
 	if len(out) > 0 {
-		out[len(out)-1].body.WriteString(nonDigestDeviations(address, e, parents, out[len(out)-1].body.String()))
+		out[len(out)-1].body.WriteString(nonDigestDeviations(address, e, leftOut, out[len(out)-1].body.String()))
 	}
 	return out
 }
 
-// nonDigestDeviations is the trailing section of the last digest. rangeFiles
-// sends the files of verify, merge and other tickets without a digest entry to
+// nonDigestDeviations is the trailing section of the last digest. rangeDiffs
+// sends the commits of verify, merge and other tickets without a digest entry to
 // the last range, so their deviation lines go there too, as do the lines of
-// the split parents in parents. used is the digest so far; the section is cut to
+// the tickets in leftOut. used is the digest so far; the section is cut to
 // fit next to it.
-func nonDigestDeviations(address string, e tickets.Epic, parents map[string]bool, used string) string {
+func nonDigestDeviations(address string, e tickets.Epic, leftOut map[string]bool, used string) string {
 	var lines strings.Builder
 	for _, tk := range e.Tickets {
-		if tk.Type == string(schema.TypeCodeReview) || (tk.Type == string(schema.TypeImplement) && !tk.IsCancelled() && !parents[tk.Identifier]) {
+		if tk.Type == string(schema.TypeCodeReview) || (tk.Type == string(schema.TypeImplement) && !tk.IsCancelled() && !leftOut[tk.Identifier]) {
 			continue
 		}
 		for line := range strings.SplitSeq(schema.Section(tk.Body, "Spec deviations"), "\n") {

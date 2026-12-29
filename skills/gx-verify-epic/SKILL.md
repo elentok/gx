@@ -12,7 +12,7 @@ disable-model-invocation: true
 Check that an epic works in a running gx, after code review has merged. You drive the web UI, CLI
 and server verbs. You do not verify the TUI.
 
-See [gx-tracker-frontmatter.md](../gx-tracker-frontmatter.md#the-verify-type) for the `verify` ticket type.
+Ticket type: [`verify`](../gx-tracker-frontmatter.md#the-verify-type).
 
 Run `gx tickets validate <addr>` on the ticket first. If it fails, stop and fix its frontmatter.
 
@@ -29,15 +29,14 @@ Every verify ticket keeps `type: verify` and has one of three roles. The body na
 `Role: part` or `Role: collect` line next to the `Round: N` line at the top. **No `Role:` line means
 lone**, so the `ensure-verify` stub and older verify tickets are lone tickets.
 
-- **Part**: checks its own stories and records every result. It never fixes, never commits, never
-  judges scope and never opens tickets. The one exception is a gx-to-spec follow-up for an unclear
+- **Part**: checks its own stories and records every result. It never fixes, commits,
+  judges scope or opens tickets. The one exception is a gx-to-spec follow-up for an unclear
   story (step 1).
 - **Collect**: checks nothing itself. It merges the parts' results, decides and opens work.
 - **Lone**: checks like a part and decides like a collect ticket. One-part epics and the stub are
   lone.
 
-Follow the steps below for your role. A part follows steps 1 to 4. A collect ticket follows step 1
-and steps 5 to 7. A lone ticket follows steps 1 to 4, then steps 5 to 7.
+A part follows steps 1 to 4, a collect ticket 1 and 5 to 7, a lone ticket 1 to 7.
 
 Collect and lone tickets also read [their steps](collect-and-lone.md#1-read-the-round-and-the-inputs) and follow [their cap-stop instructions](collect-and-lone.md#lone-and-collect-cap-stops) at a finish-up prompt.
 
@@ -45,7 +44,7 @@ Collect and lone tickets also read [their steps](collect-and-lone.md#1-read-the-
 
 - The epic slug is the middle part of the ticket address. Read the ticket with
   `gx tickets show <addr>`, never by file path.
-- The round counter is the `Round: N` line at the top of the ticket body. No line means round 1.
+- The round is the `Round: N` line; none means round 1.
 
 **Part.** Read only:
 
@@ -71,15 +70,15 @@ skip the rest of this step. Run the Verification entries with the project's own 
 any dev server before you finish.
 
 From the repo root, start the fixture in one shell call with a time limit of 600000 ms (field:
-[Tool names](../gx-local-tracker.md#tool-names)). A part uses the scenario its story needs.
+[Tool names](../gx-local-tracker.md#tool-names)). A part uses a scenario named in its ticket (of
+several, the one its story needs).
 
 ```sh
 go run ./testutil/gxfixture start <scenario>
 ```
 
-In Codex, run `gxfixture` (short for `go run ./testutil/gxfixture`) and `playwright-cli` escalated from the start.
-Run fixture CLI checks with `gxfixture gx <scenario|pid> ...`, never the `gx` on PATH. See [FIXTURE.md](../gx-ui-check/FIXTURE.md)
-for flags. Never cite a test you did not run in this session; such a story is `unchecked`. Each part starts its own server with temporary state. `start` can build the web UI, so never run it in parallel with a Go test. Run `gxfixture stop <pid>` before you finish.
+In Codex, run `gxfixture` (`go run ./testutil/gxfixture`) and `playwright-cli` escalated from the start.
+Run fixture CLI checks with `gxfixture gx <scenario|pid> ...`, never the `gx` on PATH. Flags: [FIXTURE.md](../gx-ui-check/FIXTURE.md). Never cite a test you did not run in this session. Each part starts its own server with temporary state. `start` may build the web UI, so run no Go test beside it. Run `gxfixture stop <pid>` before you finish.
 
 A fixture that does not start is a finding (a lone ticket: steps 5 and 6).
 
@@ -93,31 +92,40 @@ A part skips this step: it runs the Verification entries in its ticket.
 - Drive the browser by hand only for a gap no flow covers, with text snapshots. Mock
   states follow the mock check (below), screenshots allowed.
 - A harness failure (fixture crash, unrelated flow failure, stale selector) is a finding.
+- **Record order.** Record a story `pass` only after every check in its Verification entry or shared
+  block has run and none is red. A red check is recorded in the next call, before sorting, a base
+  run, an edit or the next story: `fail` for each story whose entry or block names it, with the check
+  in the note. Only the load-flake rerun comes first.
 - Before you write a story's line, quote its text, and name the test or check that covers it. Read
   that test or run that check; do not infer it from a file name. A required check you skipped (such
   as a mutation check) leaves the story without a verdict.
+- Before a `pass`, confirm each expected result of its entry or block against something observed in
+  this session: assertions read and run, output, a text snapshot or a screenshot. A check that ran is
+  not enough. A result not observed makes the story `unchecked`, and the note names that result; a
+  wrong one, `fail`. An empty or missing value from your script is not an observation: look once
+  another way. In a shared block, skip only a result plainly another story's.
 - The line format is `- Story <n>: pass, <covering test or check>`, `- Story <n>: fail, <what
-  failed>` or `- Story <n>: unchecked, <why>`. Use `unchecked` when you named no covering test or
-  check, or did not run it. Never write `pass` for a story you did not verify.
+  failed>` or `- Story <n>: unchecked, <why>`. Never write `pass` for a story you did not read or verify.
+- `unchecked` is otherwise only for a story that cannot be driven here: `needs human` (real Claude
+  or a person), `blocked`, `cannot pass as written` or `cap stop`; `<why>` says which. A code read
+  alone never settles a drivable story: run it.
 - Before `unchecked` or "does not exist" for a flow, test or step, read the epic's `Spec deviations`
   for a note that moved the step, and search the e2e files and tests for the story's step text
   (button, key or label words), not only the flow name. Read the matching test. Only when both found
   nothing, write it, and name what you searched.
-- When one attempt shows a check cannot pass as written (its runs cannot fit its load window, for
-  example), write `- Story <n>: unchecked, cannot pass as written: <measured numbers>` and
-  do not rerun it. The collect or lone ticket decides it (step 6). A part never asks a person.
+- When one attempt shows a check cannot pass as written, write
+  `- Story <n>: unchecked, cannot pass as written: <measured numbers>` and do not rerun it. The collect or lone ticket decides it (step 6). A part never asks a person.
 - **Load flake.** A covering test or flow that fails with a timeout or "did not stop on SIGTERM" is
-  rerun once, alone, with the same narrow `gx brief` command. Passes: write the `pass` line plus `load flake: failed <time> with <message>, passed alone in <time>`. It fails
+  rerun once, alone, with the same narrow `gx brief` command, and no `pass` for that story until the rerun ends. Passes: write the `pass` line plus `load flake: failed <time> with <message>, passed alone in <time>`. It fails
   again: write `fail` with both first failing lines. Assertion failures, `cannot pass as written`
   checks and timing stories are not rerun.
 - **Timing runs on a loaded host.** A timing story does not wait for a quiet machine, even when the
   spec says so. Measure once, put the 1-minute load average on the story line, and report the result
-  anyway: `pass` or `fail` by the numbers. Do not rerun it because of load. For a Go package against
+  anyway: `pass` or `fail` by the numbers. For a Go package against
   a base ref, use `scripts/timing.sh <package> <base-ref>` when the repo has it. This
   covers timing runs only: [the full check](collect-and-lone.md#3-map-the-diff-to-the-flow-catalog) (step 3) still waits.
 
-**Mock states lines.** These steps apply only when the part (or lone ticket) has Mock states lines.
-With none, skip this block: the epic verifies as before.
+**Mock states lines.** Skip this block if there are none.
 
 - Check each line like a story, following
   [gx-ui-check/MOCK-CHECK.md](../gx-ui-check/MOCK-CHECK.md). For a web mock run
@@ -126,29 +134,28 @@ With none, skip this block: the epic verifies as before.
   ([Verified section](#verified-section)). You may repair a state as its "Web mocks" section says.
 - `unchecked` with a reason, `needs human` and a blocked precondition are for stories, not Mock rows.
 - A missing mock file, or a state you cannot reach, is a finding with a fix ticket (its
-  `## Mock check` makes it reachable). The one exception: a state the command reports as
+  `## Mock check` makes it reachable). Except: a state the command reports as
   `handed to the mock review` is no finding and gets no fix ticket.
 - Screen results do not block a round. Never ask to approve a difference. A difference with no
   `## Mock approvals` line that is a build error is a finding with a fix ticket; the rest stay for
   the mock review. A kept difference does not go under `## Spec deviations`.
 
-**Part.** Record each story in your own ticket only, right after you check it, with one call
-([Verified section](#verified-section)) and the spec's story numbers. When one run covers several
-stories (a batch of flows), record every covered story before the next check. Run the block's own record command before you read the next story. Findings go below the
+**Part.** Record each story in your own ticket only, as soon as its checks have run, with one call
+([Verified section](#verified-section)) and the spec's story numbers. When one run settles several
+stories (a batch of flows), record them all before the next check. Run the block's own record command before you read the next story. Findings go below the
 result lines. Wrong behaviour seen in any check is a finding even if every story passes: give
 state, observed, expected; never "Findings: none". Never fix or file it.
-To add one, read the section with `gx tickets show <addr> --section Results`, write all of it plus
-the finding to a scratchpad file with Write, then `gx tickets section <addr> "Results" - < <file>`
-(never a heredoc, never edit the ticket file by path).
+Add one from a scratchpad file:
+`gx tickets section --append <addr> "Results" - < <file>`.
 
-**Lone.** Record the stories and findings the same way, in your own ticket.
+**Lone.** The same, in your own ticket.
 
 **Human-only stories.** A story that needs hardware or a person (`needs_human` in the plan) is not a
 reason to ask. Record it with `--verdict unchecked --note 'needs human'`
-([Verified section](#verified-section)); an `unchecked` entry with a reason passes the finish check.
-Its line stays `- Story <n>: unchecked, needs human` at a cap stop. A part only records its lines.
+([Verified section](#verified-section)); that passes the finish check.
+Its line stays `- Story <n>: unchecked, needs human` at a cap stop.
 
-A lone or collect ticket opens no ticket for these stories. It appends one bullet per story (number,
+A lone or collect ticket opens no ticket for them, but appends one bullet per story (number,
 what to check, expected result) to the epic's `## Person-only checks`, skipping listed stories (`gx tickets show <epic> --section "Person-only checks"`). Run `gx tickets section --append <project:epic> "Person-only checks" -` with the
 new bullets. Never run `gx tickets ask` for them.
 
@@ -157,12 +164,10 @@ fails as "too large for one session".
 
 ### Blocked preconditions
 
-A blocked precondition is something outside the repo that a check needs and a person can remove
-during the run, such as an expired agent login or a missing credential. It is not a human-only story
-(above). These rules hold for a part, a lone and a collect ticket.
+A blocked precondition is something outside the repo that a check needs and a person can remove,
+such as an expired agent login. It is not a human-only story. For every role:
 
-- **Probe first.** Before a long check (a script or flow with such a precondition), run one scenario
-  with a short timeout.
+- **Probe first.** Before a long check, run one scenario with a short timeout.
 - **Look for an earlier ask.** When it fails, run `gx tickets show <epic> --section Results`, also as
   a part. A `blocked:` line for the same blocker means the epic has asked: do not ask. Record your
   blocked stories and carry on.
@@ -177,7 +182,7 @@ during the run, such as an expired agent login or a missing credential. It is no
 
 ### Verified section
 
-One call records a unit. Run it in your worktree:
+One call records a unit, in your worktree:
 
 ```
 gx tickets verified add <addr> --unit 'Story <n>' --verdict pass|fail|unchecked --note '<note>'
@@ -189,28 +194,26 @@ gx tickets verified add <addr> --unit 'Story <n>' --verdict pass|fail|unchecked 
   `- <story> — <verdict> @ <commit>`, where `<commit>` is `git rev-parse HEAD`. An `unchecked` entry
   carries the note as its reason. Never write either line by hand.
 - `<note>`: the covering check, failure or reason.
-- Copy `--unit` from the unit key in `## Stories`; never edit `## Stories`. A mismatch exits 1 and
-  lists the valid keys.
+- Copy `--unit` from the unit key in `## Stories`; never edit `## Stories`.
 - `verified add` refuses a Mock states unit. `gx tickets mock check <addr>` records a web row.
   Record each part of a terminal row with
   `gx tickets mock add <addr> --terminal --mock <file> --state <s> --width <w> --part <p> --verdict pass|fail`.
   A `pass` takes `--png` twice (mock shot, built shot). A `fail` takes `--note`, one
   `<part> <property>` line per difference. gx refuses `--mock-label`.
-- A second call for a unit or a label replaces its line and entry. Findings and `[history]` entries
-  stay.
+- A second call for a unit or a label replaces an earlier verdict. Findings and `[history]` entries stay.
 
 On a relaunch, start from that section. An entry counts only when its commit equals the current
 HEAD and it is not an `unchecked` without a reason: skip that story. Check every other story,
-including `[history]` entries. The launch note lists up to three groups:
-"Skip these stories", "Re-check these stories" (the earlier verdict does not count at HEAD) and
-"Not yet checked" (no entry).
+including `[history]` entries. The launch note's groups:
+"Skip these stories", "Re-check these stories" and "Not yet checked".
+An all-checked note: only closing steps and `finished`.
 
 ### Part cap stop
 
 When the session shows a finish-up prompt, stop checking.
 
-**Interrupted commands.** Check what an interrupted command did before you record or report it (did
-an interrupted `gx tickets add` create the part?). A run the stop killed is not a pass. This holds for every [cap stop](collect-and-lone.md#lone-and-collect-cap-stops).
+**Interrupted commands.** Check what an interrupted command did before you record or report it. A
+run the stop killed is not a pass. This holds for every [cap stop](collect-and-lone.md#lone-and-collect-cap-stops).
 
 1. Record every story you have not checked with `--verdict unchecked --note 'cap stop'`
    ([Verified section](#verified-section)).
@@ -221,5 +224,3 @@ an interrupted `gx tickets add` create the part?). A run the stop killed is not 
 
 When every story has a line, run `gxfixture stop <pid>`, stop any background shell, then report
 `gx tickets set <addr> --iteration-status finished --commitless true`. A part commits nothing.
-
-The rest of this skill ([steps 5 to 7](collect-and-lone.md#5-merge-the-results-into-one-table)) is for a collect or lone ticket.

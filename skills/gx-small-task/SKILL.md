@@ -83,8 +83,11 @@ Only after the grilling or after the plan: when the work is too big for one revi
 offer a Design with the same idea.
 
 - After the grilling, nothing was made.
-- After the plan, delete the uncommitted plan file. Remove the worktree, branch and link the Agent
-  made in this run (clear the link with `gx agents link-worktree --clear`). Remove nothing of a
+- After the plan, delete the uncommitted plan file first, as a dirty worktree is refused. Remove the
+  worktree and branch the Agent made in this run with
+  `gx server cleanup-remove --project <p> --branch <branch>`, with the project from the Agent's own
+  row, and clear the link with `gx agents link-worktree --clear`. Never pass `--force`: on a refusal,
+  report the reason and leave the worktree and branch, with no raw git fallback. Remove nothing of a
   reused own worktree.
 
 Never stop for size once the build has started.

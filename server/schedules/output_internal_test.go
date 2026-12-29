@@ -6,7 +6,31 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
+
+func TestRunLimit_PauseThenResumeShiftsStarted(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 1, 2, 9, 0, 0, 0, time.UTC)
+	l := &runLimit{started: start}
+
+	l.Resume(start.Add(time.Hour))
+	if !l.started.Equal(start) {
+		t.Errorf("started = %v after Resume with no pause, want %v", l.started, start)
+	}
+
+	l.Pause(start.Add(time.Minute))
+	if !l.Paused() {
+		t.Error("Paused() = false after Pause, want true")
+	}
+	l.Resume(start.Add(11 * time.Minute))
+	if want := start.Add(10 * time.Minute); !l.started.Equal(want) {
+		t.Errorf("started = %v, want %v", l.started, want)
+	}
+	if l.Paused() {
+		t.Error("Paused() = true after Resume, want false")
+	}
+}
 
 func TestOutputRead(t *testing.T) {
 	t.Parallel()

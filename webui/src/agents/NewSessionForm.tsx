@@ -176,8 +176,9 @@ export function NewSessionForm({
   const patch = (p: Partial<NewSessionDraft>) => update({ project, ...p })
   const pick = (o: Option) =>
     patch(o.create ? { create: o.create, dir: "" } : { create: "", dir: o.path })
-  const pickLaunch = (p: Partial<LaunchSettings>) => {
-    if (p.harness) setHarness(p.harness as Harness)
+  // The harness stays out of the launch state, where it would shadow the derived one.
+  const pickLaunch = ({ harness: next, ...p }: Partial<LaunchSettings>) => {
+    if (next) setHarness(next as Harness)
     setLaunch((l) => ({ model: l.model, effort: l.effort, ...p }))
   }
   const discard = () => {
@@ -303,7 +304,7 @@ export function NewSessionForm({
                     settings={{ harness, ...launch }}
                     tree={current}
                     defaults={{ model: "", effort: "" }}
-                    tierPick={{ tier, onTier: setTier }}
+                    mode={{ kind: "new-session", tier, onTier: setTier }}
                     fetchModels={fetchModels}
                     onChange={pickLaunch}
                   />

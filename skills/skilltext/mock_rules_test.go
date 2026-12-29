@@ -55,6 +55,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"`[data-mock-state=<s>]`",
 			"device scale factor 1",
 			"Start the fixture scenario as [FIXTURE.md](FIXTURE.md) says, with `gxfixture start`",
+			"go run ./testutil/gxfixture start --stable-root <scenario>",
 			"gx mock save", "gx mock shot",
 			"`gx tickets epic design <ticket's epic address>`",
 			"Never start `python3 -m http.server` yourself",
@@ -71,6 +72,11 @@ func TestMockRulesAnchors(t *testing.T) {
 			"`<state>: pass <mock.png> <built.png> | <mock selector> | <built selector>`",
 			"the state is `unchecked` with that reason, never `pass`",
 			"prints one line per image it validated",
+			"Do not edit UI files (webui sources, CSS, markup) while a mock check runs",
+			"Never run the check in the background while you keep editing",
+			"Style the built page from the mock's CSS before the first check",
+			"Re-run the check after the last UI edit",
+			"A `fail` line makes `mockcheck` exit 1", "`mockcheck: N pass, N fail, N unchecked`",
 			"unchecked mock is broken", "`gx-follow-up`",
 			"--terminal --unshowable", "one follow-up", "naming the mock file, state and part",
 			"rg -o 'data-mock-(part|state)=", "is not in the mock",
@@ -158,6 +164,8 @@ func TestMockRulesAnchors(t *testing.T) {
 			"what changed and why",
 			"#### Pick file", "`gx mock save <states.json> --out <pick file> --switcher`",
 			"`<root>/<map-slug>/mocks/picks/<NN>-<slug>-<round>.html`",
+			"#### Named states and controls", "at each width",
+			"is in the stored mock", "send a new approval card",
 			"A new round writes a new file",
 			"No pick file is overwritten or deleted while the map exists",
 			"[hosted page limits](MOCK.md#check-a-page-under-the-hosted-limits) with a mobile device profile",
@@ -171,6 +179,9 @@ func TestMockRulesAnchors(t *testing.T) {
 			"](../gx-design/asking.md#the-mock-approval-card)",
 			"[Final review card](../gx-design/final-review.md#the-card)",
 		}},
+		{"design mock states and controls", "gx-design/SKILL.md", []string{
+			"](../gx-prototype/UI.md#named-states-and-controls)",
+		}},
 		{"wayfinder", "gx-wayfinder/SKILL.md", []string{
 			"\"Store the approved mock\" step in [UI.md](../gx-prototype/UI.md)",
 		}},
@@ -180,6 +191,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"Each entry stands alone", "First-draft check",
 			"the files directly in `mocks`, never `picks`",
 			"how to reach the state",
+			"the literal text `**Mock states**`",
 		}},
 		{"to-tickets mock parts", "gx-to-tickets/mock-parts.md", []string{
 			"a ticket that blocks every ticket that checks the state", "`gx tickets mock clicks <addr>",
@@ -268,8 +280,19 @@ func TestMockRulesAnchors(t *testing.T) {
 	}
 }
 
+func TestFixTicketsMockIdsComeFromTheMock(t *testing.T) {
+	checkAnchors(t, "gx-to-tickets/fix-tickets.md", "(`data-mock-state`) is never a part id (`data-mock-part`)",
+		`rg -o 'data-mock-(state|part)="[^"]*"' <mock file> | sort -u`, "`rg -n '^#+ ' <spec file>`")
+	checkAnchors(t, "gx-to-tickets/mock-parts.md", "](fix-tickets.md#mock-ids-and-spec-headings)")
+	checkAnchors(t, "gx-code-review/SKILL.md", "](../gx-to-tickets/fix-tickets.md#mock-ids-and-spec-headings)")
+}
+
 // The gate is enforced by gx: the skill text explains how to settle a state.
 func TestMockGateSkillText(t *testing.T) {
+	for _, path := range []string{"gx-implement/mock-check.md", "gx-ui-check/MOCK-CHECK.md"} {
+		checkAnchors(t, path, "Run the mock check yourself", "never skip it for budget or time",
+			"before you tried the setup steps (`gxfixture start`, `gx mock shot`)")
+	}
 	checkAnchors(t, "gx-implement/stuck.md", `--premise-rejected "<reason>"`, `unit: "<state> | <part>"`,
 		"mock-approve <addr> --question")
 	checkAnchors(t, "gx-implement/SKILL.md", "state that is not in the mock", `unit: "<state>"`,
@@ -301,6 +324,8 @@ func TestMockGateSkillText(t *testing.T) {
 	}
 	checkAnchors(t, "gx-to-tickets/SKILL.md", "List a state only in the ticket that builds what makes it visible")
 	for path, gone := range map[string][]string{
+		"gx-implement/SKILL.md":      {"each option carries one key"},
+		"gx-implement/stuck.md":      {"each option carries one key"},
 		"gx-implement/mock-check.md": {"never report `finished`", "still blocks `finished`", "A difference kept on purpose goes under"},
 		"gx-tracker-forking.md":      {"records nothing about what it forked"},
 	} {
@@ -310,6 +335,17 @@ func TestMockGateSkillText(t *testing.T) {
 				t.Errorf("%s still has %q", path, g)
 			}
 		}
+	}
+}
+
+// The child inherits only recorded results, so they are recorded before it is created.
+func TestMockResultsRecordedBeforeChild(t *testing.T) {
+	text := normalizeSpace(readFile(t, "gx-implement/forking.md"))
+	_, fork, _ := strings.Cut(text, "## Finish a tiny remainder, or fork")
+	fork, _, _ = strings.Cut(fork, "## When the fork guard")
+	record := strings.Index(fork, "gx tickets mock add")
+	if record < 0 || record > strings.Index(fork, "gx tickets add <epic> --parent") {
+		t.Error("forking.md does not record mock results before it creates the child")
 	}
 }
 
@@ -343,7 +379,6 @@ func TestMockGateVerifyAndPlannerText(t *testing.T) {
 	checkAnchors(t, "gx-verify-epic/SKILL.md", "`handed to the mock review` is no finding and gets no fix ticket")
 	checkAnchors(t, "gx-verify-epic/collect-and-lone.md",
 		"## Mock check", "gx tickets ask", "makes it reachable")
-	checkAnchors(t, "gx-to-tickets/writer.md", "`<mock file>, <state>, <width>, parts: <parts>`")
 	checkAnchors(t, "gx-to-tickets/fix-tickets.md", "`<mock file>, <state>, <width>, parts: <parts>`")
 	for _, path := range []string{
 		"gx-verify-epic/SKILL.md", "gx-verify-epic/collect-and-lone.md", "gx-verify-epic/part-body.md",
@@ -364,6 +399,29 @@ func TestMockGateVerifyAndPlannerText(t *testing.T) {
 			if strings.Contains(line, "verified add") && strings.Contains(line, "--mock-label") {
 				t.Errorf("%s pairs `verified add` with `--mock-label`: %q", path, line)
 			}
+		}
+	}
+}
+
+// gx writes the state and fixture lines of a Mock check, and hand-in refuses a
+// writer file that repeats them.
+func TestWriterTemplateHoldsOnlyWriterParts(t *testing.T) {
+	_, rest, opened := strings.Cut(readFile(t, "gx-to-tickets/writer.md"), "\n<ticket-template>\n")
+	template, _, closed := strings.Cut(rest, "\n</ticket-template>\n")
+	if !opened || !closed {
+		t.Fatal("gx-to-tickets/writer.md has no <ticket-template> block")
+	}
+	if !strings.Contains(template, "### Styling facts") {
+		t.Error("ticket template lacks the Styling facts heading")
+	}
+	for _, bad := range []string{"<mock file>, <state>, <width>", "Fixture scenario:"} {
+		if strings.Contains(template, bad) {
+			t.Errorf("ticket template holds %q, which gx writes", bad)
+		}
+	}
+	for _, section := range []string{"## Test seams", "## Where to look"} {
+		if !strings.Contains(template, section+"\n\n### Details\n") {
+			t.Errorf("ticket template has no Details subsection under %q", section)
 		}
 	}
 }
@@ -400,6 +458,20 @@ func TestMockCheckFixtureCheckPrecedesSteps(t *testing.T) {
 	}
 }
 
+// A link alone was skipped by parent agents, so the brief list holds a copy of the block.
+func TestMockCheckBriefCarriesShellBlock(t *testing.T) {
+	_, block, _ := strings.Cut(readFile(t, "gx-shell-rules.md"), "\n## Short block\n")
+	_, block, _ = strings.Cut(block, "\n```text\n")
+	block, _, closed := strings.Cut(block, "\n```\n")
+	if !closed {
+		t.Fatal("gx-shell-rules.md has no text fence under Short block")
+	}
+	if !strings.Contains(readFile(t, "gx-ui-check/MOCK-TERMINAL.md"), "\n```text\n"+block+"\n```\n") {
+		t.Error("gx-ui-check/MOCK-TERMINAL.md does not hold the shell rules short block as gx-shell-rules.md has it")
+	}
+	checkAnchors(t, "gx-ui-check/MOCK-TERMINAL.md", "the shell rules short block below", "paste it into the brief as is")
+}
+
 // A look finding fixed inline is re-shot in the same ticket, or it is not fixed inline.
 func TestVerifyCollectInlineVisualFix(t *testing.T) {
 	checkAnchors(t, "gx-verify-epic/collect-and-lone.md",
@@ -408,6 +480,16 @@ func TestVerifyCollectInlineVisualFix(t *testing.T) {
 		"opens Round N+1 with a part that re-shoots it, within the round cap",
 		"never say \"every story passes\", \"all passing\"", "list those rows by name",
 		"follows the table rule above, not a clean round")
+}
+
+func TestMockPageLines(t *testing.T) {
+	for _, path := range []string{"gx-to-tickets/writer.md", "gx-to-tickets/fix-tickets.md"} {
+		checkAnchors(t, path, "`page (<state>): <page name>`", "scenario's `pages`", "click")
+	}
+	checkAnchors(t, "gx-ui-check/MOCK-CHECK.md", "`page (<state>): <page name>`", "Never loop over session ids",
+		"`data-mock-part` hook", "a verify ticket never edits code", "playwright-cli run-code", "waitFor()",
+		"follow-up message to the same sub-agent")
+	checkAnchors(t, "gx-ui-check/FIXTURE.md", "`design_<address>`", "`session_<name>`")
 }
 
 // The clicks command is already anchored with the mock review's other commands.

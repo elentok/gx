@@ -7,12 +7,13 @@ import (
 	"path/filepath"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/slicelookup"
 )
 
 // ForTicket is LaterParts of ticketID, loading its epic and the epics of the
 // epic's Design. projectDir holds the epics.
-func ForTicket(projectDir, epicName, ticketID string) (map[StateKey][]string, error) {
+func ForTicket(projectDir, epicName, ticketID string) (map[mockmisses.StateKey][]string, error) {
 	epic, design, err := load(projectDir, epicName)
 	if err != nil {
 		return nil, err
@@ -40,7 +41,7 @@ func load(projectDir, epicName string) (tickets.Epic, []DesignEpic, error) {
 }
 
 // ForPath is ForTicket of the ticket file at path, <project>/<epic>/issues/<file>.
-func ForPath(path string) (map[StateKey][]string, error) {
+func ForPath(path string) (map[mockmisses.StateKey][]string, error) {
 	projectDir, epicName, id, ok := splitPath(path)
 	if !ok {
 		return nil, nil
@@ -51,7 +52,7 @@ func ForPath(path string) (map[StateKey][]string, error) {
 // ByBuilder is ForPath with what builds the parts: all of them, and among them
 // ofEpics, those of a later unfinished epic of the design. The rest are of later
 // open tickets.
-func ByBuilder(path string) (all, ofEpics map[StateKey][]string, err error) {
+func ByBuilder(path string) (all, ofEpics map[mockmisses.StateKey][]string, err error) {
 	projectDir, epicName, id, ok := splitPath(path)
 	if !ok {
 		return nil, nil, nil

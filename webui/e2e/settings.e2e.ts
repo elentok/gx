@@ -40,12 +40,21 @@ async function signInElsewhere(browser: Browser, url: string, password: string, 
 const signedInPage = (other: Page) =>
   expect(other.getByRole("heading", { name: "Sign in" })).toHaveCount(0)
 
+/** The Setup code a CLI reset prints. */
+const printedSetupCode = (out: string) => {
+  const code = out.match(/setup code: (\S+)/)?.[1]
+  if (!code) throw new Error(`the CLI printed no setup code:\n${out}`)
+  return code
+}
+
 // 105 (Settings and web logins) moved to SettingsPage.test.tsx. 108, 109 and 112 moved to
 // server/webauth/web_account_test.go and web_totp_test.go.
 
 // Only here: signing out another device reaches that device's open page with no reload.
 // Then this device signs out, and a CLI revoke signs out a third browser (old flows 107 and 111).
-test("106. Sign out another device (+107, +111)", async ({ page, start }) => {
+// Last, the CLI `server web-reset --yes` moves an open signed-in page to the setup flow with no reload
+// (old flow 110).
+test("106. Sign out another device (+107, +110, +111)", async ({ page, start }) => {
   const fixture = await start("web-logins")
   const before = await loginIds(fixture)
   expect(before).toHaveLength(4)
@@ -106,19 +115,12 @@ test("106. Sign out another device (+107, +111)", async ({ page, start }) => {
   } finally {
     await browser.close()
   }
-})
 
-/** The Setup code a CLI reset prints. */
-const printedSetupCode = (out: string) => {
-  const code = out.match(/setup code: (\S+)/)?.[1]
-  if (!code) throw new Error(`the CLI printed no setup code:\n${out}`)
-  return code
-}
-
-// Only here: the CLI `server web-reset --yes` moves an open signed-in page to the setup flow with no reload.
-test("110. Web reset from the CLI", async ({ page, start }) => {
-  const fixture = await start("web-logins")
-  await expect(page.getByRole("heading", { name: "Sign in" })).toHaveCount(0)
+  // Web reset (old flow 110): it needs a signed-in open page, so this device signs in again.
+  await page.getByLabel("Password").fill(fixture.password)
+  await page.getByLabel(/Code from your authenticator app/).fill(await fixture.nextTotpCode())
+  await page.getByRole("button", { name: "Sign in" }).click()
+  await signedInPage(page)
 
   const code = printedSetupCode(await fixture.cli("server", "web-reset", "--yes"))
   await expect(page.getByText("step 1 of 3")).toBeVisible()

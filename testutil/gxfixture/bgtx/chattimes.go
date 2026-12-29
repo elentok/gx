@@ -31,17 +31,22 @@ func (d days) spread(now time.Time, i, n int) time.Time {
 	return d.today.Add(now.Sub(d.today) * time.Duration(i) / time.Duration(n))
 }
 
-func textLine(b *Lines, role, text string) map[string]any {
-	m := map[string]any{"type": role, "message": map[string]any{"role": role, "content": []any{map[string]any{"type": "text", "text": text}}}}
+// textLine is a text entry; idx numbers the message id of an agent's one.
+func textLine(idx int, role, text string) map[string]any {
+	msg := map[string]any{"role": role, "content": []any{map[string]any{"type": "text", "text": text}}}
 	if role == "assistant" {
-		m["message"].(map[string]any)["id"] = "msg_times_" + strconv.Itoa(len(b.entries))
+		msg["id"] = "msg_times_" + strconv.Itoa(idx)
 	}
-	return m
+	return map[string]any{"type": role, "message": msg}
 }
 
 // say is a text entry; even i is the person, odd i the agent.
 func say(b *Lines, at time.Time, i int, text string) {
-	addAt(b, at, textLine(b, []string{"user", "assistant"}[i%2], text))
+	role := "user"
+	if i%2 != 0 {
+		role = "assistant"
+	}
+	addAt(b, at, textLine(len(b.entries), role, text))
 }
 
 // bashRun is one folded tool call and its result.
@@ -68,8 +73,8 @@ func AgentsChatTimes(b *Lines) {
 	for i := range 28 {
 		say(b, d.spread(b.now, i, 30), i, "Today message")
 	}
-	addAt(b, d.spread(b.now, 29, 30), textLine(b, "user", transcript.InterruptedByUserText))
-	addUntimed(b, d.spread(b.now, 15, 30), textLine(b, "assistant", "A line with no time"))
+	addAt(b, d.spread(b.now, 29, 30), textLine(len(b.entries), "user", transcript.InterruptedByUserText))
+	addUntimed(b, d.spread(b.now, 15, 30), textLine(len(b.entries), "assistant", "A line with no time"))
 }
 
 // DesignChatTimes is the Design session: yesterday starts with a tool run that
@@ -99,19 +104,20 @@ func DesignChatTimes(b *Lines) {
 	b.file(File{Path: base + ".meta.json", Content: string(metaFor(meta{Description: ChatTimesDesc, ToolUseID: chatTimesCall, SpawnDepth: 1, RequestShape: "foreground", Finished: true})), Mtime: start.Add(time.Minute)})
 }
 
-// ChatTimesSeed is the seed func of one chat-times session.
-func ChatTimesSeed(design bool) func(time.Time, Paths) Seed {
-	return func(now time.Time, p Paths) Seed {
-		b := NewLines(now, p)
-		if design {
-			DesignChatTimes(b)
-		} else {
-			AgentsChatTimes(b)
-		}
-		seed := b.Seed()
-		if design {
-			seed.Ready = []string{ChatTimesDesc}
-		}
-		return seed
-	}
+// AgentsChatTimesSeed is the seed func of the chat-times Chat session.
+func AgentsChatTimesSeed(now time.Time, p Paths) Seed {
+	return chatTimesSeed(now, p, AgentsChatTimes)
+}
+
+// DesignChatTimesSeed is the seed func of the chat-times Design session.
+func DesignChatTimesSeed(now time.Time, p Paths) Seed {
+	seed := chatTimesSeed(now, p, DesignChatTimes)
+	seed.Ready = []string{ChatTimesDesc}
+	return seed
+}
+
+func chatTimesSeed(now time.Time, p Paths, build func(*Lines)) Seed {
+	b := NewLines(now, p)
+	build(b)
+	return b.Seed()
 }

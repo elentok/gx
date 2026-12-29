@@ -37,6 +37,17 @@ var (
 	shapeFailingBranches = []string{shapeFailed, worktree.IterationBranch(shapeConflictTicket, "01"), worktree.IterationBranch(shapeOldBaseThenFixed, "01")}
 )
 
+// conflictShapes are the conflict and branch-chain shapes. Their branches clash
+// with trunk once it holds clashFile (trunkAddsClash).
+func conflictShapes() shapeSet {
+	return shapeSet{
+		epics:       shapeEpics(),
+		behaviour:   shapeBehaviour(),
+		cutBranches: shapesGitSetup,
+		postStart:   shapesPostStart,
+	}
+}
+
 func shapeEpics() []spec.Epic {
 	done := servertest.TicketOpts{Status: "done"}
 	one := func(slug string) []spec.Ticket { return []spec.Ticket{{ID: "01", Slug: slug, Opts: done}} }
@@ -67,14 +78,7 @@ func shapeBehaviour() map[string]string {
 	for _, branch := range shapeFailingBranches {
 		b[agentfake.ResolveKey(branch)] = agentfake.BehaviourResolveFail
 	}
-	for _, branch := range []string{
-		shapeConflictFeature,
-		worktree.IterationBranch(rebaseRunning, "02"),
-		screenEpic,
-		worktree.IterationBranch(screenEpic, "05"),
-	} {
-		b[agentfake.ResolveKey(branch)] = agentfake.BehaviourResolveHold
-	}
+	b[agentfake.ResolveKey(shapeConflictFeature)] = agentfake.BehaviourResolveHold
 	return b
 }
 
@@ -94,8 +98,7 @@ func branchFrom(git spec.Git, repo, branch, base, file, content string) error {
 	return nil
 }
 
-// shapesGitSetup cuts the shape branches off trunk, then moves trunk onto the
-// clash file, so every conflict shape has work that stops on it.
+// shapesGitSetup cuts the shape branches off trunk.
 func shapesGitSetup(git spec.Git, repo string) error {
 	featureOnly := []string{shapeRebasing, shapeLeafChain, shapeFinishedBase}
 	for _, name := range append(append([]string{}, shapeTicketConflicts...), featureOnly...) {
@@ -123,9 +126,12 @@ func shapesGitSetup(git spec.Git, repo string) error {
 	if err := branchFrom(git, repo, item(shapeFinishedBase, "01"), shapeFinishedBase, "base.txt", "01"); err != nil {
 		return err
 	}
-	if err := branchFrom(git, repo, item(shapeFinishedBase, "02"), item(shapeFinishedBase, "01"), "running.txt", "02"); err != nil {
-		return err
-	}
+	return branchFrom(git, repo, item(shapeFinishedBase, "02"), item(shapeFinishedBase, "01"), "running.txt", "02")
+}
+
+// trunkAddsClash commits clashFile on trunk, so every conflict shape has work
+// that stops on it.
+func trunkAddsClash(git spec.Git, repo string) error {
 	if err := os.WriteFile(filepath.Join(repo, clashFile), []byte("trunk"), 0o644); err != nil {
 		return err
 	}

@@ -182,9 +182,9 @@ var gateways = map[string]gatewayShape{
 	}),
 	// The previous period's last sample is days before its reset.
 	"gateway-last-sample-before-reset": {
-		text: func(now time.Time) string { return gatewayText("$", 6, 50, "this week", hourAt(now, 6*day)) },
+		text: func(now time.Time) string { return gatewayText("$", 6, 50, "this week", hourAt(now, 5*day)) },
 		samples: func(now time.Time) []spendlimit.Sample {
-			old, cur := weekly(hourAt(now, -day)), weekly(hourAt(now, 6*day))
+			old, cur := weekly(hourAt(now, -2*day)), weekly(hourAt(now, 5*day))
 			return []spendlimit.Sample{old.at(10, now.Add(-7*day)), old.at(30, now.Add(-5*day)), cur.at(2, now.Add(-12*time.Hour))}
 		},
 	},
@@ -284,7 +284,7 @@ func init() {
 }
 
 // fixedSpan seeds Claude turns on fixed UTC dates around the monthly period that
-// ends at reset: one a month before it starts, one inside and one after the reset.
+// ends at reset: one 15 days before it starts, one inside and one after the reset.
 func fixedSpan(reset time.Time) func(time.Time) limitseed.Seed {
 	start := spendlimit.PeriodStart(wire.SpendPeriodMonthly, reset)
 	const cwd = "/work/fixture"

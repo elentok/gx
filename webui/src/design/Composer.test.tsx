@@ -453,11 +453,11 @@ test("a refused Edit or Cancel shows the server's notice and moves nothing", asy
   fetchSpy.mockRestore()
 })
 
-test("a held Next prompt shows the held row without the Auto-advance note; Send now only when promptable", async () => {
+test("a held Next prompt shows the held row with the Auto-advance note; Send now only when promptable", async () => {
   const next = { text: "held text", held: true }
   render({ state: "idle", auto: { next } })
   expect(await screen.findByText(/Held: the agent stopped/)).toBeTruthy()
-  expect(screen.queryByText(/Auto-advance may go first/)).toBeNull()
+  expect(screen.getByText(/Auto-advance may go first/)).toBeTruthy()
   const names = screen
     .getAllByRole("button")
     .map((b) => b.textContent || b.getAttribute("aria-label"))
@@ -687,6 +687,22 @@ test.each([
   const menu = within(await screen.findByRole("menu"))
   expect(menu.getByRole("menuitem", { name: "History" })).toBeTruthy()
   expect(menu.queryAllByRole("menuitemcheckbox").map(() => "checkbox")).toEqual(roles)
+})
+
+test("with the Auto switches on and nothing to show, the column over the card is hidden", () => {
+  const state = { snapshot: { sessions: [], vi_escape: "" }, connected: true }
+  const conn = {
+    getState: () => state,
+    subscribe: () => () => {},
+    onEvent: () => () => {},
+  } as unknown as Connection
+  renderThemed(
+    <ConnectionContext.Provider value={conn}>
+      <Composer session={session()} connected autoSwitches />
+    </ConnectionContext.Provider>,
+  )
+  const column = screen.getByRole("form", { name: "Composer" }).previousElementSibling
+  expect(column && getComputedStyle(column).display).toBe("none")
 })
 
 test("a menu with no row renders no button; History alone lists History only", async () => {

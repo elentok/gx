@@ -2,7 +2,7 @@ import { appendFileSync } from "node:fs"
 import type { Locator, Page } from "@playwright/test"
 import type { SessionChatResponse } from "../src/generated/server"
 import { expect, test } from "./fixture"
-import { appendSubagentCall, go, sessions, WORKING_CARD } from "./agentsKit"
+import { appendSubagentCall, expandCard, go, sessions, WORKING_CARD } from "./agentsKit"
 
 const DESIGN = "#/d/demo:design-epic"
 const FINISHED = "Check the wire types"
@@ -53,13 +53,6 @@ const openTools = async (page: Page) => {
 test("216. Subagent page", async ({ page, start }) => {
   test.setTimeout(180_000)
   await page.setViewportSize({ width: 1280, height: 800 })
-  // The working card starts as one line; this flow reads its rows, so every chat's saved choice reads as open.
-  await page.addInitScript(() => {
-    const read = Storage.prototype.getItem
-    Storage.prototype.getItem = function (key: string) {
-      return key.startsWith("gx.working-card.v1.") ? "full" : read.call(this, key)
-    }
-  })
   const fixture = await start("subagents", { shape: "claude", reloads: 1 })
   const sub = fixture.subagents!
   const session = sub.sessionId
@@ -69,6 +62,7 @@ test("216. Subagent page", async ({ page, start }) => {
   // 1. A running call is linked by the working card only, on the Agents page and on the Design page.
   await go(page, `#/agents/${session}`)
   await openTools(page)
+  await expandCard(page)
   await expect(cardLink(page, RUNNING)).toHaveAttribute(
     "href",
     ending(subUrl(session, sub.calls.running, `/agents/${session}`)),
@@ -76,6 +70,7 @@ test("216. Subagent page", async ({ page, start }) => {
   await expect(callLink(page, RUNNING)).toHaveCount(0)
   await go(page, DESIGN)
   await expect(page).toHaveURL(new RegExp(`${DESIGN}$`))
+  await expandCard(page)
   await expect(cardLink(page, RUNNING)).toHaveAttribute("href", fromDesign)
   await expect(callLink(page, RUNNING)).toHaveCount(0)
 
@@ -178,6 +173,7 @@ test("216. Subagent page", async ({ page, start }) => {
   await go(page, `#/agents/${ts.sessionId}`)
   await expect(page).toHaveURL(chatUrl)
   await expect(callLink(page, NAMES)).toBeVisible()
+  await expandCard(page)
   for (const name of [TICKETS, PROBE]) {
     await expect(cardLink(page, name)).toBeVisible()
     await expect(callLink(page, name)).toHaveCount(0)
@@ -200,6 +196,7 @@ test("216. Subagent page", async ({ page, start }) => {
   await go(page, DESIGN)
   await expect(page).toHaveURL(new RegExp(`${DESIGN}$`))
   await expect(callLink(page, NAMES)).toHaveCount(1)
+  await expandCard(page)
   await expect(cardLink(page, TICKETS)).toBeVisible()
   await expect(callLink(page, TICKETS)).toHaveCount(0)
   await expect(callLink(page, PROBE)).toHaveCount(0)
@@ -246,6 +243,7 @@ test("216. Subagent page", async ({ page, start }) => {
   const fromParent = ending(subUrl(ns.sessionId, ns.calls.nested, origin))
   await go(page, DESIGN)
   await expect(page).toHaveURL(ending(DESIGN))
+  await expandCard(page)
   await cardLink(page, NESTED).click()
   await expect(page).toHaveURL(fromParent)
   await openTools(page)
@@ -313,12 +311,14 @@ test("216. Subagent page", async ({ page, start }) => {
   for (const origin of [DESIGN.slice(1), `/agents/${plain.id}`]) {
     await go(page, `#${origin}`)
     await expect(page).toHaveURL(ending(`#${origin}`))
+    await expandCard(page)
     await roundTrip(cardLink(page, WATCH), origin)
     await roundTrip(callLink(page, FINISHED), origin)
   }
 
   // A reload keeps the target. No origin, or an address outside the app, opens the chat page.
   await go(page, DESIGN)
+  await expandCard(page)
   await cardLink(page, WATCH).click()
   await expect(page).toHaveURL(/\/subagents\/[^?]+\?from=/)
   const [bare] = new URL(page.url()).hash.split("?")

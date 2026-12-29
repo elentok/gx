@@ -41,7 +41,9 @@ func TestWaitForBackgroundTasks_LiveProcessWaitsToTheCap(t *testing.T) {
 		return deps.BackgroundProcess{Known: true, Alive: true, OutputBytes: 0}, nil
 	}
 
-	err := WaitForFinish(d, backgroundTaskGateParams(scratchDir), "sess-30")
+	p := backgroundTaskGateParams(scratchDir)
+	p.Runner = "headless"
+	err := WaitForFinish(d, p, "sess-30")
 	if _, ok := errors.AsType[*BlockedPausedError](err); !ok {
 		t.Fatalf("WaitForFinish error = %v, want a pause", err)
 	}
@@ -49,10 +51,14 @@ func TestWaitForBackgroundTasks_LiveProcessWaitsToTheCap(t *testing.T) {
 		t.Errorf("still-waiting lines = %d, want %d", got, want)
 	}
 	evs, _, _ := runlog.ReadEvents(scratchDir, "epic")
-	if !slices.ContainsFunc(evs, func(ev runlog.Event) bool {
+	i := slices.IndexFunc(evs, func(ev runlog.Event) bool {
 		return ev.Type == string(eventsc.Paused) && ev.Kind == string(eventsc.BackgroundTaskGate)
-	}) {
-		t.Errorf("events = %q, want a background-task-gate pause", gateEventTypes(t, scratchDir))
+	})
+	if i < 0 {
+		t.Fatalf("events = %q, want a background-task-gate pause", gateEventTypes(t, scratchDir))
+	}
+	if got := evs[i]; got.Runner != p.Runner || got.Label != p.Label {
+		t.Errorf("pause runner, label = %q, %q; want %q, %q", got.Runner, got.Label, p.Runner, p.Label)
 	}
 }
 

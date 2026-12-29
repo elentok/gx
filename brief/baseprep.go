@@ -2,12 +2,11 @@ package brief
 
 import (
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 
+	"github.com/elentok/gx/brief/argnames"
 	"github.com/elentok/gx/brief/childproc"
 )
 
@@ -15,13 +14,22 @@ import (
 type BaseRunner interface {
 	Tool
 	prepareBase(o Options) error
-	// MissingOnBase returns the test files args name that exist under callerDir
-	// but not under baseDir, and whether those are all the test files named.
-	MissingOnBase(callerDir, baseDir string, args []string) (missing []string, all bool)
+	// MissingOnBase returns what args name that exists under callerDir but not
+	// under baseDir.
+	MissingOnBase(callerDir, baseDir string, args []string) argnames.Absent
 	// ArgNames returns the test names or test files the caller's args name.
 	ArgNames(args []string) []string
 	// FailedNames returns the names of the failures of a run.
 	FailedNames(failures []Unit) []string
+}
+
+// newOnBranchMessage is NotOnBaseMessage for a dropped package.
+const newOnBranchMessage = "brief: new on the branch, not run on the base"
+
+// keepArgs is for a tool whose run takes the missing files as they are.
+func keepArgs(args []string, a argnames.Absent) argnames.Absent {
+	a.Message, a.Args = NotOnBaseMessage, args
+	return a
 }
 
 // PrepareBase readies the fresh checkout o.Dir is in for tool. Closing o.Stop
@@ -50,52 +58,14 @@ func installDeps(dir string, o Options) error {
 	return childproc.RunQuiet(cmd, lock.Install, o.Stop)
 }
 
-// missingFiles is MissingOnBase for the named test files, each looked up in
-// subdirs of the two directories.
-func missingFiles(callerDir, baseDir string, files []string, subdirs ...string) (missing []string, all bool) {
-	exists := func(dir, file string) bool {
-		for _, sub := range subdirs {
-			if _, err := os.Stat(filepath.Join(dir, sub, file)); err == nil {
-				return true
-			}
-		}
-		return false
-	}
-	for _, file := range files {
-		if exists(callerDir, file) && !exists(baseDir, file) {
-			missing = append(missing, file)
-		}
-	}
-	return missing, len(missing) > 0 && len(missing) == len(files)
-}
-
-// testFileArgs returns the args that name a test file holding one of the
-// markers, without a ":line" suffix. Other positionals are filters, not paths.
-func testFileArgs(args []string, markers ...string) []string {
-	var files []string
-	for _, a := range args {
-		file, _, _ := strings.Cut(a, ":")
-		if strings.HasPrefix(a, "-") {
-			continue
-		}
-		for _, m := range markers {
-			if strings.Contains(filepath.Base(file), m) {
-				files = append(files, file)
-				break
-			}
-		}
-	}
-	return files
-}
-
 // nodeArgNames returns the test files args name, shortened to their names, and
 // the titles the filter flags spell out.
 func nodeArgNames(args, markers []string, filterFlags ...string) []string {
 	var names []string
-	for _, file := range testFileArgs(args, markers...) {
+	for _, file := range argnames.TestFiles(args, markers...) {
 		names = append(names, filepath.Base(file))
 	}
-	return append(names, titleNames(flagValues(args, filterFlags...))...)
+	return append(names, argnames.TitleNames(argnames.FlagValues(args, filterFlags...))...)
 }
 
 func nodeFailedNames(failures []Unit) []string {
@@ -104,40 +74,6 @@ func nodeFailedNames(failures []Unit) []string {
 		names = append(names, filepath.Base(u.Location))
 		if u.Kind == KindTest {
 			names = append(names, u.Name)
-		}
-	}
-	return names
-}
-
-// flagValues returns the values of the named flags, written `name value` or
-// `name=value`.
-func flagValues(args []string, names ...string) []string {
-	var values []string
-	for i, a := range args {
-		name, value, joined := strings.Cut(a, "=")
-		if !slices.Contains(names, name) {
-			continue
-		}
-		if !joined && i+1 < len(args) {
-			value = args[i+1]
-		}
-		values = append(values, value)
-	}
-	return values
-}
-
-// minTitleName keeps a pattern such as `2\.` from matching every follow-up.
-const minTitleName = 4
-
-// titleNames reads the plain titles of title patterns: each alternative without
-// its anchors, groups and escapes.
-func titleNames(patterns []string) []string {
-	var names []string
-	for _, p := range patterns {
-		for _, alt := range strings.Split(p, "|") {
-			if name := strings.ReplaceAll(strings.Trim(alt, "^$()"), `\`, ""); len(name) >= minTitleName {
-				names = append(names, name)
-			}
 		}
 	}
 	return names

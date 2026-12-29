@@ -34,6 +34,7 @@ type opts struct {
 	// add is `add-results <target> <n>` or `add-ready-epic <target> <project>`; nil without it.
 	add    []string
 	claude []string // `<target> <action> <value>` of `claude`
+	gh     []string // `<target> <action> <check>` of `gh`
 	// judgeUsage is the --judge-usage values, or those of the `judge-usage`
 	// subcommand, whose name or pid is usageTarget.
 	judgeUsage  []string
@@ -93,6 +94,8 @@ func usage() string {
          sign-in ok|hold-link|hold-code|bad-code|refused-code|fail|no-link
        go run ./testutil/gxfixture claude <pid> restart  (restarts the fixture's server)
        gxfixture judge-usage <scenario|pid> <value>...
+       gxfixture gh <scenario|pid> <action> [check]  (changes the fake GitHub of a pr-flow fixture and polls the PR)
+         fail <check>|pass <check>|merge|close|poll
 flags:
 `)
 	for _, f := range flagDefs {
@@ -133,6 +136,10 @@ func parseArgs(args []string) (opts, error) {
 	if len(args) > 0 && args[0] == "claude" {
 		claude, err := fixturectl.ParseClaudeArgs(args[1:])
 		return opts{claude: claude}, err
+	}
+	if len(args) > 0 && args[0] == "gh" {
+		gh, err := fixturectl.ParseGHArgs(args[1:])
+		return opts{gh: gh}, err
 	}
 	if len(args) > 0 && (args[0] == "add-results" || args[0] == "add-ready-epic") {
 		if len(args) != 3 {

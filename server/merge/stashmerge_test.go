@@ -257,7 +257,7 @@ func TestStashMerge_RefusesAnEpicWithAPullRequestAndTouchesNothing(t *testing.T)
 	}
 }
 
-// Large: an unpaused epic could be stash-merged, which needs a real epic and a real trunk.
+// Large: an epic that merged normally could miss the not-dirty-trunk refusal, which needs a real run to merge it.
 func TestStashMerge_RefusesAnEpicThatIsNotPausedOnADirtyTrunk(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(_ *schedFixture, p *servertest.Turn, _ string) {

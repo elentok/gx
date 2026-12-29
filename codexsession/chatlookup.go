@@ -1,65 +1,38 @@
 package codexsession
 
-import "time"
+// ReadOption changes which rollouts a reader accepts.
+type ReadOption struct{ anyFolder bool }
 
-// A plain chat can be continued from another folder while Codex keeps writing
-// the same rollout, so its readers fall back to the id alone. The Queue's
-// readers must not: there the folder keeps another worktree's rollout out.
+// OrAnyFolder is for a plain chat, which can be continued from another folder
+// while Codex keeps writing the same rollout: the reader takes the rollout
+// launched in the caller's folder when there is one, and otherwise matches the
+// id alone. The Queue's readers must not pass it, because there the folder
+// keeps another worktree's rollout out.
+func OrAnyFolder() ReadOption { return ReadOption{anyFolder: true} }
 
-// anyFolder as a cwd matches a session_meta of any folder.
-const anyFolder = "*"
+// rolloutMatch is what a session_meta line must match.
+type rolloutMatch struct {
+	cwd, sessionID string
+	anyFolder      bool
+}
 
-// chatFolder is cwd when a rollout of sessionID was launched there, else
-// anyFolder.
-func chatFolder(home, cwd, sessionID string) (string, error) {
+// matchFor decides the folder rule once for all rollout files of the id, so a
+// rollout of the caller's folder wins over a later one of another folder.
+func matchFor(home, cwd, sessionID string, opts []ReadOption) (rolloutMatch, error) {
+	want := rolloutMatch{cwd: cwd, sessionID: sessionID}
+	if !orAnyFolder(opts) {
+		return want, nil
+	}
 	ok, err := VerifyIdentityIn(home, cwd, sessionID)
-	if err != nil || ok || cwd == "" {
-		return cwd, err
-	}
-	return anyFolder, nil
+	want.anyFolder = !ok
+	return want, err
 }
 
-// ReadChatStatsIn is ReadStatsIn for a plain chat.
-func ReadChatStatsIn(home, cwd, sessionID string) (Stats, bool, error) {
-	folder, err := chatFolder(home, cwd, sessionID)
-	if err != nil {
-		return Stats{}, false, err
+func orAnyFolder(opts []ReadOption) bool {
+	for _, o := range opts {
+		if o.anyFolder {
+			return true
+		}
 	}
-	return ReadStatsIn(home, folder, sessionID)
-}
-
-// ChatContextTokensIn is LastContextTokensIn for a plain chat.
-func ChatContextTokensIn(home, cwd, sessionID string) (int, bool, error) {
-	folder, err := chatFolder(home, cwd, sessionID)
-	if err != nil {
-		return 0, false, err
-	}
-	return LastContextTokensIn(home, folder, sessionID)
-}
-
-// VerifyChatIdentityIn is VerifyIdentityIn for a plain chat.
-func VerifyChatIdentityIn(home, cwd, sessionID string) (bool, error) {
-	folder, err := chatFolder(home, cwd, sessionID)
-	if err != nil {
-		return false, err
-	}
-	return VerifyIdentityIn(home, folder, sessionID)
-}
-
-// LatestChatUsageIn is LatestUsageIn for a plain chat.
-func LatestChatUsageIn(home, cwd, sessionID string) (UsageSample, bool, error) {
-	folder, err := chatFolder(home, cwd, sessionID)
-	if err != nil {
-		return UsageSample{}, false, err
-	}
-	return LatestUsageIn(home, folder, sessionID)
-}
-
-// LastChatTurnErrorIn is LastTurnErrorIn for a plain chat.
-func LastChatTurnErrorIn(home, cwd, sessionID string, switchedAt time.Time) (TurnErrorReading, bool, error) {
-	folder, err := chatFolder(home, cwd, sessionID)
-	if err != nil {
-		return TurnErrorReading{}, false, err
-	}
-	return LastTurnErrorIn(home, folder, sessionID, switchedAt)
+	return false
 }

@@ -63,7 +63,7 @@ export interface SpendLimit {
 }
 /**
  * ChipDirection is how today so far compares with yesterday. The values match
- * wire.LimitChipDirection.
+ * limitburn.LimitChipDirection.
  */
 export const ChipDirectionUp = "up";
 export const ChipDirectionDown = "down";
@@ -80,14 +80,14 @@ export interface SpendChip {
 }
 /**
  * ForecastStatus says which forecast line a row shows. The values match
- * wire.LimitForecastStatus.
+ * limitburn.LimitForecastStatus.
  */
 export const ForecastStatusNone = "none";
 export const ForecastStatusNeedsData = "needs_data";
 export const ForecastStatusProjected = "projected";
 export type ForecastStatus = typeof ForecastStatusNone | typeof ForecastStatusNeedsData | typeof ForecastStatusProjected;
 /**
- * SpendForecast has the JSON names of wire.LimitForecast. Pace is money per
+ * SpendForecast has the JSON names of limitburn.LimitForecast. Pace is money per
  * day, AtReset a whole percent of the limit, RunsOutAt epoch seconds set only
  * when the forecast passes the limit.
  */

@@ -31,6 +31,33 @@ A chain of follow-on tickets is not a question. Before you create the second fol
 checked none of the states it inherited, run
 `gx tickets mock hand-over <addr> mock-review --note "<text>"`.
 
+## Gate cards
+
+A gate ticket stays paused on purpose, so that the work it blocks (tickets or epics) does not start
+until the Person answers. This rule covers every card of the gate, re-asks included. The card body
+states:
+
+1. What is held and why the gate holds, in terms of what the Person will see.
+2. For each choice, what the Person does next and what happens to the held work. For "no", it also
+   says what has to be fixed, who does it (the Person or the Agent) and what brings the question back.
+3. Every step still left before release, in order, including merge, build, install and restart where
+   they apply. A later card lists the steps left at that time and does not rely on an earlier card.
+
+A gate card carries a `gx-question` block, and each choice consequence (`yes:` and `no:`, or
+`consequence:` per option) names the Person's action.
+
+Example:
+
+> The billing epic is held because the export button downloads an empty file. The Person would ship
+> that to every user. The fix is merged. Steps left before release: build, install, restart gx, then
+> try the export.
+
+```gx-question
+type: yes-no
+yes: "The Person has built, installed, restarted and tried the export. The billing epic starts."
+no: "The Person writes what is still wrong in a note. The Agent fixes it and asks again."
+```
+
 ## The question block
 
 An optional fenced block in the `## Question` text, marked ` ```gx-question `, holds YAML. This is
@@ -38,7 +65,7 @@ the one definition of the format. No block means a free-text question.
 
 ```gx-question
 type: options          # yes-no | options | text
-recommended: b         # optional: an option id, or yes / no
+recommended: b         # optional: an option id, or yes on yes-no
 options:               # options only: 2 to 6 entries
   - id: a
     label: Keep the old route
@@ -69,6 +96,9 @@ links:                 # optional, any type: buttons on the card
   ```
 - `options` takes `id`, `label` and an optional `consequence` per entry. Ids are unique.
 - `recommended` names one value. The UI shows a "Recommended" badge and preselects nothing.
+  On `yes-no`, write `recommended: yes` or leave it out: `recommended: no` is refused. To recommend
+  No, reword the question so Yes is the recommended answer, or use `type: options` with two labelled
+  options and name the recommended option's id.
 - Wrap every `label`, `consequence`, `yes` and `no` value in double quotes. A bare value breaks the
   YAML when it holds `: `, ` #`, a backtick or a leading quote (`label: "Write `done: true`"`).
 - `links` takes a `label` and an `http://` or `https://` `url` per entry. Use it for a resource the

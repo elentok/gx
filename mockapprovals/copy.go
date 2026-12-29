@@ -1,13 +1,14 @@
 package mockapprovals
 
 import (
+	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/mockresults"
 	"github.com/elentok/gx/tickets/mockreview"
@@ -20,9 +21,6 @@ type ReadSource func(addr string) ([]ticketlog.LogEvent, error)
 
 // currentIDs is swapped by tests, which have no git tree to read.
 var currentIDs = mockresults.CurrentIDs
-
-// mockState names one mock state of one mock file.
-type mockState struct{ File, State string }
 
 // Accepted returns the approval lines of body that an event backs: an
 // approval event of its own, or a copy event whose source event exists in the
@@ -60,22 +58,14 @@ func sourceSeq(events []ticketlog.LogEvent, a Approval) int {
 	return 0
 }
 
-// Copy adds a's line to the ticket at ticketPath, backed by a mock.copy event
-// that names the event seq of ticket src. It is the one writer of a copied line.
-func Copy(ticketPath string, a Approval, src string, seq int) error {
-	ev := ticketlog.LogEvent{Type: ticketlog.EventMockCopy, By: ticketlog.SourceGx, Source: ticketlog.SourceGx,
-		Summary: a.Key(), Note: a.Citation, MockValue: a.MockValue, BuiltValue: a.BuiltValue, SourceTicket: src, SourceSeq: seq}
-	return put(ticketPath, a, ev)
-}
-
 // unsettledStates lists the states of body that still need a check: those with
 // a reachable part that is not checked and that are not handed to another ticket.
-func unsettledStates(projectDir, addr, body string, ids mockresults.IDs, approved []Approval, removals Removals) []mockState {
+func unsettledStates(projectDir, addr, body string, ids mockresults.IDs, approved []Approval, removals Removals) []mockmisses.StateKey {
 	handed := mockresults.HandedStates(body)
-	var out []mockState
+	var out []mockmisses.StateKey
 	for _, s := range mockresults.Statuses(projectDir, addr, body, ids) {
-		st := mockState{s.File, s.State}
-		if handed[s.File+"|"+s.State] || s.Unreachable || slices.Contains(out, st) ||
+		st := s.Key()
+		if handed[st] || s.Unreachable || slices.Contains(out, st) ||
 			removals.Part(mockreview.Screen{File: s.File, State: s.State, Width: s.Width}, s.Part) {
 			continue
 		}
@@ -86,64 +76,26 @@ func unsettledStates(projectDir, addr, body string, ids mockresults.IDs, approve
 	return out
 }
 
-// Fork copies the unsettled states of the ticket at origPath into the ticket at
-// childPath: their "## Mock check" lines, their recorded results as they are
-// (tree id and state hash unchanged, so staleness is judged by the binding), and
-// their approval lines, each with a copy event. The original then marks each
-// copied state "handed to <childAddr>", which its finish check counts as settled.
-// worktree is the original's working tree, whose tree id decides what is fresh.
-func Fork(projectDir, worktree, origAddr, origPath, childAddr, childPath string, read ReadSource) error {
-	body, units, events, approved, states, err := unsettledOf(projectDir, worktree, origAddr, origPath, read)
-	if err != nil || len(states) == 0 {
-		return err
-	}
-	return moveStates(body, units, events, approved, states, origAddr, origPath, childAddr, childPath)
-}
-
-// ForkOpenDifferences is Fork for the states with an open difference.
-func ForkOpenDifferences(projectDir, worktree, origAddr, origPath, childAddr, childPath string, read ReadSource) error {
-	body, units, events, approved, _, err := unsettledOf(projectDir, worktree, origAddr, origPath, read)
-	if err != nil {
-		return err
-	}
-	states, err := openStates(origPath, body, units, approved)
-	if err != nil || len(states) == 0 {
-		return err
-	}
-	return moveStates(body, units, events, approved, states, origAddr, origPath, childAddr, childPath)
-}
-
-// OpenDifferenceKeys lists the "<file>|<state>" keys of the states that
-// ForkOpenDifferences would move.
-func OpenDifferenceKeys(projectDir, worktree, addr, path string, read ReadSource) ([]string, error) {
-	body, units, _, approved, _, err := unsettledOf(projectDir, worktree, addr, path, read)
-	if err != nil {
-		return nil, err
-	}
-	states, err := openStates(path, body, units, approved)
-	return stateKeys(states), err
-}
-
 // openStates lists the listed states of body, not handed to another ticket, with
 // a fail result holding a difference that neither an approval of the ticket nor
 // the epic's review data covers. A stale fail counts too: nothing says the
 // difference is gone. path is the ticket's file.
-func openStates(path, body string, units []mockmisses.Unit, approved []Approval) ([]mockState, error) {
+func openStates(path, body string, units []mockmisses.Unit, approved []Approval) ([]mockmisses.StateKey, error) {
 	removals, err := RemovalsFor(path)
 	if err != nil {
 		return nil, err
 	}
 	review := removals.review
 	handed := mockresults.HandedStates(body)
-	var out []mockState
+	var out []mockmisses.StateKey
 	for line := range strings.Lines(schema.Section(body, mockresults.Heading)) {
 		r, ok := mockresults.ParseLine(line)
 		if !ok || r.Verdict != "fail" {
 			continue
 		}
-		st := mockState{r.File, r.State}
-		listed := slices.ContainsFunc(units, func(u mockmisses.Unit) bool { return u.File == r.File && u.State == r.State })
-		if !listed || handed[r.File+"|"+r.State] || slices.Contains(out, st) {
+		st := mockmisses.StateKey{File: r.File, State: r.State}
+		listed := slices.ContainsFunc(units, func(u mockmisses.Unit) bool { return u.Key() == st })
+		if !listed || handed[st] || slices.Contains(out, st) {
 			continue
 		}
 		diffs, err := mockresults.RecordedDifferences(path, r)
@@ -161,36 +113,15 @@ func openStates(path, body string, units []mockmisses.Unit, approved []Approval)
 	return out, nil
 }
 
-func stateKeys(states []mockState) []string {
-	keys := make([]string, len(states))
-	for i, s := range states {
-		keys[i] = s.File + "|" + s.State
-	}
-	return keys
-}
-
-// HandOver is Fork for the one state (file, state) of the ticket at origPath,
-// moved into the ticket at toPath. file is the resolved mock path. The caller
-// has checked that the state is listed and unsettled.
-func HandOver(projectDir, worktree, origAddr, origPath, toAddr, toPath, file, state string, read ReadSource) error {
-	body, units, events, approved, _, err := unsettledOf(projectDir, worktree, origAddr, origPath, read)
-	if err != nil {
-		return err
-	}
-	return moveStates(body, units, events, approved, []mockState{{file, state}}, origAddr, origPath, toAddr, toPath)
-}
-
 // HandToReview leaves every state of states, of the ticket at path, to the mock
 // review: each gets its handed line, and note is kept with the time of the call,
 // quoted so that no line of it reads as a heading of the ticket. states are
 // UnsettledKeys of the ticket.
-func HandToReview(path string, states []string, note string, at time.Time) error {
+func HandToReview(path string, states []mockmisses.StateKey, note string, at time.Time) error {
 	var handed, screens []string
-	for _, key := range states {
-		i := strings.LastIndex(key, "|")
-		file, state := key[:i], key[i+1:]
-		handed = append(handed, fmt.Sprintf("%s%s | %s | %s", mockresults.HandedPrefix, mockresults.ReviewTarget, file, state))
-		screens = append(screens, fmt.Sprintf("- %s | %s", file, state))
+	for _, st := range states {
+		handed = append(handed, fmt.Sprintf("%s%s | %s | %s", mockresults.HandedPrefix, mockresults.ReviewTarget, st.File, st.State))
+		screens = append(screens, fmt.Sprintf("- %s | %s", st.File, st.State))
 	}
 	quoted := "> " + strings.ReplaceAll(strings.TrimSpace(note), "\n", "\n> ")
 	entry := fmt.Sprintf("### %s\n\n%s\n\n%s", at.UTC().Format(time.RFC3339), strings.Join(screens, "\n"), quoted)
@@ -201,69 +132,33 @@ func HandToReview(path string, states []string, note string, at time.Time) error
 	})
 }
 
-func moveStates(body string, units []mockmisses.Unit, events []ticketlog.LogEvent, approved []Approval, states []mockState, origAddr, origPath, childAddr, childPath string) error {
-	var checkLines, resultLines, handedLines []string
-	for _, st := range states {
-		for _, u := range units {
-			if u.File == st.File && u.State == st.State {
-				checkLines = append(checkLines, fmt.Sprintf("- `%s`, %s, %spx, parts: %s", u.File, u.State, u.Width, strings.Join(u.Parts, ", ")))
-			}
-		}
-		for line := range strings.Lines(schema.Section(body, mockresults.Heading)) {
-			if r, ok := mockresults.ParseLine(line); ok && r.File == st.File && r.State == st.State {
-				resultLines = append(resultLines, strings.TrimSpace(line))
-			}
-		}
-		handedLines = append(handedLines, fmt.Sprintf("%s%s | %s | %s", mockresults.HandedPrefix, childAddr, st.File, st.State))
-	}
-	err := schema.UpdateTicketWithBody(childPath, func(_ *schema.Ticket, b *string) {
-		// A per-state line stops the old form from counting, so convert it first.
-		// childPath is <project>/<epic>/issues/<file>.
-		*b = schema.SetSection(*b, mockCheckHeading, perStateForm(filepath.Dir(filepath.Dir(filepath.Dir(childPath))), *b))
-		addLines(b, mockCheckHeading, checkLines)
-		addLines(b, mockresults.Heading, resultLines)
-	})
-	if err != nil {
-		return err
-	}
-	for _, a := range approved {
-		if !slices.Contains(states, mockState{a.Mock, a.State}) {
-			continue
-		}
-		seq := sourceSeq(events, a)
-		if err := Copy(childPath, a, origAddr, seq); err != nil && err != ErrDuplicate {
-			return fmt.Errorf("copy the approval %q: %w", a.Key(), err)
-		}
-	}
-	return schema.UpdateTicketWithBody(origPath, func(_ *schema.Ticket, b *string) {
-		addLines(b, mockresults.Heading, handedLines)
-	})
+// States is one ticket's mock states, read and judged once.
+type States struct {
+	addr, path, body string
+	units            []mockmisses.Unit
+	events           []ticketlog.LogEvent
+	approved         []Approval
+	unsettled        []mockmisses.StateKey
 }
 
-// UnsettledKeys lists the "<file>|<state>" keys of the states of the ticket at
-// path that a fork would copy, with the same rule as Fork.
-func UnsettledKeys(projectDir, worktree, addr, path string, read ReadSource) ([]string, error) {
-	_, _, _, _, states, err := unsettledOf(projectDir, worktree, addr, path, read)
-	return stateKeys(states), err
-}
-
-// unsettledOf reads the ticket at path and returns its body, listed units, log,
-// accepted approvals and unsettled states. No units, or a project without the
-// fixture, gives no states.
-func unsettledOf(projectDir, worktree, addr, path string, read ReadSource) (body string, units []mockmisses.Unit, events []ticketlog.LogEvent, approved []Approval, states []mockState, err error) {
+// Read reads the ticket at path: its body, listed units, log, accepted
+// approvals and unsettled states. No units, or a project without the fixture,
+// gives no states. worktree is its working tree, whose tree id decides what is
+// fresh.
+func Read(projectDir, worktree, addr, path string, read ReadSource) (s *States, err error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return
 	}
-	body = string(raw)
-	units = mockmisses.Units(projectDir, body)
-	if len(units) == 0 {
+	s = &States{addr: addr, path: path, body: string(raw)}
+	s.units = mockmisses.Units(projectDir, s.body)
+	if len(s.units) == 0 {
 		return
 	}
 	if exempt, nerr := mockresults.NoFixture(projectDir); nerr == nil && exempt {
 		return
 	}
-	if events, err = ticketlog.ReadLog(path); err != nil {
+	if s.events, err = ticketlog.ReadLog(path); err != nil {
 		return
 	}
 	var ids mockresults.IDs
@@ -273,13 +168,138 @@ func unsettledOf(projectDir, worktree, addr, path string, read ReadSource) (body
 			return
 		}
 	}
-	approved = Accepted(body, events, read)
+	s.approved = Accepted(s.body, s.events, read)
 	removals, err := RemovalsFor(path)
 	if err != nil {
 		return
 	}
-	states = unsettledStates(projectDir, addr, body, ids, approved, removals)
+	s.unsettled = unsettledStates(projectDir, addr, s.body, ids, s.approved, removals)
 	return
+}
+
+// Unsettled lists the states a fork would copy.
+func (s *States) Unsettled() []mockmisses.StateKey { return s.unsettled }
+
+// Fork plans the move of the unsettled states.
+func (s *States) Fork() Plan { return s.plan(s.unsettled) }
+
+// ForkOpenDifferences is Fork for the states with an open difference.
+func (s *States) ForkOpenDifferences() (Plan, error) {
+	states, err := openStates(s.path, s.body, s.units, s.approved)
+	return s.plan(states), err
+}
+
+// HandOver plans the move of the one state (file, state). file is the resolved
+// mock path. The caller has checked that the state is listed and unsettled.
+func (s *States) HandOver(file, state string) Plan {
+	return s.plan([]mockmisses.StateKey{{File: file, State: state}})
+}
+
+// Plan is what a move writes, built before any write.
+type Plan struct {
+	origAddr, origPath      string
+	states                  []mockmisses.StateKey
+	checkLines, resultLines []string
+	approvals               []plannedCopy
+}
+
+// plannedCopy is an approval line and the copy event that backs it.
+type plannedCopy struct {
+	approval Approval
+	event    ticketlog.LogEvent
+}
+
+// Keys lists the states the plan moves.
+func (p Plan) Keys() []mockmisses.StateKey { return p.states }
+
+func (s *States) plan(states []mockmisses.StateKey) Plan {
+	p := Plan{origAddr: s.addr, origPath: s.path, states: states}
+	for _, st := range states {
+		for _, u := range s.units {
+			if u.Key() == st {
+				p.checkLines = append(p.checkLines, fmt.Sprintf("- `%s`, %s, %spx, parts: %s", u.File, u.State, u.Width, strings.Join(u.Parts, ", ")))
+			}
+		}
+		for line := range strings.Lines(schema.Section(s.body, mockresults.Heading)) {
+			if r, ok := mockresults.ParseLine(line); ok && r.File == st.File && r.State == st.State {
+				p.resultLines = append(p.resultLines, strings.TrimSpace(line))
+			}
+		}
+	}
+	for _, a := range s.approved {
+		if slices.Contains(states, mockmisses.StateKey{File: a.Mock, State: a.State}) {
+			p.approvals = append(p.approvals, plannedCopy{a, ticketlog.LogEvent{Type: ticketlog.EventMockCopy, By: ticketlog.SourceGx,
+				Source: ticketlog.SourceGx, Summary: a.Key(), Note: a.Citation, MockValue: a.MockValue, BuiltValue: a.BuiltValue,
+				SourceTicket: s.addr, SourceSeq: sourceSeq(s.events, a)}})
+		}
+	}
+	return p
+}
+
+// Section is a section of the child that a move writes besides its own.
+type Section struct{ Heading, Content string }
+
+// Move copies the planned states into the ticket at childPath: their "## Mock
+// check" lines, their recorded results as they are (tree id and state hash
+// unchanged, so staleness is judged by the binding), and their approval lines,
+// each with a copy event. It is the one writer of a copied line. The original
+// then marks each state "handed to <childAddr>", which its finish check counts
+// as settled. extra sections are set on the child in the same write.
+//
+// The events go first, since an event with no line backs nothing. A failed
+// write of the original puts the child back.
+func (p Plan) Move(childAddr, childPath string, extra ...Section) error {
+	if len(p.states) == 0 {
+		return nil
+	}
+	for _, c := range p.approvals {
+		if err := appendEvent(childPath, c.event); err != nil {
+			return fmt.Errorf("copy the approval %q: %w", c.approval.Key(), err)
+		}
+	}
+	var before string
+	err := schema.UpdateTicketWithBody(childPath, func(_ *schema.Ticket, b *string) {
+		before = *b
+		// A per-state line stops the old form from counting, so convert it first.
+		*b = schema.SetSection(*b, mockCheckHeading, perStateForm(tickets.ProjectDirOf(childPath), *b))
+		addLines(b, mockCheckHeading, p.checkLines)
+		addLines(b, mockresults.Heading, p.resultLines)
+		for _, c := range p.approvals {
+			if _, dup := find(schema.Section(*b, Heading), c.approval); !dup {
+				addLines(b, Heading, []string{c.approval.Line()})
+			}
+		}
+		for _, s := range extra {
+			*b = schema.SetSection(*b, s.Heading, s.Content)
+		}
+	})
+	if err != nil {
+		return err
+	}
+	var handed []string
+	for _, st := range p.states {
+		handed = append(handed, fmt.Sprintf("%s%s | %s | %s", mockresults.HandedPrefix, childAddr, st.File, st.State))
+	}
+	err = schema.UpdateTicketWithBody(p.origPath, func(_ *schema.Ticket, b *string) {
+		addLines(b, mockresults.Heading, handed)
+	})
+	if err == nil {
+		return nil
+	}
+	undoErr := schema.UpdateTicketWithBody(childPath, func(_ *schema.Ticket, b *string) {
+		headings := []string{mockCheckHeading, mockresults.Heading, Heading}
+		for _, s := range extra {
+			headings = append(headings, s.Heading)
+		}
+		for _, heading := range headings {
+			if schema.HasSection(before, heading) {
+				*b = schema.SetSection(*b, heading, schema.Section(before, heading))
+			} else {
+				*b = schema.RemoveSection(*b, heading)
+			}
+		}
+	})
+	return errors.Join(err, undoErr)
 }
 
 // addLines appends the lines of lines that the section does not hold yet.

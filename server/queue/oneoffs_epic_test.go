@@ -54,7 +54,7 @@ func startsWithLive(t *testing.T, h *servertest.Harness, root, first string, liv
 // The one-offs epic runs up to max-one-off-agents at once, whatever the
 // per-root cap says; a ticket's agent field (known, unknown) does not matter
 // to the cap.
-// Large: the one-off epic could use the wrong cap, which needs the live runner.
+// Large: the runner could cap one-offs by the per-root limit; only a live scheduler choosing whether to start shows it.
 func TestRunner_OneOffsEpicUsesTheOneOffCapNotThePerRootCap(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -78,7 +78,7 @@ func TestRunner_OneOffsEpicUsesTheOneOffCapNotThePerRootCap(t *testing.T) {
 
 // A project's own execution-queue block replaces the global per-root and one-off
 // caps for that project's roots.
-// Large: a project override could be ignored, which needs the live runner.
+// Large: the runner could ignore a project's cap override; a config merge test cannot see which cap the scheduler reads.
 func TestRunner_ProjectOverridesThePerEpicAndOneOffCaps(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -157,7 +157,7 @@ func TestRunner_OneOffWithoutAKnownAgentUsesTheQueueItemAgent(t *testing.T) {
 
 // An old single-ticket epic keeps the per-root cap; the one-off cap is for the
 // one-offs epic only.
-// Large: an old epic could use the wrong cap, which needs the live runner.
+// Large: an old one-off epic could get the one-off cap and start a second agent; only a live scheduler shows it.
 func TestRunner_OldOneOffEpicKeepsThePerRootCap(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)

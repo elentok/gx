@@ -42,7 +42,7 @@ type SpendLimit struct {
 }
 
 // ChipDirection is how today so far compares with yesterday. The values match
-// wire.LimitChipDirection.
+// limitburn.LimitChipDirection.
 type ChipDirection string
 
 const (
@@ -60,7 +60,7 @@ type SpendChip struct {
 }
 
 // ForecastStatus says which forecast line a row shows. The values match
-// wire.LimitForecastStatus.
+// limitburn.LimitForecastStatus.
 type ForecastStatus string
 
 const (
@@ -69,7 +69,7 @@ const (
 	ForecastStatusProjected ForecastStatus = "projected"
 )
 
-// SpendForecast has the JSON names of wire.LimitForecast. Pace is money per
+// SpendForecast has the JSON names of limitburn.LimitForecast. Pace is money per
 // day, AtReset a whole percent of the limit, RunsOutAt epoch seconds set only
 // when the forecast passes the limit.
 type SpendForecast struct {

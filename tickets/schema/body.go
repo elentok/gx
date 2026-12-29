@@ -94,6 +94,16 @@ func joinBodySections(preamble string, sections []bodySection) string {
 	return strings.Join(parts, "\n")
 }
 
+// RemoveSection drops body's "## heading" section (heading given without the
+// "## "), heading and content.
+func RemoveSection(body, heading string) string {
+	preamble, sections := splitBodySections(body)
+	sections = slices.DeleteFunc(sections, func(s bodySection) bool {
+		return strings.TrimSpace(strings.TrimPrefix(s.heading, "## ")) == heading
+	})
+	return joinBodySections(preamble, sections)
+}
+
 // DemoteSection moves body's heading section (if any) into a dated
 // sub-entry appended under "## Comments" — creating that heading if it
 // doesn't exist yet — and removes heading itself. Replacing rather than

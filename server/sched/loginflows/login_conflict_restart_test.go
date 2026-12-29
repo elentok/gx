@@ -16,7 +16,8 @@ import (
 	"github.com/elentok/gx/testutil/claudefake"
 )
 
-// Large: a restart reclaiming a held resolver, live or dead, with an orphaned merge lock, needs a real restart.
+// Large: a restart or crash could abort a held resolver's cherry-pick or start a second agent; only a real
+// restart reclaims it past an orphaned merge lock.
 func TestClaudeLoginRestartKeepsAHeldMergeConflictAgent(t *testing.T) {
 	t.Parallel()
 	for _, runner := range resumingRunners {

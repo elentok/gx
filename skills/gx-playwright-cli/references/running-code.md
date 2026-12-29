@@ -15,7 +15,7 @@ playwright-cli run-code "async page => {
 You can also load the function from a file:
 
 ```bash
-playwright-cli run-code --filename=./my-script.js
+playwright-cli --raw run-code --filename=./my-script.js
 ```
 
 The code must be a single function expression, it is wrapped in `(...)` and evaluated.

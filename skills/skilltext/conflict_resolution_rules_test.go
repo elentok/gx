@@ -12,6 +12,8 @@ func TestResolvingMergeConflictsVerifiesKeptSide(t *testing.T) {
 		"*.e2e.ts",
 		"before `git cherry-pick --continue`",
 		"gx brief conflicts --check",
+		"Only when it reports none",
+		"stage the file again",
 	)
 }
 
@@ -25,5 +27,6 @@ func TestMergeDelegatesConflictsAndFixesToSubagents(t *testing.T) {
 		"`git rebase --onto <target> <point>`",
 		"`starting_point`",
 		"`Starting point:`",
+		"Run `gx brief conflicts --check` before staging",
 	)
 }

@@ -95,11 +95,20 @@ func personTexts(find func() (path string, ok bool, err error)) func() ([]string
 		var out []string
 		for _, m := range msgs {
 			if m.Role == transcript.ChatRolePerson {
-				out = append(out, m.Text)
+				out = append(out, recordText(m))
 			}
 		}
 		return out, nil
 	}
+}
+
+// recordText is m's text as the proof reads it: the chat reader strips the
+// pasted-content wrapper, and ErrPastedLaunch depends on it.
+func recordText(m transcript.ChatMessage) string {
+	if !m.Pasted {
+		return m.Text
+	}
+	return pastedMarker + ">\n" + m.Text + "\n</pasted_content>"
 }
 
 // recordAfter is the first record of texts past the first before ones.
@@ -131,7 +140,7 @@ func firstPerson(path string) (string, bool, error) {
 	}
 	for _, m := range msgs {
 		if m.Role == transcript.ChatRolePerson {
-			return m.Text, true, nil
+			return recordText(m), true, nil
 		}
 	}
 	return "", false, nil

@@ -17,7 +17,8 @@ type TicketBranch struct {
 	// Parent is the ID of the ticket this one is cut from; empty for the
 	// feature branch.
 	Parent string
-	// Waiting is a finished ticket that waits to merge: it never moves.
+	// Waiting is a terminal ticket (done and waiting to merge, or cancelled):
+	// it never moves.
 	Waiting bool
 }
 

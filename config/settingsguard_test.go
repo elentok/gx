@@ -385,7 +385,9 @@ func TestSettingsGuard_RuleDocumented(t *testing.T) {
 	if i := strings.Index(section, "\n## "); i >= 0 {
 		section = section[:i]
 	}
-	for _, want := range []string{"config/registry", "-update", "TestSettingsGuard"} {
+	for _, want := range []string{"config/registry", "-update", "TestSettingsGuard",
+		"config/rawconfig.go", "config/config.go", "config/registry/labels.go", "config/registry/registry_test.go",
+		"server/settings/reload.go", "server/settings/settings.go", "config/registry/live_keys_test.go"} {
 		if !strings.Contains(section, want) {
 			t.Errorf("section lacks %q", want)
 		}

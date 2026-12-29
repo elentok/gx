@@ -16,7 +16,6 @@ import (
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/ticketwrite"
-	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 )
 
@@ -44,7 +43,7 @@ type Merger struct {
 
 	savedLoginHold func(tickets.Address) bool
 
-	rebase rebaseState
+	recoverRebase func(projectDir, epicPath string) (bool, error)
 
 	mergeTargets mergeTargetCache
 	projectRepos projectRepoCache
@@ -58,10 +57,7 @@ func NewMerger(d Deps, rec *Reconciler, landing *Landing) *Merger {
 		oneOffs: d.OneOffs, events: d.Events, writer: d.Writer, chat: d.Chat, registry: d.Registry,
 		guards: d.Guards, settings: d.Settings, rec: rec, landing: landing, harness: d.Harness,
 		mergeInto: history.MergeBranchInto, savedLoginHold: d.SavedLoginHold,
-		rebase: rebaseState{
-			hooks:   RebaseHooks{StopRun: d.StopForRebase},
-			changed: func(root queue.RootRef) { d.Events.Publish(wire.EventQueueChanged, root.String()) },
-		},
+		recoverRebase: d.RecoverRebase,
 	}
 }
 
@@ -102,7 +98,7 @@ func (s *Merger) Delivery(project string) string {
 // non-root ticket's base: never moves where the epic starts or merges.
 func (s *Merger) EpicRefs(project string, epics []tickets.Epic, epic, repo string) (root tickets.Ticket, base, target string, err error) {
 	if i := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == epic }); i >= 0 && len(epics[i].Tickets) > 0 {
-		root = lowestTicket(epics[i])
+		root = LowestTicket(epics[i])
 	}
 	base, target, err = s.host.RootRefs(project, epics, epic, root, repo)
 	return root, base, target, err

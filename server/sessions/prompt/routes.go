@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/sessions/sessionroute"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -94,7 +95,9 @@ func Routes(get func() *Prompt) []wire.Route {
 		{
 			Pattern: "POST /v1/sessions/rename",
 			Web:     wire.WebWrite,
-			Handler: func(w http.ResponseWriter, r *http.Request) { namer{get()}.renameHandler(w, r) },
+			Handler: sessionroute.Decode(func(r wire.SessionRenameRequest) (wire.SessionResult, error) {
+				return namer{get()}.renameSession(r)
+			}),
 		},
 		{
 			Pattern: "POST /v1/sessions/next-prompt",

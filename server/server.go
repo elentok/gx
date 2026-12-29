@@ -58,7 +58,6 @@ import (
 	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/lifecycle"
 	"github.com/elentok/gx/server/limits"
-	"github.com/elentok/gx/server/merge"
 	"github.com/elentok/gx/server/mockreview"
 	"github.com/elentok/gx/server/mockreview/mockreviewwire"
 	"github.com/elentok/gx/server/notifyadapters"
@@ -175,12 +174,7 @@ type Server struct {
 	ops            *ticketops.Ops
 	pauseHold      ticketwrite.RecoveryHold
 	recovery       *srvrecovery.Recovery
-	// rec repairs merge state at startup and on each rescan.
-	rec *merge.Reconciler
-	// landing lands over a dirty trunk and handles trunk conflicts.
-	landing *merge.Landing
-	// merger merges epics and recovers merges a crash cut short.
-	merger    *merge.Merger
+	mergeParts
 	scheduler *sched.Scheduler
 
 	chat     *notify.ServerChat // never nil; sends nothing when no destination is configured
@@ -192,6 +186,7 @@ type Server struct {
 	// prReasons and prMergedHook belong to the PR open step; see propen.go.
 	prReasons    prflow.Reasons
 	prMergedHook func(queue.RootRef, pr.HeadPR)
+	prPushes     pushStop
 	reclaimer    *sched.Reclaimer
 	launcher     *sched.Launcher
 	guards       *runs.Guards
@@ -409,6 +404,7 @@ func New(cfg Config) (*Server, error) {
 
 		chat:     notify.NewServerChat(cfg.Chat),
 		registry: registry,
+		prPushes: newPushStop(),
 
 		queue: q,
 		afk:   afk,
@@ -505,7 +501,7 @@ func New(cfg Config) (*Server, error) {
 	s.claudeLogin = newClaudeLogin(cfg, events, s.guards, log, func() bool { return claudeTicketsWaiting(s.explain, s.registry) }, loginNotifier{s}, s.rest)
 	s.recovery = newRecovery(s)
 	// Built once the fields they copy are set; they and rec reach each other through s.
-	s.rec, s.landing, s.merger = merge.New(s.mergeDeps())
+	buildMerge(s)
 	s.settings.Init(settings.Options{
 		ConfigPath: cfg.ConfigPath,
 		Startup: settings.Startup{
@@ -573,11 +569,12 @@ func New(cfg Config) (*Server, error) {
 		SpendDays: s.budget.DaysCopy, SpendNow: cfg.SpendNow,
 		Env: cfg.Env, LookPath: cfg.LookPath,
 	})
+	envDirs := config.DirsFrom(cfg.Env)
 	s.stats = stats.New(stats.Deps{
 		TicketStore: cfg.TicketStore, ConversationsDir: cfg.ConversationsDir,
 		Tokens: s.tokens, Burns: s.limits, MapEpics: tokenHost{s}, WebPerf: s.webPerf,
 		Rest: s.rest.Records(), Pins: s.statsPins, Readings: s.limits, StateDir: cfg.StateDir,
-		Home: config.DirsFrom(cfg.Env).Getenv("HOME"), CodexDir: config.DirsFrom(cfg.Env).CodexHome(),
+		Home: envDirs.Getenv("HOME"), CodexDir: envDirs.CodexHome(),
 	})
 	s.tips = tips.New(tips.Deps{
 		Projects: func() []string {
@@ -789,6 +786,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	// Shutdown waits for the requests in flight, so first end the target checks
 	// they may be waiting on and release the held questions.
 	shutdown := func() error {
+		s.prPushes.stop()
 		s.devBuild.StopChecks()
 		s.sessions.StopHolding()
 		return s.http.Shutdown(context.Background())

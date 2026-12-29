@@ -112,7 +112,11 @@ export interface Line {
  * A window that is not open has no bars and no limit line.
  */
 export interface Window {
+  /**
+   * Harness is the display name. HarnessKey is what Line.Harness carries.
+   */
   harness: string;
+  harness_key: string;
   limit_id: string;
   start: any /* time.Time */;
   end: any /* time.Time */;

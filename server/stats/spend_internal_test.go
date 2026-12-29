@@ -86,6 +86,10 @@ func (f fakeReadings) PastSpendBounds(id string, firstSpend, _ time.Time) []limi
 	return out
 }
 
+// spendRigNow is the rig's instant, away from midnight and DST changes: the fake
+// past windows depend on where it falls in the first spend day.
+var spendRigNow = time.Date(2026, 6, 10, 12, 0, 0, 0, time.Local)
+
 // spendRig has records inside the 5-hour window, one only inside the weekly
 // window, and one without a time.
 func spendRig(t *testing.T) *Stats {
@@ -95,7 +99,7 @@ func spendRig(t *testing.T) *Stats {
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now()
+	now := spendRigNow
 	add := func(id, harness, group string, ago time.Duration, dollars float64) {
 		t.Helper()
 		r := spendstore.Record{ID: id, Harness: harness, Day: now.Format(time.DateOnly), Group: group, Dollars: dollars}
@@ -172,6 +176,9 @@ func TestSpendRead_BoundsBarsAndTotals(t *testing.T) {
 		t.Fatalf("windows = %d, want 3", len(out.Windows))
 	}
 	five, closed, weekly := out.Windows[0], out.Windows[1], out.Windows[2]
+	if got := five.HarnessKey + " " + closed.HarnessKey + " " + weekly.HarnessKey; got != "claude claude codex" {
+		t.Errorf("harness keys = %q, want claude claude codex", got)
+	}
 	if got := five.End.Sub(five.Start); got != 5*time.Hour || five.BarMinutes != 15 {
 		t.Errorf("5-hour window spans %v with %d-minute bars, want 5h and 15", got, five.BarMinutes)
 	}
@@ -248,7 +255,7 @@ func TestSpendRead_GroupFilterChangesBarsOnly(t *testing.T) {
 
 func TestSpendRead_CoverageShowsPartialAndUnavailableDays(t *testing.T) {
 	out := getSpend(t, spendRig(t), "")
-	today := time.Now().Format(time.DateOnly)
+	today := spendRigNow.Format(time.DateOnly)
 	var got statsspend.DayCoverage
 	for _, c := range out.Coverage {
 		if c.Day == today {
@@ -339,7 +346,7 @@ func TestSpendRead_StepBackToTheFirstSpendDay(t *testing.T) {
 	if !w.NoReading || w.ShowDollars || w.Dollars != 0 || len(w.Segments) != 0 || len(w.Bars) < 20 || w.NextStart == 0 {
 		t.Errorf("first window: no_reading %v, dollars %v, segments %d, bars %d, next_start %d", w.NoReading, w.Dollars, len(w.Segments), len(w.Bars), w.NextStart)
 	}
-	y, m, d := time.Now().Add(-4 * time.Hour).Date() // the day of record c5
+	y, m, d := spendRigNow.Add(-4 * time.Hour).Date() // the day of record c5
 	if first := time.Date(y, m, d, 0, 0, 0, 0, time.Local); !w.End.After(first) {
 		t.Errorf("first window ends %v, before the first spend day", w.End)
 	}

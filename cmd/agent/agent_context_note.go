@@ -128,7 +128,7 @@ func unsettledMockLine(d Deps, cwd string) string {
 	}
 	// ticket.Path is <epic>/issues/<file>. An unread source removes nothing.
 	epicDir := filepath.Dir(filepath.Dir(ticket.Path))
-	removals, _ := mockapprovals.LoadRemovals(epicDir, tickets.LoadEpicAt(epicDir).Tickets)
+	removals, _ := mockapprovals.LoadEpicRemovals(epicDir)
 	n := mockresults.UnsettledCount(root, addr, ticket.Body, repo.Root,
 		mockapprovals.AcceptedApprover(ticket.Path, ticketref.LogReader(d.Dirs(), cwd)), removals.Part)
 	if n == 0 {

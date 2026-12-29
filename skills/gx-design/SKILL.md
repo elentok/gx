@@ -33,7 +33,7 @@ state machine. The map's `design_step` field is what Progress shows. This skill 
   and for the move back to `review` for the second review (step 6a), never for any other move.
 
 Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >`, `cat >>` or a heredoc. Write the file first, then use it (for section text, write a file and pipe it with `gx tickets section ... -`). Run one command per call, because a blocked call runs nothing.
-Give this rule to every subagent you dispatch, except the claim checker, whose prompt is fixed.
+Give this rule to every subagent you dispatch. The claim checker's prompt is fixed: it gets the pasted shell block ([claims.md](claims.md)), not this rule's text.
 
 ## Prefer the correct fix
 
@@ -83,7 +83,7 @@ The turn that hands over a grilling ticket's checklist also ends with a card, as
 
 Check the mock's state list twice:
 
-- **Before approval.** List the states from the current app and the decisions so far, before the person approves the look. Ask about a mock only after its states cover that list.
+- **Before approval.** List the states and controls from the current app and the decisions so far, before the person approves the look. Ask about a mock only after it covers that list and passes [named states and controls](../gx-prototype/UI.md#named-states-and-controls).
 - **After the spec.** Compare the finished spec with the mock, as [gx-to-spec](../gx-to-spec/SKILL.md) says at its Mock states list.
 
 At ticket creation (step 7), before any ticket exists, bring the prototype branch up to date with main and save the mock again ([UI.md](../gx-prototype/UI.md#from-a-route)) to a new file beside the old one. The old file is kept. Compare the two:

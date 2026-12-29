@@ -1,11 +1,13 @@
 package launchtest_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
@@ -102,20 +104,24 @@ func waitClaimReopened(t *testing.T, ticketPath string) {
 func assertEmptyClaimReopened(t *testing.T, repo, wtPath, ticketPath string) {
 	t.Helper()
 	waitClaimReopened(t, ticketPath)
-	// The owed relaunch claims the ticket again and recreates the same worktree
-	// and branch, so once it has started the removal can't be observed.
-	projectDir := filepath.Dir(filepath.Dir(filepath.Dir(ticketPath)))
-	relaunched := func() bool {
-		logged, _, _ := runlog.ReadEvents(projectDir, "epic-a")
-		reopened := slices.IndexFunc(logged, func(ev runlog.Event) bool { return ev.Type == string(events.ClaimReopened) })
-		return reopened >= 0 && slices.ContainsFunc(logged[reopened:], func(ev runlog.Event) bool {
-			return ev.Type == string(events.IterationStarted)
-		})
+	// The owed relaunch may claim the ticket again and recreate both. It writes the
+	// claim first, so the status is read after the two looks: a leftover on a
+	// ticket that is still open is the reclaim's own.
+	_, statErr := os.Stat(wtPath)
+	_, branchErr := git.RevParse(repo, "ralph-loop/epic-a-item-01")
+	var tk schema.Ticket
+	servertest.WaitState(t, 5*time.Second, "the ticket to parse", func() (bool, string) {
+		var err error
+		tk, err = schema.ParseTicket(ticketPath)
+		return err == nil, fmt.Sprint(err)
+	})
+	if tk.Status != schema.StatusOpen {
+		return
 	}
-	if _, err := os.Stat(wtPath); !os.IsNotExist(err) && !relaunched() {
-		t.Errorf("worktree still there: %v", err)
+	if !os.IsNotExist(statErr) {
+		t.Errorf("worktree still there: %v", statErr)
 	}
-	if _, err := git.RevParse(repo, "ralph-loop/epic-a-item-01"); err == nil && !relaunched() {
+	if branchErr == nil {
 		t.Error("iteration branch still there")
 	}
 }

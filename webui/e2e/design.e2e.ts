@@ -11,7 +11,15 @@ import {
   test,
   type Fixture,
 } from "./fixture"
-import { turnOnComposer, WORKING_CARD } from "./agentsKit"
+import {
+  closeComposerMenu,
+  composerMenuButton,
+  expectAuto,
+  openComposerMenu,
+  setAuto,
+  turnOnComposer,
+  WORKING_CARD,
+} from "./agentsKit"
 import { startDesign } from "./draftKit"
 import { expectOption, HUH_MESSAGE } from "./question"
 
@@ -133,34 +141,6 @@ test.describe("5. Start a design session and answer a round", () => {
   })
 })
 
-// The switches sit in the composer menu as checkbox items; the state is their checked state.
-const composerMenu = (page: Page) => page.getByRole("button", nav("Composer menu"))
-const autoSwitch = (page: Page, label: string, state: "on" | "off") =>
-  page
-    .getByRole("menu")
-    .getByRole("menuitemcheckbox", { name: new RegExp(`^${label}`), checked: state === "on" })
-const closeMenu = (page: Page) =>
-  expect(async () => {
-    await page.keyboard.press("Escape")
-    await expect(page.getByRole("menu")).toHaveCount(0, { timeout: 1_000 })
-  }).toPass({ timeout: 10_000 })
-/** Opens the menu, reads whether Auto-advance is in `state`, and closes the menu. */
-const autoIs = async (page: Page, state: "on" | "off") => {
-  await composerMenu(page).click()
-  const menu = page.getByRole("menu")
-  await expect(menu).toBeVisible()
-  const yes = await autoSwitch(page, "Auto-advance", state).isVisible()
-  await closeMenu(page)
-  return yes
-}
-const expectAuto = (page: Page, state: "on" | "off") =>
-  expect.poll(() => autoIs(page, state)).toBe(true)
-const flipAuto = async (page: Page, from: "on" | "off") => {
-  await composerMenu(page).click()
-  await autoSwitch(page, "Auto-advance", from).click()
-  await closeMenu(page)
-}
-
 test.describe("14. Working row", () => {
   test("shows the step and ticket, then follows the step report", async ({ page, start }) => {
     const fixture = await start("design-working")
@@ -197,7 +177,7 @@ test.describe("14. Working row", () => {
     await page.evaluate((sid) => (location.hash = `#/agents/${sid}`), id)
     await expect(page.getByRole("link", nav("Open design page →"))).toBeVisible()
     await expect(header.filter({ hasText: /^Working/ })).toBeVisible()
-    // gx drives this session, so there is no Stop pill until the composer is turned on.
+    // gx drives this session, so the Stop pill is disabled until the composer is turned on.
     await turnOnComposer(page)
     await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeEnabled()
     await escOpensAndCloses()
@@ -232,12 +212,12 @@ test.describe("12. The auto-advance switch", () => {
     const fixture = await start("design", { autoAdvanceDelay: "3s" })
     await openDesign(page)
     await page.getByRole("button", nav("Start design session")).click()
-    await expectAuto(page, "on")
+    await expectAuto(page, "Auto-advance", "on")
 
     // The first press can land before the session settles, so press again until it holds.
     await expect(async () => {
-      if (await autoIs(page, "on")) await flipAuto(page, "on")
-      await expect.poll(() => autoIs(page, "off"), { timeout: 2000 }).toBe(true)
+      await setAuto(page, "Auto-advance", "off")
+      await expectAuto(page, "Auto-advance", "off", { timeout: 2000 })
     }).toPass()
 
     const questions = page.getByRole("group", nav("Questions"))
@@ -249,8 +229,8 @@ test.describe("12. The auto-advance switch", () => {
 
     // Under load the run-end update can land after the first press ("the session changed"), so press again.
     await expect(async () => {
-      if (await autoIs(page, "off")) await flipAuto(page, "off")
-      await expect.poll(() => autoIs(page, "on"), { timeout: 2000 }).toBe(true)
+      await setAuto(page, "Auto-advance", "on")
+      await expectAuto(page, "Auto-advance", "on", { timeout: 2000 })
     }).toPass()
     await expect(page.getByText(/Continuing in \ds/)).toBeVisible()
     await expect(page.getByRole("button", nav("Cancel"))).toBeVisible()
@@ -264,24 +244,22 @@ test.describe("12. The auto-advance switch", () => {
     await expect(ring(page)).toBeVisible()
 
     // Auto-queue: the row is enabled and off; on, the Branch step starts "Queuing <epic> in Ns" and the epic is queued at its end.
-    const queue = (on: "on" | "off") => autoSwitch(page, "Auto-queue", on)
-    await composerMenu(page).click()
-    await expect(queue("off")).toBeEnabled()
+    const menu = await openComposerMenu(page)
+    const queueOff = menu.getByRole("menuitemcheckbox", { name: /^Auto-queue/, checked: false })
+    await expect(queueOff).toBeEnabled()
     // The triangle points at the button: its centre lies inside the button's span.
     // The working card has its own arrow, so read the menu's. Zag places it a frame after the menu opens.
     await expect(async () => {
-      const button = await composerMenu(page).boundingBox()
-      const tip = await page.getByRole("menu").locator("[data-part=arrow]").boundingBox()
+      const button = await composerMenuButton(page).boundingBox()
+      const tip = await menu.locator("[data-part=arrow]").boundingBox()
       expect(button && tip).toBeTruthy()
       const tipMid = tip!.x + tip!.width / 2
       expect(tipMid).toBeGreaterThanOrEqual(button!.x)
       expect(tipMid).toBeLessThanOrEqual(button!.x + button!.width)
     }).toPass({ timeout: 5_000 })
-    await queue("off").click()
-    await closeMenu(page)
-    await composerMenu(page).click()
-    await expect(queue("on")).toBeVisible()
-    await closeMenu(page)
+    await queueOff.click()
+    await closeComposerMenu(page)
+    await expectAuto(page, "Auto-queue", "on")
 
     await fixture.cli("tickets", "set", "demo:design-epic", "--design-step", "branch")
     await expect(page.getByText(/Queuing design-epic in \ds/)).toBeVisible()

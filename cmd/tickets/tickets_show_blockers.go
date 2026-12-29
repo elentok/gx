@@ -32,7 +32,8 @@ func printBlockers(dirs config.Dirs, cwd string, a tickets.Address, t tickets.Ti
 	}
 	kind := schema.TicketType(t.Type)
 	short := kind == schema.TypeVerify || kind == schema.TypeCodeReview || kind == schema.TypeMockReview || len(t.BlockedBy) > maxFullBlockers
-	var resolved []tickets.Address
+	collect := kind == schema.TypeVerify && schema.IsCollectBody(t.Body)
+	var resolved, parts []tickets.Address
 	for _, ref := range t.BlockedBy {
 		blockerAddr, blocker, err := findBlocker(dirs, cwd, a, ref)
 		if err != nil {
@@ -45,6 +46,9 @@ func printBlockers(dirs config.Dirs, cwd string, a tickets.Address, t tickets.Ti
 			return err
 		}
 		resolved = append(resolved, blockerAddr)
+		if schema.TicketType(blocker.Type) == schema.TypeVerify {
+			parts = append(parts, blockerAddr)
+		}
 		if short {
 			continue
 		}
@@ -61,23 +65,62 @@ func printBlockers(dirs config.Dirs, cwd string, a tickets.Address, t tickets.Ti
 			}
 		}
 	}
-	if short {
-		return printSectionHint(resolved, w)
+	switch {
+	case !short || len(resolved) == 0:
+		return nil
+	case collect:
+		return printCollectHint(a, parts, w)
 	}
-	return nil
+	return printSectionHint(resolved, w)
 }
 
 var blockerHeadings = []string{schema.SpecDeviationsHeading, schema.IterationSummaryHeading}
 
+const hintLead = "\nBlocker sections are left out. To read them:\n"
+
 // printSectionHint prints, per epic of the resolved blockers, the commands that
 // print the sections the short block left out.
 func printSectionHint(resolved []tickets.Address, w io.Writer) error {
-	if len(resolved) == 0 {
-		return nil
+	if _, err := io.WriteString(w, hintLead); err != nil {
+		return err
 	}
+	for _, e := range epicFilters(resolved) {
+		for _, heading := range blockerHeadings {
+			if err := printHintCommand(w, e.epic, heading, e.tickets); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// printCollectHint prints what a collect ticket reads: the Results of its verify
+// parts, then every deviation of its own epic.
+func printCollectHint(collect tickets.Address, parts []tickets.Address, w io.Writer) error {
+	if _, err := io.WriteString(w, hintLead); err != nil {
+		return err
+	}
+	for _, e := range epicFilters(parts) {
+		if err := printHintCommand(w, e.epic, schema.ResultsHeading, e.tickets); err != nil {
+			return err
+		}
+	}
+	return printHintCommand(w, collect.Project+":"+collect.Epic, schema.SpecDeviationsHeading, "")
+}
+
+func printHintCommand(w io.Writer, epic, heading, filter string) error {
+	_, err := fmt.Fprintf(w, "gx tickets show %s --section %q%s\n", epic, heading, filter)
+	return err
+}
+
+// epicFilter is one epic of a hint with its --tickets flag, if it can have one.
+type epicFilter struct{ epic, tickets string }
+
+// epicFilters groups addrs by epic, in first-seen order.
+func epicFilters(addrs []tickets.Address) []epicFilter {
 	var epics []string
 	ids := map[string][]string{}
-	for _, a := range resolved {
+	for _, a := range addrs {
 		epic := a.Project + ":" + a.Epic
 		if _, seen := ids[epic]; !seen {
 			epics = append(epics, epic)
@@ -86,9 +129,7 @@ func printSectionHint(resolved []tickets.Address, w io.Writer) error {
 			ids[epic] = append(ids[epic], a.ID)
 		}
 	}
-	if _, err := io.WriteString(w, "\nBlocker sections are left out. To read them:\n"); err != nil {
-		return err
-	}
+	out := make([]epicFilter, 0, len(epics))
 	for _, epic := range epics {
 		// One id that --tickets refuses would fail the whole command.
 		filter := " --tickets " + strings.Join(ids[epic], ",")
@@ -98,13 +139,9 @@ func printSectionHint(resolved []tickets.Address, w io.Writer) error {
 		}) {
 			filter = ""
 		}
-		for _, heading := range blockerHeadings {
-			if _, err := fmt.Fprintf(w, "gx tickets show %s --section %q%s\n", epic, heading, filter); err != nil {
-				return err
-			}
-		}
+		out = append(out, epicFilter{epic, filter})
 	}
-	return nil
+	return out
 }
 
 // findBlocker resolves ref relative to the blocked ticket's own epic, not to

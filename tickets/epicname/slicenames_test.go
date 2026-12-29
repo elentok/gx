@@ -38,18 +38,29 @@ func TestSliceNames(t *testing.T) {
 		}
 		return out
 	}
+	titled := func(title string, names ...string) []sliceslist.Entry {
+		out := entries(names...)
+		for i := range out {
+			out[i].Title = title
+		}
+		return out
+	}
 	for _, tc := range []struct {
-		name   string
-		dirs   []string
-		listed []sliceslist.Entry
-		n      int
-		want   []string
+		name    string
+		dirs    []string
+		listed  []sliceslist.Entry
+		n       int
+		titles  []string // replaces n untitled Slices
+		want    []string
+		wantErr string
 	}{
 		{name: "one Slice", n: 1, want: []string{"d-impl"}},
 		{name: "archived one-Slice name", dirs: []string{".archive/d-impl", "d-impl-1"}, n: 1, want: []string{"d-impl-2"}},
 		{name: "split skips a gap's taken numbers", dirs: []string{"d-impl-2"}, n: 3, want: []string{"d-impl-1", "d-impl-3", "d-impl-4"}},
 		{name: "past a listed first Slice", listed: entries("d-impl"), dirs: []string{"d-impl"}, n: 2, want: []string{"d-impl", "d-impl-1"}},
 		{name: "above the last listed number", listed: entries("d-impl-4"), n: 2, want: []string{"d-impl-4", "d-impl-5"}},
+		{name: "duplicate titles fill in plan order", listed: titled("A", "d-impl-1", "d-impl-3"), titles: []string{"A", "B", "A"}, want: []string{"d-impl-1", "d-impl-4", "d-impl-3"}},
+		{name: "more listed than plan Slices of a title", listed: titled("A", "d-impl-1", "d-impl-3"), titles: []string{"A", "B"}, wantErr: `the plan has no Slice titled "A", which Design d lists as epic d-impl-3: give a plan Slice that title`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			project := t.TempDir()
@@ -58,7 +69,17 @@ func TestSliceNames(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			got, err := epicname.SliceNames(project, "proj", epicname.Design{Name: "d", Branch: "d", Listed: tc.listed}, make([]string, tc.n))
+			titles := tc.titles
+			if titles == nil {
+				titles = make([]string, tc.n)
+			}
+			got, err := epicname.SliceNames(project, "proj", epicname.Design{Name: "d", Branch: "d", Listed: tc.listed}, titles)
+			if tc.wantErr != "" {
+				if err == nil || err.Error() != tc.wantErr {
+					t.Errorf("SliceNames = %q, %v, want error %q", got, err, tc.wantErr)
+				}
+				return
+			}
 			if err != nil || !slices.Equal(got, tc.want) {
 				t.Errorf("SliceNames = %q, %v, want %q", got, err, tc.want)
 			}

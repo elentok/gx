@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react"
+import { act, cleanup, renderHook } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { useKeyboardOpen } from "./useKeyboardOpen"
 
@@ -41,6 +41,22 @@ test("open with a large gap and a focused text field", () => {
   act(() => a.focus())
   act(() => vv.resize(450))
   expect(result.current).toBe(true)
+})
+
+test("mounted hooks share one set of viewport listeners and one value", () => {
+  const added = vi.spyOn(vv, "addEventListener")
+  const removed = vi.spyOn(vv, "removeEventListener")
+  const first = mount()
+  const second = mount()
+  expect(added.mock.calls.map(([type]) => type)).toEqual(["resize", "scroll"])
+  act(() => a.focus())
+  act(() => vv.resize(450))
+  expect([first.result.current, second.result.current]).toEqual([true, true])
+  expect(mount().result.current).toBe(true)
+  act(() => a.blur())
+  expect([first.result.current, second.result.current]).toEqual([false, false])
+  cleanup()
+  expect(removed.mock.calls.map(([type]) => type)).toEqual(["resize", "scroll"])
 })
 
 test("closed with a gap but no focus", () => {

@@ -43,7 +43,13 @@ Otherwise, and for a kind-mismatch, fork:
    - Run `gx check` and commit what passes (step 2). Then `git diff --binary HEAD <snapshot>` is
      exactly the unfinished diff, with new files and binary changes. When nothing passes, the diff is
      the whole change and the tree is back at HEAD.
-2. **Commit.** Then, on a mock ticket, if the child would be the second follow-on in a row that
+2. **Commit.** Then, on a mock ticket, record the results, because gx reads only the `## Mock results`
+   lines, for its progress rule and for what it copies into the child. Compare the result lines the
+   check returned with that section, and record each missing one (`pass`, `fail` and `unchecked`)
+   with `gx tickets mock add`, one call per mock, state, width and part
+   ([flags](mock-check.md)). If web sources changed after the shot, check that part again or leave it
+   unrecorded: never record an old shot as a fresh `pass`.
+   Next, if the child would be the second follow-on in a row that
    checked none of the states it inherited, first hand those states to the mock review:
    `gx tickets mock hand-over <original-id-addr> mock-review --note "<text>"`
    ([progress rule](../gx-tracker-forking.md#mid-flight-forking)).

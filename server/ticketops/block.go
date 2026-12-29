@@ -117,9 +117,11 @@ func approveMock(o *Ops, req mockapprove.Request) (wire.QueueResult, error) {
 		if req.Question != 0 {
 			return approveByAnswer(o, ref, req)
 		}
-		for name, v := range map[string]string{"--mock": req.Mock, "--state": req.State, "--part": req.Part, "--property": req.Property} {
-			if strings.TrimSpace(v) == "" {
-				return queue.Refusal(mockapprove.ReasonFields, name+" is required"), nil
+		for _, f := range []struct{ name, value string }{
+			{"--mock", req.Mock}, {"--state", req.State}, {"--part", req.Part}, {"--property", req.Property},
+		} {
+			if strings.TrimSpace(f.value) == "" {
+				return queue.Refusal(mockapprove.ReasonFields, f.name+" is required"), nil
 			}
 		}
 		if res := checkApprover(o, ref.Addr.String(), req.CallerSession); res.Refused {

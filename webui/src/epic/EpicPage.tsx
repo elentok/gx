@@ -15,7 +15,6 @@ import {
   ActionMerge,
   ActionStashMerge,
   CardActionMarkMerged,
-  HoldQueuedText,
   SectionOnHold,
   type EpicListRow,
 } from "../generated/server"
@@ -24,6 +23,7 @@ import { unarchiveOne } from "../actions/useActions"
 import { useEntityActions } from "../page/workspaces/itemActions"
 import { useWorkspaces } from "../workspaces/useActiveWorkspace"
 import { BlockedBy } from "./BlockedBy"
+import { GatedAction } from "./GatedAction"
 import { EpicRing } from "../page/epic/EpicRing"
 import { MergeButton, StashMergeButton } from "../epics/MergeButton"
 import { archiveHref, designHref, epicHref, EPICS_HREF, routePath } from "../hrefs"
@@ -418,28 +418,10 @@ function EpicBar({
         />
       )}
       {detail.queueable && queueAfter && (
-        <Text
-          data-testid="queue-reason"
-          data-mock-part="reason"
-          mt="2"
-          fontSize="14px"
-          color="text.dim"
-          textAlign="right"
-        >
-          {`Queue ${slugOf(queueAfter)} first`}
-        </Text>
+        <GatedAction testId="queue-reason" reason={`Queue ${slugOf(queueAfter)} first`} />
       )}
       {detail.queued && removeAfter && (
-        <Text
-          data-testid="remove-reason"
-          data-mock-part="reason"
-          mt="2"
-          fontSize="14px"
-          color="text.dim"
-          textAlign="right"
-        >
-          {`Remove ${slugOf(removeAfter)} first`}
-        </Text>
+        <GatedAction testId="remove-reason" reason={`Remove ${slugOf(removeAfter)} first`} />
       )}
       {detail.pr_reason && !detail.pr_notice && (
         <Text data-testid="pr-reason" mt="2" fontSize="14px" color="text.dim" textAlign="right">
@@ -591,7 +573,7 @@ export function useEpicActions(
         workspace: card ? card.workspace : joinedCard?.starred ? joinedCard.workspace : undefined,
         held: card?.section === SectionOnHold,
         starred: (card ?? joinedCard)?.starred,
-        holdRefusal: card ? card.hold_refusal : detail.queued ? HoldQueuedText : undefined,
+        holdRefusal: card ? card.hold_refusal : detail.hold_refusal,
         rebaseOffer: detail.rebase_offer,
         prUrl: prLink,
         archived: !!detail.archived_at,

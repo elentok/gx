@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/mockcapture"
 	"github.com/elentok/gx/server/mockreview"
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/mockresults"
 	reviewdata "github.com/elentok/gx/tickets/mockreview"
 )
@@ -149,7 +150,7 @@ func TestRegroup_AHandedScreenThatFailsToOpenCarriesTheNewestNote(t *testing.T) 
 		{"04-t", "click Open\n\nthen wait", at.Add(time.Hour)},
 		{"05-t", "older", at},
 	} {
-		if err := mockapprovals.HandToReview(filepath.Join(u.epic, "issues", h.ticket+".md"), []string{u.mock + "|up"}, h.note, h.at); err != nil {
+		if err := mockapprovals.HandToReview(filepath.Join(u.epic, "issues", h.ticket+".md"), []mockmisses.StateKey{{File: u.mock, State: "up"}}, h.note, h.at); err != nil {
 			t.Fatal(err)
 		}
 	}

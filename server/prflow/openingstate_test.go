@@ -17,8 +17,8 @@ import (
 
 var webList = rigs.PRFlowOpts{Server: []func(*server.Config){func(c *server.Config) { c.WebAddr = "127.0.0.1:0" }}}
 
-// Large: only the real list response shows the words, section and spinner of the
-// stages together, as the store's ticket files move them along.
+// Large: a PR text stage could show wrong words or spinner, or land in Needs you; only the
+// list response the server builds from the store's ticket files shows them together.
 func TestList_PRTextStagesShowTheirWordsAndNeverNeedYou(t *testing.T) {
 	f := rigs.StartPRFlow(t, webList)
 	servertest.WriteTicketWith(t, f.Store, "proj", "epic-a", "01", "root", servertest.TicketOpts{Status: "done"})
@@ -54,8 +54,8 @@ func TestList_PRTextStagesShowTheirWordsAndNeverNeedYou(t *testing.T) {
 	}
 }
 
-// Large: the reason of a failed open lives in the running server, so only its
-// list shows the row beside it.
+// Large: a failed open could keep spinning or land in Needs you; its reason lives in the
+// running server, so only that server's list shows the row.
 func TestList_FailedOpenStaysOpeningPRAndNeverNeedsYou(t *testing.T) {
 	f := openRig(t, goodText, webList)
 	hook := filepath.Join(f.Origin.Bare, "hooks", "pre-receive")

@@ -51,7 +51,8 @@ func postEpicVerb(t *testing.T, f *rigs.PRFlow, verb string) string {
 	return out
 }
 
-// Large: a unit test cannot see merge-again keeping the block on a real dirty trunk until it is clean.
+// Large: the web's merge-again could clear the block while trunk is still dirty, or not stamp once clean; only the real verb
+// over real git shows it.
 func TestTrunkVerbs_MergeAgainKeepsTheBlockWhileDirtyThenStamps(t *testing.T) {
 	f, clash, sha := trunkBlockedRig(t)
 
@@ -75,7 +76,8 @@ func TestTrunkVerbs_MergeAgainKeepsTheBlockWhileDirtyThenStamps(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see the real stash and merge giving the person's uncommitted files back.
+// Large: stash-merge could lose the person's uncommitted file when the merge brings the same path; only a real git stash and
+// pop show it.
 func TestTrunkVerbs_StashMergeRestoresThePersonsFiles(t *testing.T) {
 	f, clash, sha := trunkBlockedRig(t)
 
@@ -93,7 +95,8 @@ func TestTrunkVerbs_StashMergeRestoresThePersonsFiles(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see merge-again retrying a real failed trunk update.
+// Large: merge-again could stay stuck on an old trunk-update block after its cause is gone; only real git failing, then
+// succeeding, through the web verb shows it.
 func TestTrunkVerbs_MergeAgainRetriesAFailedTrunkUpdate(t *testing.T) {
 	f, clash, sha := trunkBlockedRig(t)
 	if err := os.Remove(clash); err != nil {

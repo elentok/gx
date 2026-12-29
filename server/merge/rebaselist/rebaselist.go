@@ -27,7 +27,7 @@ type Source struct {
 }
 
 // Branches lists every ticket of the epic. Dir is set only for one whose
-// worktree and branch exist; a Waiting one is done and never moves.
+// worktree and branch exist; a Waiting one is terminal and never moves.
 func Branches(src Source) ([]deps.TicketBranch, error) {
 	var out []deps.TicketBranch
 	for _, t := range src.Epic.Tickets {
@@ -36,7 +36,7 @@ func Branches(src Source) ([]deps.TicketBranch, error) {
 			return nil, fmt.Errorf("the base of ticket %s: %w", t.Identifier, err)
 		}
 		_, branch, wt := worktree.IterationIdentity(src.Root.Epic, t.Identifier, src.WorktreeDir)
-		tb := deps.TicketBranch{ID: t.Identifier, Parent: parent, Waiting: t.IsDone()}
+		tb := deps.TicketBranch{ID: t.Identifier, Parent: parent, Waiting: t.IsTerminal()}
 		if _, err := os.Stat(wt); err == nil && git.RefExists(src.Repo, "refs/heads/"+branch) {
 			tb.Dir = wt
 		}

@@ -1,8 +1,10 @@
 package readyepic
 
 import (
+	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/elentok/gx/tickets"
@@ -36,11 +38,56 @@ type Older struct {
 	Ticket  tickets.Ticket
 }
 
+// parseTicket is a variable so a test can count the parses.
+var parseTicket = schema.ParseTicket
+
+// maxCachedFiles caps filesCache, so deleted tickets do not pile up.
+const maxCachedFiles = 4096
+
+type cachedFiles struct {
+	mtime, size int64
+	// body is part of the key: a caller may have loaded it before the file
+	// last changed, as wait does with the tickets it edits.
+	body  string
+	files []string
+}
+
+var (
+	filesCacheMu sync.Mutex
+	// filesCache holds the filesOf result of each ticket file path.
+	filesCache = map[string]cachedFiles{}
+)
+
 // filesOf are the files t names: the saved cited files and those its body names.
+// Callers ask for every candidate on every call, so the result is cached until
+// the ticket file or body changes.
 func filesOf(t tickets.Ticket) []string {
+	path := t.FilePath()
+	// Stat before parsing: a write in between leaves an old key, not old files.
+	info, statErr := os.Stat(path)
+	key := cachedFiles{body: t.Body}
+	if statErr == nil {
+		key.mtime, key.size = info.ModTime().UnixNano(), info.Size()
+		filesCacheMu.Lock()
+		hit, ok := filesCache[path]
+		filesCacheMu.Unlock()
+		if ok && hit.mtime == key.mtime && hit.size == key.size && hit.body == key.body {
+			return slices.Clone(hit.files)
+		}
+	}
 	files := ticketspec.TouchedFiles(t.Body)
-	if st, err := schema.ParseTicket(t.FilePath()); err == nil {
+	st, err := parseTicket(path)
+	if err == nil {
 		files = append(files, st.Files...)
+	}
+	if statErr == nil && err == nil {
+		key.files = slices.Clone(files)
+		filesCacheMu.Lock()
+		if len(filesCache) >= maxCachedFiles {
+			clear(filesCache)
+		}
+		filesCache[path] = key
+		filesCacheMu.Unlock()
 	}
 	return files
 }

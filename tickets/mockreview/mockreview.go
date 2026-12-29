@@ -90,6 +90,9 @@ type Round struct {
 	ToldRepairs []string `json:"told_repairs,omitempty"`
 	// Finished rounds take no more answers; the next check starts a new one.
 	Finished bool `json:"finished,omitempty"`
+	// Reopening marks a finish that is saved but may not yet have reopened the
+	// review ticket. It has no effect once the ticket no longer waits.
+	Reopening bool `json:"reopening,omitempty"`
 	// FixTickets are the IDs of every fix ticket the finish made.
 	FixTickets []string `json:"fix_tickets,omitempty"`
 }
@@ -320,6 +323,12 @@ func Update(epicDir string, change func(*Data) error) error {
 	if err := change(&d); err != nil {
 		return err
 	}
+	return Save(epicDir, d)
+}
+
+// Save writes the data for a caller that holds the epic lock through Update and
+// needs it stored before its change function returns.
+func Save(epicDir string, d Data) error {
 	raw, err := json.MarshalIndent(d, "", "  ")
 	if err != nil {
 		return err

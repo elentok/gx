@@ -349,6 +349,37 @@ func TestWaitForFinish_ForkGuard_DefersWhileBackgroundTaskLive(t *testing.T) {
 	}
 }
 
+// claude reads as busy while only a sub-agent runs, so an ended turn is what
+// shows that the agent waits on the task.
+func TestWaitForFinish_ForkGuard_DefersForABusyAgentWhoseTurnEnded(t *testing.T) {
+	t.Parallel()
+	const livePolls = 3
+	var interruptsAtPoll []int
+	r := fakes.BoundGiveUpRunner(nil)
+	r.TimeoutIf = func(n int) bool {
+		interruptsAtPoll = append(interruptsAtPoll, r.Interrupts)
+		return n <= livePolls+1
+	}
+	r.StatusFn = func() agentrunner.Status {
+		return agentrunner.Status{State: agentrunner.StateWorking}
+	}
+	live := func() bool { return r.FinishPolls <= livePolls }
+	turnEnded := func(d *deps.Deps) {
+		d.ReadTurnEnded = func(string, string) (bool, error) { return true, nil }
+	}
+	got := runCapWait(t, r, fixture.EpicScratchDir(t, "epic"), "implement", agent.AgentClaude, verifyCapTestZone,
+		constOccupancy(forkGuardTestAbove), backgroundTaskWhile(live), turnEnded)
+	if got.Err != nil {
+		t.Fatal(got.Err)
+	}
+	if len(interruptsAtPoll) <= livePolls || slices.Max(interruptsAtPoll[:livePolls]) != 0 {
+		t.Errorf("interrupts before each poll = %v, want none while the task runs", interruptsAtPoll)
+	}
+	if n := countEvents(t, got.ScratchDir, events.CapDeferred); n != 1 {
+		t.Errorf("cap-deferred events = %d, want 1", n)
+	}
+}
+
 func TestWaitForFinish_ForkGuard_StopsWorkingAgentWithLiveBackgroundTask(t *testing.T) {
 	t.Parallel()
 	const livePolls = 4

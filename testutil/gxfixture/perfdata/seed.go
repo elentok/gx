@@ -8,9 +8,8 @@ import (
 )
 
 // Seed writes the samples through the store, each day's batch received at noon of that past day.
-func Seed(stateDir string, days []WebPerfDay) error {
-	now := time.Now()
-	store, err := webperf.Open(stateDir, time.Now)
+func Seed(stateDir string, days []WebPerfDay, now time.Time) error {
+	store, err := webperf.Open(stateDir, func() time.Time { return now })
 	if err != nil {
 		return err
 	}

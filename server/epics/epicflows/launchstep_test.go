@@ -84,6 +84,7 @@ func TestEpicList_LaunchingEpicCardCarriesItsStep(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(store, "proj", "work", "issues", "01-a.md"), []byte(touch), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	h.Server.Rescan() // the file watcher is not what this test checks
 	var got wire.LaunchStep
 	if !servertest.Poll(5*time.Second, func() bool { got = step(); return got == (wire.LaunchStep{}) }) {
 		t.Errorf("card step after the launch = %+v, want none", got)

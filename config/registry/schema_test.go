@@ -65,6 +65,61 @@ func TestGeneratedSchemas(t *testing.T) {
 	checkSchemaFile(t, "../../docs/project-schema.json", r.ProjectSchema())
 }
 
+func TestConfigSchema_CostLimitHints(t *testing.T) {
+	type leaf struct {
+		Description      string   `json:"description"`
+		Type             string   `json:"type"`
+		ExclusiveMinimum *float64 `json:"exclusiveMinimum"`
+		Default          *float64 `json:"default"`
+	}
+	var doc struct {
+		Properties struct {
+			Budget struct {
+				Properties map[string]json.RawMessage `json:"properties"`
+			} `json:"budget"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(registry.Default().ConfigSchema(configDefaults(t)), &doc); err != nil {
+		t.Fatal(err)
+	}
+	budget := doc.Properties.Budget.Properties
+
+	const reason = "(colour limits for the header cost, set in the file only; no Settings page entry)"
+	for _, tc := range []struct {
+		key, sentence string
+		def           float64
+	}{
+		{"cost-orange-limit", "The header cost turns orange above this amount in dollars.", 5},
+		{"cost-red-limit", "The header cost turns red above this amount in dollars.", 15},
+	} {
+		var got leaf
+		if err := json.Unmarshal(budget[tc.key], &got); err != nil {
+			t.Fatalf("%s: %v", tc.key, err)
+		}
+		if got.Type != "number" {
+			t.Errorf("%s type = %q, want number", tc.key, got.Type)
+		}
+		if got.ExclusiveMinimum == nil || *got.ExclusiveMinimum != 0 {
+			t.Errorf("%s exclusiveMinimum = %v, want 0", tc.key, got.ExclusiveMinimum)
+		}
+		if got.Default == nil || *got.Default != tc.def {
+			t.Errorf("%s default = %v, want %v", tc.key, got.Default, tc.def)
+		}
+		want := tc.sentence + " If the orange limit is at or above the red limit, gx uses both defaults. " + reason
+		if got.Description != want {
+			t.Errorf("%s description = %q, want %q", tc.key, got.Description, want)
+		}
+	}
+
+	var other map[string]any
+	if err := json.Unmarshal(budget["notification-thresholds"], &other); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := other["description"]; !ok || len(other) != 1 {
+		t.Errorf("notification-thresholds = %v, want only description", other)
+	}
+}
+
 func TestSchemaFollowsRegistry(t *testing.T) {
 	changed := registry.New(registry.Entry{
 		Key: registry.Key("budget", "soft-limit"), Type: registry.TypeNumber,

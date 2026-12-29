@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/elentok/gx/brief/hangwatch"
 )
 
 // goOutput is the -json output event of one line of a test in package p.
@@ -43,6 +46,124 @@ func TestGoTestParse_PackageFailureNamesTheTestsThatNeverFinished(t *testing.T) 
 	want := "p\n  package failed\n    started and never finished: TestA, TestP/sub, TestD\n"
 	if w.String() != want {
 		t.Errorf("report:\n%s\nwant:\n%s", w.String(), want)
+	}
+}
+
+// hangKilled is stream followed by what the hang watcher appends when test of
+// package pkg passes its limit, so the marker cannot drift from what Parse reads.
+func hangKilled(t *testing.T, stream, pkg, test string) []byte {
+	t.Helper()
+	w := hangwatch.New(time.Millisecond)
+	data, err := json.Marshal(goTestEvent{Action: "run", Package: pkg, Test: test})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(append(data, '\n')); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	defer close(done)
+	go w.Watch(done)
+	select {
+	case <-w.Stop():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the hang watcher never stopped")
+	}
+	return append([]byte(stream), w.KilledLines()...)
+}
+
+// goStream is a -json stream of events written as "action package test", the
+// test empty for a package event; an "output" event's test is "-" for the
+// package and the rest of the line is its text.
+func goStream(events ...string) string {
+	var out strings.Builder
+	for _, e := range events {
+		f := strings.SplitN(e+"  ", " ", 4)
+		ev := goTestEvent{Action: f[0], Package: f[1], Test: strings.TrimSpace(f[2])}
+		if f[0] == "output" {
+			ev.Test, ev.Output = strings.TrimPrefix(ev.Test, "-"), strings.TrimSpace(f[3])+"\n"
+		}
+		data, _ := json.Marshal(ev)
+		out.Write(append(data, '\n'))
+	}
+	return out.String()
+}
+
+const cutOffByHung = "cut off: the run was killed when hung.TestHung ran longer than 1ms"
+
+func unitsReport(units []Unit) string {
+	var w bytes.Buffer
+	renderUnits(&w, units)
+	return w.String()
+}
+
+func TestGoTestParse_HangKillNamesItselfOnEveryPackageItCutOff(t *testing.T) {
+	t.Parallel()
+	stream := goStream(
+		"run hung TestHung",
+		"run silent TestOpen",
+		"run failed TestBad", "fail failed TestBad", "run failed TestOpen", "fail failed",
+		"run reported TestOpen", "fail reported",
+	)
+	got := unitsReport(GoTest{}.Parse(hangKilled(t, stream, "hung", "TestHung"), 1).Failures)
+	for _, pkg := range []string{"silent", "failed", "reported"} {
+		block := pkg + "\n"
+		if pkg == "failed" {
+			block += "  TestBad\n"
+		}
+		block += "  package failed\n    " + cutOffByHung + "\n    started and never finished: TestOpen\n"
+		if !strings.Contains(got, block) {
+			t.Errorf("report lacks %q:\n%s", block, got)
+		}
+	}
+	if strings.Contains(got, "hung\n  TestHung\n    HUNG: TestHung ran longer than 1ms and was killed\n  package failed") {
+		t.Errorf("a hung package with nothing else running is not cut off:\n%s", got)
+	}
+}
+
+func TestGoTestParse_HungPackageIsCutOffOnlyWhenOtherTestsStillRan(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, stream string
+		want         string
+	}{
+		{"a sibling test", goStream("run hung TestOther", "run hung TestHung"), "  package failed\n    " + cutOffByHung + "\n    started and never finished: TestOther\n"},
+		{"nothing else", goStream("run hung TestHung"), ""},
+	} {
+		got := unitsReport(GoTest{}.Parse(hangKilled(t, tc.stream, "hung", "TestHung"), 1).Failures)
+		if has := strings.Contains(got, "package failed"); has != (tc.want != "") || !strings.Contains(got, tc.want) {
+			t.Errorf("%s: report:\n%s", tc.name, got)
+		}
+	}
+	// The hung subtest's parent runs only through it.
+	stream := goStream("run hung TestTop", "run hung TestTop/sub")
+	got := unitsReport(GoTest{}.Parse(hangKilled(t, stream, "hung", "TestTop/sub"), 1).Failures)
+	if strings.Contains(got, "package failed") {
+		t.Errorf("a hung subtest alone cuts its own package off:\n%s", got)
+	}
+}
+
+func TestGoTestParse_HangKillCutsOffAPackageWithNoOpenTest(t *testing.T) {
+	t.Parallel()
+	signalled := goStream("start seeding", "output seeding - exit status 130", "fail seeding")
+	for _, tc := range []struct {
+		name, stream string
+		cutOff       bool
+	}{
+		{"exit status 130", signalled, true},
+		{"signal: interrupt", goStream("start seeding", "output seeding - signal: interrupt", "fail seeding"), true},
+		{"no result", goStream("start seeding"), true},
+		{"TestMain panic", goStream("start seeding", "output seeding - panic: boom", "output seeding - exit status 2", "fail seeding"), false},
+		{"passed", goStream("start seeding", "pass seeding"), false},
+		{"no test files", goStream("start seeding", "skip seeding"), false},
+	} {
+		got := unitsReport(GoTest{}.Parse(hangKilled(t, goStream("run hung TestHung")+tc.stream, "hung", "TestHung"), 1).Failures)
+		if has := strings.Contains(got, "seeding\n  package failed\n    "+cutOffByHung+"\n"); has != tc.cutOff {
+			t.Errorf("%s: cut off = %v, want %v:\n%s", tc.name, has, tc.cutOff, got)
+		}
+	}
+	if got := unitsReport(GoTest{}.Parse([]byte(signalled), 1).Failures); strings.Contains(got, "cut off") {
+		t.Errorf("a run with no hang kill names one:\n%s", got)
 	}
 }
 

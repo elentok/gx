@@ -10,7 +10,7 @@ import type { AddProjectResult } from "../generated/ops"
 import type { ProjectInfo } from "../generated/server"
 import { showToast } from "../ui/toaster"
 import { AddProjectDialog } from "./AddProjectDialog"
-import { fetchFolders, postAddProject, type FetchFolders, type PostAddProject } from "./addProject"
+import { fetchFolders, postAddProject } from "./addProject"
 import { DetailPage } from "../page/DetailPage"
 import { PageHeader } from "../page/PageHeader"
 import { PageIcon } from "../page/PageIcon"
@@ -106,11 +106,7 @@ export function ProjectsPage({
   fetchList = fetchProjects,
   fetchChecks = fetchChecksStatus,
   saveChecks = postSaveChecks,
-  fetchFolderList = fetchFolders,
-  postAdd = postAddProject,
 }: {
-  fetchFolderList?: FetchFolders
-  postAdd?: PostAddProject
   fetchList?: FetchProjects
   fetchChecks?: FetchChecksStatus
   saveChecks?: SaveChecks
@@ -194,8 +190,8 @@ export function ProjectsPage({
       )}
       {adding && (
         <AddProjectDialog
-          fetchFolders={fetchFolderList}
-          addProject={postAdd}
+          fetchFolders={fetchFolders}
+          addProject={postAddProject}
           onAdded={added}
           onClose={() => setAdding(false)}
         />

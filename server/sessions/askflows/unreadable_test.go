@@ -90,7 +90,7 @@ func (f askFixture) another(t *testing.T) askFixture {
 	return f
 }
 
-// Large: dedupe across blocks and sessions needs the real status watcher, ticket store and gx CLI.
+// Large: a repeat of one unreadable prompt could file a second draft; only the real status watcher, ticket store and gx CLI show it.
 func TestUnreadableBlock_FilesOneDraftPerTitleAndCountsRepeats(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil, reportingTo(t, "demo:follow-ups", 300*time.Millisecond))
@@ -156,7 +156,7 @@ func cliEnv(t *testing.T, h *servertest.Harness) []string {
 	return append(os.Environ(), "HOME="+home, "XDG_CONFIG_HOME="+home, "XDG_STATE_HOME="+home, "XDG_DATA_HOME="+home, "XDG_CACHE_HOME="+home)
 }
 
-// Large: a Codex block that ends unreadable needs the real Codex fake running its hooks.
+// Large: a Codex dialog with no card could file no draft; only the fake Codex process running its hooks reaches that block.
 func TestUnreadableBlock_FilesForACodexDialogWithNoCard(t *testing.T) {
 	t.Parallel()
 	f := rigs.StartCodexPromptSessionWith(t, func(c *server.Config) {
@@ -178,7 +178,7 @@ func TestUnreadableBlock_FilesForACodexDialogWithNoCard(t *testing.T) {
 	}
 }
 
-// Large: a draft filed too early or for a block that has a card shows only against real block timing.
+// Large: a short, answered or carded block could file a junk draft; only real block timing on a real clock shows it.
 func TestUnreadableBlock_ShortBlocksAndAnsweredOnesFileNothing(t *testing.T) {
 	t.Parallel()
 	const delay = 500 * time.Millisecond
@@ -231,7 +231,7 @@ func TestUnreadableBlock_ShortBlocksAndAnsweredOnesFileNothing(t *testing.T) {
 	})
 }
 
-// Large: a release forgotten across a Blocked, Working, Idle round trip needs a live session.
+// Large: a released question could suppress the draft for a later block; only a live session going Blocked, Working, Idle shows it.
 func TestUnreadableBlock_FilesALaterBlockAfterAReleasedQuestionIsAnswered(t *testing.T) {
 	t.Parallel()
 	const delay = 500 * time.Millisecond

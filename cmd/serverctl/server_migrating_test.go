@@ -93,10 +93,10 @@ func TestServerStatus_SaysMigratingWhileAMigrationIsHeld(t *testing.T) {
 // migration runs.
 func TestServerStart_ReturnsWhileAMigrationIsHeld(t *testing.T) {
 	h, _ := heldServer(t)
-	spawn := func() error { t.Error("spawned a second server"); return nil }
+	spawn := func() (<-chan struct{}, error) { t.Error("spawned a second server"); return nil, nil }
 	var out bytes.Buffer
 	start := time.Now()
-	if err := runServerStart(context.Background(), h.Client, &out, spawn, nil); err != nil {
+	if err := runServerStart(context.Background(), h.Client, &out, startPlan{spawn: spawn}); err != nil {
 		t.Fatal(err)
 	}
 	if time.Since(start) > stopTimeout/2 {

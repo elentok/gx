@@ -19,6 +19,7 @@ import (
 	"github.com/elentok/gx/tickets/slicelookup"
 	sliceslist "github.com/elentok/gx/tickets/slices"
 	"github.com/elentok/gx/tickets/ticketspec"
+	"github.com/elentok/gx/tickets/verifycover"
 )
 
 func newTicketsVerifyPlanCmd(d Deps) *cobra.Command {
@@ -40,6 +41,10 @@ single or in its including list, holds it and wins over a range.
 For a Design split into Slices, run it once per Slice, with that Slice's epic
 name and story numbers. The entries are named verify-s<n>... and replace only
 that Slice's earlier ones. A pure refactor Slice gets no verify ticket.
+
+Every line of the spec's Mock states list must be named by the mock_states of at
+least one story, including a state that no story's Verification entry mentions.
+In a split, this is checked once every other Slice has a saved plan.
 
 Without a testutil/gxfixture directory, the plan's scenario and mock states are
 dropped, with a note. When --manifest is set, the normalized plan is saved in
@@ -102,8 +107,10 @@ type verifyTarget struct {
 	split    ticketspec.ManifestSplit
 }
 
+func (t verifyTarget) designDir() string { return filepath.Join(t.projectDir, t.design) }
+
 func (t verifyTarget) retainedPlanPath() string {
-	return filepath.Join(t.projectDir, t.design, "verify-plans", t.epic+".yaml")
+	return verifycover.RetainedPlanPath(t.designDir(), t.epic)
 }
 
 func resolveVerifyTarget(d Deps, cwd, epicArg string) (verifyTarget, error) {
@@ -141,7 +148,10 @@ func notASlice(projectDir, name string) error {
 	if base, manifest := ticketspec.DesignDrafts(projectDir, name); manifest != "" && base != name {
 		dir := filepath.Join(projectDir, base)
 		entry := tickets.LoadEpicTicketMD(dir)
-		planned, _ := sliceslist.ReadPlanned(dir)
+		planned, err := sliceslist.ReadPlanned(dir)
+		if err != nil {
+			return fmt.Errorf("epic %q: cannot tell which Slices Design %q plans: %w", name, base, err)
+		}
 		if list := sliceslist.Of(base, cmp.Or(entry.BranchName, base), entry.Slices, planned); len(list) > 1 {
 			names := make([]string, len(list))
 			for i, s := range list {
@@ -181,7 +191,9 @@ func runVerifyPlan(d Deps, cwd, epicArg, planPath, manifestPath string, w io.Wri
 	if err != nil {
 		return err
 	}
-	if info, err := os.Stat(filepath.Join(cwd, "testutil", "gxfixture")); err != nil || !info.IsDir() {
+	info, err := os.Stat(filepath.Join(cwd, "testutil", "gxfixture"))
+	hasFixture := err == nil && info.IsDir()
+	if !hasFixture {
 		if dropped := plan.DropFixtureItems(); dropped != "" {
 			fmt.Fprintf(w, "no testutil/gxfixture: dropped %s\n", dropped)
 		}
@@ -189,6 +201,11 @@ func runVerifyPlan(d Deps, cwd, epicArg, planPath, manifestPath string, w io.Wri
 	built, err := ticketspec.BuildVerifyTickets(plan, string(spec), filepath.ToSlash(specPath))
 	if err != nil {
 		return err
+	}
+	if hasFixture {
+		if err := verifycover.Check(target.designDir(), target.position, target.split, plan, string(spec)); err != nil {
+			return err
+		}
 	}
 	if target.position > 0 {
 		ticketspec.InSlice(built, sliceslist.Number(target.design, target.epic), target.position)

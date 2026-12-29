@@ -59,7 +59,7 @@ func lastLine(out string) string {
 	return lines[len(lines)-1]
 }
 
-// Large: a unit test cannot see a real go test run write each test's duration into the index.
+// Large: test durations could be missing or wrongly scaled in the index, which needs real go test output and timing.
 func TestBrief_GoTestIndexRecordsTestDurations(t *testing.T) {
 	t.Parallel()
 	data := cmdtest.EnvValue(cmdtest.EnvFor(t), "XDG_DATA_HOME")
@@ -138,7 +138,7 @@ func TestBrief_GoTestPass(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see a real hung go test killed by the hang limit and named.
+// Large: a hung test could run to the package timeout or go unnamed, which needs a real go test process.
 func TestBrief_GoTestHangKillsAndNamesTest(t *testing.T) {
 	t.Parallel()
 	data := cmdtest.EnvValue(cmdtest.EnvFor(t), "XDG_DATA_HOME")
@@ -318,8 +318,12 @@ func TestSkipped(t *testing.T) { t.Skip("not set") }
 	if code != 0 || !strings.HasPrefix(out, "PASS go-test: 1 tests in 1 packages, 1 skipped in ") {
 		t.Errorf("one skip: exit = %d, out:\n%s", code, out)
 	}
+	const line = "\nskipped: example.com/skips: TestSkipped: not set\n"
+	if !strings.Contains(out, line) {
+		t.Errorf("one skip: want %q in:\n%s", line, out)
+	}
 	out, code = runBriefCmd(t, dir, "go-test", "-run", "^TestSkipped$", "./...")
-	if code != 1 || !strings.HasPrefix(out, "FAIL go-test: no tests ran, 1 skipped in ") {
+	if code != 1 || !strings.HasPrefix(out, "FAIL go-test: no tests ran, 1 skipped in ") || !strings.Contains(out, line) {
 		t.Errorf("only skips: exit = %d, out:\n%s", code, out)
 	}
 }
@@ -375,7 +379,7 @@ func TestBrief_UsageErrorsExit2WithOneLine(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see real repeat runs executed one after another with their combined result.
+// Large: failed repeats could count as passed or lose their message and exit code, which needs real go test runs.
 func TestBrief_RepeatRuns(t *testing.T) {
 	dir := goModule(t)
 	out, code := runBriefCmd(t, dir, "go-test", "--repeat", "3", "--parallel", "2")
@@ -440,7 +444,7 @@ func countLines(t *testing.T, path string) int {
 	return strings.Count(string(b), "\n")
 }
 
-// Large: a unit test cannot see the real go test cache skip a repeat run unless the count flag is kept.
+// Large: the go test cache could answer a repeat without running it, which needs the real go tool.
 func TestBrief_RepeatExecutesEveryRunDespiteTheGoTestCache(t *testing.T) {
 	for _, tc := range []struct {
 		name string

@@ -317,6 +317,10 @@ func TestSave_WrittenFile(t *testing.T) {
 			t.Errorf("file does not hold %q", want)
 		}
 	}
+	// The browser's default border would make each state wider than it states.
+	if got := strings.Count(text, `style="border:0"`); got != len(states) {
+		t.Errorf("iframes with no border = %d, want %d", got, len(states))
+	}
 	if strings.Contains(text, "noise from stderr") || strings.Contains(text, "Sample text") {
 		t.Errorf("file holds stderr or an unasked note: %q", text)
 	}

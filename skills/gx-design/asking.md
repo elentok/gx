@@ -14,9 +14,16 @@ Ask only when a choice:
 - spends money or usage limit, or can delete or rewrite data or published work;
 - needs a fact or file only the Person has.
 
+For example, ask about the words of a new button, title or message, and about whether an action that
+deletes data has a confirm.
+
 Decide every other choice alone and record it. This includes how an agreed feature behaves in
 detail. Record it where the step records its answers. In a Resolution, list these choices under
 their own heading, "Decided by default".
+
+A detail in a card body that the question did not ask about is the Agent's choice, even when the
+Person answered that card. Record it under "Decided by default", never as part of the Person's
+answer.
 
 - Checks, gates and ticket flow that a project ships are product behaviour, so the list above applies
   to them.

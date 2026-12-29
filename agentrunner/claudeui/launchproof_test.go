@@ -184,6 +184,28 @@ func TestCheckLaunchDelivered_PastedRecordIsItsOwnNotDeliveredError(t *testing.T
 	}
 }
 
+// The chat reader strips the pasted-content wrapper, so the proof must still
+// see it through a transcript file.
+func TestNewRecordSource_PastedLaunchIsNotDelivered(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	source := claudeui.NewRecordSource(func() (string, bool, error) { return path, true, nil })
+	record := "\n<pasted_content id=\"3a6c\">\n" + launchText + "\n</pasted_content id=\"3a6c\">\n"
+	if err := agentfake.AppendMessage(path, "user", record); err != nil {
+		t.Fatal(err)
+	}
+	clock := time.Unix(1000, 0)
+
+	err := claudeui.CheckLaunchDelivered(context.Background(), proofFor(&clock, source), launchText, claudeui.DefaultLaunchProofCaps)
+
+	if !errors.Is(err, claudeui.ErrPastedLaunch) {
+		t.Errorf("err = %v, want ErrPastedLaunch", err)
+	}
+	recorded, known, err := claudeui.LaunchRecordedIn(path, launchText)
+	if err != nil || !known || recorded {
+		t.Errorf("LaunchRecordedIn = %v, %v, %v; want known and not recorded", recorded, known, err)
+	}
+}
+
 func TestNewRecordSource_ResumedTranscriptIgnoresItsEarlierLaunchRecord(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "s.jsonl")
 	if err := agentfake.AppendMessage(path, "user", launchText); err != nil {

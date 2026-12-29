@@ -46,6 +46,21 @@ func launch(t *testing.T, register func(func()), scenario string, env []string, 
 	return &running{fixturetest.Launch(t, register, scenario, env, flags...)}
 }
 
+// sharedComposer is the composer-states fixture shared by the tests that only
+// read it.
+func sharedComposer(t *testing.T) *fixturetest.View {
+	t.Helper()
+	return fixturetest.SharedView(t, "composer-states")
+}
+
 func TestMain(m *testing.M) {
-	os.Exit(fixturetest.Run(m, nil))
+	os.Exit(fixturetest.Run(m, func() (func(), error) {
+		// The seed is slow, so it starts here, outside every test's time
+		// limit. A -run that skips its tests skips the start.
+		names, err := fixturetest.TestNames("TestComposerStates")
+		if err != nil {
+			return nil, err
+		}
+		return nil, fixturetest.PrestartShared("composer-states", names...)
+	}))
 }

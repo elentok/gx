@@ -73,7 +73,7 @@ func Close(req Request) (ticketmove.MovePlan, error) {
 	if a.Epic != tickets.FollowUpsEpic {
 		return none, &tickets.AddressError{Code: tickets.CodeNotFollowUpsEpic, Msg: fmt.Sprintf("close works on tickets in a %s epic, not %q", tickets.FollowUpsEpic, a.Epic)}
 	}
-	root := filepath.Dir(filepath.Dir(filepath.Dir(src.Path)))
+	root := tickets.ProjectDirOf(src.Path)
 
 	if err := req.Refuse(a); err != nil {
 		return none, err

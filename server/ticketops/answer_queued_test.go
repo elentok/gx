@@ -85,6 +85,7 @@ func TestAnswer_QueuedPathUsesTheLaunchFake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	q.Attach(queue.QueueDeps{Projects: projs})
 	ops := ticketops.New(ticketops.Deps{
 		Writer:   ticketwrite.New(ticketwrite.Deps{Log: log, Index: idx, Projects: projs, Registry: reg}),
 		Registry: reg,

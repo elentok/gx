@@ -14,6 +14,9 @@ const (
 	teamWorkspaces = "team-workspaces"
 	accounts       = "accounts-and-login"
 	invites        = "invites-and-roles"
+
+	teamWorkspacesAddr = web + ":" + teamWorkspaces
+	invitesAddr        = web + ":" + invites
 )
 
 func addInitiative(sc *spec.Scenario, now time.Time) {
@@ -40,25 +43,24 @@ func addInitiative(sc *spec.Scenario, now time.Time) {
 		},
 	}
 	sc.Epics = append(sc.Epics, spec.Epic{Project: web, Name: teamWorkspaces}, spec.Epic{Project: web, Name: invites})
-	sc.EpicMeta[web+":"+teamWorkspaces] = "status: open\nkind: initiative\ncreated_at: " + now.Add(-9*24*time.Hour).UTC().Format(time.RFC3339) + "\n"
-	sc.EpicBody[web+":"+teamWorkspaces] = sections.Body("Team workspaces")
-	sc.EpicMeta[web+":"+invites] = initiativeseed.DesignMeta(teamWorkspaces, invites) + designStamps(now.Add(-time.Hour))
-	sc.EpicBody[web+":"+invites] = "# Invites and roles\n\n## Initial prompt\n\nLet workspace owners invite people by email and choose what they can access.\n"
-	sc.DesignSteps[web+":"+invites] = string(tickets.StepChart)
+	sc.EpicMeta[teamWorkspacesAddr] = "status: open\nkind: initiative\ncreated_at: " + stampAt(now, -9*24*time.Hour) + "\n"
+	sc.EpicBody[teamWorkspacesAddr] = sections.Body("Team workspaces")
+	sc.EpicMeta[invitesAddr] = initiativeseed.DesignMeta(teamWorkspaces, invites) + designStamps(now.Add(-time.Hour))
+	sc.EpicBody[invitesAddr] = "# Invites and roles\n\n## Initial prompt\n\nLet workspace owners invite people by email and choose what they can access.\n"
+	sc.DesignSteps[invitesAddr] = string(tickets.StepChart)
 	archiveAccountsMilestone(sc, now)
 }
 
 func archiveAccountsMilestone(sc *spec.Scenario, now time.Time) {
-	stamp := func(offset time.Duration) string { return now.Add(offset).UTC().Format(time.RFC3339) }
-	archived := "archived_at: " + stamp(-5*time.Hour) + "\n"
+	archived := "archived_at: " + stampAt(now, -5*time.Hour) + "\n"
 	design, impl := initiativeseed.ImplEpicOf(teamWorkspaces, accounts, accounts)
 	impl.Tickets = []spec.Ticket{
 		{ID: "01", Slug: "reuse-existing-accounts-for-workspaces", Opts: servertest.TicketOpts{
-			Title: "Reuse existing accounts for workspaces", Status: "done", ClaimedAt: stamp(-12 * time.Hour), DoneAt: stamp(-10 * time.Hour),
+			Title: "Reuse existing accounts for workspaces", Status: "done", ClaimedAt: stampAt(now, -12*time.Hour), DoneAt: stampAt(now, -10*time.Hour),
 			ElapsedTime: 960, TotalTokens: 36000, ActualCost: 1.35,
 		}},
 		{ID: "02", Slug: "return-to-the-last-workspace-after-login", Opts: servertest.TicketOpts{
-			Title: "Return to the last workspace after login", Status: "done", ClaimedAt: stamp(-10 * time.Hour), DoneAt: stamp(-8 * time.Hour),
+			Title: "Return to the last workspace after login", Status: "done", ClaimedAt: stampAt(now, -10*time.Hour), DoneAt: stampAt(now, -8*time.Hour),
 			ElapsedTime: 720, TotalTokens: 28000, ActualCost: 0.94,
 		}},
 	}
@@ -70,7 +72,7 @@ func archiveAccountsMilestone(sc *spec.Scenario, now time.Time) {
 		},
 		spec.ArchivedEpic{
 			Project: web, Name: impl.Name, Full: true, Tickets: impl.Tickets,
-			Meta: initiativeseed.ImplMergedMeta(now.Add(-6*time.Hour)) + "started_at: " + stamp(-12*time.Hour) + "\n" + archived,
+			Meta: initiativeseed.ImplMergedMeta(now.Add(-6*time.Hour)) + "started_at: " + stampAt(now, -12*time.Hour) + "\n" + archived,
 			Body: "# Workspace sign-in\n\n## Summary\n\nExisting accounts can open shared workspaces. After signing in, people return to the last workspace they used.\n",
 		},
 	)

@@ -5,6 +5,7 @@ import { session } from "../agents/agentsTestKit"
 import { BLOCKED_LOGINS, OPEN_LOGINS } from "../claude/claudeTestKit"
 import type { ClaudeLoginState } from "../generated/claudelogin"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
+import { closeConfirm } from "../actions/confirmRequest"
 import { postOpenDesign, postResumeSession, stateToken } from "../design/open"
 import type { SessionInfo, SessionModelRow, SessionModelsResponse } from "../generated/server"
 import { renderThemed } from "../ui/render"
@@ -12,6 +13,7 @@ import { ModelName } from "../design/ModelName"
 import { ConfirmHost } from "./ConfirmHost"
 import { ModelPickerHost, POPOVER_GUTTER } from "./ModelPickerHost"
 import { closeModelPicker, openModelPicker } from "./modelPickerOpen"
+import { press } from "./press.testutil"
 import { buildPickerList, effortFor } from "./modelPickerList"
 
 afterEach(() => {
@@ -436,6 +438,13 @@ describe("switching", () => {
     })
   })
 
+  test("the picker anchors to the footer's own model name", async () => {
+    renderHost(<ModelName session={chat()} text="GPT-5.5-Sol" switching={false} />)
+    act(() => openModelPicker({ session: chat(), fetchModels: async () => MODELS }))
+    await screen.findByPlaceholderText("Filter models…")
+    expect(document.querySelector('[aria-modal="true"]')).toBeNull()
+  })
+
   describe.each([
     ["popover", "s1", true],
     ["centred sheet", "other", false],
@@ -488,6 +497,9 @@ describe("token cost warning", () => {
   const WARNING =
     "Changing the model costs tokens. The whole chat is sent again at the new model's price."
 
+  // A test may end with its confirm still up.
+  afterEach(() => act(() => closeConfirm()))
+
   const confirm = () => screen.queryByRole("alertdialog", { name: "Switch to GPT-6.1-Sol?" })
 
   async function stage(over: Partial<SessionInfo>) {
@@ -536,6 +548,34 @@ describe("token cost warning", () => {
       "true",
     )
     expect(document.activeElement).toBe(switchButton())
+  })
+
+  test.each([
+    ["popover", "s1"],
+    ["sheet", "other"],
+  ])("a press outside the %s while the confirm is open keeps the picker", async (_, buttonOf) => {
+    renderHost(
+      <>
+        <button type="button" data-model-button={buttonOf}>
+          model
+        </button>
+        <ConfirmHost />
+      </>,
+    )
+    act(() =>
+      openModelPicker({
+        session: chat({ has_history: true }),
+        fetchModels: async () => MODELS,
+        switchModel: vi.fn(async () => ({})),
+      }),
+    )
+    fireEvent.click(await screen.findByRole("radio", { name: /GPT-6.1-Sol/ }))
+    fireEvent.click(switchButton())
+    await screen.findByText(WARNING)
+    // The sheet's outside is its backdrop.
+    const backdrop = document.querySelector('[aria-modal="true"]')?.parentElement
+    await press(backdrop ?? document.body)
+    expect(screen.getByPlaceholderText("Filter models…")).toBeTruthy()
   })
 
   test("a chat with no turns switches at once and shows no warning", async () => {

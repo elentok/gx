@@ -119,8 +119,11 @@ The JSON object has these fields:
 
 - `pages`: every page name the scenario holds, mapped to its full URL. Every scenario has `home`;
   seeded drafts are `draft_1`.. (Design) and `chat_draft_1`.. (chat), and agent sessions are
-  `session_1`.. (the URL ends in the session id). Read drafts and sessions from here; do not guess
-  ids or paths.
+  `session_1`.. (the URL ends in the session id). Each Design also has `design_<address>`, one per
+  map, and each session with a given name has `session_<name>`. The name is lower-cased and every
+  character outside `a-z0-9` becomes `_` (`demo:composer-idle` gives `design_demo_composer_idle`,
+  `idle chat` gives `session_idle_chat`); a repeat gets `_2`, `_3` in session list order. Read drafts
+  and sessions from here; do not guess ids or paths.
 - `web_url`: the site's base URL. A tab is `<web_url>/#/<tab>`, for example `<web_url>/#/settings`.
   It is HTTPS from the fixture's own root certificate. The certificate is accepted only through the
   committed config, so use `gxfixture open`, or run `playwright-cli` from the worktree root. The

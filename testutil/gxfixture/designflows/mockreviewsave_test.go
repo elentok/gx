@@ -8,7 +8,7 @@ import (
 	"github.com/elentok/gx/server/wire/mockreview"
 )
 
-// Large: only the seeded store shows whether the fixture's save really fails on a started server.
+// Large: the save meant to fail could succeed or store an answer; only a started server writes to the seeded store.
 func TestMockReviewScenario_ASaveOnMockSaveFailsStoresNothing(t *testing.T) {
 	t.Parallel()
 	r := start(t, "mock-review")

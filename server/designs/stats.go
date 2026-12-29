@@ -19,7 +19,9 @@ import (
 type StatsStamper struct {
 	enabled bool
 	// home holds the Claude transcripts the numbers are measured from.
-	home             string
+	home string
+	// transcripts keeps the parsed ones between stamps.
+	transcripts      designstats.Cache
 	conversationsDir string
 	log              *slog.Logger
 	projects         *projects.Registry
@@ -101,7 +103,8 @@ func (s *StatsStamper) write(project, epic string) error {
 	if err != nil {
 		s.log.Warn("design stats: no Codex home", "err", err)
 	}
-	measured, err := designstats.Measure(designstats.Homes{Claude: s.home, Conversations: s.conversationsDir, Codex: codexHome}, project, epic, path)
+	homes := designstats.Homes{Claude: s.home, Conversations: s.conversationsDir, Codex: codexHome}
+	measured, err := s.transcripts.Scanner(homes).Measure(project, epic, path)
 	if err != nil {
 		return err
 	}

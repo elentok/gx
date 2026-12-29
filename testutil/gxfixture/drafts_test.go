@@ -110,7 +110,7 @@ func TestDraftHistoryScenario_SeedsThreeListsNewestFirst(t *testing.T) {
 	}
 }
 
-// Large: the BuildPages output contract (home, draft_N, chat_draft_N, session_N) is read by no e2e flow.
+// Large: BuildPages could drop or misroute a draft or session page; only a started fixture fills the URLs, and no e2e flow reads them.
 func TestPages_DraftScenariosNameTheirDraftAndSessionPages(t *testing.T) {
 	t.Parallel()
 	r := start(t, "draft-history")
@@ -132,7 +132,7 @@ func TestPages_PlainScenarioHasHome(t *testing.T) {
 	}
 }
 
-// Large: the idle sessions and one draft of each kind are not asserted by draft-history.e2e.ts.
+// Large: a seeded session could come up not idle or a draft go missing; only a live server shows it, and draft-history.e2e.ts does not check.
 func TestDraftHistoryScenario_StartsWithPagesAndIdleSessions(t *testing.T) {
 	t.Parallel()
 	r := start(t, "draft-history")

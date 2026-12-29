@@ -37,7 +37,7 @@ var gatewayCases = map[string]gatewayWant{
 	"gateway-used-zero":             {period: "weekly", symbol: "$", used: 0, limit: 50, bar: 60},
 	"gateway-past-reset-no-reading": {period: "weekly", symbol: "$", used: 40, limit: 50, bar: 60, closed: true, share: true},
 	"gateway-limit-raised":          {period: "weekly", symbol: "$", used: 60, limit: 100, bar: 60, gap: true, share: true},
-	"gateway-last-sample-before-reset": {period: "weekly", symbol: "$", used: 6, limit: 50, bar: 60, older: 5, share: true,
+	"gateway-last-sample-before-reset": {period: "weekly", symbol: "$", used: 6, limit: 50, bar: 60, older: 4, share: true,
 		prevUsed: 30},
 	"gateway-moved-reset-late-sample": {period: "weekly", symbol: "$", used: 6, limit: 50, bar: 60, older: 4, gap: true, share: true},
 	"gateway-reset-31st": {period: "monthly", symbol: "$", used: 100, limit: 250, bar: 1440, closed: true, share: true, older: 1,

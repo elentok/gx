@@ -313,8 +313,8 @@ func TestEvolveInputs_MapSpecRoundRowShowsAskingSession(t *testing.T) {
 	if want := []string{"second"}; !reflect.DeepEqual(got["03"], want) {
 		t.Errorf("round 2 sessions = %v, want %v", got["03"], want)
 	}
-	if len(got["01"]) != 0 || len(got["04"]) != 0 {
-		t.Errorf("other ticket rows got sessions: %v", got)
+	if !reflect.DeepEqual(got["01"], []string{asker}) || !reflect.DeepEqual(got["04"], []string{"late"}) || len(got["05"]) != 0 {
+		t.Errorf("ticket rows sessions = %v, want 01 the asker, 04 late and 05 none", got)
 	}
 	for _, r := range table.Rows {
 		if r.ID != "02" {
@@ -322,6 +322,48 @@ func TestEvolveInputs_MapSpecRoundRowShowsAskingSession(t *testing.T) {
 		}
 		if len(r.Digests) != 1 || r.Digests[0].File == "" {
 			t.Fatalf("round 1 digests = %+v, want one file", r.Digests)
+		}
+		if _, err := os.Stat(filepath.Join(table.DigestDir, r.Digests[0].File)); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestEvolveInputs_MapTicketRowListsCountedSessions(t *testing.T) {
+	t.Parallel()
+	f := specRoundFixture(t)
+	// Ids sort against recorded time, so only the latter gives this order.
+	saveAsked(t, f, "z-first", "proj:epic/04", 1)
+	saveAsked(t, f, "a-second", "proj:epic/04", 2)
+	fork := conversations.Record{ID: "fork", Ticket: "proj:epic/04", RecordedAt: specBase.Add(3 * time.Minute),
+		Grilling: []conversations.GrillingItem{{MessageID: "z-first-m", Questions: 2, Words: 10}}}
+	if err := conversations.Save(f.env.convDir, fork); err != nil {
+		t.Fatal(err)
+	}
+	saveConv(t, f.env.convDir, "huh-only", "proj:epic/05", nil, "q?")
+	transcript := filepath.Join(f.env.homeDir, ".claude", "projects", "p", "huh-only.jsonl")
+	if err := os.MkdirAll(filepath.Dir(transcript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	turn := `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"huh talk"}]}}` + "\n"
+	if err := os.WriteFile(transcript, []byte(turn), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	table := runMapInputs(t, f)
+	got := sessionsOf(table)
+	if want := []string{"z-first", "a-second"}; !reflect.DeepEqual(got["04"], want) {
+		t.Errorf("ticket 04 sessions = %v, want %v", got["04"], want)
+	}
+	if want := []string{"huh-only"}; !reflect.DeepEqual(got["05"], want) {
+		t.Errorf("ticket 05 sessions = %v, want %v", got["05"], want)
+	}
+	for _, r := range table.Rows {
+		if r.ID != "05" {
+			continue
+		}
+		if len(r.Digests) != 1 || r.Digests[0].File == "" {
+			t.Fatalf("ticket 05 digests = %+v, want one file", r.Digests)
 		}
 		if _, err := os.Stat(filepath.Join(table.DigestDir, r.Digests[0].File)); err != nil {
 			t.Error(err)

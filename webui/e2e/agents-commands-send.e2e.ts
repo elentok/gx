@@ -3,10 +3,12 @@ import { expect, nav, test, toasts, type Fixture } from "./fixture"
 import {
   chatOf,
   claudeIdle,
+  closeComposerMenu,
   codexIdle,
   go,
   messageBox,
   moreActions,
+  openComposerMenu,
   sendButton,
   sessions,
 } from "./agentsKit"
@@ -269,13 +271,10 @@ test("154. Commands in a design session, Continue with the countdown off", async
   await page.setViewportSize({ width: 1280, height: 800 })
   const design = await designOf(fixture, "demo:design-auto")
   await go(page, "#/d/demo:design-auto")
-  await page.getByRole("button", nav("Composer menu")).click()
-  await page
-    .getByRole("menu")
-    .getByRole("menuitemcheckbox", { name: /^Auto-advance/, checked: true })
-    .click()
+  const menu = await openComposerMenu(page)
+  await menu.getByRole("menuitemcheckbox", { name: /^Auto-advance/, checked: true }).click()
   await expect.poll(async () => (await designInfo(fixture, design.id)).auto_advance).toBe(false)
-  await page.keyboard.press("Escape")
+  await closeComposerMenu(page)
   await endRun(fixture, design.id)
   expect((await designInfo(fixture, design.id)).auto_advance_at).toBeUndefined()
   await expect(countdownText(page)).toHaveCount(0)

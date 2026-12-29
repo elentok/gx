@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/internal/fakes"
 	"github.com/elentok/gx/ralphloop/internal/fixture"
@@ -162,6 +163,31 @@ func TestMergeBuilt_MergeMarkerPresent_SkipsStaleAbort(t *testing.T) {
 	}
 	if !out.Merged {
 		t.Errorf("outcome = %+v, want merged after the marker cleared", out)
+	}
+}
+
+// A worktree that stays dirty past the cap pauses naming the files, not a holder.
+func TestMergeBuilt_DirtyFeatureWorktreePausesNamingTheFiles(t *testing.T) {
+	t.Parallel()
+	scratchDir, path := finishFixture(t)
+	d, _, _ := fakes.FakeDeps()
+	d.UncommittedChanges = func(string) ([]git.Change, error) {
+		return []git.Change{{Kind: git.ChangeModified, Path: "notes.md"}}, nil
+	}
+
+	driveDeferredMerge(t, d, scratchDir, path, func(int) {})
+
+	deferred := runEventsOf(t, scratchDir, "epic", string(events.MergeDeferred))
+	if len(deferred) != 1 || !strings.Contains(deferred[0].Reason, "uncommitted changes: notes.md") {
+		t.Errorf("merge-deferred events = %+v, want one naming notes.md", deferred)
+	}
+	paused := runEventsOf(t, scratchDir, "epic", string(events.Paused))
+	if len(paused) != 1 || paused[0].Kind != string(events.MergeConflict) {
+		t.Fatalf("paused events = %+v, want one merge conflict", paused)
+	}
+	reason := paused[0].Reason
+	if !strings.Contains(reason, "uncommitted changes: notes.md") || strings.Contains(reason, "holds the feature worktree") {
+		t.Errorf("pause reason = %q, want the uncommitted files and no holder", reason)
 	}
 }
 

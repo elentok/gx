@@ -351,7 +351,8 @@ Mock checks finish without a stream of questions.
   tolerance applies only to the part's own `box-x`, `box-y` and `scroll[n]`.
   The check compares the effective opacity of each element. Tags, wrappers and properties with no
   visible effect are ignored. Text inside a `data-mock-sample` element is skipped, wording and width;
-  its font and colour still count. Data from a fixture scenario is not sample text.
+  its font and colour still count. Data from a fixture scenario is not sample text. A relative age
+  (`36s ago`) matches any other age, and an element that differs only by age skips its width.
 - Hover and focus highlights are removed from both sides, except in a state marked to show them.
 - The screen check runs in the project's launch environment, the one its Agents get (the server's
   environment plus the project's `agents.env` rows). Every tool is looked up on that environment's
@@ -422,7 +423,9 @@ Mock checks finish without a stream of questions.
 - The "remove an approved part" question card shows the mock and the build side by side, with zoom
   and pan. A repair that removes a part is refused without the Person's approving answer from the web
   or the terminal. The terminal shows the question with a note that the pictures are on the web.
-  "Keep the build" on a missing part in the mock review is such an approving answer.
+  "Keep the build" on a missing part in the mock review is such an approving answer. The mock review
+  check also reports a part that the mock state marks, that no ticket lists and that the build lacks.
+  It judges only whether such a part is there.
 - Approvals written before the build, with a citation, stay. An approved difference needs no work
   during the ticket. The final-check Agent uses the citation as the proof for a repair, so the change
   still shows in the review.
@@ -971,8 +974,9 @@ branch `prototype/better-mocks2-review-look` at `b96657d35`:
 - `webui/src/prototype/mock-review/`: the review page, the compare viewer and the question pictures.
   `states.py` there builds `states.json`, the state list with each state's page and clicks.
 - `testutil/gxfixture/catalog/mockreview.go` and `mockreviewpics/`: the `mock-review` scenario.
-- `testutil/gxfixture/catalog/prototype_mockreview.go`: throwaway data for the prototype. No ticket
-  copies it.
+- `testutil/gxfixture/catalog/prototype_mockreview.go`: throwaway data for the prototype.
+- `server/prototype_mockreview.go`: throwaway server code that serves the review data. No ticket
+  copies it or the data file above.
 - Small edits to `Choice` (a disabled state), `Question` (pictures and the `answers` part), `Switch`
   (a label), the epic page and the sidebar.
 

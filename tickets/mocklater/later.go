@@ -12,9 +12,6 @@ import (
 	"github.com/elentok/gx/tickets/schema"
 )
 
-// StateKey names one state of one mock file.
-type StateKey struct{ File, State string }
-
 // DesignEpic is one epic of a design's list. An archived epic counts as finished.
 type DesignEpic struct {
 	Epic     tickets.Epic
@@ -24,15 +21,15 @@ type DesignEpic struct {
 // LaterParts is the sorted parts per state that the check of ticketID leaves
 // out: those only an unbuilt ticket lists, among the tickets of epic that depend
 // on it and the epics after epic in design (the design's list, in its order).
-func LaterParts(projectDir string, epic tickets.Epic, ticketID string, design []DesignEpic) map[StateKey][]string {
-	later, others := map[StateKey][]string{}, map[StateKey][]string{}
+func LaterParts(projectDir string, epic tickets.Epic, ticketID string, design []DesignEpic) map[mockmisses.StateKey][]string {
+	later, others := map[mockmisses.StateKey][]string{}, map[mockmisses.StateKey][]string{}
 	add := func(t tickets.Ticket, isLater bool) {
 		into := others
 		if isLater && !t.IsDone() {
 			into = later
 		}
 		for _, u := range mockmisses.Units(projectDir, schema.ParseBody(t.Body)) {
-			key := StateKey{u.File, u.State}
+			key := u.Key()
 			into[key] = append(into[key], u.Parts...)
 		}
 	}
@@ -51,7 +48,7 @@ func LaterParts(projectDir string, epic tickets.Epic, ticketID string, design []
 			add(t, unfinished)
 		}
 	}
-	out := map[StateKey][]string{}
+	out := map[mockmisses.StateKey][]string{}
 	for key, parts := range later {
 		parts = slices.DeleteFunc(parts, func(p string) bool { return slices.Contains(others[key], p) })
 		if len(parts) > 0 {
@@ -64,7 +61,7 @@ func LaterParts(projectDir string, epic tickets.Epic, ticketID string, design []
 
 // EndParts is LaterParts for the end check, which leaves out only what a later
 // unfinished epic of the design builds.
-func EndParts(projectDir string, epic tickets.Epic, design []DesignEpic) map[StateKey][]string {
+func EndParts(projectDir string, epic tickets.Epic, design []DesignEpic) map[mockmisses.StateKey][]string {
 	return LaterParts(projectDir, epic, "", design)
 }
 

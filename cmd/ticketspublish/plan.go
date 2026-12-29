@@ -98,7 +98,6 @@ type publishContext struct {
 // Slice in publish order, which the Design's list sets: the entries are
 // renumbered by it once, here. Nil keeps the manifest numbers.
 func loadPublishContext(manifestPath string, record *publishRecord, keys []string, opts publishOptions, split bool, ranks map[int]int) (*publishContext, error) {
-	publishContextLoads++
 	entries, err := ticketspec.LoadBodies(manifestPath)
 	if err != nil {
 		return nil, err
@@ -248,10 +247,6 @@ func (r *publishRecord) MarkOpened(slug string, keys []string) error {
 	r.Row(slug, keys...).State = ticketspec.PublishedOpened
 	return r.save()
 }
-
-// publishContextLoads counts loadPublishContext calls, for the test that pins
-// one load per publish.
-var publishContextLoads int
 
 // planScope places one epic's plan in its publish.
 type planScope struct {

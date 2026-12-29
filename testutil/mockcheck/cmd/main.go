@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -31,31 +32,39 @@ func gitRoot() string {
 }
 
 func main() {
-	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: mockcheck <results-file>")
-		os.Exit(2)
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// run checks the result file named by args and returns the exit code.
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) != 1 {
+		fmt.Fprintln(stderr, "usage: mockcheck <results-file>")
+		return 2
 	}
-	data, err := os.ReadFile(os.Args[1])
+	data, err := os.ReadFile(args[0])
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(2)
+		fmt.Fprintln(stderr, err)
+		return 2
 	}
 	problems, viewed := mockcheck.Validate(string(data))
 	for _, v := range viewed {
-		fmt.Println(v)
+		fmt.Fprintln(stdout, v)
 	}
 	for _, p := range problems {
-		fmt.Fprintln(os.Stderr, p)
+		fmt.Fprintln(stderr, p)
 	}
 	if mockcheck.HasPass(string(data)) {
 		if root := gitRoot(); root == "" {
-			fmt.Fprintln(os.Stderr, "no git root found: build freshness check skipped")
+			fmt.Fprintln(stderr, "no git root found: build freshness check skipped")
 		} else if stale := mockcheck.StaleBuild(filepath.Join(root, "webui")); stale != "" {
 			problems = append(problems, stale)
-			fmt.Fprintln(os.Stderr, stale)
+			fmt.Fprintln(stderr, stale)
 		}
 	}
-	if len(problems) > 0 {
-		os.Exit(1)
+	pass, fail, unchecked := mockcheck.Summary(string(data))
+	fmt.Fprintf(stdout, "mockcheck: %d pass, %d fail, %d unchecked\n", pass, fail, unchecked)
+	if len(problems) > 0 || fail > 0 {
+		return 1
 	}
+	return 0
 }

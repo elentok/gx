@@ -9,9 +9,9 @@ const onBoxMouseDown = (e: MouseEvent<HTMLElement>) => {
 }
 
 /**
- * The inline comment box. It is drawn by the diff's annotation row, which the library removes when
- * the row is far away, so it mounts again with the page-held text: the mount effect focuses and
- * scrolls it, which covers both "scroll on open" and "focus again".
+ * The inline comment box, drawn in the diff's annotation row. The library may detach that row's
+ * slot when it is far away, without unmounting the box: the mount effects only cover opening, and
+ * the observer effect focuses it again when it comes back into view.
  */
 export function CommentBox({
   heading,
@@ -45,9 +45,10 @@ export function CommentBox({
     const el = ref.current
     if (!el || typeof IntersectionObserver === "undefined") return
     let left = false
-    const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) left = true
-      else if (left) {
+    const observer = new IntersectionObserver((entries) => {
+      // Under load one batch can hold both the leave and the return, oldest first.
+      if (entries.some((entry) => !entry.isIntersecting)) left = true
+      if (left && entries.at(-1)?.isIntersecting) {
         left = false
         el.focus()
       }

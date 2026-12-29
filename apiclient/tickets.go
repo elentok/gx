@@ -1,11 +1,7 @@
 package apiclient
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"fmt"
-	"net/http"
 	"net/url"
 
 	"github.com/elentok/gx/server/wire"
@@ -226,27 +222,5 @@ func (s *Tickets) Screen(ctx context.Context, address string) (wire.SessionScree
 
 // Changed pings the server that a direct write changed address's file.
 func (s *Tickets) Changed(ctx context.Context, address string) error {
-	t := s.t
-	if err := t.checkWrite(); err != nil {
-		return err
-	}
-	body, err := json.Marshal(wire.ChangedRequest{Address: address})
-	if err != nil {
-		return err
-	}
-	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://gx/v1/tickets/changed", bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	hreq.Header.Set("Content-Type", "application/json")
-	t.setOrigin(hreq)
-	resp, err := t.http.Do(hreq)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent {
-		return fmt.Errorf("server returned %s for /v1/tickets/changed", resp.Status)
-	}
-	return nil
+	return s.t.postNoContent(ctx, "/v1/tickets/changed", wire.ChangedRequest{Address: address})
 }

@@ -27,13 +27,18 @@ func readCtx() (context.Context, context.CancelFunc) {
 // Snapshot, History, Explain, Detail, Stats and Migrating read the server in process.
 func (r *Running) Snapshot(t *testing.T) wire.Snapshot {
 	t.Helper()
-	ctx, cancel := readCtx()
-	defer cancel()
-	snap, err := r.client().Snapshot(ctx)
+	snap, err := r.TrySnapshot()
 	if err != nil {
 		t.Fatal(err)
 	}
 	return snap
+}
+
+// TrySnapshot is Snapshot for a poll that runs while the server is down or restarting.
+func (r *Running) TrySnapshot() (wire.Snapshot, error) {
+	ctx, cancel := readCtx()
+	defer cancel()
+	return r.client().Snapshot(ctx)
 }
 
 // Epics is the epic list the server serves, as `gx server epics` reads it.

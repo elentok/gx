@@ -92,6 +92,21 @@ test("a line files under its own harness even when its text names another harnes
   expect(within(screen.getByRole("region", { name: "Claude" })).queryByText(text)).toBeNull()
 })
 
+test("windows and lines file by the harness key, whatever the display name", async () => {
+  renderSpend(async () =>
+    spendOf([win("Anthropic", 15, { harness_key: "claude" })], {
+      lines: [
+        { harness: "claude", text: "A Claude line." },
+        { harness: "codex", text: "A Codex line." },
+      ],
+    }),
+  )
+  const claude = within(await screen.findByRole("region", { name: "Claude" }))
+  expect(claude.getByText(/^Anthropic ·/)).toBeTruthy()
+  expect(claude.getByText("A Claude line.")).toBeTruthy()
+  expect(claude.queryByText("A Codex line.")).toBeNull()
+})
+
 test("a 0% window reads Limit at 0% with no per-point part", () => {
   expect(limitLine(win("Claude", 15, { percent: 0 }), Date.now())).toBe("Limit at 0%")
   expect(limitLine(win("Claude", 15, { show_dollars: false }), Date.now())).not.toContain(
@@ -110,7 +125,7 @@ test("a past window with no reading says so and drops the per-point figure", () 
 test("Previous, Next and Current step one limit in the URL beside group", async () => {
   const current = win("Claude", 15, { previous_start: 1000 })
   const older = win("Claude", 15, { next_start: 5000, no_reading: true })
-  const fetchSpend = vi.fn<FetchSpend>(async (_group, steps = []) =>
+  const fetchSpend = vi.fn<FetchSpend>(async ({ steps }) =>
     spendOf(steps.length > 0 ? [older, win("Codex", 60)] : [current, win("Codex", 60)]),
   )
   const { router } = renderSpend(fetchSpend, "desktop", "/stats/spend?group=Design")
@@ -126,7 +141,9 @@ test("Previous, Next and Current step one limit in the URL beside group", async 
 
   fireEvent.click(buttons("Previous")[0])
   await waitFor(() =>
-    expect(fetchSpend).toHaveBeenLastCalledWith("Design", ["Claude-15@1000"], undefined),
+    expect(fetchSpend).toHaveBeenLastCalledWith(
+      expect.objectContaining({ group: "Design", steps: ["Claude-15@1000"] }),
+    ),
   )
   expect(router.state.location.search).toBe("?group=Design&step=Claude-15%401000")
   await screen.findByTestId("spend-no-reading")
@@ -143,14 +160,58 @@ test("a URL with a step loads that window", async () => {
   const fetchSpend = vi.fn<FetchSpend>(async () => spendOf(three))
   renderSpend(fetchSpend, "desktop", "/stats/spend?step=Claude-15%401000&step=Codex-60%402000")
   await screen.findByText("Claude · 5-hour window")
-  expect(fetchSpend).toHaveBeenCalledWith("", ["Claude-15@1000", "Codex-60@2000"], undefined)
+  expect(fetchSpend).toHaveBeenCalledWith({
+    group: "",
+    steps: ["Claude-15@1000", "Codex-60@2000"],
+    range: undefined,
+    split: "",
+    stepKey: "",
+  })
+})
+
+const filters = [
+  { name: "no filter", query: "", words: "", shown: [] },
+  { name: "group only", query: "group=Design", words: "Design ", shown: [["Design", "group"]] },
+  { name: "step only", query: "step_key=merge", words: "Merge ", shown: [["Merge", "step"]] },
+  {
+    name: "group and step",
+    query: "group=Design&step_key=merge",
+    words: "Design Merge ",
+    shown: [
+      ["Design", "group"],
+      ["Merge", "step"],
+    ],
+  },
+]
+
+const fetchFiltered: FetchSpend = async () =>
+  spendOf([win("Claude", 15)], { steps: [{ key: "merge", label: "Merge" }] })
+
+test.each(filters)("a window card words its filter: $name", async ({ query, words, shown }) => {
+  renderSpend(fetchFiltered, "desktop", `/stats/spend?${query}`)
+  await screen.findByText(`estimated ${words}spend in this window`)
+  for (const [name, kind] of shown)
+    expect(
+      screen.getByText(
+        new RegExp(`Showing ${name} only\\. The limit line still counts every ${kind}\\.`),
+      ),
+    ).toBeTruthy()
+  expect(screen.queryAllByText(/Showing/)).toHaveLength(shown.length ? 1 : 0)
+})
+
+test.each(filters)("a range card words its filter: $name", async ({ query, words, shown }) => {
+  renderSpend(fetchFiltered, "desktop", `/stats/spend?from=2026-12-01&to=2026-12-03&${query}`)
+  await screen.findByText(`estimated ${words}spend in this range`)
+  const note = shown.map(([name]) => `Showing ${name} only.`).join(" ")
+  if (note) expect(screen.getByText(note)).toBeTruthy()
+  else expect(screen.queryByText(/Showing/)).toBeNull()
 })
 
 const rangeWin = (harness: string, over: Partial<Window> = {}) =>
   win(harness, 60, { limit_id: "", bar_minutes: 60, show_dollars: false, ...over })
 
 test("From and To put the range and group in the URL, fetch it and draw one card per harness", async () => {
-  const fetchSpend = vi.fn<FetchSpend>(async (_g, _s, range) =>
+  const fetchSpend = vi.fn<FetchSpend>(async ({ range }) =>
     range
       ? spendOf([
           rangeWin("Claude"),
@@ -164,10 +225,9 @@ test("From and To put the range and group in the URL, fetch it and draw one card
   expect(fetchSpend).toHaveBeenCalledTimes(1)
   fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-12-03" } })
   await screen.findByText("Claude · custom range")
-  expect(fetchSpend).toHaveBeenLastCalledWith("Design", [], {
-    from: "2026-12-01",
-    to: "2026-12-03",
-  })
+  expect(fetchSpend).toHaveBeenLastCalledWith(
+    expect.objectContaining({ group: "Design", range: { from: "2026-12-01", to: "2026-12-03" } }),
+  )
   expect(router.state.location.search).toBe("?group=Design&from=2026-12-01&to=2026-12-03")
   expect(screen.getAllByText("Hourly bars")).toHaveLength(2)
   expect(screen.getByText("Codex · custom range")).toBeTruthy()
@@ -311,7 +371,11 @@ test("Previous steps the gateway limit in the URL with replaced history", async 
   fireEvent.click(screen.getByRole("button", { name: "Previous" }))
   await waitFor(() => expect(router.state.location.search).toBe("?step=gateway%40900"))
   expect(router.state.historyAction).toBe("REPLACE")
-  await waitFor(() => expect(fetchSpend).toHaveBeenLastCalledWith("", ["gateway@900"], undefined))
+  await waitFor(() =>
+    expect(fetchSpend).toHaveBeenLastCalledWith(
+      expect.objectContaining({ steps: ["gateway@900"] }),
+    ),
+  )
 })
 
 test("a machine with a gateway limit that has no card shows its line and no card", async () => {
@@ -324,9 +388,9 @@ test("a machine with a gateway limit that has no card shows its line and no card
 test("Split by shows Agent group by default; choosing Step changes the cards at once", async () => {
   const bars = [{ at: new Date().toISOString(), dollars: 3, groups: { design: 3 } }]
   const ws = [win("Claude", 15, { bars }), gatewayWindow({ bars })]
-  const fetchSpend = vi.fn<FetchSpend>(async (_g, _s, _r, split) =>
+  const fetchSpend = vi.fn<FetchSpend>(async ({ split }) =>
     spendOf(ws, {
-      split: split ?? "group",
+      split: split || "group",
       entries: split === "step" ? [{ key: "design", label: "Spec grilling" }] : [],
     }),
   )
@@ -335,6 +399,8 @@ test("Split by shows Agent group by default; choosing Step changes the cards at 
   expect(control.textContent).toContain("Agent group")
   fireEvent.click(screen.getByRole("button", { name: /^Agent group/ }))
   fireEvent.click(await screen.findByRole("menuitem", { name: "Step" }))
-  await waitFor(() => expect(fetchSpend).toHaveBeenLastCalledWith("", [], undefined, "step"))
+  await waitFor(() =>
+    expect(fetchSpend).toHaveBeenLastCalledWith(expect.objectContaining({ split: "step" })),
+  )
   await waitFor(() => expect(screen.getAllByText("Spec grilling")).toHaveLength(2))
 })

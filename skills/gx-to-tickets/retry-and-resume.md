@@ -29,6 +29,10 @@ is not handed in. While other writers or a retry are still running, ignore their
 
 Set no time limit on a writer.
 
+A retried or resumed writer gets the same `contracts.md` list and its tickets' blockers as the first
+one. When the file is missing on resume, write it again from the handed-in bodies and the plan before
+you start a writer.
+
 ## The person asks to stop a writer
 
 Stop only that writer. On Claude, use the task stop tool (TaskStop). On Codex, interrupt that

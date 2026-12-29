@@ -31,7 +31,9 @@ type fakeCleaner struct {
 	calls []string
 	block chan struct{} // nil: do not block
 	err   error
-	after func() // runs inside each call, before it returns
+	// failDirs fails only the calls in these dirs.
+	failDirs map[string]bool
+	after    func() // runs inside each call, before it returns
 	// stopOnCancel makes a blocked call return when its context ends.
 	stopOnCancel bool
 
@@ -56,6 +58,9 @@ func (f *fakeCleaner) run(ctx context.Context, argv []string, dir string) ([]byt
 	f.mu.Lock()
 	f.calls = append(f.calls, strings.Join(argv, " ")+" @ "+dir)
 	block, err, after := f.block, f.err, f.after
+	if f.failDirs[dir] {
+		err = errors.New("boom")
+	}
 	f.mu.Unlock()
 	if after != nil {
 		after()

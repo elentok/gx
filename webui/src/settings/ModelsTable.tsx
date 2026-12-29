@@ -3,6 +3,7 @@ import { useRef, useState } from "react"
 import { openConfirm } from "../actions/confirmRequest"
 import { EFFORTS, type Harness } from "../agents/tierOptions"
 import type { SettingChange, SettingsEntry } from "../generated/server"
+import { PickerAnchor } from "../shell/PickerAnchor"
 import { useModels } from "../shell/useModels"
 import { modelShortName } from "../modelName"
 import { ModelPopover, type TopRow } from "../page/shell/ModelPopover"
@@ -48,8 +49,7 @@ function ModelCell({
   const phone = useDevice() === "phone"
   const write = useWrite({ toastRefusal: false })
   const [open, setOpen] = useState(false)
-  // A press on the button while open closes the popover first (outside press); skip the reopen.
-  const wasOpen = useRef(false)
+  const box = useRef<HTMLDivElement>(null)
   const harness: Harness = modelKeyHarness(model.key) === "codex" ? "codex" : "claude"
   const judgeModel = model.tier === "judge"
 
@@ -96,12 +96,12 @@ function ModelCell({
       data-cell={model.key}
       data-set={set ? "true" : undefined}
       verticalAlign="top"
-      position="relative"
       px={phone ? "1.5" : "3"}
       py="2"
       minW={phone ? "0" : "140px"}
     >
       <Box
+        ref={box}
         display="flex"
         alignItems="center"
         gap="2"
@@ -113,54 +113,40 @@ function ModelCell({
         borderRadius="control"
         bg="surface"
       >
-        <chakra.button
-          type="button"
-          aria-label={`Open model picker: ${modelText}${effortValue ? ` · ${capitalized(effortValue)}` : ""}`}
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          textAlign="left"
-          flex="1"
-          minW="0"
-          fontFamily="mono"
-          fontSize="13px"
-          onMouseDown={() => {
-            wasOpen.current = open
+        <PickerAnchor
+          open={open}
+          onOpen={() => setOpen(true)}
+          onClose={() => setOpen(false)}
+          // The table scrolls sideways, so the popover lives outside it, under the cell's box.
+          positioning={{
+            placement: "bottom-start",
+            flip: false,
+            gutter: 4,
+            getAnchorRect: () => box.current?.getBoundingClientRect() ?? null,
           }}
-          onClick={() => !wasOpen.current && setOpen(true)}
-        >
-          <chakra.span fontStyle={faint ? "italic" : undefined} color={faint ? "text.dim" : "text"}>
-            {modelText}
-          </chakra.span>
-          {effortValue && ` · ${capitalized(effortValue)}`}
-        </chakra.button>
-        {set && (
-          <chakra.button
-            type="button"
-            aria-label={`Reset ${model.key}`}
-            title={project ? "Use global value" : "Reset to default"}
-            disabled={write.pending}
-            color="tone.running.fg"
-            onClick={() => run([model, effort].flatMap((e) => (e && holds(e) ? [clear(e)] : [])))}
-          >
-            ↺
-          </chakra.button>
-        )}
-      </Box>
-      {open && (
-        <Box
-          position="absolute"
-          zIndex="dropdown"
-          left={phone ? "1.5" : "3"}
-          right={phone ? "1.5" : undefined}
-          mt="1"
-          minW="280px"
-          bg="surface"
-          borderWidth="1px"
-          borderColor="border"
-          borderRadius="control"
-          shadow="md"
+          contentProps={{ maxH: "none" }}
+          trigger={
+            <chakra.button
+              type="button"
+              aria-label={`Open model picker: ${modelText}${effortValue ? ` · ${capitalized(effortValue)}` : ""}`}
+              textAlign="left"
+              flex="1"
+              minW="0"
+              fontFamily="mono"
+              fontSize="13px"
+            >
+              <chakra.span
+                fontStyle={faint ? "italic" : undefined}
+                color={faint ? "text.dim" : "text"}
+              >
+                {modelText}
+              </chakra.span>
+              {effortValue && ` · ${capitalized(effortValue)}`}
+            </chakra.button>
+          }
         >
           <ModelPopover
+            insideDialog
             list={buildPickerList(models ?? undefined, {
               harness,
               model: pinnedId,
@@ -168,19 +154,19 @@ function ModelCell({
             unavailable={!models}
             tagCurrent={false}
             selectedId={pinnedId || null}
-            effort={effortValue}
             topRow={topRow}
-            effortFor={(r, w) => effortFor(r, w, harness)}
-            noModelEfforts={EFFORTS[harness]}
-            emptyEffortLabel={
-              project && globalEffort ? `Global: ${capitalized(globalEffort)}` : undefined
-            }
+            effort={{
+              value: effortValue,
+              forRow: (r, w) => effortFor(r, w, harness),
+              onChange: (level) => effort && run([setChange(effort.key, level)]),
+              noModelEfforts: EFFORTS[harness],
+              emptyLabel:
+                project && globalEffort ? `Global: ${capitalized(globalEffort)}` : undefined,
+            }}
             onApply={(pick) => {
               setOpen(false)
               run([pick === "top" ? clear(model) : setChange(model.key, pick.id)])
             }}
-            onEffort={(level) => effort && run([setChange(effort.key, level)])}
-            onClose={() => setOpen(false)}
             onUseText={(text, filter) =>
               openConfirm({
                 actionId: "settings-use-model-text",
@@ -198,8 +184,20 @@ function ModelCell({
               })
             }
           />
-        </Box>
-      )}
+        </PickerAnchor>
+        {set && (
+          <chakra.button
+            type="button"
+            aria-label={`Reset ${model.key}`}
+            title={project ? "Use global value" : "Reset to default"}
+            disabled={write.pending}
+            color="tone.running.fg"
+            onClick={() => run([model, effort].flatMap((e) => (e && holds(e) ? [clear(e)] : [])))}
+          >
+            ↺
+          </chakra.button>
+        )}
+      </Box>
       {errors.map((text) => (
         <Text key={text} role="alert" fontSize="xs" color="tone.deadlocked.fg">
           {text}

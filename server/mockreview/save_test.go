@@ -69,8 +69,8 @@ func TestSave_AnAnswerAndItsNoteComeBackAfterARestart(t *testing.T) {
 	saved := answer(t, h, "g1", nil, wirereview.ChoiceKeep, "as built")
 	h.Restart(t)
 
-	if saved != (wirereview.Saved{Answered: 1, Total: 2}) {
-		t.Errorf("saved = %+v, want 1 of 2", saved)
+	if !reflect.DeepEqual(saved, wirereview.Saved{Answered: 1, Total: 2, AnsweredGroups: []string{"g1"}}) {
+		t.Errorf("saved = %+v, want 1 of 2: g1", saved)
 	}
 	wantAnswers(t, h, &wirereview.Answer{Choice: wirereview.ChoiceKeep, Note: "as built"}, nil, nil)
 	if got := read(t, h); got.Answered != 1 || got.Total != 2 {
@@ -88,8 +88,13 @@ func TestSave_AGroupCountsOnlyWhenEveryScreenIsAnswered(t *testing.T) {
 		if saved.Answered != want {
 			t.Errorf("saved answered = %d, want %d", saved.Answered, want)
 		}
-		if got := read(t, h).Answered; got != want {
-			t.Errorf("read answered = %d, want %d", got, want)
+		wantIDs := []string{"g1"}[:want]
+		if !reflect.DeepEqual(saved.AnsweredGroups, wantIDs) {
+			t.Errorf("saved answered groups = %#v, want %#v", saved.AnsweredGroups, wantIDs)
+		}
+		got := read(t, h)
+		if got.Answered != want || got.Groups[0].Answered != (want == 1) {
+			t.Errorf("read answered = %d, g1 flag %v, want %d", got.Answered, got.Groups[0].Answered, want)
 		}
 	}
 

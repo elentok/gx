@@ -126,7 +126,7 @@ func TestLaunch_NoteFileStaysOutOfTheWorktreeAndGoesWhenTheTicketCloses(t *testi
 }
 
 // Retry and Start over each write the note file again.
-// Large: Retry or Start over could leave a stale note file for the next agent, which needs a real hung launch and the real repair paths.
+// Large: Retry or Start over could leave a stale note file for the next agent, which needs a launch that pauses the ticket and the real repair paths.
 func TestLaunch_RetryAndStartOverRewriteTheNoteFile(t *testing.T) {
 	t.Parallel()
 	store, _, ticketPath, notePath := verifyStore(t)

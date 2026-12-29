@@ -146,16 +146,23 @@ func TestTryAgain_ClearsTheBlockResetsCountsAndAStillFailingCheckGetsATicket(t *
 	f.Tick(t)
 	assertCIFailing(t, f, "build failed 3 times")
 
+	// Try again kicks a background poll, so either that poll or a forced one
+	// reruns the job first; the rerun must leave the check failing.
+	f.GH.Update(func(s *ghfake.State) {
+		s.Reruns = map[string]ghfake.Result{"11": {Status: "COMPLETED", Conclusion: "FAILURE"}}
+	})
 	if res := tryAgain(t, f); res.Refused {
 		t.Fatalf("try again refused: %+v", res)
 	}
 	if kind := tickets.LoadEpicTicketMD(f.EpicDir()).MergeBlockKind; kind != "" {
 		t.Errorf("block kind = %q, want cleared", kind)
 	}
-	if n := len(entriesOf(t, f, prflow.KindTryAgainReset)); n != 1 {
-		t.Fatalf("reset entries = %d, want 1", n)
+	if resets := entriesOf(t, f, prflow.KindTryAgainReset); len(resets) != 1 || resets[0].Detail != "" {
+		t.Fatalf("reset entries = %+v, want one with no detail", resets)
 	}
-	reran(t, f, "sha1", "11/build")
+	// Polls are serialised: the first after the reset reruns the job and a
+	// later one forks the ticket, so two forced polls cover every order.
+	f.Tick(t)
 	f.Tick(t)
 	if n := len(ciFixTickets(f)); n != 1 {
 		t.Fatalf("ci-fix tickets = %d, want a fresh one for the still-failing check", n)
@@ -207,8 +214,8 @@ func TestTryAgain_PRTextFailedStartsANewPRTextTicket(t *testing.T) {
 	if n := len(prTextTickets(f)); n != 1 {
 		t.Errorf("pr-text tickets = %d, want a new one", n)
 	}
-	if n := len(entriesOf(t, f, prflow.KindTryAgainReset)); n != 1 {
-		t.Errorf("reset entries = %d, want 1", n)
+	if resets := entriesOf(t, f, prflow.KindTryAgainReset); len(resets) != 1 || resets[0].Detail != "" {
+		t.Errorf("reset entries = %+v, want one with no detail", resets)
 	}
 }
 

@@ -111,9 +111,16 @@ func (v *spendView) filterName() string {
 	return v.group
 }
 
+// meta copies the request's params into the read. A read that returns early
+// never reaches fill, so the lists start empty rather than nil: the page gets
+// [] and not null.
+func (v *spendView) meta(out *statsspend.Spend) {
+	out.Split, out.Group, out.StepKey = v.split, v.group, v.stepKey
+	out.Entries, out.Steps = []statsspend.Entry{}, []statsspend.Entry{}
+}
+
 // fill copies the lists into the read.
 func (v *spendView) fill(out *statsspend.Spend) {
-	out.Split, out.Group, out.StepKey = v.split, v.group, v.stepKey
 	for g := range v.groups {
 		out.Groups = append(out.Groups, g)
 	}

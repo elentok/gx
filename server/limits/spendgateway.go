@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/server/limits/spendlimit"
 	"github.com/elentok/gx/server/wire"
 	spendwire "github.com/elentok/gx/server/wire/spendlimit"
+	"github.com/elentok/gx/timeutil"
 )
 
 // The gateway card has no 5-hour or weekly span, so its bar comes from the
@@ -58,28 +59,14 @@ func (r *gatewayReadings) fillHead(l *SpendLimit) {
 	last := in[len(in)-1]
 	info.HasReading, info.Used, info.Limit = true, last.Used, last.Limit
 	info.SampleAt = time.Unix(last.ReceivedAt, 0)
-	info.SpanEnd = minTime(info.SampleAt, l.End)
+	info.SpanEnd = timeutil.Earlier(info.SampleAt, l.End)
 	for i := len(in) - 1; i > 0; i-- {
 		if in[i].Used < in[i-1].Used {
 			info.EarlyReset = true
-			info.SpanStart = maxTime(time.Unix(in[i-1].ReceivedAt, 0), l.Start)
+			info.SpanStart = timeutil.Later(time.Unix(in[i-1].ReceivedAt, 0), l.Start)
 			break
 		}
 	}
-}
-
-func minTime(a, b time.Time) time.Time {
-	if b.Before(a) {
-		return b
-	}
-	return a
-}
-
-func maxTime(a, b time.Time) time.Time {
-	if b.After(a) {
-		return b
-	}
-	return a
 }
 
 // Gateway is the Spend limit a gateway machine stored plus its saved samples.

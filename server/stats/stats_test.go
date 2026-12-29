@@ -26,10 +26,12 @@ import (
 	"github.com/elentok/gx/tokenledger"
 )
 
+// statsToday is read once, so a run that crosses midnight keeps its day names.
+var statsToday = time.Now()
+
 // statsNoon is local noon n days before today: a stamp that stays on its day in any zone.
 func statsNoon(n int) time.Time {
-	now := time.Now()
-	return time.Date(now.Year(), now.Month(), now.Day()-n, 12, 0, 0, 0, time.Local)
+	return time.Date(statsToday.Year(), statsToday.Month(), statsToday.Day()-n, 12, 0, 0, 0, time.Local)
 }
 
 func statsStamp(n int) string { return statsNoon(n).UTC().Format(time.RFC3339) }

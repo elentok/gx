@@ -148,7 +148,7 @@ func TestMergeError_PauseStoresKindAndReasonUntilALaterMergeClearsThem(t *testin
 	}
 }
 
-// Large: the stored block could outlive a clean merge, which needs a real dirty trunk and two merges.
+// Large: a second merge on a still-dirty trunk could duplicate the stored block or leave it after landing, which needs real merges.
 func TestMergeError_MergeAgainPausesWithAFreshListThenLandsOnceClean(t *testing.T) {
 	t.Parallel()
 	f, clean := dirtyTrunkFixture(t)

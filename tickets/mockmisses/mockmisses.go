@@ -2,7 +2,9 @@
 package mockmisses
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -38,8 +40,8 @@ type Removed func(file, state, width, part string) bool
 func AnyPart(_, _, _, _ string) bool { return true }
 
 // Misses reports each mock file that body's "## Mock check" and "## Mock
-// states" sections name and that does not exist, with the path it was expected
-// at, and each state and part those files lack. projectDir is that of the ticket
+// states" sections name and that does not exist or cannot be checked, and each
+// state and part those files lack. projectDir is that of the ticket
 // holding body, and mapName the map whose mocks its epic builds. A nil removed
 // lets no part by.
 func Misses(projectDir, mapName, body string, removed Removed) []string {
@@ -59,7 +61,8 @@ func Misses(projectDir, mapName, body string, removed Removed) []string {
 		var files []string
 		for _, ref := range refs {
 			path := mockPath(projectDir, ref)
-			if isFile(path) {
+			info, err := os.Stat(path)
+			if err == nil && !info.IsDir() {
 				files = append(files, path)
 				continue
 			}
@@ -67,8 +70,19 @@ func Misses(projectDir, mapName, body string, removed Removed) []string {
 			if strings.HasPrefix(ref, "<") {
 				named = ref // an unfilled placeholder reads best as written
 			}
-			misses = append(misses, fmt.Sprintf("## %s names a missing mock %s (expected %s)",
-				section, named, expectedMockPath(projectDir, mapName, ref)))
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				// The file may well be there, so do not call it missing.
+				if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+					err = pathErr.Err // the path is already named
+				}
+				misses = append(misses, fmt.Sprintf("## %s names a mock %s that cannot be checked (%v)", section, named, err))
+				continue
+			}
+			detail := "there is no file at this path"
+			if want := expectedMockPath(projectDir, mapName, ref); want != named {
+				detail = "expected " + want
+			}
+			misses = append(misses, fmt.Sprintf("## %s names a missing mock %s (%s)", section, named, detail))
 		}
 		if section == mockCheckSection {
 			misses = append(misses, nameMisses(projectDir, schema.Section(body, section), files, removed)...)
@@ -81,7 +95,7 @@ func Misses(projectDir, mapName, body string, removed Removed) []string {
 // line, and every path under a mocks/ directory.
 func mockRefs(line string) []string {
 	var refs []string
-	if m := perStateLine.FindStringSubmatch(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "-"))); m != nil {
+	if m := perStateUnit.FindStringSubmatch(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "-"))); m != nil {
 		return []string{trimRef(m[1])}
 	}
 	if m := mockFileLine.FindStringSubmatch(line); m != nil {

@@ -19,11 +19,16 @@ schema is not enough. A source whose values were not read leaves it `not verifie
 Before asking for review, verify every claim the spec rests on: none stays `not verified` where a
 grep or a read of the code can settle it. A claim that truly needs a real run keeps the path below.
 
+Before each pass, run `gx agent context-window --fits claim-check`. On a stop, end the run with the
+run-end line. `claim-check` is not a `--design-step` value, so the claim steps leave `design_step` as
+they say.
+
 Steps 4a and 6c each run one pass, in this order:
 
 1. **Real runs first.** A claim that needs a real run is not sent to the checker. File an open
    `research` or `prototype` map ticket for it, write its address as the claim's proof, and end the
-   run: step 3 resolves it first.
+   run: step 3 resolves it first. When the spec file exists, the run-end
+   `--design-step resolve-tickets` call needs `--allow-backward`.
 2. **Nothing to check.** In pass 2, when no claim is new or its text differs from `pass-1.md`, start
    no subagent: write that into `pass-2.md`, and the pass is done.
 3. **Checker.** Start a separate subagent, never you and never the spec writer, on Claude and Codex.
@@ -36,12 +41,14 @@ Steps 4a and 6c each run one pass, in this order:
    | 2    | `claim check pass 2` | `claim_check_2`   |
 
    Its prompt holds only the absolute path of [claim-check.md](claim-check.md) with the instruction
-   to follow it, `<worktree>` and the epic address, so nothing steers its verdicts.
+   to follow it, `<worktree>`, the epic address and the short block of
+   [gx-shell-rules.md](../gx-shell-rules.md), pasted as is, so nothing steers its verdicts.
 4. **Statuses.** When the checker replied with the pass file text because its write was refused
    (claim-check.md says to), save that text to the pass path with a file write (Write), unchanged,
    and change no verdict. Then set each checked claim's status in the list from the pass file.
 5. **Fixes.** Have the spec writer fix each wrong claim in the spec: continue its subagent, or
-   dispatch a new one (model as in step 4), with the pass file's path. Turn the claim into a box, in
+   dispatch a new one (model as in step 4), with the pass file's path and the pasted short shell
+   block. Turn the claim into a box, in
    the format of gx-to-spec's "Save the claim list" step:
 
    ```markdown

@@ -5,6 +5,7 @@ import (
 
 	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/tickets/ticketlog"
+	"github.com/elentok/gx/timeutil"
 )
 
 // pauseWait is the time the ticket's measured session (the last of sessionIDs,
@@ -47,24 +48,10 @@ func pauseWait(homes metrics.SessionHomes, ticketPath string, sessionIDs []strin
 		if end.IsZero() {
 			continue
 		}
-		start, end = laterOf(start, from), earlierOf(end, to)
+		start, end = timeutil.Later(start, from), timeutil.Earlier(end, to)
 		if end.After(start) {
 			total += end.Sub(start)
 		}
 	}
 	return int(total / time.Second)
-}
-
-func laterOf(a, b time.Time) time.Time {
-	if a.After(b) {
-		return a
-	}
-	return b
-}
-
-func earlierOf(a, b time.Time) time.Time {
-	if a.Before(b) {
-		return a
-	}
-	return b
 }

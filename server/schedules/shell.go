@@ -158,11 +158,10 @@ func (sc *Scheduler) cleanAll(l *runLimit) func(ShellRequest) (int, error) {
 			sc.limitMu.Lock()
 			defer sc.limitMu.Unlock()
 			if waiting {
-				l.waitSince = sc.now()
+				l.Pause(sc.now())
 				return
 			}
-			l.started = l.started.Add(sc.now().Sub(l.waitSince))
-			l.waitSince = time.Time{}
+			l.Resume(sc.now())
 		})
 		if failed {
 			return 1, nil
@@ -211,6 +210,27 @@ type runLimit struct {
 	stampApplied bool
 }
 
+// Pause holds the limit from now until Resume. The caller holds limitMu, as for
+// Resume, Paused and shift.
+func (l *runLimit) Pause(now time.Time) { l.waitSince = now }
+
+// Resume takes the time since Pause off the limit. With no pause in progress it
+// does nothing.
+func (l *runLimit) Resume(now time.Time) {
+	if l.Paused() {
+		l.shift(now.Sub(l.waitSince))
+	}
+}
+
+// Paused reports whether a wait holds the limit.
+func (l *runLimit) Paused() bool { return !l.waitSince.IsZero() }
+
+// shift ends any pause and moves started forward by the time waited.
+func (l *runLimit) shift(waited time.Duration) {
+	l.started = l.started.Add(waited)
+	l.waitSince = time.Time{}
+}
+
 // applyStamp reads the stamp: a wait in progress holds the limit, a finished
 // one moves started forward by the time waited, once. A missing or unparsable
 // stamp changes nothing.
@@ -218,10 +238,9 @@ func (l *runLimit) applyStamp() {
 	waiting, held, waited := check.ReadLockStamp(l.stamp)
 	switch {
 	case waiting:
-		l.waitSince = l.started
+		l.Pause(l.started)
 	case held:
-		l.waitSince = time.Time{}
-		l.started = l.started.Add(waited)
+		l.shift(waited)
 		l.stampApplied = true
 	}
 }
@@ -243,7 +262,7 @@ func (sc *Scheduler) killOverdue(now time.Time) {
 		if l.stamp != "" && !l.stampApplied {
 			l.applyStamp()
 		}
-		if l.waitSince.IsZero() && now.Sub(l.started) >= l.limit && l.timedOut.CompareAndSwap(false, true) {
+		if !l.Paused() && now.Sub(l.started) >= l.limit && l.timedOut.CompareAndSwap(false, true) {
 			l.cancel()
 		}
 	}

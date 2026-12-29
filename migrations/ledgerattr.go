@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/migrations/attrsig"
 	"github.com/elentok/gx/rootgroup"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
@@ -97,15 +98,7 @@ func (a Attributions) InProject(project string) []string {
 }
 
 // attrSessionMeta is the part of a session's meta.json the attribution reads.
-type attrSessionMeta struct {
-	ID             string `json:"id"`
-	ConversationID string `json:"conversation_id"`
-	Harness        string `json:"harness"`
-	Project        string `json:"project"`
-	Ticket         string `json:"ticket"`
-	Design         bool   `json:"design"`
-	Flow           string `json:"flow"`
-}
+type attrSessionMeta = attrsig.SessionMeta
 
 // Attribute reads the data that survives for the ticket-store project at root,
 // strongest source first: ticket session_ids (Queue, One-off or, in a map
@@ -115,24 +108,46 @@ type attrSessionMeta struct {
 // no source names is not listed, but a Claude root transcript still gets its
 // opening classified (see Attributions.Of).
 func Attribute(dirs config.Dirs, root string) (Attributions, error) {
-	project := tickets.ProjectName(root)
 	home, err := dirs.Home()
 	if err != nil {
 		return Attributions{}, err
 	}
-	out := Attributions{
-		entries:  map[string]*attrEntry{},
-		roots:    map[string]string{},
-		home:     home,
-		resolved: map[string]Attribution{},
+	roots, err := claudeRoots(home)
+	if err != nil {
+		return Attributions{}, err
 	}
+	entries, err := attributionEntries(dirs, root)
+	return newAttributions(entries, home, roots), err
+}
+
+func newAttributions(entries map[string]*attrEntry, home string, roots map[string]string) Attributions {
+	return Attributions{entries: entries, roots: roots, home: home, resolved: map[string]Attribution{}}
+}
+
+// claudeRoots maps each native conversation ID to its root transcript.
+func claudeRoots(home string) (map[string]string, error) {
 	paths, err := filepath.Glob(filepath.Join(home, ".claude", "projects", "*", "*.jsonl"))
 	if err != nil {
-		return out, err
+		return nil, err
 	}
+	roots := map[string]string{}
 	for _, p := range paths {
-		out.roots[strings.TrimSuffix(filepath.Base(p), ".jsonl")] = p
+		roots[strings.TrimSuffix(filepath.Base(p), ".jsonl")] = p
 	}
+	return roots, nil
+}
+
+// launches reports whether the project records a launch for session id.
+func (a Attributions) launches(id string) bool {
+	e := a.entries[id]
+	return e != nil && e.launch != ""
+}
+
+// attributionEntries is what the project's data says about the sessions it
+// names. A new input read here must be signed by attrsig.
+func attributionEntries(dirs config.Dirs, root string) (map[string]*attrEntry, error) {
+	project := tickets.ProjectName(root)
+	out := map[string]*attrEntry{}
 
 	set := func(id, group, proj, h string) {
 		if id == "" {
@@ -142,9 +157,9 @@ func Attribute(dirs config.Dirs, root string) (Attributions, error) {
 			h = string(harness.Claude)
 		}
 		// The first source wins group and project; any source may name Codex.
-		e := out.entries[id]
+		e := out[id]
 		if e == nil {
-			out.entries[id] = &attrEntry{launch: group, project: proj, harness: h}
+			out[id] = &attrEntry{launch: group, project: proj, harness: h}
 			return
 		}
 		if h == string(harness.Codex) {

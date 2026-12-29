@@ -6,11 +6,17 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"github.com/elentok/gx/server/wire"
 )
 
 // DefaultTranscriptMissTTL is how long the first failed transcript lookup stays
 // remembered. A transcript not written yet shows up within a few seconds.
 const DefaultTranscriptMissTTL = 3 * time.Second
+
+// ExitedMissTTL is how long a miss of an exited session stays remembered: its
+// transcript is all but certainly gone, and listing sessions looks up each one.
+const ExitedMissTTL = time.Hour
 
 // missBackoff scales the miss TTL on each repeated miss: a transcript still
 // missing after a few tries is probably never coming (wrong harness, deleted),
@@ -27,7 +33,8 @@ type transcriptMiss struct {
 
 // TranscriptPaths remembers where each conversation's transcript is. A found
 // path is kept until Forget, so a lookup globs the projects dir at most once per
-// conversation, and while it stays missing at most once per backed-off TTL.
+// conversation, and while it stays missing at most once per backed-off TTL, or
+// once per ExitedMissTTL when the session has exited.
 type TranscriptPaths struct {
 	mu     sync.Mutex
 	found  map[string]string
@@ -37,7 +44,9 @@ type TranscriptPaths struct {
 // Resolve returns the cached path of conversationID, or the result of find,
 // which runs under the lock so concurrent callers share one glob. A miss
 // stays cached for missTTL, then 10x and 100x that on repeated misses, and
-// is dropped when state differs from the one it was recorded in.
+// is dropped when state differs from the one it was recorded in. In
+// wire.SessionExited it stays for ExitedMissTTL if that is longer. A missTTL
+// of zero or less remembers nothing.
 func (c *TranscriptPaths) Resolve(conversationID, state string, now time.Time, missTTL time.Duration, find func() (string, bool)) (string, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -48,8 +57,14 @@ func (c *TranscriptPaths) Resolve(conversationID, state string, now time.Time, m
 	if missed && miss.state != state {
 		missed = false
 	}
-	if missed && now.Sub(miss.at) < missTTL*missBackoff[min(miss.tries-1, len(missBackoff)-1)] {
-		return "", false
+	if missed {
+		ttl := missTTL * missBackoff[min(miss.tries-1, len(missBackoff)-1)]
+		if state == wire.SessionExited && missTTL > 0 {
+			ttl = max(ttl, ExitedMissTTL)
+		}
+		if now.Sub(miss.at) < ttl {
+			return "", false
+		}
 	}
 	path, ok := find()
 	if ok {

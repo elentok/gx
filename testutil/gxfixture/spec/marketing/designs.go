@@ -31,11 +31,9 @@ func addDesigns(sc *spec.Scenario, now time.Time) {
 		spec.Epic{Project: api, Name: webhookName},
 		spec.Epic{Project: mobile, Name: darkName},
 	)
-	sc.DesignSteps = map[string]string{
-		oauthAddr:   string(tickets.StepResolveTickets),
-		webhookAddr: string(tickets.StepResolveTickets),
-		darkAddr:    string(tickets.StepSpec),
-	}
+	sc.DesignSteps[oauthAddr] = string(tickets.StepResolveTickets)
+	sc.DesignSteps[webhookAddr] = string(tickets.StepResolveTickets)
+	sc.DesignSteps[darkAddr] = string(tickets.StepSpec)
 	sc.EpicMeta[oauthAddr] = designMeta(now.Add(-48 * time.Hour))
 	sc.EpicMeta[webhookAddr] = designMeta(now.Add(-24 * time.Hour))
 	sc.EpicMeta[darkAddr] = designMeta(now.Add(-72 * time.Hour))
@@ -54,9 +52,8 @@ func addAuditLogDesign(sc *spec.Scenario, now time.Time) {
 		logAPI  = name + "-impl-2"
 		csv     = name + "-impl-3"
 	)
-	sc.EpicMeta[addr] = designMeta(now.Add(-5 * 24 * time.Hour))
 	sc.EpicBody[addr] = "# Export audit log\n"
-	slicepages.AddSlices(sc, web, name, []slicepages.Slice{
+	slicepages.AddSlices(sc, web, name, designMeta(now.Add(-5*24*time.Hour)), []slicepages.Slice{
 		{Epic: storage, Title: "Audit event storage", Tickets: []spec.Ticket{
 			{ID: "01", Slug: "add-audit-events-table", Opts: servertest.TicketOpts{Title: "Add the audit_events table"}},
 			{ID: "02", Slug: "write-audit-events-from-api", Opts: servertest.TicketOpts{Title: "Write audit events from the API layer"}},
@@ -81,7 +78,7 @@ func designMeta(created time.Time) string {
 }
 
 func designStamps(created time.Time) string {
-	stamp := created.UTC().Format(time.RFC3339)
+	stamp := stampAt(created, 0)
 	return "created_at: " + stamp + "\ndesign_started_at: " + stamp + "\n"
 }
 

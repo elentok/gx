@@ -32,13 +32,15 @@ type Landing struct {
 	writer   *ticketwrite.Writer
 	guards   *runs.Guards
 	merger   *Merger
+	// kickPRWatch is Deps.KickPRWatch.
+	kickPRWatch func()
 }
 
 // NewLanding builds a Landing from d; New sets its merger.
 func NewLanding(d Deps) *Landing {
 	return &Landing{
 		host: d.Host, log: d.Log, cfg: d.Dirs, idx: d.Idx, projects: d.Projects,
-		events: d.Events, writer: d.Writer, guards: d.Guards,
+		events: d.Events, writer: d.Writer, guards: d.Guards, kickPRWatch: d.KickPRWatch,
 	}
 }
 

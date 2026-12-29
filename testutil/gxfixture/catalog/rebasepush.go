@@ -29,8 +29,21 @@ const (
 	pushMergeDirtyFile = "uncommitted.txt"
 )
 
-// pushBranches are the epics with a feature branch, cut before trunk moves on.
-var pushBranches = []string{pushMergeType, pushCIFix, pushRefused, pushFetchMovedRef, pushBranchDeleted, pushRemoteAhead}
+// pushShapes are the pause, resume and push shapes.
+func pushShapes() shapeSet {
+	url := "https://github.com/" + ghfake.Repo + "/pull/78"
+	return shapeSet{
+		epics:        pushShapeEpics(),
+		epicMeta:     map[string]string{project + ":" + pushCIFix: fmt.Sprintf("status: open\npr_number: %d\npr_url: %s\n", pushCIFixPRNumber, url)},
+		queue:        []string{project + ":" + pushMergeType, project + ":" + pushCIFix},
+		prs:          []ghfake.PR{{Number: pushCIFixPRNumber, URL: url, Head: pushCIFix, Base: "main", State: "OPEN", HeadSHA: pushCIFixPRHead, Mergeable: "MERGEABLE"}},
+		checks:       map[string][]ghfake.Check{pushCIFixPRHead: nil},
+		refusePushes: []string{pushRefused},
+		cutBranches:  pushShapesGitSetup,
+		originSetup:  pushShapesOrigin,
+		postStart:    pushShapesPostStart,
+	}
+}
 
 func pushShapeEpics() []spec.Epic {
 	done := servertest.TicketOpts{Status: "done"}
@@ -51,20 +64,9 @@ func pushShapeEpics() []spec.Epic {
 	}
 }
 
-// pushShapeEpicMeta adds the ci-fix epic's PR to meta.
-func pushShapeEpicMeta(meta map[string]string) map[string]string {
-	url := "https://github.com/" + ghfake.Repo + "/pull/78"
-	meta[project+":"+pushCIFix] = fmt.Sprintf("status: open\npr_number: %d\npr_url: %s\n", pushCIFixPRNumber, url)
-	return meta
-}
-
-func pushShapePRs() []ghfake.PR {
-	return []ghfake.PR{{Number: pushCIFixPRNumber, URL: "https://github.com/" + ghfake.Repo + "/pull/78", Head: pushCIFix, Base: "main", State: "OPEN", HeadSHA: pushCIFixPRHead, Mergeable: "MERGEABLE"}}
-}
-
 // pushShapesGitSetup cuts the feature branch of each shape off trunk.
 func pushShapesGitSetup(git spec.Git, repo string) error {
-	for _, b := range pushBranches {
+	for _, b := range []string{pushMergeType, pushCIFix, pushRefused, pushFetchMovedRef, pushBranchDeleted, pushRemoteAhead} {
 		if err := spec.CommitOnBranch(git, repo, b, b+".txt", b); err != nil {
 			return err
 		}
@@ -145,17 +147,17 @@ func answerQuestion(env output.PostStartEnv, addr string) error {
 // featureWorktree is the checked-out worktree of branch, made at fallback when
 // the server has not made one.
 func featureWorktree(env output.PostStartEnv, branch, fallback string) (string, error) {
-	out, _, err := git.Run(env.Repo, git.NonInteractiveEnv(), "worktree", "list", "--porcelain")
+	repo, err := git.FindRepo(env.Repo)
 	if err != nil {
 		return "", err
 	}
-	var dir string
-	for line := range strings.SplitSeq(out, "\n") {
-		if p, ok := strings.CutPrefix(line, "worktree "); ok {
-			dir = p
-		}
-		if line == "branch refs/heads/"+branch {
-			return dir, nil
+	worktrees, err := git.ListWorktrees(*repo)
+	if err != nil {
+		return "", err
+	}
+	for _, wt := range worktrees {
+		if wt.Branch == branch {
+			return wt.Path, nil
 		}
 	}
 	return fallback, env.Git(env.Repo, "worktree", "add", "-q", fallback, branch)

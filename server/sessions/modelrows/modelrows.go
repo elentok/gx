@@ -110,9 +110,9 @@ func SameModel(list []modelrules.Entry, a, b string) bool {
 	return a == b || ResolvedID(list, a) == ResolvedID(list, b)
 }
 
-// LatestFamily is the family of the latest model. latest may be an alias, so
+// latestFamily is the family of the latest model. latest may be an alias, so
 // it parses the resolved id of its list entry when there is one.
-func LatestFamily(list []modelrules.Entry, latest string) string {
+func latestFamily(list []modelrules.Entry, latest string) string {
 	id := latest
 	for _, e := range list {
 		if e.Value == latest && e.ID != "" {
@@ -124,8 +124,8 @@ func LatestFamily(list []modelrules.Entry, latest string) string {
 	return family
 }
 
-// LatestEffort is the effort a switch to latest would run with.
-func LatestEffort(models *commandlist.ModelCache, harnessName, latest, current string) string {
+// latestEffort is the effort a switch to latest would run with.
+func latestEffort(models *commandlist.ModelCache, harnessName, latest, current string) string {
 	all, _ := models.Models(harnessName)
 	for _, m := range all {
 		if m.Value == latest {

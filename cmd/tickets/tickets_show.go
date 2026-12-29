@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
@@ -88,7 +89,7 @@ func showSections(dirs config.Dirs, cwd, addr string, opts showOptions, w, errW 
 				return &tickets.AddressError{Code: tickets.CodeEpicJSON, Msg: "--json is not supported for an epic address"}
 			}
 			if section != "" {
-				return showEpicSection(dirs, cwd, project, epic, section, filter, opts.Exists, w)
+				return showEpicSection(dirs, cwd, project, epic, section, filter, opts.Exists, w, errW)
 			}
 			return showEpic(dirs, cwd, project, epic, brief, w)
 		}
@@ -192,9 +193,10 @@ func parseTicketFilter(s string) (*ticketFilter, error) {
 
 // showEpicSection prints the named section of the epic's own body, then of
 // each of the epic's tickets (limited to the ones filter selects when it is
-// non-nil). A section found nowhere is an error unless it is optional; with
-// exists the caller reports absence through the exit code instead.
-func showEpicSection(dirs config.Dirs, cwd, project, name, section string, filter *ticketFilter, exists bool, w io.Writer) error {
+// non-nil). A section found nowhere is an error unless it is optional, when a
+// note on errW tells an empty read from a wrong call; with exists the caller
+// reports absence through the exit code instead.
+func showEpicSection(dirs config.Dirs, cwd, project, name, section string, filter *ticketFilter, exists bool, w, errW io.Writer) error {
 	root, project, _, err := ticketref.ResolveShownEpic(dirs, cwd, project, name)
 	if err != nil {
 		return err
@@ -204,6 +206,7 @@ func showEpicSection(dirs config.Dirs, cwd, project, name, section string, filte
 		return err
 	}
 	var found bool
+	var read int
 	for _, epic := range epics {
 		if epic.Name != name {
 			continue
@@ -218,6 +221,7 @@ func showEpicSection(dirs config.Dirs, cwd, project, name, section string, filte
 			if filter != nil && !filter.selects(t) {
 				continue
 			}
+			read++
 			if t.ReadErr == "" && schema.HasSection(t.Body, section) {
 				found = true
 			}
@@ -227,10 +231,30 @@ func showEpicSection(dirs config.Dirs, cwd, project, name, section string, filte
 			}
 		}
 	}
-	if !found && !schema.IsOptionalSection(section) && !exists {
+	if found || exists {
+		return nil
+	}
+	if !schema.IsOptionalSection(section) {
 		return fmt.Errorf("no section %s in epic %s", section, name)
 	}
-	return nil
+	_, err = fmt.Fprintln(errW, emptySectionNote(project+":"+name, section, read, filter != nil))
+	return err
+}
+
+// emptySectionNote words an epic section read that printed nothing; read is the
+// number of tickets looked at.
+func emptySectionNote(epic, section string, read int, filtered bool) string {
+	tickets := fmt.Sprintf("%d tickets", read)
+	if read == 1 {
+		tickets = "1 ticket"
+	}
+	switch {
+	case !filtered:
+		return fmt.Sprintf("note: no %q section in epic %s (%s read)", section, epic, tickets)
+	case read == 0:
+		return fmt.Sprintf("note: --tickets selects no ticket of %s (no %q section printed)", epic, section)
+	}
+	return fmt.Sprintf("note: no %q section in the %s of %s selected by --tickets", section, tickets, epic)
 }
 
 // showEpicNextID prints the epic's highest ticket id and open ticket count, for
@@ -349,6 +373,9 @@ func printTicket(a tickets.Address, t tickets.Ticket, jsonOut bool, w io.Writer)
 		fmt.Fprintf(w, "urgent: yes (set by %s: %s)\n", m.By, m.Reason)
 	case m.State == schema.UrgentStateUrgent:
 		fmt.Fprintf(w, "urgent: yes (set by %s)\n", m.By)
+	}
+	if !t.DoneAt.IsZero() {
+		fmt.Fprintf(w, "done_at: %s\n", t.DoneAt.UTC().Format(time.RFC3339))
 	}
 	fmt.Fprintf(w, "path: %s\n%s", t.Path, t.Body)
 	if !strings.HasSuffix(t.Body, "\n") {

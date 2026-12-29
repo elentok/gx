@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 import { useSearchParams } from "react-router"
 import { useConnectionContext } from "../connection"
 import type { DayCoverage, Window } from "../generated/server"
+import type { Split } from "../generated/statsspend"
 import { PageHeader } from "../page/PageHeader"
 import { PageIcon } from "../page/PageIcon"
 import { Button } from "../ui/button/Button"
@@ -15,7 +16,7 @@ import { useFetchedReady } from "../useReady"
 import { useDevice } from "../useWide"
 import { formatDuration } from "./costCards"
 import { Section } from "./Section"
-import { type BarSlot, barSizeName, type SplitBy } from "./spendBars"
+import { type BarSlot, barSizeName, describeFilter, type SpendView } from "./spendBars"
 import { type OpenBar, openBarOf, SpendSessionsDialog } from "./SpendSessionsDialog"
 import { gapLine, notOpenLine, windowCoverage } from "./spendCoverage"
 import { type DateRange, localDay, rangeError } from "./spendRange"
@@ -28,7 +29,11 @@ import {
 } from "./spend"
 import { clockOf, isFiveHour, windowLength } from "./spendWindow"
 
-const HARNESSES = ["Claude", "Codex"]
+// The keys are the server's harness keys, as on a window and a line.
+const HARNESSES = [
+  { name: "Claude", key: "claude" },
+  { name: "Codex", key: "codex" },
+]
 
 const titleOf = (w: Window) =>
   w.gateway
@@ -224,8 +229,8 @@ function StepPicker({
 }
 
 /** The "Split by" control: what bars, legend and tooltip are keyed by, on every card. */
-function SplitPicker({ split, onPick }: { split: SplitBy; onPick: (split: SplitBy) => void }) {
-  const entry = (value: SplitBy, label: string): MenuEntry => ({
+function SplitPicker({ split, onPick }: { split: Split; onPick: (split: Split) => void }) {
+  const entry = (value: Split, label: string): MenuEntry => ({
     value,
     label,
     current: value === split,
@@ -324,30 +329,24 @@ function RangeInputs({
 function RangeCard({
   w,
   days,
-  group,
-  stepName,
-  split,
-  labels,
+  view,
   phone,
   opened,
   onOpen,
 }: {
   w: Window
   days: DayCoverage[]
-  group: string
-  stepName: string
-  split: SplitBy
-  labels: Record<string, string>
+  view: SpendView
   phone: boolean
   opened: boolean
-  onOpen: (slot: BarSlot) => void
+  onOpen: (slot: BarSlot, target: SVGRectElement) => void
 }) {
   const now = Date.now()
   const coverage = windowCoverage(w, days, now)
+  const filter = describeFilter(view)
   const note = [
     w.at_least && w.gap_line,
-    group && `Showing ${group} only.`,
-    stepName && `Showing ${stepName} only.`,
+    ...filter.notes.map((n) => n.line),
     coverage.partial.length > 0 &&
       `Spend may be incomplete on ${coverage.partial.map((p) => p.label).join(", ")}.`,
   ]
@@ -381,8 +380,7 @@ function RangeCard({
           {exactMoney(w.total)}
         </Text>
         <Text color="text.dim" fontSize="13px" whiteSpace={phone ? "nowrap" : undefined}>
-          estimated {[group, stepName].filter(Boolean).join(" ")}
-          {group || stepName ? " " : ""}spend in this range
+          estimated {filter.words ? `${filter.words} ` : ""}spend in this range
         </Text>
       </Box>
       {w.empty && (
@@ -394,9 +392,9 @@ function RangeCard({
         w={w}
         now={now}
         coverage={coverage}
-        group={group}
-        split={split}
-        labels={labels}
+        group={view.group}
+        split={view.split}
+        labels={view.labels}
         onActivate={onOpen}
         range
       />
@@ -412,10 +410,7 @@ function RangeCard({
 function WindowCard({
   w,
   days,
-  group,
-  stepName,
-  split,
-  labels,
+  view,
   onStep,
   onOpen,
   opened,
@@ -423,31 +418,16 @@ function WindowCard({
 }: {
   w: Window
   days: DayCoverage[]
-  group: string
-  stepName: string
-  split: SplitBy
-  labels: Record<string, string>
+  view: SpendView
   onStep: (limitId: string, start: number | null) => void
-  onOpen: (slot: BarSlot) => void
+  onOpen: (slot: BarSlot, target: SVGRectElement) => void
   /** The dialog is open on a bar of this card. */
   opened: boolean
   range: boolean
 }) {
   const phone = useDevice() === "phone"
   if (range)
-    return (
-      <RangeCard
-        w={w}
-        days={days}
-        group={group}
-        stepName={stepName}
-        split={split}
-        labels={labels}
-        phone={phone}
-        opened={opened}
-        onOpen={onOpen}
-      />
-    )
+    return <RangeCard w={w} days={days} view={view} phone={phone} opened={opened} onOpen={onOpen} />
   if (!w.open) {
     return (
       <Card title={titleOf(w)} data-mock-part={cardPart(w)}>
@@ -463,13 +443,14 @@ function WindowCard({
   }
   const now = Date.now()
   const coverage = windowCoverage(w, days, now)
-  const filter = [group, stepName].filter(Boolean).join(" ")
+  const filter = describeFilter(view)
   const counts = `${w.gateway ? "The head numbers" : "The limit line"} still count${w.gateway ? "" : "s"} every`
   const note = [
     gapLine(coverage),
-    group && `Showing ${group} only. ${counts} group.`,
-    stepName && `Showing ${stepName} only. ${counts} step.`,
-    filter && w.total === 0 && `No ${filter} spend in this ${w.gateway ? "period" : "window"}`,
+    ...filter.notes.map((n) => `${n.line} ${counts} ${n.kind}.`),
+    filter.words &&
+      w.total === 0 &&
+      `No ${filter.words} spend in this ${w.gateway ? "period" : "window"}`,
     coverage.none && "No spend data for this window",
     coverage.partial.length > 0 &&
       `Spend may be incomplete on ${coverage.partial.map((p) => p.label).join(", ")}.`,
@@ -507,7 +488,7 @@ function WindowCard({
             {exactMoney(w.total)}
           </Text>
           <Text color="text.dim" fontSize="13px">
-            estimated {filter ? `${filter} ` : ""}spend in this window
+            estimated {filter.words ? `${filter.words} ` : ""}spend in this window
           </Text>
         </Box>
       )}
@@ -518,9 +499,9 @@ function WindowCard({
         w={w}
         now={now}
         coverage={coverage}
-        group={group}
-        split={split}
-        labels={labels}
+        group={view.group}
+        split={view.split}
+        labels={view.labels}
         onActivate={onOpen}
       />
       {note && (
@@ -561,7 +542,7 @@ function useSpendParams() {
     split,
     stepKey,
     setStepKey: (value: string) => edit(setValue("step_key", value)),
-    setSplit: (value: SplitBy) => edit(setValue("split", value === "step" ? value : "")),
+    setSplit: (value: Split) => edit(setValue("split", value === "step" ? value : "")),
     from,
     to,
     range,
@@ -629,27 +610,27 @@ function SpendBody({
 }) {
   const conn = useConnectionContext()
   // Page state only: no address parameter, so a reload or Back closes it.
-  const [open, setOpen] = useState<{ at: number; bar: OpenBar } | null>(null)
+  const [open, setOpen] = useState<{ at: number; bar: OpenBar; opener: SVGElement } | null>(null)
   const { group, split, setSplit, stepKey, setStepKey, range, steps, setGroup, step } =
     useSpendParams()
-  const by: SplitBy = split === "step" ? "step" : "group"
-  const { spend, failed, source, retry } = useSpend(
-    fetchSpend,
-    conn,
+  const by: Split = split === "step" ? "step" : "group"
+  const { spend, failed, source, retry } = useSpend(fetchSpend, conn, {
     group,
     steps,
     range,
-    by === "step" ? by : "",
+    split: by === "step" ? by : "",
     stepKey,
-  )
+  })
   useFetchedReady({ failed, source })
   const labels = Object.fromEntries((spend?.entries ?? []).map((e) => [e.key, e.label]))
   // The read lists every step under both splits.
   const stepEntries = spend?.steps ?? []
   const stepName = stepKey ? (stepEntries.find((e) => e.key === stepKey)?.label ?? stepKey) : ""
-  const openBar = (w: Window, slot: BarSlot) =>
+  const view: SpendView = { group, stepName, split: by, labels }
+  const openBar = (w: Window, slot: BarSlot, opener: SVGElement) =>
     setOpen({
       at: slot.at,
+      opener,
       bar: openBarOf(w, slot, { group, stepKey, stepName, by, steps, range }),
     })
   return (
@@ -658,6 +639,7 @@ function SpendBody({
         <SpendSessionsDialog
           key={open.at}
           bar={open.bar}
+          opener={open.opener}
           fetchSessions={fetchSessions}
           onClose={() => setOpen(null)}
         />
@@ -681,28 +663,25 @@ function SpendBody({
           {spend.error}
         </Text>
       ) : (
-        HARNESSES.map((name) => (
+        HARNESSES.map(({ name, key }) => (
           <Section
-            key={name}
-            id={`spend-${name.toLowerCase()}`}
-            mockPart={`heading-${name.toLowerCase()}`}
+            key={key}
+            id={`spend-${key}`}
+            mockPart={`heading-${key}`}
             title={name}
-            tone={name === "Claude" ? "running" : "done"}
+            tone={key === "claude" ? "running" : "done"}
             single
           >
             {spend.windows
-              .filter((w) => w.harness === name)
+              .filter((w) => w.harness_key === key)
               .map((w) => (
                 <WindowCard
                   key={w.limit_id || w.harness}
                   w={w}
                   days={spend.coverage}
-                  group={group}
-                  stepName={stepName}
-                  split={by}
-                  labels={labels}
+                  view={view}
                   onStep={step}
-                  onOpen={(slot) => openBar(w, slot)}
+                  onOpen={(slot, target) => openBar(w, slot, target)}
                   opened={
                     open?.bar.ref.limitId === w.limit_id && open.bar.ref.harness === w.harness
                   }
@@ -710,7 +689,7 @@ function SpendBody({
                 />
               ))}
             {spend.lines
-              .filter((line) => line.harness === name.toLowerCase())
+              .filter((line) => line.harness === key)
               .map((line) => (
                 <Text key={line.text} color="text.dim" gridColumn="1 / -1">
                   {line.text}

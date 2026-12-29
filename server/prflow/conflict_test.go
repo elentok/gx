@@ -103,7 +103,7 @@ func TestConflict_ForkedMergeTicketStaysUnclaimed(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see an unknown or clean conflict state wrongly forking a fix ticket on a real repo.
+// Large: an unknown, behind or clean PR could fork a fix ticket; only the watcher acting on the ticket store shows it.
 func TestConflict_UnknownBehindAndCleanForkNothing(t *testing.T) {
 	for _, mergeable := range []string{"UNKNOWN", "BEHIND", "MERGEABLE"} {
 		f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})

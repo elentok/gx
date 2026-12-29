@@ -35,7 +35,7 @@ func TestMergeRoot_FastForwardMergesOntoTheTarget(t *testing.T) {
 	}
 }
 
-// Large: auto-merge off could still merge or leave the root queued, which needs the whole scheduler run.
+// Large: auto-merge off could still fast-forward main or stamp the epic merged, which needs the whole scheduler run.
 func TestMergeRoot_AutoFFMergeOffLeavesTheBranchAndDequeuesTheRoot(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(_ *schedFixture, p *servertest.Turn, id string) {
@@ -157,7 +157,7 @@ func TestMergeRoot_NeedsRebasePausesTheRootWithoutRebasing(t *testing.T) {
 	}
 }
 
-// Large: the stamps and the merge could disagree on the auto-merge setting, which needs the whole scheduler run.
+// Large: with auto-merge off, an epic with nothing to merge could be left without merged_at, which needs the whole scheduler run.
 func TestMergeRoot_NothingToMergeStampsBothRegardlessOfAutoFFMerge(t *testing.T) {
 	t.Parallel()
 	for name, autoMerge := range map[string]bool{"on": true, "off": false} {

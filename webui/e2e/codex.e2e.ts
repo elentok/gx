@@ -43,7 +43,7 @@ test("117. Default harness setting", async ({ page, start }) => {
     .poll(async () => fixture.cli("tickets", "show", "demo:running-epic/01"), { timeout: 60_000 })
     .toMatch(/^status: claimed$/m)
   await harnessButton(page, "codex").click()
-  await expect(page.locator('[data-mock-part="switch-notice"]')).toHaveText(
+  await expect(page.locator('[data-mock-part^="switch-notice"]')).toHaveText(
     /^Default is now Codex\. 1 waiting ticket and the next design step will use it\. \d+ running agents? keeps? Claude\.$/,
   )
   await expect(harnessButton(page, "codex")).toHaveAttribute("aria-pressed", "true")
@@ -291,11 +291,14 @@ test("119. Codex approval card (+121, +122)", async ({ page, start }) => {
   // 122: the Codex design run.
   await go(page, "#/d/demo:design-epic")
 
-  // The header meta line holds no agent; the footer line names the harness and the model, the menu's Agent block the tier.
-  await expect(page.getByTestId("page-header-meta")).not.toContainText(
+  // The header names no agent; the footer line names the model, the menu's Agent block the tier.
+  // At this width the header draws a separator and no meta bar.
+  await expect(page.getByTestId("page-header-separator")).toBeVisible()
+  await expect(page.getByTestId("page-header-meta")).toHaveCount(0)
+  await expect(page.getByTestId("page-header-subtitle")).not.toContainText(
     /Codex|Light|Worker|Strongest/,
   )
-  await expect(page.getByText(/^Codex \S+ · \S+$/)).toBeVisible()
+  await expect(page.getByTestId("header-model")).toHaveText(/^GPT-/)
   await page.getByTestId("page-header-actions").getByRole("button", nav("More actions")).click()
   const agentMenu = page.getByRole("menu", nav("More actions"))
   await expect(agentMenu.getByText(/Codex/)).toHaveCount(0)

@@ -140,7 +140,7 @@ func rolloutOf(id, cwd, parent string, start time.Time) limitseed.CodexRollout {
 		Requests: []limitseed.CodexRequest{{After: time.Minute, Input: 1_000, Output: 100}}}
 }
 
-// Large: a Codex subagent must take its root's group in the live poll; only a running server reads rollouts.
+// Large: a Codex subagent could be grouped apart from its root; only a running server's poll links rollouts to it.
 func TestSpendPageCodex_ChatAndQueueSubagentGroups(t *testing.T) {
 	r, chat, queue := codexRunning(t)
 	defer r.Stop(t)

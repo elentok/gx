@@ -108,6 +108,97 @@ func TestRun_VerifyTicketNamesButDoesNotRunAStateHandedToTheReview(t *testing.T)
 	}
 }
 
+// unlistedProject lists only the pill of the down state, so that its strip is
+// unlisted, and has a mock review ticket beside the implement one.
+func unlistedProject(t *testing.T) (p project, review string) {
+	t.Helper()
+	p = newProject(t)
+	testutil.WriteFile(t, p.epic, "issues/02-t.md", strings.Replace(read(t, p.ticket), "pill, strip", "pill", 1))
+	testutil.WriteFile(t, p.epic, "issues/09-r.md", "---\nid: \"09\"\nstatus: claimed\ntype: mock-review\n---\n\n# R\n")
+	return p, filepath.Join(p.epic, "issues", "09-r.md")
+}
+
+// stripAbsent answers as CompareState does for a build without the unlisted strip.
+func (p project) stripAbsent(asked *[]bool) mockrun.Deps {
+	d := p.deps(nil)
+	d.Compare = func(_ context.Context, _ mockcapture.Browser, req mockcapture.CompareRequest) (mockcapture.Compared, error) {
+		*asked = append(*asked, req.Unlisted)
+		got := mockcapture.Compared{Parts: []mockcapture.ComparedPart{{Name: "pill"}}}
+		if req.Unlisted && req.State.Name == "down" {
+			got.Parts = append(got.Parts, mockcapture.ComparedPart{Name: "strip", Unlisted: true, Differences: []mockreview.Difference{
+				{Part: "strip", Property: "part", MockValue: "present", BuiltValue: "absent"},
+			}})
+		}
+		return got, nil
+	}
+	return d
+}
+
+func TestRun_OnlyTheMockReviewTicketAsksForUnlistedParts(t *testing.T) {
+	p, review := unlistedProject(t)
+	var asked []bool
+	if _, err := p.run(context.Background(), p.ticket, p.stripAbsent(&asked)); err != nil {
+		t.Fatalf("Run on the implement ticket: %v", err)
+	}
+	if want := []bool{false, false}; !slices.Equal(asked, want) {
+		t.Errorf("implement ticket asked = %v, want %v", asked, want)
+	}
+	asked = nil
+	if _, err := p.run(context.Background(), review, p.stripAbsent(&asked)); err != nil {
+		t.Fatalf("Run on the mock review ticket: %v", err)
+	}
+	if want := []bool{true, true}; !slices.Equal(asked, want) {
+		t.Errorf("mock review ticket asked = %v, want %v", asked, want)
+	}
+}
+
+func TestRun_AnUnlistedPartHasAFailLineOnlyUntilItIsFound(t *testing.T) {
+	p, review := unlistedProject(t)
+	var asked []bool
+	if _, err := p.run(context.Background(), review, p.stripAbsent(&asked)); err != nil {
+		t.Fatalf("first run: %v", err)
+	}
+	want := []string{"down pill pass", "down strip fail strip part", "up pill pass"}
+	if got := lines(t, review); !slices.Equal(got, want) {
+		t.Errorf("lines = %q, want %q", got, want)
+	}
+
+	found := p.deps(func(string) (mockcapture.Compared, error) {
+		return mockcapture.Compared{Parts: []mockcapture.ComparedPart{{Name: "pill"}}}, nil
+	})
+	if _, err := p.run(context.Background(), review, found); err != nil {
+		t.Fatalf("second run: %v", err)
+	}
+	want = []string{"down pill pass", "up pill pass"}
+	if got := lines(t, review); !slices.Equal(got, want) {
+		t.Errorf("lines after the part is found = %q, want %q", got, want)
+	}
+}
+
+func TestRun_AnUnlistedPartThePersonRemovedIsNotReported(t *testing.T) {
+	p, review := unlistedProject(t)
+	if err := mockreview.Update(p.epic, func(d *mockreview.Data) error {
+		d.Approve(mockreview.Approval{
+			Screen: mockreview.Screen{File: p.mock, State: "down", Width: "390"},
+			Part:   "strip", Property: "part", MockValue: "present", BuiltValue: "absent",
+		})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var asked []bool
+	if _, err := p.run(context.Background(), review, p.stripAbsent(&asked)); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	want := []string{"down pill pass", "up pill pass"}
+	if got := lines(t, review); !slices.Equal(got, want) {
+		t.Errorf("lines = %q, want %q", got, want)
+	}
+	if m := p.measurements(t); slices.ContainsFunc(m, func(m mockreview.Measurement) bool { return len(m.Differences) > 0 }) {
+		t.Errorf("measurements = %+v, want no difference", m)
+	}
+}
+
 // lines are the ticket's results as "state part verdict note".
 func lines(t *testing.T, ticket string) []string {
 	t.Helper()
@@ -313,6 +404,98 @@ func TestRun_CompareErrHoldsNoANSICodes(t *testing.T) {
 	}))
 	if report.CompareErr == nil || report.CompareErr.Error() != "browser crashed" {
 		t.Errorf("CompareErr = %q, want %q", report.CompareErr, "browser crashed")
+	}
+}
+
+const readHint = "Read the pictures of each state listed above. The results are recorded in the ticket's ## Mock results.\n"
+
+// pictureLines are the output lines that name the pictures of a 390 wide state.
+func (p project) pictureLines(state string) (mock, built string) {
+	unit := mockresults.PictureUnit{TicketPath: p.ticket, File: p.mock, State: state, Width: "390"}
+	mockName, builtName := unit.Names()
+	dir := mockreview.PicturesDir(p.epic)
+	return "  mock: " + filepath.Join(dir, mockName) + "\n", "  built: " + filepath.Join(dir, builtName) + "\n"
+}
+
+func TestRun_OutputListsEachDifferenceAndItsPictures(t *testing.T) {
+	p := newProject(t)
+	out, err := p.run(context.Background(), p.ticket, p.deps(func(state string) (mockcapture.Compared, error) {
+		if state == "up" {
+			return passing(state)
+		}
+		got, err := differing(state)
+		got.Parts[0].Differences = append(got.Parts[0].Differences, mockreview.Difference{
+			Part: "pill", Property: "font-family", MockValue: strings.Repeat("a", 100), BuiltValue: "x\n  y",
+		})
+		return got, err
+	}))
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	mock, built := p.pictureLines("down")
+	want := "01.html down 390: 2 difference(s)\n" +
+		"  pill color: mock red, built blue\n" +
+		"  pill font-family: mock " + strings.Repeat("a", 79) + "…, built x y\n" +
+		mock + built + "01.html up 390: pass\n" + readHint
+	if out != want {
+		t.Errorf("out = %q, want %q", out, want)
+	}
+	for _, line := range []string{mock, built} {
+		_, path, _ := strings.Cut(strings.TrimSpace(line), ": ")
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("printed picture: %v", err)
+		}
+	}
+
+	out, err = p.run(context.Background(), p.ticket, p.deps(passing))
+	if want := "01.html down 390: pass\n01.html up 390: pass\n"; err != nil || out != want {
+		t.Errorf("all passing: out = %q, err = %v, want %q", out, err, want)
+	}
+}
+
+func TestRun_OutputNamesThePartsTheMockCannotShow(t *testing.T) {
+	p := newProject(t)
+	out, err := p.run(context.Background(), p.ticket, p.deps(func(state string) (mockcapture.Compared, error) {
+		got, err := differing(state)
+		got.Parts[0].Differences = nil
+		if state == "down" {
+			got.Parts[0].InvalidMock, got.Parts[1].InvalidMock = "missing", "hidden"
+		}
+		return got, err
+	}))
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	mock, built := p.pictureLines("down")
+	want := "01.html down 390: pass, 2 part(s) unchecked in the mock\n" +
+		"  pill: the mock part is missing\n" +
+		"  strip: the mock part is hidden\n" +
+		mock + built + "01.html up 390: pass\n" + readHint
+	if out != want {
+		t.Errorf("out = %q, want %q", out, want)
+	}
+}
+
+func TestRun_OutputOfAStateThatDidNotOpenNamesOnlyASavedMockPicture(t *testing.T) {
+	for name, shot := range map[string][]byte{"with a mock shot": []byte("m"), "without a mock shot": nil} {
+		t.Run(name, func(t *testing.T) {
+			p := newProject(t)
+			out, _ := p.run(context.Background(), p.ticket, p.deps(func(state string) (mockcapture.Compared, error) {
+				if state == "up" {
+					return passing(state)
+				}
+				return mockcapture.Compared{Mock: mockcapture.Picture{PNG: shot}},
+					&mockcapture.StateFailure{Kind: "click", Click: "#go", Message: "gone"}
+			}))
+			mock, _ := p.pictureLines("down")
+			if shot == nil {
+				mock = ""
+			}
+			want := `01.html down 390: unchecked: click "#go" failed: gone` + "\n" + mock + "01.html up 390: pass\n" + readHint
+			if out != want {
+				t.Errorf("out = %q, want %q", out, want)
+			}
+		})
 	}
 }
 

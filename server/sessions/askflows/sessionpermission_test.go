@@ -62,7 +62,7 @@ func TestSessionPermission_ClaudeDialogs(t *testing.T) {
 }
 
 // The web offers only the screen for these, so a card must not answer them either.
-// Large: no card for a prompt the screen cannot read needs a real holder.
+// Large: an unreadable permission prompt could list a card that answers it blindly; a parser test misses the card list built from a real screen and status.
 func TestSessionPermission_UnreadableDialogsListNoCard(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil)

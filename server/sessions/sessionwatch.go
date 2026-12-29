@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -516,49 +517,87 @@ func sessionWriteAs(check func(wire.SessionRequest) (wire.SessionResult, error),
 	}
 }
 
+// watchCloser is a running watch. Close returns after it has stopped.
+type watchCloser interface{ Close() }
+
 // subagentWatches are the open subagent page watches, by the client that
 // opened them.
 type subagentWatches struct {
-	mu sync.Mutex
-	by map[string]map[[2]string]*chat.SubagentWatch // client -> (session, call)
+	mu sync.Mutex                           // never held over a watch's Close
+	by map[string]map[[2]string]watchCloser // client -> (session, call)
+	// closing holds, per client, one channel for each Close in progress on a
+	// watch already taken out of by, so endClient can wait for those too.
+	closing map[string]map[chan struct{}]struct{}
 }
 
 // put keeps w for the client, ending the watch it replaces.
-func (s *subagentWatches) put(client string, key [2]string, w *chat.SubagentWatch) {
+func (s *subagentWatches) put(client string, key [2]string, w watchCloser) {
 	s.mu.Lock()
 	if s.by == nil {
-		s.by = map[string]map[[2]string]*chat.SubagentWatch{}
+		s.by = map[string]map[[2]string]watchCloser{}
 	}
 	if s.by[client] == nil {
-		s.by[client] = map[[2]string]*chat.SubagentWatch{}
+		s.by[client] = map[[2]string]watchCloser{}
 	}
 	old := s.by[client][key]
 	s.by[client][key] = w
-	s.mu.Unlock()
-	if old != nil {
-		old.Close()
+	if old == nil {
+		s.mu.Unlock()
+		return
 	}
+	s.closeAndUnlock(client, old)
 }
 
 func (s *subagentWatches) end(client string, key [2]string) {
 	s.mu.Lock()
 	w := s.by[client][key]
+	if w == nil {
+		s.mu.Unlock()
+		return
+	}
 	delete(s.by[client], key)
-	s.mu.Unlock()
-	if w != nil {
-		w.Close()
+	s.closeAndUnlock(client, w)
+}
+
+// endClient ends every watch of a client with no event stream. It returns after
+// all of them have stopped, also those another call is still closing.
+func (s *subagentWatches) endClient(client string) {
+	s.mu.Lock()
+	pending := slices.Collect(maps.Keys(s.closing[client]))
+	ws := slices.Collect(maps.Values(s.by[client]))
+	delete(s.by, client)
+	s.closeAndUnlock(client, ws...)
+	for _, done := range pending {
+		<-done
 	}
 }
 
-// endClient ends every watch of a client whose last event stream closed.
-func (s *subagentWatches) endClient(client string) {
-	s.mu.Lock()
-	ws := s.by[client]
-	delete(s.by, client)
+// closeAndUnlock closes ws, which the caller took out of by while holding mu.
+// It releases mu first, so no other client waits on the Close.
+func (s *subagentWatches) closeAndUnlock(client string, ws ...watchCloser) {
+	if len(ws) == 0 {
+		s.mu.Unlock()
+		return
+	}
+	done := make(chan struct{})
+	if s.closing == nil {
+		s.closing = map[string]map[chan struct{}]struct{}{}
+	}
+	if s.closing[client] == nil {
+		s.closing[client] = map[chan struct{}]struct{}{}
+	}
+	s.closing[client][done] = struct{}{}
 	s.mu.Unlock()
 	for _, w := range ws {
 		w.Close()
 	}
+	s.mu.Lock()
+	delete(s.closing[client], done)
+	if len(s.closing[client]) == 0 {
+		delete(s.closing, client)
+	}
+	s.mu.Unlock()
+	close(done)
 }
 
 // cardWatches are the session watches of the clients whose page shows a working
@@ -669,6 +708,9 @@ func (p *PageWatches) openSubagentWatch(req subagent.WatchRequest) wire.SessionR
 		return res
 	}
 	if !p.focus.Connected(req.Client) {
+		// Disconnect marks the client gone before it ends its watches, and this
+		// refusal promises that none still runs.
+		p.subagentWatches.endClient(req.Client)
 		return Refusal(wire.ReasonSubagentWatchUnknownClient, "client "+req.Client+" has no open event stream")
 	}
 	watch, known := chat.WatchSubagent(mg.chat, req.Session, dir, req.CallID, func() {

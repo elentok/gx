@@ -38,6 +38,54 @@ func TestGoTestParse_TimeoutNamesTheStuckTestWithProjectFrames(t *testing.T) {
 	}
 }
 
+func TestGoTestParse_TimeoutSaysWhenTheNamedTestRanShort(t *testing.T) {
+	t.Parallel()
+	note := func(ran string) string {
+		return "this test had run only " + ran + ": the package as a whole exceeded -timeout (5m0s), so the test is likely not hung"
+	}
+	for _, c := range []struct {
+		name    string
+		running []string
+		notes   []string // per listed test, "" for none
+	}{
+		{"short", []string{"TestA (1s)"}, []string{note("1s")}},
+		{"long", []string{"TestA (4m0s)"}, []string{""}},
+		{"half", []string{"TestA (2m30s)"}, []string{""}},
+		{"unreadable", []string{"TestA (soon)"}, []string{""}},
+		{"two tests", []string{"TestA (4m0s)", "TestB (2m3s)"}, []string{"", note("2m3s")}},
+	} {
+		out := goOutput(t, "TestA", "one") + goOutput(t, "TestA", "two") + goOutput(t, "TestA", "three") +
+			goOutput(t, "", "panic: test timed out after 5m0s") + goOutput(t, "", "\trunning tests:")
+		for _, r := range c.running {
+			out += goOutput(t, "", "\t\t"+r)
+		}
+		out += goOutput(t, "", "") + goOutput(t, "", "goroutine 1 [running]:") +
+			goOutput(t, "", "p.TestA(0x1)") + goOutput(t, "", "\t/repo/a_test.go:3 +0x1") +
+			goOutput(t, "", "p.TestB(0x1)") + goOutput(t, "", "\t/repo/b_test.go:4 +0x1") +
+			`{"Action":"fail","Package":"p"}` + "\n"
+
+		got := GoTest{}.Parse([]byte(out), 1).Failures
+
+		if len(got) != len(c.notes) {
+			t.Fatalf("%s: failures = %+v, want %d", c.name, got, len(c.notes))
+		}
+		for i, want := range c.notes {
+			var w bytes.Buffer
+			renderUnits(&w, got[i:i+1])
+			lines := strings.Split(got[i].Text, "\n")
+			if lines[0] != "panic: test timed out after 5m0s" {
+				t.Errorf("%s: first line = %q, want the panic", c.name, lines[0])
+			}
+			if want == "" && strings.Contains(got[i].Text, "had run only") {
+				t.Errorf("%s: unwanted note:\n%s", c.name, got[i].Text)
+			}
+			if want != "" && (lines[1] != want || !strings.Contains(w.String(), want)) {
+				t.Errorf("%s: want %q as the second line, shown in the report:\n%s", c.name, want, w.String())
+			}
+		}
+	}
+}
+
 func TestReport_GoTimeoutNamesThePackageAndCountsOtherFailures(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("testdata", "gotest-timeout.jsonl"))

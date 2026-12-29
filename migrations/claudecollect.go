@@ -1,6 +1,7 @@
 package migrations
 
 import (
+	"errors"
 	"io/fs"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/designstats"
+	"github.com/elentok/gx/migrations/attrsig"
 	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/rootgroup"
 	"github.com/elentok/gx/spendcollect"
@@ -85,36 +87,137 @@ type ClaudeCollect struct {
 	// OnSliceRewrite is a test hook called with each session id whose stored
 	// records the Slice step rewrite looks at.
 	OnSliceRewrite func(session string)
-	// slices is shared like attrs: the ticket stores are read once per run.
-	slices *sliceCache
-	// attrs, when set, is shared by every upsertClaudeFiles call of one run, so
-	// a backfill that stores files one at a time builds the attribution once.
-	attrs *attributionCache
+	// OnRead is a test hook called with each transcript read and the byte
+	// offset the read started at.
+	OnRead func(path string, from int64)
+	// Cache, when set, keeps the evidence across collections.
+	Cache *EvidenceCache
+	// Designs, when set, keeps the parsed Design transcripts across collections.
+	Designs *designstats.Cache
+	// run is shared by every step of one run, so a backfill that stores files
+	// one at a time reads the ticket stores and builds the attribution once.
+	// upsertClaudeFiles needs it set; see withCaches.
+	run *evidenceRun
 }
 
-// attributionCache builds the attribution of every project at most once.
-type attributionCache struct {
-	built bool
-	attrs []Attributions
+// EvidenceCache keeps the attribution entries and the Slice tickets of the
+// ticket stores across collections, until attrsig says an input changed. The
+// transcript list and each session's classification are never kept: a new
+// session missing from a stale list would be stored as Other for good. One
+// goroutine at a time uses it.
+type EvidenceCache struct {
+	// OnBuild is a test hook called with each build: "attribution" or "slices".
+	OnBuild func(kind string)
+
+	signer  attrsig.Signer
+	sig     string
+	entries []map[string]*attrEntry // one per project; nil until built
+	retry   bool
+
+	// The Slice read: the tickets, the step key of each of their session ids,
+	// and why the read failed.
+	tks       []sliceTicket
+	steps     map[string]string // nil until built
+	slicesErr error
 }
 
-func (a *attributionCache) get(c ClaudeCollect) []Attributions {
-	if a.built {
-		return a.attrs
+// Refresh drops what was built from inputs that have changed since, and
+// returns the signature of the current ones. It comes before a build, so a
+// change during one is seen next time.
+func (e *EvidenceCache) Refresh(dirs config.Dirs, roots []string) string {
+	sig := e.signer.Sign(dirs, roots)
+	if sig != e.sig || e.retry {
+		e.sig, e.entries, e.retry = sig, nil, false
+		e.tks, e.steps, e.slicesErr = nil, nil, nil
 	}
+	return sig
+}
+
+// built notes a build. A broken file is signed, so what failed on it is kept;
+// a failed read is not, so that build is made again.
+func (e *EvidenceCache) built(kind string, err error) {
+	_, unread := errors.AsType[*fs.PathError](err)
+	e.retry = e.retry || unread
+	if e.OnBuild != nil {
+		e.OnBuild(kind)
+	}
+}
+
+func (e *EvidenceCache) attribution(c ClaudeCollect) []map[string]*attrEntry {
+	if e.entries != nil {
+		return e.entries
+	}
+	e.entries = []map[string]*attrEntry{}
+	var errs []error
 	for _, root := range c.Roots {
 		if _, err := config.ReadProjectFile(root); err != nil {
 			continue
 		}
-		attr, err := Attribute(c.Dirs, root)
+		entries, err := attributionEntries(c.Dirs, root)
 		if err != nil {
 			// Another project's broken tickets must not fail this project's run.
+			errs = append(errs, err)
 			continue
 		}
-		a.attrs = append(a.attrs, attr)
+		e.entries = append(e.entries, entries)
 	}
-	a.built = true
-	return a.attrs
+	e.built("attribution", errors.Join(errs...))
+	return e.entries
+}
+
+// evidenceRun is one collection's view of an EvidenceCache: the inputs are
+// checked once, at the first read, which follows the transcript reads.
+type evidenceRun struct {
+	cache   *EvidenceCache
+	current bool
+	// attrs is the attribution of every project, the same for the whole run.
+	attrs []Attributions
+	built bool // attrs is built
+}
+
+// newEvidenceRun reads through cache; nil gives the run a cache of its own.
+func newEvidenceRun(cache *EvidenceCache) *evidenceRun {
+	if cache == nil {
+		return &evidenceRun{cache: &EvidenceCache{}, current: true}
+	}
+	return &evidenceRun{cache: cache}
+}
+
+func (r *evidenceRun) of(c ClaudeCollect) *EvidenceCache {
+	if !r.current {
+		r.cache.Refresh(c.Dirs, c.Roots)
+		r.current = true
+	}
+	return r.cache
+}
+
+func (r *evidenceRun) attributions(c ClaudeCollect) []Attributions {
+	if r.built {
+		return r.attrs
+	}
+	projects := r.of(c).attribution(c)
+	home, err := c.Dirs.Home()
+	if err != nil {
+		return nil
+	}
+	// One glob serves every project.
+	roots, err := claudeRoots(home)
+	if err != nil {
+		return nil
+	}
+	for _, entries := range projects {
+		r.attrs = append(r.attrs, newAttributions(entries, home, roots))
+	}
+	r.built = true
+	return r.attrs
+}
+
+// withCaches returns c with its run created, unless it has one.
+func (c ClaudeCollect) withCaches() ClaudeCollect {
+	if c.run == nil {
+		c.run = newEvidenceRun(c.Cache)
+	}
+	return c
 }
 
 // ClaudeCollectResult reports what one tick did.
@@ -158,12 +261,7 @@ func CollectClaude(c ClaudeCollect) (ClaudeCollectResult, error) {
 		return res, err
 	}
 	defer spend.Close()
-	if c.slices == nil {
-		c.slices = &sliceCache{}
-	}
-	if c.attrs == nil {
-		c.attrs = &attributionCache{}
-	}
+	c = c.withCaches()
 	gaps, n, err := collectClaudeFiles(c, home, spend)
 	if err != nil {
 		return res, err
@@ -210,8 +308,9 @@ func mirrorCoverage(store *tokenledger.ClaudeLedger, home string, spend *spendst
 }
 
 // changedClaudeFile is a transcript to read and the checkpoint to store once
-// its responses are written. The checkpoint comes from the stat taken before
-// the read, so an append during the read is read again next tick.
+// its responses are written. Size and mtime come from the stat taken before
+// the read, so an append during the read is seen next tick. The offset is where
+// to read from, and after the read where the next one starts.
 type changedClaudeFile struct {
 	path     string
 	progress spendstore.FileProgress
@@ -238,8 +337,11 @@ func changedClaudeFiles(c ClaudeCollect, home string, spend *spendstore.Store) (
 			return nil
 		}
 		cur := spendstore.FileProgress{Size: fi.Size(), ModTime: fi.ModTime()}
-		if old, ok := known[path]; ok && old.Size == cur.Size && old.ModTime.Equal(cur.ModTime) {
-			return nil
+		if old, ok := known[path]; ok {
+			if old.Size == cur.Size && old.ModTime.Equal(cur.ModTime) {
+				return nil
+			}
+			cur.Offset = old.Offset
 		}
 		out = append(out, changedClaudeFile{path, cur})
 		return nil
@@ -261,25 +363,27 @@ func collectClaudeFiles(c ClaudeCollect, home string, spend *spendstore.Store) (
 // upsertClaudeFiles stores the responses of files, then their checkpoints.
 func upsertClaudeFiles(c ClaudeCollect, home string, spend *spendstore.Store, files []changedClaudeFile) ([]tokenledger.Interval, error) {
 	var obs []metrics.ClaudeObservation
-	for _, f := range files {
-		o, err := metrics.ClaudeFileObservations(home, f.path)
+	var roots []string
+	for i := range files {
+		f := &files[i]
+		o, read, err := metrics.ClaudeFileObservationsFrom(home, f.path, f.progress.Offset)
 		if err != nil {
 			return nil, err
 		}
 		obs = append(obs, o...)
+		f.progress.Offset = read.To
+		if c.OnRead != nil {
+			c.OnRead(f.path, read.From)
+		}
+		if root, _, ok := metrics.ClaudeFileRoot(home, f.path); ok {
+			roots = append(roots, root)
+		}
 	}
 	rec := metrics.ReconcileClaudeResponses(obs, time.Local)
 	// Attribution globs every transcript per project, so it is built only when
 	// a response belongs to a session the store has not grouped yet.
-	cache := c.attrs
-	if cache == nil {
-		cache = &attributionCache{}
-	}
-	attrsOf := func() ([]Attributions, error) { return cache.get(c), nil }
-	if c.slices == nil {
-		c.slices = &sliceCache{}
-	}
-	if err := promoteOtherRoots(spend, attrsOf, rec.Responses); err != nil {
+	attrsOf := func() ([]Attributions, error) { return c.run.attributions(c), nil }
+	if err := promoteOtherRoots(spend, attrsOf, roots); err != nil {
 		return nil, err
 	}
 	for _, r := range rec.Responses {
@@ -294,20 +398,9 @@ func upsertClaudeFiles(c ClaudeCollect, home string, spend *spendstore.Store, fi
 		if err != nil {
 			return nil, err
 		}
-		step := spendstore.StepNone
-		if group == tokenledger.GroupDesign && len(r.Roots) > 0 {
-			step, err = spendcollect.DesignStepAt(spend, r.Roots[0], r.At)
-			if err != nil {
-				return nil, err
-			}
-		} else if len(r.Roots) > 0 {
-			// A subagent response has its parent session's root, so it takes the
-			// parent's step.
-			_, steps, err := c.slices.get(c)
-			if err != nil {
-				return nil, err
-			}
-			step = steps[r.Roots[0]]
+		step, err := stepOfResponse(c, spend, r, group)
+		if err != nil {
+			return nil, err
 		}
 		u := r.Usage
 		err = spend.Upsert(spendstore.Record{
@@ -321,7 +414,7 @@ func upsertClaudeFiles(c ClaudeCollect, home string, spend *spendstore.Store, fi
 			return nil, err
 		}
 	}
-	if err := restepDesigns(c, home, spend, files); err != nil {
+	if err := restepDesigns(c, spend, files); err != nil {
 		return nil, err
 	}
 	for _, f := range files {
@@ -332,11 +425,27 @@ func upsertClaudeFiles(c ClaudeCollect, home string, spend *spendstore.Store, fi
 	return incompleteGaps(rec)
 }
 
+// stepOfResponse is the Design step or the Slice step of a response. A subagent
+// response has its parent session's root, so it takes the parent's step.
+func stepOfResponse(c ClaudeCollect, spend *spendstore.Store, r metrics.ClaudeResponse, group string) (string, error) {
+	if len(r.Roots) == 0 {
+		return spendstore.StepNone, nil
+	}
+	if group == tokenledger.GroupDesign {
+		return spendcollect.DesignStepAt(spend, r.Roots[0], r.At)
+	}
+	_, steps, err := c.run.sliceTickets(c)
+	if err != nil {
+		return "", err
+	}
+	return steps[r.Roots[0]], nil
+}
+
 // restepDesigns moves stored Design records into the Claim check or Spec
 // grilling their transcripts show. Only a Design with a grown transcript is
 // scanned, and one reported at branch or done only when a spec writer run grew:
 // the last run is the last evidence that can still appear.
-func restepDesigns(c ClaudeCollect, home string, spend *spendstore.Store, files []changedClaudeFile) error {
+func restepDesigns(c ClaudeCollect, spend *spendstore.Store, files []changedClaudeFile) error {
 	grown := map[string]bool{} // main transcript path -> a spec writer run grew
 	for _, f := range files {
 		main, sub := f.path, false
@@ -348,10 +457,10 @@ func restepDesigns(c ClaudeCollect, home string, spend *spendstore.Store, files 
 	for main, specGrew := range grown {
 		root := strings.TrimSuffix(filepath.Base(main), ".jsonl")
 		group, _, ok, err := spend.RootGroup(root)
-		if err != nil || !ok || group != tokenledger.GroupDesign {
-			if err != nil {
-				return err
-			}
+		if err != nil {
+			return err
+		}
+		if !ok || group != tokenledger.GroupDesign {
 			continue
 		}
 		settled, err := spendcollect.DesignSettled(spend, root, c.Now)
@@ -364,31 +473,21 @@ func restepDesigns(c ClaudeCollect, home string, spend *spendstore.Store, files 
 		if c.OnDesignScan != nil {
 			c.OnDesignScan(root)
 		}
-		if err := restepDesign(home, spend, main, root); err != nil {
+		if err := restepDesign(c.Designs, spend, main, root); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func restepDesign(home string, spend *spendstore.Store, main, root string) error {
-	steps, err := designstats.SessionSteps(main)
+func restepDesign(cache *designstats.Cache, spend *spendstore.Store, main, root string) error {
+	steps, err := cache.SessionSteps(main)
 	if err != nil {
 		return err
 	}
-	claim := map[string]bool{}
-	for _, id := range steps.ClaimAgents {
-		obs, err := metrics.ClaudeFileObservations(home, filepath.Join(strings.TrimSuffix(main, ".jsonl"), "subagents", "agent-"+id+".jsonl"))
-		if err != nil {
-			return err
-		}
-		for _, r := range metrics.ReconcileClaudeResponses(obs, time.Local).Responses {
-			claim[r.RequestID+"/"+r.MessageID] = true
-		}
-	}
 	return spend.SetRootSteps(root, false, func(r spendstore.RootRecord) string {
 		switch {
-		case claim[r.ID]:
+		case steps.ClaimResponses[r.ID]:
 			return schema.KeyClaimCheck
 		case steps.GrillAt(r.At):
 			return schema.KeySpecGrilling
@@ -399,14 +498,15 @@ func restepDesign(home string, spend *spendstore.Store, main, root string) error
 
 // promoteOtherRoots moves a stored Other root to the group an exact launch now
 // names. Opening evidence and groups from other sources never move a root. The
-// attribution is built only when a root in responses is stored as Other.
-func promoteOtherRoots(spend *spendstore.Store, attrsOf func() ([]Attributions, error), responses []metrics.ClaudeResponse) error {
+// attribution is built only when one of roots is stored as Other. The roots are
+// those of the changed files, not of the responses read: the appended lines may
+// hold none.
+func promoteOtherRoots(spend *spendstore.Store, attrsOf func() ([]Attributions, error), roots []string) error {
 	done := map[string]bool{}
-	for _, r := range responses {
-		if r.Day == "" || r.Lineage() != metrics.LineageRoot || done[r.Roots[0]] {
+	for _, root := range roots {
+		if done[root] {
 			continue
 		}
-		root := r.Roots[0]
 		done[root] = true
 		g, _, ok, err := spend.RootGroup(root)
 		if err != nil {
@@ -422,6 +522,10 @@ func promoteOtherRoots(spend *spendstore.Store, attrsOf func() ([]Attributions, 
 		// A project that only knows the session as Other must not hide the project
 		// whose launch names it.
 		for _, a := range attrs {
+			// Without a launch, Of would read the transcript's opening for nothing.
+			if !a.launches(root) {
+				continue
+			}
 			at := a.Of(root)
 			if at.Source == rootgroup.SourceLaunch && at.Group != tokenledger.GroupOther {
 				if _, err := spend.RewriteGroup(root, at.Group); err != nil {

@@ -67,6 +67,7 @@ test.describe("61. Page modes at 760px", () => {
       "demo:mixed-epic",
       "--slug",
       "long-title",
+      "--allow-claim-misses",
       "--body",
       `# ${long}\n\n## What to build\n\nx`,
     )

@@ -428,10 +428,9 @@ function DraftForm({
           settings={
             <DraftModelPicker
               settings={launch}
-              projectHarness={projectHarness}
+              mode={{ kind: "design", projectHarness, tier: "strongest" }}
               tree={trees.find((tree) => tree.project === draft.project)}
               defaults={defaults}
-              tier="strongest"
               onChange={(edit) => patch({ launch: { ...launch, ...edit } })}
               fetchModels={fetchModels}
             />

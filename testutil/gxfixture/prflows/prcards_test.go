@@ -11,8 +11,7 @@ import (
 	"github.com/elentok/gx/tickets"
 )
 
-// Large: these scenarios are read by the PR card and Attach PR work, and each
-// row asserts what makes its scenario what it is.
+// Large: a seeded PR scenario could drift so PR card and Attach PR flows get wrong data; only a live server reads the seed.
 func TestPRFlowCardScenarios(t *testing.T) {
 	t.Parallel()
 	sliced := []string{"search", "ticket-search", "ticket-search-ui"}

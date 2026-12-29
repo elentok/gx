@@ -34,9 +34,14 @@ const inProject = (e: SettingsEntry) => {
 }
 
 const inherits = (v: { container: HTMLElement }) =>
-  v.container.querySelector("[data-mock-part=inherits-global]")?.textContent
+  v.container.querySelector("[data-mock-part^=inherits-global]")?.textContent
 
 const flush = () => act(async () => {})
+
+const rowParts = (root: HTMLElement) =>
+  [...root.querySelectorAll('[data-mock-part="env-editor"] > button[data-mock-part]')].map((r) =>
+    r.getAttribute("data-mock-part"),
+  )
 
 describe("env editors", () => {
   beforeEach(() => vi.useFakeTimers())
@@ -276,6 +281,25 @@ describe("env editors", () => {
         )
         expect((view.getByPlaceholderText("value") as HTMLInputElement).value).toBe("--z")
       })
+    })
+
+    it("numbers the later rows of one state, so no part name repeats", () => {
+      const view = inProject(
+        envEntry({
+          global_value: ["A=1", "B=2", "C=3", "D=4"],
+          global_skip_reasons: ["", "", "why", "why"],
+          value: ["E=5", "F=6"],
+          skip_reasons: ["why", "why"],
+        }),
+      )
+      expect(rowParts(view.container)).toEqual([
+        "inherited",
+        "inherited-2",
+        "skipped-global",
+        "skipped-global-2",
+        "skipped-project",
+        "skipped-project-2",
+      ])
     })
 
     describe("skipped entries", () => {
@@ -567,6 +591,16 @@ describe("env editors", () => {
           '[data-mock-part="skipped-no-equals"]',
         ) as HTMLElement
         expect(row.textContent).toBe("DEBUGSkipped at launch: no equals signSkipped›")
+      })
+
+      it("numbers the later rows of one state, so no part name repeats", () => {
+        const view = skipped(["A=1", "B=2", "C", "D"], ["why", "why", "why", "why"])
+        expect(rowParts(view.container)).toEqual([
+          "skipped-refused",
+          "skipped-refused-2",
+          "skipped-no-equals",
+          "skipped-no-equals-2",
+        ])
       })
 
       it("marks only the reported entry of a repeated name", () => {

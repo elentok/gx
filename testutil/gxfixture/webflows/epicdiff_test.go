@@ -104,7 +104,8 @@ func TestEpicDiffScenario_Stacked(t *testing.T) {
 	}
 }
 
-// Large: the git state of a merged epic range cannot be seen without real repositories.
+// Large: the merged seed could stamp a range with the wrong commits or files, so the Diff flows test nothing real;
+// only real git and a running server show it.
 func TestEpicDiffScenario_Merged(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "epic-diff", nil, "--shape", "merged")
@@ -225,7 +226,8 @@ func TestEpicDiffScenario_StampedRangeShapes(t *testing.T) {
 	}
 }
 
-// Large: the git state of a running epic range cannot be seen without real repositories.
+// Large: a running epic could offer View diff against the wrong base, or with no commits;
+// only the server reading real branches shows it.
 func TestEpicDiffScenario_Running(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "epic-diff", nil, "--shape", "running")
@@ -293,7 +295,8 @@ func (r *running) mergedAt(t *testing.T, epic string) bool {
 	return false
 }
 
-// Large: the git state of a PR epic range cannot be seen without real repositories.
+// Large: merge, squash or rebase landings could stamp the wrong range, or a reworded one be stamped at all;
+// only the server scanning real git history shows it.
 func TestEpicDiffScenario_PR(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "epic-diff", nil, "--shape", "pr")
@@ -391,7 +394,7 @@ func reflogLines(t *testing.T, dir string) [][2]string {
 	return lines
 }
 
-// Large: the git state of a backfilled epic range cannot be seen without real repositories.
+// Large: the backfill could stamp a wrong or ambiguous reflog entry as an epic's range; only a real reflog shows it.
 func TestEpicDiffScenario_Backfill(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "epic-diff", nil, "--shape", "backfill")

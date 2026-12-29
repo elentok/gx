@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/migrations"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
 )
 
@@ -58,6 +59,13 @@ func draftFixture(t *testing.T, d Deps) {
 			t.Fatal(err)
 		}
 	}
+	projectDir, _, _, err := tickets.ResolveEpicTarget(d.Dirs(), cwd, "mine:demo-impl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mocks := filepath.Join(projectDir, "demo", "mocks")
+	testutil.WriteFile(t, mocks, "01.html", `<div data-mock-state="calm"><p data-mock-part="top-bar"></p></div><div data-mock-state="busy"><p data-mock-part="tray"></p></div>`)
+	testutil.WriteFile(t, mocks, "02.html", `<div data-mock-state="calm"><p data-mock-part="list"></p></div>`)
 }
 
 // onlyTools sets PATH to a directory holding just the named tools, plus a
@@ -75,10 +83,7 @@ func onlyTools(t *testing.T, fakeGopls bool, tools ...string) {
 		}
 	}
 	if fakeGopls {
-		script := "#!/bin/sh\necho \"$PWD/cmd/sym.go:8:22-30\"\n"
-		if err := os.WriteFile(filepath.Join(dir, "gopls"), []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		fakeServer(t, filepath.Join(dir, "gopls"), "ok", "cmd/sym.go:8")
 	}
 	t.Setenv("PATH", dir)
 }
@@ -136,6 +141,22 @@ func TestTicketsDraft_WritesManifestAndBodies(t *testing.T) {
 			t.Errorf("%s body lacks %q:\n%s", slug, want, body)
 		}
 	}
+}
+
+func TestTicketsDraft_MissingMockFileIsAMiss(t *testing.T) {
+	bad := strings.NewReplacer("02.html", "03.html", "busy", "gone").Replace(draftPlan)
+	d, plan, manifest := draftSetup(t, bad)
+	out, err := draftOut(t, d, plan, manifest)
+	requireExit1(t, err, out)
+	for _, want := range []*regexp.Regexp{
+		regexp.MustCompile(`(?m)^miss: gamma: ## Mock check names a missing mock \S+/demo/mocks/03\.html \(`),
+		regexp.MustCompile(`(?m)^miss: beta: ## Mock check names a state gone `),
+	} {
+		if !want.MatchString(out) {
+			t.Errorf("output does not match %q:\n%s", want, out)
+		}
+	}
+	readFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-gamma.md")) // still written
 }
 
 func TestTicketsDraft_NoMockStatesNoStylingFacts(t *testing.T) {
@@ -302,7 +323,6 @@ func TestTicketsDraft_RerunKeepsWriterParts(t *testing.T) {
 
 func TestTicketsDraft_AppendKeepsVerifyEntries(t *testing.T) {
 	d, dir, vplan := verifySetup(t)
-	draftFixture(t, d)
 	drafts := designMap(t, d)
 	onlyTools(t, false, "rg", "git")
 	m := filepath.Join(dir, "both.yaml")
@@ -313,6 +333,7 @@ func TestTicketsDraft_AppendKeepsVerifyEntries(t *testing.T) {
 	if err := os.RemoveAll(filepath.Dir(drafts)); err != nil {
 		t.Fatal(err)
 	}
+	draftFixture(t, d) // after the removal, which would take its mocks too
 	dplan := filepath.Join(dir, "draft-plan.yaml")
 	if err := os.WriteFile(dplan, []byte(draftPlan), 0o644); err != nil {
 		t.Fatal(err)
@@ -572,9 +593,9 @@ func TestTicketsDraft_RunLinesAtRootAndForMissingDirs(t *testing.T) {
 	}
 }
 
-// loggingGopls installs a fake gopls that appends one line per call to the
-// returned log file, then runs body.
-func loggingGopls(t *testing.T, body string) string {
+// loggingGopls replaces the fake gopls of onlyTools with one in the given mode
+// and refs (see runFakeLSP), and returns its event log.
+func loggingGopls(t *testing.T, mode, refs string) string {
 	t.Helper()
 	gopls, err := exec.LookPath("gopls")
 	if err != nil {
@@ -584,14 +605,13 @@ func loggingGopls(t *testing.T, body string) string {
 	if !strings.HasPrefix(gopls, os.TempDir()) && !strings.HasPrefix(gopls, "/var/folders/") && !strings.HasPrefix(gopls, "/tmp/") {
 		t.Fatalf("loggingGopls would overwrite %s: call onlyTools first", gopls)
 	}
-	log := filepath.Join(t.TempDir(), "gopls.log")
-	script := "#!/bin/sh\necho \"$*\" >> " + log + "\n" + body
-	if err := os.WriteFile(gopls, []byte(script), 0o755); err != nil {
+	if err := os.Remove(gopls); err != nil {
 		t.Fatal(err)
 	}
-	return log
+	return fakeServer(t, gopls, mode, refs)
 }
 
+// goplsCalls is the number of references requests in the event log.
 func goplsCalls(t *testing.T, log string) int {
 	t.Helper()
 	data, err := os.ReadFile(log)
@@ -601,7 +621,7 @@ func goplsCalls(t *testing.T, log string) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return strings.Count(string(data), "\n")
+	return strings.Count(string(data), "\nreferences ")
 }
 
 func TestTicketsDraft_GoplsFailureNotedOnceAndStopsGopls(t *testing.T) {
@@ -609,7 +629,7 @@ func TestTicketsDraft_GoplsFailureNotedOnceAndStopsGopls(t *testing.T) {
 	d, planPath, manifest := draftSetup(t, plan)
 	factsFixture(t, d)
 	onlyTools(t, true, "rg", "git")
-	log := loggingGopls(t, "echo 'boom: no packages'; exit 1\n")
+	log := loggingGopls(t, "boom", "")
 	out := mustDraft(t, d, planPath, manifest)
 	if n := strings.Count(out, "note: gopls failed"); n != 1 {
 		t.Errorf("note count = %d:\n%s", n, out)
@@ -624,8 +644,8 @@ func TestTicketsDraft_GoplsFailureNotedOnceAndStopsGopls(t *testing.T) {
 	if !strings.Contains(body, "rg result, not verified") {
 		t.Errorf("body:\n%s", body)
 	}
-	if n := goplsCalls(t, log); n > 2 {
-		t.Errorf("gopls called %d times, want at most 2", n)
+	if n := strings.Count(readFile(t, log), "pid "); n != 1 {
+		t.Errorf("gopls started %d times, want once", n)
 	}
 }
 
@@ -634,7 +654,7 @@ func TestTicketsDraft_SymbolsSharingADeclarationShareOneGoplsCall(t *testing.T) 
 	d, planPath, manifest := draftSetup(t, plan)
 	factsFixture(t, d)
 	onlyTools(t, true, "rg", "git")
-	log := loggingGopls(t, "echo \"$PWD/cmd/sym.go:8:22-30\"\n")
+	log := loggingGopls(t, "ok", "cmd/sym.go:8")
 	mustDraft(t, d, planPath, manifest)
 	symbols := 4 // runAlpha, pkg.runAlpha, runBeta, AlphaFn
 	if n := goplsCalls(t, log); n == 0 || n >= symbols {
@@ -681,7 +701,7 @@ func TestTicketsDraft_FileEntries(t *testing.T) {
 		}
 	}
 	onlyTools(t, true, "rg", "git")
-	log := loggingGopls(t, "echo \"$PWD/cmd/sym.go:8:22-30\"\n")
+	log := loggingGopls(t, "ok", "cmd/sym.go:8")
 
 	out, err := draftOut(t, d, planPath, manifest)
 	if err == nil {
@@ -704,7 +724,7 @@ func TestTicketsDraft_FileEntries(t *testing.T) {
 			t.Errorf("%s has callers = %v, want %v:\n%s", e.entry, got, e.callers, body)
 		}
 	}
-	if calls := readFile(t, log); calls != "references cmd/sym.go:4:6\n" {
+	if calls := readFile(t, log); goplsCalls(t, log) != 1 || !strings.Contains(calls, "references cmd/sym.go 3:5 ") {
 		t.Errorf("gopls calls:\n%s", calls)
 	}
 }
@@ -713,7 +733,7 @@ func TestTicketsDraft_NoLSPFlagSkipsGoplsSilently(t *testing.T) {
 	d, plan, manifest := draftSetup(t, factsPlan)
 	factsFixture(t, d)
 	onlyTools(t, true, "rg", "git")
-	log := loggingGopls(t, "exit 1\n")
+	log := loggingGopls(t, "boom", "")
 	var buf bytes.Buffer
 	d.Env.Stdout = &buf
 	if err := execute(t, []string{"tickets", "draft", "mine:demo-impl", "--plan", plan, "--manifest", manifest, "--no-lsp"}, d); err != nil {

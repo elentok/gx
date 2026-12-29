@@ -117,7 +117,7 @@ func TestBrief_BaseSweepKeepsLockedCheckout(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see a real checkout without a lock file survive a real sweep for a day.
+// Large: the sweep could delete a new checkout with no lock file yet, or never an old one; needs real git worktrees.
 func TestBrief_BaseSweepWithoutLockFileWaitsADay(t *testing.T) {
 	t.Parallel()
 	repo, _ := baseRepo(t, stableTest)
@@ -155,7 +155,7 @@ func TestBrief_BaseSweepFailureKeepsRunPassing(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see a real sweep skip a checkout that a running process still uses.
+// Large: the sweep could delete a checkout another run is using, which needs a real held lock and worktree.
 func TestBrief_BaseSweepKeepsRunningCheckout(t *testing.T) {
 	t.Parallel()
 	started := filepath.Join(t.TempDir(), "started")

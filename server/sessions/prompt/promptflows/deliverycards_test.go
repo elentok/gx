@@ -11,7 +11,7 @@ import (
 )
 
 // TestDeliveryCards holds one row per exit of a chat send: each raises its kind.
-// Large: only a fake agent TUI shows which card each failed send exit raises on the session.
+// Large: a failed send could raise the wrong card kind or lose the text to resend; the failures happen only with a fake agent on a real pty and the real grace clock.
 func TestDeliveryCards(t *testing.T) {
 	t.Parallel()
 	t.Run("PlainGiveUpIsSendFailedWithTheTextToResend", func(t *testing.T) {

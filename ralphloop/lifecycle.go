@@ -353,7 +353,7 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 	until := supervise.RunnerFinishStates
 	waitStates := append(slices.Clone(until), agentrunner.StateBlocked)
 	p := supervise.LaunchParams{
-		Label: w.Label, Agent: o.Agent, Session: s, Pane: s.ID, SessionCwd: w.Path, Sink: o.sink(),
+		Label: w.Label, Agent: o.Agent, Runner: runnerName(d), Session: s, Pane: s.ID, SessionCwd: w.Path, Sink: o.sink(),
 		ScratchDir: o.ScratchDir, EpicName: o.Epic, Ticket: o.Ticket.Identifier, TicketPath: o.Ticket.Path,
 		TicketData: o.Ticket, SmartZone: o.smartZone(), ContextCap: cmp.Or(o.ContextCap, new(supervise.ContextCapState)), Model: o.Model,
 		LongTicketTurns: o.LongTicketTurns, OnLongTicket: o.OnLongTicket, LaunchedAt: o.LaunchedAt,
@@ -555,7 +555,7 @@ func pauseClassifierOutage(d deps.Deps, p supervise.LaunchParams, w IterationWor
 	ticketops.PauseTicket(p.EventSink(), ticketops.PauseRequest{
 		ScratchDir: p.ScratchDir, EpicName: p.EpicName, Ticket: p.Ticket, Path: p.TicketPath,
 		Type: events.Paused, Kind: events.ClassifierOutage, Reason: reason,
-		Event: runlog.Event{Agent: p.Agent, Pane: p.Pane, AgentSession: supervise.RecordLiveSession(d, w.Label, o.Ticket.Path), Cwd: p.SessionCwd, LaunchedAt: p.LaunchedAt},
+		Event: p.PauseEvent(supervise.RecordLiveSession(d, w.Label, o.Ticket.Path)),
 	})
 	return &supervise.BlockedPausedError{Reason: reason}
 }
@@ -750,7 +750,7 @@ func mergeBuilt(d deps.Deps, p iterationParams, built *builtAwaitingMergeError) 
 	for waited := time.Duration(0); r.mergeDeferred && waited < mergeDeferCap; {
 		if !logged {
 			logged = true
-			logMergeDeferred(d, p)
+			logMergeDeferred(d, p, r.dirty)
 		}
 		d.Sleep(mergeDeferRetryInterval)
 		// A blocking login counts too: the holder may be waiting to start its
@@ -769,9 +769,16 @@ func mergeBuilt(d deps.Deps, p iterationParams, built *builtAwaitingMergeError) 
 		if holder == "" {
 			holder = "another ticket"
 		}
-		reason := "merge waited too long: " + holder + " holds the feature worktree." +
+		why, next := holder+" holds the feature worktree", "Use Merge again."
+		// The marker goes first: a conflicted pick also leaves the worktree dirty.
+		if pending := pendingMergeConflict(p.ScratchDir, lockDir); pending != "" {
+			why = pending
+		} else if r.dirty != "" {
+			why, next = r.dirty, "Commit or discard them, then merge again with `gx server tickets merge`."
+		}
+		reason := "merge waited too long: " + why + "." +
 			"\nThe iteration branch " + built.job.branch +
-			" is intact. Use Merge again."
+			" is intact. " + next
 		_, err := ticketops.PauseTicket(p.Sink, ticketops.PauseRequest{
 			ScratchDir: p.ScratchDir, EpicName: p.FeatureBranch, Ticket: p.Ticket.Identifier, Path: p.Ticket.Path,
 			Type: events.Paused, Kind: events.MergeConflict, Reason: reason,

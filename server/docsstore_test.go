@@ -30,17 +30,6 @@ func pollOnly(c *server.Config) {
 	c.PollInterval = 20 * time.Millisecond
 }
 
-// repoLog is the commit subjects of dir's repo, newest first; empty when it has
-// no commit yet.
-func repoLog(dir string) []string {
-	entries, _ := git.LogEntries(dir, "HEAD", 10)
-	var subjects []string
-	for _, e := range entries {
-		subjects = append(subjects, e.Subject)
-	}
-	return subjects
-}
-
 func writeDoc(t *testing.T, dir, name string) {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -55,7 +44,7 @@ func awaitCommits(t *testing.T, dir string, n int) []string {
 	t.Helper()
 	var subjects []string
 	if !servertest.Poll(5*time.Second, func() bool {
-		subjects = repoLog(dir)
+		subjects = testutil.RepoLog(t, dir)
 		return len(subjects) >= n
 	}) {
 		t.Fatalf("waited for %d commits in %s, got %q", n, dir, subjects)
@@ -94,7 +83,7 @@ func TestDocsStore_CommitsTheLastFilesAtStop(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := repoLog(docs); len(got) != 2 || !strings.HasPrefix(got[0], "sync: ") {
+	if got := testutil.RepoLog(t, docs); len(got) != 2 || !strings.HasPrefix(got[0], "sync: ") {
 		t.Errorf("log = %q, want a second sync commit made by the stop", got)
 	}
 }
@@ -113,7 +102,7 @@ func TestDocsStore_ThePresentationsPingCommitsAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := repoLog(docs); len(got) != 2 || !strings.HasPrefix(got[0], "sync: ") {
+	if got := testutil.RepoLog(t, docs); len(got) != 2 || !strings.HasPrefix(got[0], "sync: ") {
 		t.Errorf("log = %q, want a second sync commit made by the ping", got)
 	}
 }
@@ -141,16 +130,6 @@ func TestDocsStore_AReloadedDebounceAppliesToDocs(t *testing.T) {
 	awaitCommits(t, docs, 2)
 }
 
-// emptyBareRepo writes the least git takes for a bare repo, with no process.
-func emptyBareRepo(t *testing.T) string {
-	t.Helper()
-	dir := t.TempDir()
-	testutil.Mkdir(t, filepath.Join(dir, "objects"))
-	testutil.Mkdir(t, filepath.Join(dir, "refs"))
-	testutil.WriteFile(t, dir, "HEAD", "ref: refs/heads/main\n")
-	return dir
-}
-
 // awaitPushed waits for n commits on any branch of the bare repo: its HEAD need
 // not name the branch the docs repo pushes.
 func awaitPushed(t *testing.T, remote string, n int) {
@@ -168,7 +147,7 @@ func awaitPushed(t *testing.T, remote string, n int) {
 func TestDocsStore_PushesEachCommitToThePushRemote(t *testing.T) {
 	t.Parallel()
 	docs, env := docsDir(t)
-	remote := emptyBareRepo(t)
+	remote := testutil.TempEmptyBareRepo(t)
 	writeDoc(t, docs, "down.json")
 
 	servertest.StartWithStore(t, t.TempDir(), env, func(c *server.Config) {
@@ -182,7 +161,7 @@ func TestDocsStore_PushesEachCommitToThePushRemote(t *testing.T) {
 func TestDocsStore_AReloadedPushRemoteAppliesToTheNextCommit(t *testing.T) {
 	t.Parallel()
 	docs, env := docsDir(t)
-	remote := emptyBareRepo(t)
+	remote := testutil.TempEmptyBareRepo(t)
 	store := t.TempDir()
 	path := filepath.Join(t.TempDir(), "config.json")
 	writeDoc(t, docs, "down.json")
@@ -221,7 +200,7 @@ func TestDocsStore_AMissingPushRemoteKeepsTheLocalCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := repoLog(docs); len(got) != 2 {
+	if got := testutil.RepoLog(t, docs); len(got) != 2 {
 		t.Errorf("log = %q, want the commit despite the failed push", got)
 	}
 	var dir string
@@ -260,7 +239,7 @@ func TestDocsStore_ATicketEditIsNotCommittedInDocs(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(docs, ".git")); err != nil {
 		t.Errorf("no docs repo: %v", err)
 	}
-	if got := repoLog(docs); len(got) != 0 {
+	if got := testutil.RepoLog(t, docs); len(got) != 0 {
 		t.Errorf("docs log = %q, want no commit", got)
 	}
 }

@@ -16,7 +16,8 @@ import (
 	"github.com/elentok/gx/transcript"
 )
 
-// Large: the seeded sessions, projects and waiting ticket only exist in a started fixture, and a flow covers part of them.
+// Large: the server could drop the codex session, model switch or project override the seed wrote;
+// only a started fixture shows it, and the flow covers just part.
 func TestDefaultHarnessScenario_SessionsProjectsAndAWaitingTicket(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "default-harness", nil, "--fakecodex", fixturetest.FakeCodexBin)
@@ -69,7 +70,7 @@ func TestDefaultHarnessScenario_SessionsProjectsAndAWaitingTicket(t *testing.T) 
 	}
 }
 
-// Large: the flag being off by default and the installed codex binary running are asserted by no flow.
+// Large: the fake codex could be installed without its flag or not be runnable; only a started fixture's PATH shows it.
 func TestFakeCodexFlag_InstallsCodexOnTheFixturePath(t *testing.T) {
 	t.Parallel()
 	with := startWith(t, "default-harness", nil, "--fakecodex", fixturetest.FakeCodexBin)

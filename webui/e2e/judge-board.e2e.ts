@@ -52,6 +52,9 @@ async function seededUrgentLook(page: Page) {
   await expect(rows(page, "Needs you").filter({ hasText: "A Waiting epic" })).toContainText(TAGGED)
   await expect(rows(page, "Failed")).toContainText(TAGGED)
   await expect(rows(page, "Judging").filter({ hasText: JUDGING_ROW })).toContainText(TAGGED)
+  await expect(rows(page, "Judging").filter({ hasText: "Backup script" })).toContainText(
+    /Urgent\s*dotfiles · /,
+  )
   await expect(results(page)).not.toContainText("Urgent")
 
   await select(page, "Judging", JUDGING_ROW)

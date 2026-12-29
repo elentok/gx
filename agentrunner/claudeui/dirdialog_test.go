@@ -35,6 +35,30 @@ func TestParseDirDialog_Trust(t *testing.T) {
 	}
 }
 
+func TestParseDirDialog_TrustV2(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile("testdata/trust-v2-w160.screen.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := strings.Split(string(b), "\n")
+	d, ok := ParseDirDialog(rows)
+	const dir = "/private/tmp/claude-501/s/175754166462/scratchpad/trust.huNB8X"
+	if !ok || d.Kind != StartupTrust || d.Dir != dir || !strings.HasPrefix(d.ID, "trust-") || d.Yes() != "Yes, I trust this folder" {
+		t.Fatalf("got %+v, %v", d, ok)
+	}
+	if key := TrustKey(rows); key != "\x1b[B" {
+		t.Errorf("key on the default cursor = %q, want Down", key)
+	}
+	onYes := strings.Split(strings.NewReplacer("❯ No, exit", "  No, exit", "  Yes, I trust", "❯ Yes, I trust").Replace(string(b)), "\n")
+	if key := TrustKey(onYes); key != "\r" {
+		t.Errorf("key on the trust option = %q, want Enter", key)
+	}
+	if again, _ := ParseDirDialog(onYes); again.ID != d.ID {
+		t.Errorf("id after a cursor move = %q, want %q", again.ID, d.ID)
+	}
+}
+
 func TestParseDirDialog_AddDir(t *testing.T) {
 	t.Parallel()
 	rows := []string{

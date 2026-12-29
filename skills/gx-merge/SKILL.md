@@ -49,6 +49,8 @@ For every subagent of this skill, the triage one included:
   model; a second word is its `reasoning_effort`. Passing the effort and waiting for the report
   follow [Skill conventions](../gx-local-tracker.md#skill-conventions).
 - Run one subagent at a time in `worktree_path`, so two never write to it together.
+- Its prompt tells it to run Go tests with `gx brief go-test` (`gx brief sort-failure` when sorting
+  a failure), never a raw `go test`.
 
 ## Stopping
 
@@ -138,8 +140,9 @@ stop's files, however small the conflict is. Its prompt says:
 
 - Follow the [gx-resolving-merge-conflicts](../gx-resolving-merge-conflicts/SKILL.md) skill in
   `worktree_path`.
-- Resolve and stage the files, then stop. This overrides the skill: do not commit, do not continue
-  the rebase and do not run the checks. Step 4 runs them once the rebase is done.
+- Resolve the files. Run `gx brief conflicts --check` before staging, stage them, then stop. This
+  overrides the skill: do not commit, do not continue the rebase and do not run the checks. Step 4
+  runs them once the rebase is done.
 - This also overrides "Always resolve": when a hunk can't be resolved without inventing behaviour,
   do not force it. Report it back.
 - Report in a few lines.
@@ -180,7 +183,8 @@ a person picked in an answer. The sections below say what each fix is. Each fix 
 A fix subagent never asks. It reports a "When to ask" case back, and you stop with that reason. It
 also reports what you have to log, such as a changed test expectation or a regenerate command it ran.
 
-A fix subagent runs `gx check --kind guards` after each batch of edits (seconds), before it commits.
+A fix subagent runs `gx check --since <target> --kind guards` after each batch of edits (seconds),
+before it commits; put the real target name in place of `<target>` in its prompt.
 Then you [rerun](#rerun-after-a-fix-commit). A `test` kind skipped with `guards failed` has run no
 tests: have the guards fixed first, then rerun. For guards that are red for a reason the ticket does
 not own, run `gx check --since <target> --tests-on-red-guards`.

@@ -66,8 +66,7 @@ func BuildFakes(root string, build func(given, out, pkg string) (string, error))
 
 // Seed writes the control file and the gx spend ledger, and returns env with
 // the fakes' part added and the paths to print.
-func Seed(stateDir, root, shape string, env []string) ([]string, *output.LimitsTimedOutput, error) {
-	now := time.Now()
+func Seed(stateDir, root, shape string, env []string, now time.Time) ([]string, *output.LimitsTimedOutput, error) {
 	if err := budget.SeedLedger(stateDir, map[string]float64{now.Format(time.DateOnly): GxSpendToday}); err != nil {
 		return nil, nil, err
 	}

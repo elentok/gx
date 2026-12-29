@@ -10,8 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/elentok/gx/config"
-	"github.com/elentok/gx/conversations"
+	"github.com/elentok/gx/spendcollect"
 )
 
 // fingerprint hashes what the spend collection reads, by stat only: path, size
@@ -68,24 +67,46 @@ func codexRolloutFingerprint(codexHome string) string {
 }
 
 // codexEvidenceFingerprint is the attribution part of the Codex collection's
-// inputs: the live groups, the ticket files (session ids), project files, gx
-// session metas and conversation records. It does not change when a rollout
-// grows.
-func codexEvidenceFingerprint(dirs config.Dirs, ticketStore string, groups map[string]string) string {
+// inputs: the signature of what is read from the ticket stores, and the live
+// groups. It does not change when a rollout grows.
+func codexEvidenceFingerprint(stores string, groups map[string]string) string {
 	f, sum := newFingerprint()
-	if ticketStore != "" {
-		f.walk(ticketStore, func(p string) bool {
-			return strings.HasSuffix(p, ".md") || filepath.Base(p) == "project.json"
-		})
-	}
-	if data, err := dirs.DataDir(); err == nil {
-		f.walk(filepath.Join(data, "sessions"), func(p string) bool { return filepath.Base(p) == "meta.json" })
-	}
-	if dir, err := conversations.DirIn(dirs); err == nil {
-		f.walk(dir, func(string) bool { return true })
-	}
+	f.str(stores)
 	for _, id := range slices.Sorted(maps.Keys(groups)) {
 		f.str(id + "=" + groups[id])
 	}
 	return sum()
+}
+
+// codexEvidence is the gx attribution of the Codex rollouts, with the signature
+// of the inputs it was read from.
+type codexEvidence struct {
+	sig      string
+	groups   map[string]string
+	projects spendcollect.ProjectEvidence
+}
+
+// codexEvidenceCache holds the last committed Codex evidence. The zero value
+// works: no signature is empty, so the first Refresh builds.
+type codexEvidenceCache struct{ committed codexEvidence }
+
+// Refresh returns the evidence for sig and whether it differs from the committed
+// one. A nil build means there is no ticket store. The result is not remembered
+// until Commit, so a tick that fails to store it builds again.
+func (c *codexEvidenceCache) Refresh(sig string, live map[string]string, build func() (map[string]string, spendcollect.ProjectEvidence)) (codexEvidence, bool) {
+	if c.committed.sig == sig {
+		return c.committed, false
+	}
+	ev := codexEvidence{sig: sig, groups: map[string]string{}}
+	if build != nil {
+		ev.groups, ev.projects = build()
+	}
+	// Live groups win: they are the session's launch as it runs now.
+	maps.Copy(ev.groups, live)
+	return ev, true
+}
+
+// Commit remembers ev as stored.
+func (c *codexEvidenceCache) Commit(ev codexEvidence) {
+	c.committed = ev
 }

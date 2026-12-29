@@ -11,7 +11,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/tickets/ticketspec"
+	"github.com/elentok/gx/tickets/ticketspec/flowcatalog"
 )
 
 type lintFixture struct {
@@ -214,7 +214,7 @@ func TestLintClaims_BoldEntryFlowCatalog(t *testing.T) {
 
 func TestLintClaims_RealFlowCatalogResolves(t *testing.T) {
 	t.Parallel()
-	flows := ticketspec.LoadFlowCatalog("../..")
+	flows := flowcatalog.Load("../..")
 	for _, n := range []int{16, 63, 67, 69, 103, 209} {
 		if !flows[n] {
 			t.Errorf("flow %d is not in the real catalog", n)
@@ -412,6 +412,22 @@ func TestLintClaims_NamesInsideCommandSpans(t *testing.T) {
 	if n := strings.Count(out, "miss: ") - strings.Count(out, `no such command "brief"`); n != 5 {
 		t.Errorf("%d name misses, want 5:\n%s", n, out)
 	}
+}
+
+func TestLintClaims_NewFlowMarkPlansACommandFlow(t *testing.T) {
+	f := newLintFixture(t)
+	f.file("webui/e2e/CATALOG.md", "# Catalog\n\n- **5. Five.**\n")
+	f.file("webui/e2e/agents-composer.e2e.ts", "")
+	seam := "## Test seams\n\n`gx brief -C webui playwright e2e/agents-composer.e2e.ts 265`\nCovers flow 265.\n"
+	f.ticket("01", "implement", "", seam)
+	f.ticket("02", "implement", "", "## What to build\n\nIt adds new flow 265.\n\n"+seam)
+	f.ticket("03", "implement", `["02"]`, seam)
+	out, _ := f.lint()
+	wantLines(t, out,
+		"miss: 01: flow 265 in ", "`new flow 265` in What to build or Acceptance criteria",
+		"nearest catalog flows: 5",
+		"planned: 02: flow 265", "planned: 03: flow 265")
+	wantNoLines(t, out, "miss: 02: flow", "miss: 03: flow")
 }
 
 func TestLintClaims_PlannedByBlocker(t *testing.T) {

@@ -50,8 +50,9 @@ drawn slides.
 
 Apply the requested change directly, with no new outline. Ask only when the request is unclear.
 
-1. Find the address. Take it from a pasted page link (`#/presentations/<project>:<name>`, with the
-   name percent-decoded). Else run `gx presentations list`. Ask when more than one fits.
+1. Find the address. From a pasted page link, take the part after `#/presentations/`, drop a `?n=`
+   query (the slide number), then percent-decode all of it to get `<project>:<name>` (the link holds
+   `:` or `%3A`). Else run `gx presentations list`. Ask when more than one fits.
 2. Run `gx presentations show <project:name>`. It prints the JSON, and the revision on stderr.
 3. Edit that JSON and keep every `id`.
 4. Run `gx presentations save <project:name> <file> --base <revision>`. When it refuses because the

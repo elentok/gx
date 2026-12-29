@@ -31,17 +31,20 @@ type QueueResult struct {
 	// TrunkConflict is the address of the trunk-conflict ticket "Stash, merge and
 	// restore" added.
 	TrunkConflict string `json:"trunk_conflict,omitempty"`
-	// Reopened, Closed and Moved are a follow-up's new, archived and Backlog addresses.
+	// Reopened is the new address of a reopened follow-up.
 	Reopened string `json:"reopened,omitempty"`
-	Closed   string `json:"closed,omitempty"`
-	Moved    string `json:"moved,omitempty"`
+	// Closed is the archived address of a closed follow-up.
+	Closed string `json:"closed,omitempty"`
+	// Moved is the Backlog address of a follow-up moved out of a Ready epic.
+	Moved string `json:"moved,omitempty"`
 	// RemoteCommits: the push-again preview, "<short sha> <subject> (<author>)" each.
 	RemoteCommits []string                      `json:"remote_commits,omitempty"`
 	RebasePreview *rebaseprogress.RebasePreview `json:"rebase_preview,omitempty"`
 	Paused        bool                          `json:"parked,omitempty"`
 	PauseKind     string                        `json:"park_kind,omitempty"`
-	// Outcome is an answer's result: delivered or adopted. A stale refusal
-	// carries the current Question and its State token.
+	// Outcome is an answer's result: delivered or adopted. A successful ask
+	// carries the recorded Question; a stale refusal carries the current
+	// Question and its State token.
 	Outcome  string              `json:"outcome,omitempty"`
 	Question *ticketlog.LogEvent `json:"question,omitempty"`
 	State    string              `json:"state,omitempty"`

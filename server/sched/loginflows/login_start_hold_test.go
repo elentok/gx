@@ -81,7 +81,8 @@ var loggedOutOnly = slices.DeleteFunc(slices.Clone(startBlocks), func(b struct {
 	return b.verdict != wire.VerdictClaudeLoggedOut
 })
 
-// Large: an answered restart only queues, and starts after the release, in a running server.
+// Large: answering a question could start the agent at once, past the blocked login; only a running server goes
+// from the answer through the claim hold.
 func TestClaudeLoginBlockedStartsNoAgentForAnAnsweredRestart(t *testing.T) {
 	t.Parallel()
 	for _, login := range loggedOutOnly {
@@ -115,7 +116,8 @@ func TestClaudeLoginBlockedStartsNoAgentForAnAnsweredRestart(t *testing.T) {
 	}
 }
 
-// Large: the forked follow-on is claimed by the scheduler after a finished turn, which needs a real server.
+// Large: a forked follow-on could start straight after its parent's turn, past the blocked login; only the real
+// scheduler makes that claim.
 func TestClaudeLoginBlockedClaimsNoForkedFollowOn(t *testing.T) {
 	t.Parallel()
 	const followOn = servertest.SchedEpic + "-iter-01a"
@@ -138,7 +140,8 @@ func TestClaudeLoginBlockedClaimsNoForkedFollowOn(t *testing.T) {
 	}
 }
 
-// Large: the recovery remedy runs in the server's recovery loop, after a pause of a running agent.
+// Large: an automatic recovery could relaunch a paused ticket while the login is blocked; only the server's
+// recovery loop runs the remedy after a real pause.
 func TestClaudeLoginBlockedRunsNoAutomaticRecovery(t *testing.T) {
 	t.Parallel()
 	for _, login := range loggedOutOnly {

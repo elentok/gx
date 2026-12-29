@@ -24,6 +24,7 @@ later ticket runs the look check.
   a state the mock does not have and `gx tickets mock repair`.
 - **Terminal mock:** run the [steps](../gx-ui-check/MOCK-TERMINAL.md) for each listed state and width, part by part. Record each result
   with `gx tickets mock add <addr> --terminal --mock <file> --state <s> --width <w> --part <p> --verdict pass|fail|unchecked`.
+  Record the returned lines as soon as the check returns, before you start fixes.
   A `pass` takes `--png` twice (the mock shot, then the built shot). A `fail` takes `--note` with one
   `<part> <property>` line per difference. An `unchecked` takes `--note` with the reason.
   For a part the mock cannot show, add `--unshowable`
@@ -40,6 +41,11 @@ later ticket runs the look check.
 - Skipping the check is never a question to ask a person: "OK to finish without it?" has one
   answer, run it. Only a tool failure you cannot get past (after the check's setup steps)
   justifies ["When only a person can answer"](stuck.md), and then you ask about that failure.
+  - Run the mock check yourself (a fresh subagent is fine). Never ask a person whether to skip it,
+    and never skip it for budget or time. An unchecked state blocks `finished`, unless a mock check
+    rule says otherwise.
+  - Do not write "not run" or "no browser session" under `## Spec deviations` before you tried the
+    setup steps (`gxfixture start`, `gx mock shot`).
 - Fix the build errors first. On a web mock, never ask about a single difference. Differences you can still fix but
   not here go to one follow-on per chain (`gx tickets add --parent <id> --open-differences`); any
   other open difference stays for the mock review.

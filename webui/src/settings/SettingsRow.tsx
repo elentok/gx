@@ -140,7 +140,7 @@ export function SettingsRow({
             </Box>
           )}
           {overridable && entry.set && (
-            <Box data-mock-part="overridden-chip">
+            <Box data-mock-part={`overridden-chip-${entry.key}`}>
               <Chip tone="running">{entry.override === "add" ? "Added" : "Overridden"}</Chip>
             </Box>
           )}
@@ -168,11 +168,12 @@ export function SettingsRow({
             : entry.description
         }
         parts={project === undefined ? descriptor?.bulletParts : descriptor?.projectBulletParts}
+        mockPart={`description-${entry.key}`}
       />
       {inherited && texts ? (
         <Box data-setting-control display="flex" gap="3" alignItems="center" flexWrap="wrap">
           <Text
-            data-mock-part="inherits-global"
+            data-mock-part={`inherits-global-${entry.key}`}
             fontSize="sm"
             color="text.muted"
             css={{ "& b": { color: "var(--chakra-colors-text)" } }}
@@ -226,10 +227,11 @@ export function SettingsRow({
         errorText={descriptor?.ownsError ? undefined : errorText || undefined}
         saved={saved}
       />
-      {[...(entry.notice ? [entry.notice] : []), ...notices].map((n) => (
+      {[...(entry.notice ? [entry.notice] : []), ...notices].map((n, i) => (
         <Text
           key={n}
-          data-mock-part="switch-notice"
+          // One row can show several notices, and each needs its own name.
+          data-mock-part={`switch-notice-${i ? `${i + 1}-` : ""}${entry.key}`}
           role="note"
           fontSize="sm"
           bg="tone.waiting.bg"
@@ -251,7 +253,7 @@ export function SettingsRow({
           maxW="440px"
           p="5"
           gap="3"
-          data-mock-part="confirm-dialog"
+          data-mock-part={`confirm-dialog-${entry.key}`}
         >
           <Text as="h3" fontWeight="700" fontSize="16px">
             Change {entryLabel(entry)}?

@@ -48,13 +48,19 @@ type Meta struct {
 	InitiativeStep string `json:"initiative_step,omitempty"`
 	// RunTicket is the ticket a Queue agent works on; only ReadableSession sets it.
 	RunTicket string `json:"-"`
-	// LaunchDesign is set only by a design launch path (`gx agent link` sets Design too).
+	// LaunchDesign is set only by a design launch path. Design alone (set by
+	// `gx agent link` too) says nothing about how the session was launched.
 	LaunchDesign bool `json:"launch_design,omitempty"`
-	// HandoffTier is set while a charting handoff's worker model has not yet run well; a crash Resume re-resolves it from the config, any other keeps the launch's model.
+	// HandoffTier is set while the worker model of a charting handoff has not
+	// yet run well. A Resume of a crash resolves it again from the config, so a
+	// fixed slug takes effect; any other Resume keeps the launch's model.
 	HandoffTier bool `json:"handoff_tier,omitempty"`
-	// DesignTicket is the map ticket gx last claimed for this Design's next run; a Continue while it is still claimed hands it over again.
+	// DesignTicket is the id of the map ticket gx last claimed for this Design
+	// session's next run. A Continue while it is still claimed hands it over
+	// again instead of claiming another.
 	DesignTicket string `json:"design_ticket,omitempty"`
-	// VimRelaunchRun is the Run a Resumer.RestartFresh produced, so a caller restarts once per launch.
+	// VimRelaunchRun is the Run a Resumer.RestartFresh produced, so a caller
+	// restarts once per launch; a later resume has a new Run and a fresh budget.
 	VimRelaunchRun int `json:"vim_relaunch_run,omitempty"`
 	// LinkedWorktree is the worktree folder a person linked to this chat.
 	LinkedWorktree string `json:"linked_worktree,omitempty"`

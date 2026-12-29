@@ -81,6 +81,15 @@ type Message struct {
 
 // Sets are the named image chats a SessionSpec.ImageSet picks.
 var Sets = map[string][]Message{
+	// ChatImages is a chat of several image messages, one of them from outside
+	// the session folder.
+	ChatImages: {
+		{Text: "look at these", Images: 3},
+		{Images: 2},
+		{Text: "no image here"},
+		{Text: "moved away", Images: 1, Outside: true},
+		{Text: "the whole set", Images: 10},
+	},
 	// ComposerThree is one message of three images, the last one gone.
 	ComposerThree: {{Text: "three images", Images: 3, Failed: 1}},
 	// ComposerTall is one message with one tall image.
@@ -89,6 +98,7 @@ var Sets = map[string][]Message{
 
 // Names of Sets.
 const (
+	ChatImages    = "chat-images"
 	ComposerThree = "composer-three"
 	ComposerTall  = "composer-tall"
 )
@@ -111,15 +121,6 @@ func TallPNG() ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
-}
-
-// Messages are the user messages of the seeded image chat.
-var Messages = []Message{
-	{Text: "look at these", Images: 3},
-	{Images: 2},
-	{Text: "no image here"},
-	{Text: "moved away", Images: 1, Outside: true},
-	{Text: "the whole set", Images: 10},
 }
 
 // chips is "[Image #1] [Image #2] ..." followed by the text.

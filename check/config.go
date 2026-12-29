@@ -66,8 +66,12 @@ var slowToolAliases = map[string]string{"go": "go-test", "vitest": "vitest", "pl
 // kindTest is the check kind that runs tests, the only one with limits.
 const kindTest = "test"
 
-// kindGuards is the check kind whose failure skips the tests of an incremental run.
-const kindGuards = "guards"
+// kindGuards and kindLint are the check kinds whose failure skips the tests of
+// an incremental run.
+const (
+	kindGuards = "guards"
+	kindLint   = "lint"
+)
 
 // warnings collects config problems that do not stop a run: a field or kind
 // this gx does not know, usually from a repo newer than the installed gx.

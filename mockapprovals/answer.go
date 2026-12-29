@@ -4,10 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/forkprogress"
 	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/mockresults"
@@ -17,7 +17,7 @@ import (
 )
 
 // ApproveOption is the option id of an options question that approves.
-const ApproveOption = "approve"
+const ApproveOption = ticketlog.ApproveOptionID
 
 const mockCheckHeading = "Mock check"
 
@@ -249,7 +249,7 @@ func RemoveUnit(ticketPath string, seq int) error {
 	err = schema.UpdateTicketWithBody(ticketPath, func(_ *schema.Ticket, body *string) {
 		var out []string
 		// ticketPath is <project>/<epic>/issues/<file>.
-		section := perStateForm(filepath.Dir(filepath.Dir(filepath.Dir(ticketPath))), *body)
+		section := perStateForm(tickets.ProjectDirOf(ticketPath), *body)
 		for line := range strings.Lines(section) {
 			line = strings.TrimRight(line, "\n")
 			kept, hit := dropUnit(line, state, part)

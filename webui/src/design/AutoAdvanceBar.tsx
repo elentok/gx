@@ -91,10 +91,12 @@ export function AutoCountdown({
   cancelAutoAdvance: CancelAutoAdvance
   cancelAutoQueue: CancelAutoAdvance
 }) {
+  // An empty box would keep the composer's column over the card shown.
+  if (!session.auto_advance_waiting && !session.auto_advance_at && !session.auto_queue_at)
+    return null
   const state = stateToken(session)
   return (
-    // Hidden while empty so it adds no gap to the stack it sits in.
-    <Box display="flex" flexDirection="column" gap="1" _empty={{ display: "none" }}>
+    <Box display="flex" flexDirection="column" gap="1">
       {session.auto_advance_waiting && (
         <Text color="tone.waiting.fg" px="1">
           Auto-advance is waiting for the Claude login.

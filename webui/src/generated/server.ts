@@ -17,6 +17,7 @@ export * from './diffwire';
 export * from './epicslice';
 export * from './stopping';
 export * from './rebaseprogress';
+export * from './limitburn';
 export * from './claudeusage';
 export * from './costwire';
 export * from './mentalhealth';
@@ -28,6 +29,7 @@ import type { Breakdown } from './costwire';
 import type { EpicSlice, Retro, SliceMembership } from './epicslice';
 import type { StoppingTicket } from './stopping';
 import type { RebaseOffer, RebasePanel, RebasePreview, RebaseProgress } from './rebaseprogress';
+import type { LimitBurnChip, LimitForecast } from './limitburn';
 import type { ViewDiff } from './diffwire';
 import type { MigrationFailure, MigrationProgress } from './migrationstate';
 import type { SessionSubagent } from './subagent';
@@ -1065,13 +1067,20 @@ export interface EpicDetail extends ViewDiff, SliceMembership, BackLink {
    */
   removed?: boolean;
   /**
-   * Stopping names the tickets still running on a removed epic, in ticket order; empty unless stopping.
+   * Stopping names the tickets still running on a removed epic, in ticket order;
+   * empty unless the epic is stopping.
    */
   stopping?: StoppingTicket[];
-  rebase?: RebaseProgress; // nil unless a rebase onto main runs
-  old_base_tickets?: string[]; // tickets a rebase left on the old base
   rebase_panel?: RebasePanel;
-  queued: boolean; // holds a queue item; a Waiting epic not queued waits for no slot
+  /**
+   * Queued is set when the epic holds a queue item. A Waiting epic that is not
+   * queued is not waiting for a slot.
+   */
+  queued: boolean;
+  /**
+   * HoldRefusal is why Hold would be refused for the queue, as on EpicListRow.
+   */
+  hold_refusal?: string;
   /**
    * FollowUpActions is set on a Ready epic that is open and was never queued:
    * only then do Close and Move apply to its follow-ups.
@@ -1079,7 +1088,8 @@ export interface EpicDetail extends ViewDiff, SliceMembership, BackLink {
   follow_up_actions?: boolean;
   reason?: string; // the rebase-on-main reason
   /**
-   * MergeBlockKind and MergeBlockReason: why a Merge blocked epic's last merge paused.
+   * MergeBlockKind and MergeBlockReason describe why a Merge blocked epic's last
+   * merge paused.
    */
   land_block_kind?: string;
   land_block_reason?: string;
@@ -2166,64 +2176,6 @@ export interface FinishedEpic {
 }
 
 //////////
-// source: limitburn.go
-
-/**
- * LimitBurnDay is one local day of a limit's burn. NoData marks a day before the
- * limit's first sample; ResetDay marks a day a new window started.
- */
-export interface LimitBurnDay {
-  date: string;
-  burn: number /* float64 */;
-  no_data: boolean;
-  reset_day: boolean;
-}
-/**
- * LimitChipDirection is how today so far compares with yesterday.
- */
-export type LimitChipDirection = string;
-export const LimitChipUp: LimitChipDirection = "up";
-export const LimitChipDown: LimitChipDirection = "down";
-export const LimitChipEqual: LimitChipDirection = "equal";
-/**
- * LimitBurnChip compares today's burn so far with yesterday's full day, in whole
- * points.
- */
-export interface LimitBurnChip {
-  today: number /* int */;
-  yesterday: number /* int */;
-  direction: LimitChipDirection;
-}
-/**
- * LimitForecastStatus says which forecast line a row shows.
- */
-export type LimitForecastStatus = string;
-/**
- * LimitForecastNone shows no forecast line.
- */
-export const LimitForecastNone: LimitForecastStatus = "none";
-/**
- * LimitForecastNeedsData shows "Forecast needs 3 days of data".
- */
-export const LimitForecastNeedsData: LimitForecastStatus = "needs_data";
-/**
- * LimitForecastProjected shows the percentage at reset, and when the limit
- * runs out if RunsOutAt is set.
- */
-export const LimitForecastProjected: LimitForecastStatus = "projected";
-/**
- * LimitForecast is the forecast line of a weekly limit. Pace is points per day.
- * AtReset is rounded to whole points; RunsOutAt is epoch seconds and set only
- * when the forecast passes 100.
- */
-export interface LimitForecast {
-  status: LimitForecastStatus;
-  pace: number /* float64 */;
-  at_reset: number /* int */;
-  runs_out_at?: number /* int64 */;
-}
-
-//////////
 // source: limitsstore.go
 
 /**
@@ -2343,10 +2295,16 @@ export interface QueueResult {
    */
   trunk_conflict?: string;
   /**
-   * Reopened, Closed and Moved are a follow-up's new, archived and Backlog addresses.
+   * Reopened is the new address of a reopened follow-up.
    */
   reopened?: string;
+  /**
+   * Closed is the archived address of a closed follow-up.
+   */
   closed?: string;
+  /**
+   * Moved is the Backlog address of a follow-up moved out of a Ready epic.
+   */
   moved?: string;
   /**
    * RemoteCommits: the push-again preview, "<short sha> <subject> (<author>)" each.
@@ -2356,8 +2314,9 @@ export interface QueueResult {
   parked?: boolean;
   park_kind?: string;
   /**
-   * Outcome is an answer's result: delivered or adopted. A stale refusal
-   * carries the current Question and its State token.
+   * Outcome is an answer's result: delivered or adopted. A successful ask
+   * carries the recorded Question; a stale refusal carries the current
+   * Question and its State token.
    */
   outcome?: string;
   question?: any /* ticketlog.LogEvent */;
@@ -2638,11 +2597,13 @@ export const ReasonSessionNotDeliveryCard = "not-delivery-card";
  */
 export const ReasonSessionNoCard = "no-card";
 /**
- * ReasonSessionBadName is ops.AddRefusedBadName, so the public contract has one value.
+ * ReasonSessionBadName is ops.ProjectRefusedBadName, so the public contract has one value.
  */
 export const ReasonSessionBadName = "bad-name";
 /**
- * ReasonSessionCodexV1 refuses a Codex Design whose writer or own model is a v1 multi-agent model; the result names the Role and the Model.
+ * ReasonSessionCodexV1 refuses a Codex Design whose writer or own model is a
+ * v1 multi-agent model: gx would read its writers' state wrong. The result
+ * names the Role and the Model.
  */
 export const ReasonSessionCodexV1 = "codex-v1-model";
 /**
@@ -2650,7 +2611,8 @@ export const ReasonSessionCodexV1 = "codex-v1-model";
  */
 export const ReasonSessionNoProject = "project-not-registered";
 /**
- * ReasonSessionWorktreeExists refuses a taken worktree name (folder or branch); only that, as the skill retries on it.
+ * ReasonSessionWorktreeExists refuses a taken worktree name (folder or
+ * branch); only that, as the skill retries on it.
  */
 export const ReasonSessionWorktreeExists = "worktree-exists";
 /**
@@ -2727,7 +2689,8 @@ export interface AutoAdvanceRequest {
   off?: boolean;
 }
 /**
- * AutoQueueRequest is the body of POST /v1/sessions/auto-queue; State is the web token.
+ * AutoQueueRequest is the body of POST /v1/sessions/auto-queue. State is the
+ * web's session state token.
  */
 export interface AutoQueueRequest {
   id: string;
@@ -2779,15 +2742,18 @@ export const SubagentCallNoRecord = "no_record";
  */
 export type SubagentCall = typeof SubagentCallRunning | typeof SubagentCallFinished | typeof SubagentCallNoRecord;
 /**
- * SessionChatImage is one image of a chat message. ID names the saved image the
- * serve route returns; Placeholder is set when the file is outside the images folder or gone.
+ * SessionChatImage is one image of a chat message. ID names the saved image
+ * the serve route returns; Placeholder is set instead when the file is outside
+ * the session's images folder or gone.
  */
 export interface SessionChatImage {
   id?: string;
   placeholder?: boolean;
 }
 /**
- * SessionTranscriptResponse locates a session's conversation file. Harness and ConversationID are set even when Found is false.
+ * SessionTranscriptResponse locates a session's conversation file. Harness
+ * and ConversationID are the session's own, so they are set even when Found is
+ * false.
  */
 export interface SessionTranscriptResponse {
   harness: string;
@@ -2798,9 +2764,10 @@ export interface SessionTranscriptResponse {
 /**
  * SessionChatResponse is the visible messages of a session's newest
  * conversation. ConversationID changes after a /clear. Unsupported marks a
- * harness with no chat; its Messages stay empty. Truncated says earlier messages
- * were cut to fit maxChatMessages. Questions holds the cards the person has not
- * answered, among them a Grilling round; Next is the run-end line of that turn.
+ * session of a harness that has no chat; its Messages stay empty. Truncated
+ * says earlier messages were cut to fit maxChatMessages. Questions holds the
+ * cards the person has not answered, among them a Grilling round the agent
+ * ended its last turn with; Next is the run-end line of that turn.
  */
 export interface SessionChatResponse {
   conversation_id: string;
@@ -2838,7 +2805,8 @@ export interface SessionChatResponse {
    */
   archived?: boolean;
   /**
-   * Subagent is the page header of a read with subagent=; Messages, Current and Others then belong to it.
+   * Subagent is the header of the page a read with subagent= answers; absent
+   * without it. Messages, Current and Others then belong to the subagent.
    */
   subagent?: SessionSubagent;
 }
@@ -3422,15 +3390,16 @@ export interface ModelAlias {
   latest?: string;
 }
 /**
- * SessionModelsResponse is the model list of a session's harness, in its order.
- * Refreshing is true while a background read is still running.
+ * SessionModelsResponse is the model list of a session's harness, in the
+ * harness's order. Refreshing is true while a background read is still running.
  */
 export interface SessionModelsResponse {
   models: SessionModelRow[];
   aliases: ModelAlias[];
   refreshing: boolean;
   /**
-   * DefaultModel is the resolved id a launch with no model runs; empty when unknown.
+   * DefaultModel is the resolved id of the model a launch with no model runs
+   * (Claude's "default" row, Codex's isDefault row); empty when unknown.
    */
   default_model: string;
   /**
@@ -3439,7 +3408,8 @@ export interface SessionModelsResponse {
   default_effort: string;
 }
 /**
- * SessionInfo is an interactive session on the wire: all the Agents tab shows.
+ * SessionInfo is an interactive session on the wire: everything the Agents
+ * tab shows.
  */
 export interface SessionInfo {
   id: string;
@@ -3457,13 +3427,15 @@ export interface SessionInfo {
    */
   design?: boolean;
   /**
-   * Flow is the Flow the session runs ("design" or "triage"); empty for a plain session.
-   * FlowKey is the identity it runs on: a Design's map address, a Triage's project name.
+   * Flow is the Flow the session runs ("design" or "triage"); empty for a
+   * plain session. FlowKey is the identity it runs on: a Design's map
+   * address, a Triage's project name.
    */
   flow?: string;
   flow_key?: string;
   /**
-   * FixOf marks a Fix agent: the ticket address it fixes, or the bare project name for a failed migration.
+   * FixOf marks a Fix agent: the address of the ticket it fixes, or the bare
+   * project name for a failed migration.
    */
   fix_of?: string;
   /**
@@ -4159,7 +4131,8 @@ export interface PendingRow {
  */
 export const EventWorkspacesChanged = "workspaces-changed";
 /**
- * EventProjectsChanged announces that a project was added, removed or pointed at another repo.
+ * EventProjectsChanged announces that a project was added, removed or pointed
+ * at another repo, or that its check config was saved.
  */
 export const EventProjectsChanged = "projects-changed";
 /**

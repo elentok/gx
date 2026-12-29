@@ -425,12 +425,38 @@ func notQueued(addr string) *wire.QueueResult {
 	return &r
 }
 
-// addItem queues req under the claims lock, which it lets go of before the
-// ticket stamp: a stamp waiting on a held migration must not keep every other
-// add waiting on the claims lock. wrap lets a caller guard the queue mutation.
-func (q *Queue) addItem(req wire.QueueRequest, wrap func(addr string, mutate mutateFn) mutateFn) (wire.QueueResult, error) {
+// addFn is the queue mutation of one add. added is false when it left the entries
+// as they were.
+type addFn func([]wire.QueueItem) (next []wire.QueueItem, added bool, refused *wire.QueueResult)
+
+// addEntry is the one path that puts an epic or a ticket in the queue: the claims
+// lock, the Ready epic's allocation lock, the write, then the stamp and the hold
+// for an added entry. It lets go of the claims lock before the stamp: a stamp
+// waiting on a held migration must not keep every other add waiting on it. Never
+// call it while holding LockClaims.
+func addEntry(q *Queue, target queueTarget, mutate addFn) (wire.QueueResult, error) {
 	unlockClaims := sync.OnceFunc(q.LockClaims())
 	defer unlockClaims()
+	unlock, err := q.lockEpicsOf(target)
+	if err != nil {
+		return wire.QueueResult{}, err
+	}
+	defer unlock()
+	added := false
+	res, err := q.Write(target.address, func(items []wire.QueueItem) (next []wire.QueueItem, refused *wire.QueueResult) {
+		next, added, refused = mutate(items)
+		return next, refused
+	})
+	unlockClaims()
+	if err == nil && !res.Refused && added {
+		q.stampQueuedAt(target)
+		q.clearHoldOf(target.address)
+	}
+	return res, err
+}
+
+// addItem queues req. wrap lets a caller guard the queue mutation.
+func (q *Queue) addItem(req wire.QueueRequest, wrap func(addr string, mutate mutateFn) mutateFn) (wire.QueueResult, error) {
 	target, bad := parseQueueTarget(req.Address)
 	if bad != nil {
 		return *bad, nil
@@ -440,12 +466,7 @@ func (q *Queue) addItem(req wire.QueueRequest, wrap func(addr string, mutate mut
 	if badAgent != nil {
 		return *badAgent, nil
 	}
-	unlock, err := q.lockEpicsOf(target)
-	if err != nil {
-		return wire.QueueResult{}, err
-	}
-	defer unlock()
-	res, err := q.Write(addr, wrap(addr, func(items []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
+	mutate := wrap(addr, func(items []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
 		if r := q.refusal(target); r != nil {
 			return nil, r
 		}
@@ -464,13 +485,11 @@ func (q *Queue) addItem(req wire.QueueRequest, wrap func(addr string, mutate mut
 			return nil, r
 		}
 		return next, nil
-	}))
-	unlockClaims()
-	if err == nil && !res.Refused {
-		q.stampQueuedAt(target)
-		q.clearHoldOf(target.address)
-	}
-	return res, err
+	})
+	return addEntry(q, target, func(items []wire.QueueItem) ([]wire.QueueItem, bool, *wire.QueueResult) {
+		next, refused := mutate(items)
+		return next, true, refused
+	})
 }
 
 // clearHoldOf takes the hold off the epic a queued address belongs to: queueing

@@ -18,6 +18,7 @@ func TestPresentationSkillHoldsItsRules(t *testing.T) {
 		"gx presentations add-image", "gx presentations list", "```gx-question", "Just make it", "`scratch`",
 		"`opening`", "`content`", "`text`", "`list`", "`cards`", "`table`", "`diagram`", "`image`",
 		"1 to 3 cards", "2 to 5 columns", "more than 100 words", "1 to 40 characters", "20 MB",
+		"`#/presentations/`", "`?n=`", "`%3A`",
 	} {
 		if !strings.Contains(raw, want) {
 			t.Errorf("gx-presentation/SKILL.md must hold %q", want)

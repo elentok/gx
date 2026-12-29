@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test"
+import { openComposerMenu } from "./agentsKit"
 import { clickPastToasts, expect, nav, type Fixture } from "./fixture"
 
 export const draftPage = (page: Page) => ({
@@ -48,15 +49,15 @@ export const history = (page: Page, list: string) => {
   return {
     popup,
     rows: popup.getByRole("option"),
-    /** `fromMenu`: a Design or Chat session keeps History in the composer menu, not a button. */
-    open: async (fromMenu = false) => {
-      if (fromMenu) {
-        await page.getByRole("button", nav("Composer menu")).click()
-        await page.getByRole("menuitem", { name: /History/ }).click()
-      } else {
-        // A restore's notice can cover the button.
-        await clickPastToasts(page, page.getByRole("button", nav("History")))
-      }
+    open: async () => {
+      // A restore's notice can cover the button.
+      await clickPastToasts(page, page.getByRole("button", nav("History")))
+      await expect(popup).toBeVisible()
+    },
+    /** A Design or Chat session keeps History in the composer menu, not a button. */
+    openFromMenu: async () => {
+      const menu = await openComposerMenu(page)
+      await menu.getByRole("menuitem", { name: /History/ }).click()
       await expect(popup).toBeVisible()
     },
     close: async () => {

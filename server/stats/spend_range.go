@@ -31,7 +31,7 @@ func rangeBar(n int) time.Duration {
 // page cannot draw comes back as Spend.Error with no windows.
 func (s *Stats) buildSpendRange(v *spendView, from, to string, now time.Time) (statsspend.Spend, error) {
 	out := statsspend.Spend{Windows: []statsspend.Window{}, Lines: []statsspend.Line{}, Coverage: []statsspend.DayCoverage{}, Groups: []string{}}
-	v.fill(&out)
+	v.meta(&out)
 	loc := now.Location()
 	today := now.Format(time.DateOnly)
 	first, err1 := time.Parse(time.DateOnly, from)
@@ -76,7 +76,7 @@ func (s *Stats) buildSpendRange(v *spendView, from, to string, now time.Time) (s
 
 	for _, h := range []struct{ name, key string }{{"Claude", spendstore.HarnessClaude}, {"Codex", spendstore.HarnessCodex}} {
 		win := statsspend.Window{
-			Harness: h.name, Start: start, End: end, Open: true, Now: endsToday,
+			Harness: h.name, HarnessKey: h.key, Start: start, End: end, Open: true, Now: endsToday,
 			BarMinutes: int(unit / time.Minute), Bars: []statsspend.Bar{}, Segments: []statsspend.Segment{}, Outages: []statsspend.Outage{}, ResetEarly: []time.Time{},
 		}
 		all, err := fillRangeBars(&win, st, h.key, unit, now, mode, v)
@@ -103,6 +103,7 @@ func (s *Stats) buildSpendRange(v *spendView, from, to string, now time.Time) (s
 		case win.Total == 0:
 			win.Empty = "No " + v.filterName() + " spend for " + h.name + " in this range"
 		}
+		markSpikes(&win)
 		out.Windows = append(out.Windows, win)
 	}
 	v.fill(&out)
@@ -131,7 +132,6 @@ const (
 func fillRangeBars(win *statsspend.Window, st *spendstore.Store, harness string, unit time.Duration, now time.Time, mode barMode, v *spendView) (float64, error) {
 	var all float64
 	endsToday := win.Now
-	defer markSpikes(win)
 	index := map[string]*statsspend.Bar{}
 	at := win.Start
 	if unit == 24*time.Hour {

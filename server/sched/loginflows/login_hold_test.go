@@ -130,7 +130,8 @@ func assertContinuedOnce(t *testing.T, continued chan claudeauth.Snapshot) {
 	}
 }
 
-// Large: a queue agent held, not merged, then continued once on release, needs a real server and merge.
+// Large: held work could be merged before the login works, or "continue" sent early or twice; only the real
+// scheduler has a merge to run after the turn.
 func TestClaudeLoginHoldKeepsAQueueAgentUntilTheLoginWorks(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -171,7 +172,8 @@ func TestClaudeLoginHoldKeepsAQueueAgentUntilTheLoginWorks(t *testing.T) {
 	}
 }
 
-// Large: a finished report ending the hold and merging, with no continue, needs a real server and merge.
+// Large: a report sent during a hold could leave the finished work unmerged until the login works; only the
+// real scheduler merges from a hold that just ended.
 func TestClaudeLoginHoldEndsWhenTheHeldAgentReportsFinished(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -194,7 +196,8 @@ func TestClaudeLoginHoldEndsWhenTheHeldAgentReportsFinished(t *testing.T) {
 	}
 }
 
-// Large: the one-off launch path holding and continuing, with no ticket run, needs a real server.
+// Large: a held one-off could be settled as failed, or never finish after "continue"; only a real server runs
+// its commitless launch in the one-offs root.
 func TestClaudeLoginHoldKeepsAOneOff(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -244,7 +247,8 @@ func TestClaudeLoginHoldKeepsAOneOff(t *testing.T) {
 	assertContinuedOnce(t, continued)
 }
 
-// Large: a login error after a finished report starting no hold, and the merge happening, needs a real server.
+// Large: a login error after a finished report could hold done work instead of merging it; only the real
+// scheduler goes from that turn to the merge.
 func TestClaudeLoginHoldNotStartedAfterAFinishedReport(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -264,7 +268,8 @@ func TestClaudeLoginHoldNotStartedAfterAFinishedReport(t *testing.T) {
 	}
 }
 
-// Large: a locked keychain leaving a working agent alone needs a real server and a running agent.
+// Large: a locked keychain could hold or pause an agent that still works; only a real run sees the login turn
+// blocked between its start and its finish.
 func TestClaudeLoginLockedKeychainHoldsNoHealthyAgent(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -288,7 +293,8 @@ func TestClaudeLoginLockedKeychainHoldsNoHealthyAgent(t *testing.T) {
 	}
 }
 
-// Large: a server stop of a held queue agent pausing and merging nothing needs the real stop path.
+// Large: a server stop could pause or merge held work as the hold breaks off; only the real stop path settles
+// the run that way.
 func TestClaudeLoginHoldPausesAndMergesNothingOnAServerStop(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)

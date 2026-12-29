@@ -14,6 +14,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/elentok/gx/brief/argnames"
+	"github.com/elentok/gx/brief/vitestlogs"
 )
 
 // Lockfile maps a lockfile to the runner and the frozen install of its package
@@ -222,6 +225,8 @@ func (Vitest) Plan(_ []string, dir string, args []string) (Invocation, error) {
 	if replaced {
 		note = "brief: --reporter replaced with json"
 	}
+	// -v is brief's own flag (print console output); vitest reads it as --version.
+	rest, verbose := stripFlag(rest, false, "v")
 	argv := []string{"run", "--reporter=json"}
 	if len(rest) > 0 {
 		switch rest[0] {
@@ -231,6 +236,13 @@ func (Vitest) Plan(_ []string, dir string, args []string) (Invocation, error) {
 			argv = []string{"related", "--run", "--reporter=json"}
 			rest = rest[1:]
 		}
+	}
+	if verbose {
+		reporter, err := vitestlogs.Reporter()
+		if err != nil {
+			return Invocation{}, fmt.Errorf("cannot write the console reporter: %w", err)
+		}
+		argv = append(argv, "--reporter="+reporter)
 	}
 	if _, set := stripFlag(rest, true, "maxWorkers"); !set {
 		argv = append(argv, "--maxWorkers="+strconv.Itoa(VitestMaxWorkers(runtime.NumCPU())))
@@ -297,7 +309,7 @@ func (Vitest) Parse(out []byte, exit int) Outcome {
 	}
 	unhandled := ""
 	if exit != 0 && len(failures) == 0 {
-		unhandled = vitestUnhandled(out)
+		unhandled = vitestlogs.Unhandled(out)
 	}
 	return Outcome{
 		Units:     rep.NumTotalTests,
@@ -305,55 +317,18 @@ func (Vitest) Parse(out []byte, exit int) Outcome {
 		Failures:  failures,
 		Tests:     ran,
 		Unhandled: unhandled,
+		Logs:      vitestConsole(out),
 
 		TestDurations: durations,
 	}
 }
 
-var vitestCaughtRe = regexp.MustCompile(`caught (\d+) unhandled errors?`)
-
-// vitestUnhandled reads vitest's "Unhandled Errors" block, which follows the
-// JSON report: "N unhandled errors", the first message and its first frame.
-func vitestUnhandled(out []byte) string {
-	s := string(out)
-	i := strings.Index(s, "Unhandled Errors")
-	if i < 0 {
-		return ""
+func vitestConsole(out []byte) []Unit {
+	var logs []Unit
+	for _, t := range vitestlogs.Read(out) {
+		logs = append(logs, Unit{Location: t.File, Name: t.Name, Text: joinCollapsed(t.Lines)})
 	}
-	s = s[i:]
-	count := "unhandled errors"
-	if m := vitestCaughtRe.FindStringSubmatch(s); m != nil {
-		count = m[1] + " unhandled errors"
-		if m[1] == "1" {
-			count = "1 unhandled error"
-		}
-	}
-	lines := strings.Split(s, "\n")
-	out2 := []string{count}
-	start := -1
-	for j, l := range lines {
-		if j > 0 && strings.Contains(l, "⎯ Unhandled") {
-			start = j + 1
-			break
-		}
-	}
-	if start < 0 {
-		return count
-	}
-	for _, l := range lines[start:] {
-		t := strings.TrimSpace(l)
-		if strings.HasPrefix(t, "⎯") {
-			break
-		}
-		if t == "" {
-			continue
-		}
-		out2 = append(out2, l)
-		if strings.HasPrefix(t, "❯") {
-			break
-		}
-	}
-	return strings.Join(out2, "\n")
+	return logs
 }
 
 // vitestText joins failure messages and drops the stack frames, which would
@@ -386,7 +361,7 @@ var vitestValueFlags = []string{"t", "testNamePattern", "project", "config", "c"
 func (Vitest) RerunArgs(args []string, failures []Unit) []string {
 	var names, files []string
 	for _, u := range failures {
-		if u.Kind == KindTest {
+		if u.Kind == KindTest && u.Location != "" {
 			names = append(names, regexp.QuoteMeta(u.Name))
 			if !slices.Contains(files, u.Location) {
 				files = append(files, u.Location)
@@ -425,8 +400,8 @@ var vitestFileMarkers = []string{".test.", ".spec."}
 
 func (Vitest) prepareBase(o Options) error { return installDeps(o.Dir, o) }
 
-func (Vitest) MissingOnBase(callerDir, baseDir string, args []string) ([]string, bool) {
-	return missingFiles(callerDir, baseDir, testFileArgs(args, vitestFileMarkers...), "")
+func (Vitest) MissingOnBase(callerDir, baseDir string, args []string) argnames.Absent {
+	return keepArgs(args, argnames.Missing(callerDir, baseDir, argnames.TestFiles(args, vitestFileMarkers...), ""))
 }
 
 func (Vitest) ArgNames(args []string) []string {

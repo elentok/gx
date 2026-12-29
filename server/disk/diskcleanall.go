@@ -9,9 +9,12 @@ import (
 
 // CleanAll is the Cleanup Schedule action: the "Clean now" path for every
 // watched disk, one after another, even when a disk is not low. It writes one
-// line per disk to w and reports whether any command failed. onLocked gets
-// when each Check lock wait starts and ends. ctx ends the run between disks.
+// line per disk to w and reports whether any command failed. onWait, when set,
+// gets when each Check lock wait starts and ends. ctx ends the run between disks.
 func (s *Disk) CleanAll(ctx context.Context, w io.Writer, onWait func(waiting bool)) (failed bool) {
+	if onWait == nil {
+		onWait = noWait
+	}
 	d := &s.disks
 	d.mu.Lock()
 	ids := make([]string, 0, len(d.disks))

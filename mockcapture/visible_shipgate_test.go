@@ -173,6 +173,21 @@ func TestShipGate_TimesAreEqual(t *testing.T) {
 		return `<div data-mock-part="row"><div data-mock-scroll-top="50" style="height:40px;width:100px;overflow:auto">` +
 			`<div>ran ` + time + `</div><div>a</div><div>b</div><div>c</div><div>d</div><div>e</div></div></div>`
 	}
+	// A hand-written mock whose state element is the scroll box, which its own
+	// script has scrolled past the time.
+	scrolledState := func() visibleCase {
+		const row = `<div data-mock-part="row">Go</div>`
+		return visibleCase{
+			mock: `<style>[data-mock-state] { height: 40px; overflow: auto; }</style>` +
+				`<div style="width:100px">ran 10h 59m ago</div><div style="height:30px"></div>` + row +
+				`<div style="height:500px"></div>` +
+				`<script>document.querySelector('[data-mock-state]').scrollTop = 50;</script>`,
+			built: `<style>.box { height: 40px; overflow: auto; }</style>` +
+				`<div class="box"><div style="width:100px">ran 9s ago</div><div style="height:30px"></div>` + row +
+				`<div style="height:500px"></div></div>` +
+				`<script>document.querySelector('.box').scrollTop = 50;</script>`,
+		}
+	}
 	for _, tc := range []struct {
 		name string
 		visibleCase
@@ -198,6 +213,7 @@ func TestShipGate_TimesAreEqual(t *testing.T) {
 		{"time split into two text nodes", texts("9s", "9<!---->s")},
 		{"time outside a part moves it", visibleCase{mock: outside("9s"), built: outside("1h 05m 30s")}},
 		{"time wraps above the view of a scrolled box", visibleCase{mock: scrolled("9s ago"), built: scrolled("10h 59m ago")}},
+		{"time wraps above the view of a scrolled state element", scrolledState()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := tc.look(t, b)

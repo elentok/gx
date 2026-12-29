@@ -103,8 +103,10 @@ test("272. Refresh failures", async ({ page, start }) => {
   await page.keyboard.press("Escape")
   await expect(panel).toBeHidden()
   await page.setViewportSize({ width: 320, height: 700 })
-  // No wait for the tray to hide: the sidebar choice made at 280 px is still open for the phone device,
-  // so it may stay open. openLimitsPanel waits for a sliding sidebar to settle before it clicks.
+  // The sidebar choice made at 280 px still holds for the phone device, so it opens again here. Wait
+  // for that redraw: the next steps must measure and click the phone layout, not the desktop one.
+  const aside = page.locator('aside[aria-label="Sidebar"][data-device="phone"]')
+  await expect(aside).toHaveAttribute("data-open", "true")
   const scrollWidth = () => page.evaluate(() => document.documentElement.scrollWidth)
   const before = await scrollWidth()
   await openLimitsPanel(page)

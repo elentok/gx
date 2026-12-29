@@ -73,7 +73,7 @@ func refuseHandedStates(d Deps, epicPath, parent, body string) error {
 	}
 	handed := mockresults.HandedToReview(string(raw))
 	for _, u := range mockmisses.Units(fp.projectDir, body) {
-		if handed[u.File+"|"+u.State] {
+		if handed[u.Key()] {
 			return fmt.Errorf("the `## Mock check` section lists %s, %s, which ticket %s handed to the mock review: remove that line",
 				u.File, u.State, parent)
 		}
@@ -83,9 +83,8 @@ func refuseHandedStates(d Deps, epicPath, parent, body string) error {
 
 // forkLink is what a fork add found out before it made the child.
 type forkLink struct {
-	parent    *forkParent
-	marker    forkprogress.Marker
-	inherited []string
+	marker forkprogress.Marker
+	plan   mockapprovals.Plan
 }
 
 // refuseSecondFollowOn fails when the chain of parent (the ticket, its
@@ -157,23 +156,23 @@ func checkForkProgress(d Deps, epicPath, parent, body string, openDifferences bo
 	if err != nil {
 		return nil, err
 	}
-	unsettled, err := mockapprovals.UnsettledKeys(fp.projectDir, fp.cwd, fp.addr.String(), fp.path, fp.read)
+	states, err := mockapprovals.Read(fp.projectDir, fp.cwd, fp.addr.String(), fp.path, fp.read)
 	if err != nil {
 		return nil, err
 	}
 	marker, err := forkprogress.Check(forkprogress.Input{
-		Addr: fp.addr.String(), Parent: forkprogress.Parse(string(raw)), Unsettled: unsettled, Body: body,
+		Addr: fp.addr.String(), Parent: forkprogress.Parse(string(raw)), Unsettled: states.Unsettled(), Body: body,
 	})
 	if err != nil {
 		return nil, err
 	}
-	link := &forkLink{parent: fp, marker: marker, inherited: unsettled}
+	link := &forkLink{marker: marker, plan: states.Fork()}
 	if openDifferences {
 		link.marker.OpenDifferences = true
-		if link.inherited, err = mockapprovals.OpenDifferenceKeys(fp.projectDir, fp.cwd, fp.addr.String(), fp.path, fp.read); err != nil {
+		if link.plan, err = states.ForkOpenDifferences(); err != nil {
 			return nil, err
 		}
-		if len(link.inherited) == 0 {
+		if len(link.plan.Keys()) == 0 {
 			return nil, noOpen
 		}
 	}
@@ -187,25 +186,13 @@ func copyMockStates(link *forkLink, childPath string) error {
 	if link == nil {
 		return nil
 	}
-	fp := link.parent
 	childID, _, _ := strings.Cut(filepath.Base(childPath), "-")
 	childAddr, ok := tickets.AddressOfPath(childPath, childID)
 	if !ok {
 		return nil
 	}
-	move := mockapprovals.Fork
-	if link.marker.OpenDifferences {
-		move = mockapprovals.ForkOpenDifferences
-	}
-	if err := move(fp.projectDir, fp.cwd, fp.addr.String(), fp.path, childAddr.String(), childPath, fp.read); err != nil {
-		return err
-	}
-	if len(link.inherited) == 0 {
-		return nil
-	}
 	m := link.marker
-	m.Inherited, m.Linked = link.inherited, time.Now()
-	return schema.UpdateTicketWithBody(childPath, func(_ *schema.Ticket, b *string) {
-		*b = schema.SetSection(*b, forkprogress.Heading, forkprogress.Section(m))
-	})
+	m.Inherited, m.Linked = link.plan.Keys(), time.Now()
+	return link.plan.Move(childAddr.String(), childPath,
+		mockapprovals.Section{Heading: forkprogress.Heading, Content: forkprogress.Section(m)})
 }

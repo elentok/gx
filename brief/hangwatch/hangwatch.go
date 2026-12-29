@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +17,9 @@ type event struct {
 	Package string
 	Test    string
 	Output  string
+	// HangKill is the limit, on the appended fail event only. go never writes
+	// it, so a test that prints the same words cannot fake a hang kill.
+	HangKill string `json:",omitempty"`
 }
 
 // Watcher reads the `go test -json` stream as it is written and reports the
@@ -61,7 +65,14 @@ func (h *Watcher) Write(p []byte) (int, error) {
 
 func (h *Watcher) event(line []byte) {
 	var ev event
-	if len(line) == 0 || line[0] != '{' || json.Unmarshal(line, &ev) != nil || ev.Test == "" {
+	if len(line) == 0 || line[0] != '{' || json.Unmarshal(line, &ev) != nil {
+		return
+	}
+	if ev.Test == "" {
+		// A package that panics ends with its other tests never reporting.
+		if ev.Action == "pass" || ev.Action == "fail" {
+			maps.DeleteFunc(h.started, func(k key, _ time.Time) bool { return k.pkg == ev.Package })
+		}
 		return
 	}
 	k := key{ev.Package, ev.Test}
@@ -122,7 +133,7 @@ func (h *Watcher) KilledLines() []byte {
 	k := *h.hung
 	msg := fmt.Sprintf("HUNG: %s ran longer than %s and was killed\n", k.test, h.limit)
 	var b bytes.Buffer
-	for _, ev := range []event{{Action: "output", Output: msg}, {Action: "fail"}} {
+	for _, ev := range []event{{Action: "output", Output: msg}, {Action: "fail", HangKill: h.limit.String()}} {
 		ev.Package, ev.Test = k.pkg, k.test
 		line, _ := json.Marshal(ev)
 		b.Write(append(line, '\n'))

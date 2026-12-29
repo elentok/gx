@@ -291,6 +291,10 @@ func init() {
 	Default.Register(Step{Name: "mock-review-screen-note", Run: func(e Env) ([]tickets.MigrationChange, error) {
 		return nil, nil
 	}})
+	// Changes no data: a round with no reopening field has no finish to complete.
+	Default.Register(Step{Name: "mock-review-reopening", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
 }
 
 // backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project

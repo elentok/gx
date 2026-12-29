@@ -29,7 +29,7 @@ func (r *running) ticketWriting(t *testing.T) wiretw.TicketWriting {
 	return *d.TicketWriting
 }
 
-// Large: a real `gx tickets draft submit` must raise Written on the live server.
+// Large: the live server could keep a stale Written count after a real CLI submit; only both together show it.
 func TestTicketWriters_Writing(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "ticket-writers", nil, "--shape", "writing")
@@ -69,7 +69,7 @@ func TestTicketWriters_Writing(t *testing.T) {
 	}
 }
 
-// Large: the Grilling actionable and the needs-you epic row come from a live server; no unit test covers them.
+// Large: an open Grilling question could leave the session or epic row out of needs-you; only a live server joins them.
 func TestTicketWriters_Question(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "ticket-writers", nil, "--shape", "question")
@@ -160,7 +160,7 @@ func age(t *testing.T, stamp string) time.Duration {
 	return between(t, stamp, time.Now().Format(time.RFC3339))
 }
 
-// Large: a writer that ends with no outcome must fail its unwritten tickets on a live server.
+// Large: a writer that ends with no outcome could stay running and leave its tickets waiting; only a live server derives that.
 func TestTicketWriters_Failed(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "ticket-writers", nil, "--shape", "failed")
@@ -186,7 +186,7 @@ func TestTicketWriters_Failed(t *testing.T) {
 	}
 }
 
-// Large: the retry call id and the waiting writer come from a live server; no e2e flow checks them.
+// Large: a retried or waiting writer could show the wrong call id or quiet time; only a live server derives them from transcripts.
 func TestTicketWriters_Waiting(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "ticket-writers", nil, "--shape", "waiting")
@@ -211,7 +211,7 @@ func TestTicketWriters_Waiting(t *testing.T) {
 	}
 }
 
-// Large: the Codex writer call ids come from real rollouts on a live server; no e2e flow checks them.
+// Large: Codex writers could get wrong states or call ids; only a live server reading real rollouts shows it.
 func TestTicketWriters_Codex(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "ticket-writers", nil, "--shape", "codex")
@@ -243,7 +243,7 @@ func rowsPerSlice(got wiretw.TicketWriting) map[string]int {
 	return rows
 }
 
-// Large: the split shape is read by no e2e flow, and the epicflows test builds its own epics.
+// Large: split Slices could lose or double-count ticket rows on the server; no e2e flow reads this shape.
 func TestTicketWriters_Split(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "ticket-writers", nil, "--shape", "split")

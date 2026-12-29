@@ -111,6 +111,20 @@ When the prototype resolves a map ticket (a `gx-design` run), end the turn with 
 - An answer that does not approve gets a new card. Store nothing before an approval.
 - When the Agent changed something the Person did not ask for, the card says what changed and why.
 
+#### Named states and controls
+
+Before the approval card of a UI mock (saved from a route or hand-written), list every state and
+control named in:
+
+- the prototype ticket's Question;
+- the choices the card will list;
+- the earlier map decisions about the same surface, including a control that one width has (a desktop
+  panel) and another width of that surface (a phone sheet) needs.
+
+Check each item against the mock itself, at each width, not from memory. Add a missing item to the
+mock before the card. When the Agent leaves one out, the card says so and why. Leaving out something
+the Person asked for stays a question ([asking rules](../gx-design/asking.md#when-to-ask)).
+
 #### Pick file
 
 One stored file with a version switcher, where the Person compares the versions. Its link still works after a computer restart.
@@ -128,6 +142,7 @@ Applies to a UI prototype that resolves a map ticket. The session that resolves 
 
 - Store the mock at `<root>/<map-slug>/mocks/<NN>-<slug>.html`. `<root>` is `gx tickets root`; `<map-slug>` is the map's bare epic slug, with no `project:` part; `<NN>-<slug>` is the prototype ticket. Never store it in the repo or the `-impl` branch.
 - Keep only the approved rows and states. The stored mock holds only the chosen version and no switcher: save it without `--switcher`.
+- Before the Resolution is recorded, check that every state and control the draft Resolution names, "Decided by default" items included, is in the stored mock. For a missing one, remove the promise from the Resolution, or add the item to the mock and send a new approval card. Never store a changed look without approval.
 - Before storing, confirm the mock follows [MOCK.md](MOCK.md). When `[ -d testutil/gxfixture ]`, also run `go run ./testutil/mocklint/cmd <file>...` on the stored files. In other projects the design rubric check is the only enforcement.
 - Write the comparison pairs (or the source-only note) and the helper output into the ticket's Resolution. The one block the helper exempts is `<style data-mock-inlined>`.
 #### From a standalone file

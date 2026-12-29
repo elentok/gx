@@ -388,17 +388,17 @@ func (f *fixture) seedBeforeStart(sc scenario, shape string, now time.Time) (err
 	}
 
 	if sc.Limits {
-		if err := f.seedLimits(shape); err != nil {
+		if err := f.seedLimits(shape, now); err != nil {
 			return fmt.Errorf("seed limits: %w", err)
 		}
 	}
 	if sc.LimitsTimed {
-		if f.env, f.limitsTimed, err = limitstimed.Seed(f.stateD, f.root, shape, f.env); err != nil {
+		if f.env, f.limitsTimed, err = limitstimed.Seed(f.stateD, f.root, shape, f.env, now); err != nil {
 			return fmt.Errorf("seed timed limits: %w", err)
 		}
 	}
 	if sc.SpendLimit {
-		if f.env, f.limitsTimed, err = spendlimitseed.Seed(f.stateD, f.root, shape, f.env); err != nil {
+		if f.env, f.limitsTimed, err = spendlimitseed.Seed(f.stateD, f.root, shape, f.env, now); err != nil {
 			return fmt.Errorf("seed spend limit: %w", err)
 		}
 	}
@@ -406,7 +406,7 @@ func (f *fixture) seedBeforeStart(sc scenario, shape string, now time.Time) (err
 		return err
 	}
 	if sc.LimitBurn {
-		if err := f.seedLimitBurn(shape); err != nil {
+		if err := f.seedLimitBurn(shape, now); err != nil {
 			return fmt.Errorf("seed limit burn: %w", err)
 		}
 		f.env = append(f.env, "GX_USAGE_POLL_INTERVAL="+limitBurnUsagePollInterval)
@@ -415,13 +415,13 @@ func (f *fixture) seedBeforeStart(sc scenario, shape string, now time.Time) (err
 		// The short usage poll lets the server see the window's reset well inside the flow's wait.
 		f.env = append(f.env, "GX_RATE_LIMIT_BUFFER=1s", "GX_USAGE_POLL_INTERVAL="+limitBurnUsagePollInterval, supervise.RateLimitReleaseFileEnv+"="+f.rateLimitReleaseFile())
 	}
-	if err := storeseed.SeedSchedules(f.stateD, f.store, sc); err != nil {
+	if err := storeseed.SeedSchedules(f.stateD, f.store, sc, now); err != nil {
 		return fmt.Errorf("seed schedules: %w", err)
 	}
 	if err := storeseed.SeedRest(f.stateD, sc); err != nil {
 		return fmt.Errorf("seed rest: %w", err)
 	}
-	if err := storeseed.SeedLeftoverRuns(f.stateD, f.store, f.root, f.git, sc); err != nil {
+	if err := storeseed.SeedLeftoverRuns(f.stateD, f.store, f.root, f.git, sc, now); err != nil {
 		return fmt.Errorf("seed leftover runs: %w", err)
 	}
 	if sc.PromptGrace != "" {
@@ -431,13 +431,13 @@ func (f *fixture) seedBeforeStart(sc scenario, shape string, now time.Time) (err
 		f.env = append(f.env, "GX_TOKEN_POLL_INTERVAL="+liveTokenPollInterval)
 	}
 	if sc.Spend {
-		if err := f.seedSpend(shape); err != nil {
+		if err := f.seedSpend(shape, now); err != nil {
 			return fmt.Errorf("seed spend: %w", err)
 		}
 		f.env = append(f.env, "GX_BUDGET_POLL_INTERVAL="+spendPollInterval)
 	}
 	if sc.WebPerf != nil {
-		if err := perfdata.Seed(f.stateD, sc.WebPerf()); err != nil {
+		if err := perfdata.Seed(f.stateD, sc.WebPerf(), now); err != nil {
 			return fmt.Errorf("seed web performance: %w", err)
 		}
 	}

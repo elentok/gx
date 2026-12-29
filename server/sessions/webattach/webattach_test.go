@@ -159,8 +159,8 @@ const (
 	blockedEvent = "event: blocked"
 )
 
-// Large: input ownership moving between two web attaches and a gx batch, and the child screen taking only the owner's keys, needs the real holder.
-func TestOwner_FollowsTypingTakeOverAndDetach(t *testing.T) {
+// Large: keys from a tab that does not own the input could reach the child, or a gx batch never hand input back; only a real holder and pty show it.
+func TestOwner_MovesForGXBatchTakeOverAndDetachAndOnlyOwnerKeysReachTheChildOthersHearBlocked(t *testing.T) {
 	t.Parallel()
 	f := rigs.StartCodexPromptSession(t)
 	a := events(t, f, "tab-a")

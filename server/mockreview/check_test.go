@@ -105,6 +105,45 @@ func colorDiffersEverywhere(_ string, parts []string) (mockcapture.Compared, err
 	return colorDiffers("down", parts)
 }
 
+func TestCheck_AnUnlistedMissingPartIsAnOpenDifferenceUntilKept(t *testing.T) {
+	t.Parallel()
+	u := newUnionEpic(t)
+	u.writeTicket(t, "02-b", "implement", "## Mock check\n\n- "+u.mock+", up, 390px, parts: pill\n")
+	stripAbsent := reviewdata.Difference{Part: "strip", Property: "part", MockValue: "present", BuiltValue: "absent"}
+	var dropped bool
+	deps := func(d *mockrun.Deps) {
+		d.Compare = func(_ context.Context, _ mockcapture.Browser, req mockcapture.CompareRequest) (mockcapture.Compared, error) {
+			got, err := passingParts(req.State.Name, req.Parts)
+			// The stored mock holds the strip until the update takes it out.
+			if req.Unlisted && req.State.Name == "down" && !dropped {
+				got.Parts = append(got.Parts, mockcapture.ComparedPart{Name: "strip", Unlisted: true, Differences: []reviewdata.Difference{stripAbsent}})
+			}
+			return got, err
+		}
+		d.Repair = func(_ context.Context, _ mockcapture.Browser, req mockcapture.RepairRequest, _ io.Writer) error {
+			dropped = req.MayDrop("strip")
+			return nil
+		}
+	}
+
+	if got := u.check(t, deps, nil); got.Outcome != mockreview.NeedsReview || !got.Open {
+		t.Fatalf("check = %+v, want an open review", got)
+	}
+
+	if err := reviewdata.Update(u.epic, func(d *reviewdata.Data) error {
+		d.Approve(reviewdata.Approval{
+			Screen: reviewdata.Screen{File: u.mock, State: "down", Width: "390"},
+			Part:   "strip", Property: "part", MockValue: "present", BuiltValue: "absent",
+		})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := u.check(t, deps, nil); got.Outcome != mockreview.Clean || !dropped {
+		t.Errorf("check after Keep = %+v, dropped strip = %v, want clean without the strip", got, dropped)
+	}
+}
+
 func TestCheck_OneKeepCoversTheDifferenceOnAScreenMeasuredLater(t *testing.T) {
 	t.Parallel()
 	u := newUnionEpic(t)

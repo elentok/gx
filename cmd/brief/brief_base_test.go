@@ -78,7 +78,7 @@ func TestBrief_BaseRunsOnMergeBase(t *testing.T) {
 	assertOnlyOwnWorktree(t, repo)
 }
 
-// Large: a unit test cannot see the exit code of a real base-checkout run for each failure mix.
+// Large: a base run could exit with the wrong code or leave its worktree behind, which needs real git worktrees.
 func TestBrief_BaseFailuresExitCodes(t *testing.T) {
 	t.Parallel()
 	repo, _ := baseRepo(t, failingTest)
@@ -105,7 +105,43 @@ func TestBrief_BaseFailuresExitCodes(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see the open follow-ups printed after a real base-checkout run.
+// Large: a new package could reach go test in the base checkout; needs real git worktrees and builds.
+func TestBrief_BaseSkipsPackagesNewOnTheBranch(t *testing.T) {
+	t.Parallel()
+	repo, _ := baseRepo(t, stableTest)
+	// The code under test is not written on the base, so this cannot compile there.
+	testutil.WriteFile(t, repo, "new/n_test.go", "package sub\n\nimport \"testing\"\n\nfunc TestNew(t *testing.T) { added() }\n")
+	const skipped = "brief: new on the branch, not run on the base: ./new\n"
+	for _, tc := range []struct {
+		name string
+		args []string
+		code int
+		want []string // each once
+	}{
+		{"some missing", []string{"go-test", "--base", "main", "./sub", "./new"}, 0, []string{skipped, "PASS go-test: 1 test"}},
+		{"repeat", []string{"go-test", "--base", "main", "--repeat", "2", "./sub", "./new"}, 0, []string{skipped}},
+		{"all missing", []string{"go-test", "--base", "main", "./new"}, 1, []string{skipped}},
+		{"all missing, after a flag value", []string{"go-test", "--base", "main", "-list", "X", "./new"}, 1, []string{skipped}},
+		{"against runs it", []string{"go-test", "--against", "main", "./new"}, 1, []string{"build failed"}},
+	} {
+		out, code := runBriefCmd(t, repo, tc.args...)
+
+		if code != tc.code || tc.name != "against runs it" && strings.Contains(out, "build failed") {
+			t.Errorf("%s: exit = %d, want %d and no base build failure:\n%s", tc.name, code, tc.code, out)
+		}
+		for _, want := range tc.want {
+			if strings.Count(out, want) != 1 {
+				t.Errorf("%s: want %q once in:\n%s", tc.name, want, out)
+			}
+		}
+		if strings.HasPrefix(tc.name, "all missing") && strings.Contains(out, "go-test:") {
+			t.Errorf("%s: a run happened:\n%s", tc.name, out)
+		}
+		assertOnlyOwnWorktree(t, repo)
+	}
+}
+
+// Large: a base run could miss a known follow-up or push the log path off the last line; needs a real checkout and run.
 func TestBrief_BasePrintsOpenFollowUps(t *testing.T) {
 	t.Parallel()
 	repo, _ := baseRepo(t, stableTest)
@@ -157,7 +193,30 @@ func TestBrief_BasePrintsReadyTicketOfPromotedFollowUp(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see real repeat runs on the base reuse one real git worktree.
+// Large: a split follow-up could label every ticket made from it; needs a real checkout and run.
+func TestBrief_BasePrintsOnlyTheMadeTicketThatListsTheFlow(t *testing.T) {
+	t.Parallel()
+	fakePnpm(t)
+	repo := nodeBaseRepo(t)
+	project := cmdtest.AddProject(t, cmdtest.IsolateTicketStore(t), "mine", repo)
+	for _, epic := range []string{"follow-ups-archived", "ready"} {
+		testutil.EnsureEpicTicketMD(t, filepath.Join(project, epic))
+	}
+	testutil.WriteFile(t, project, "follow-ups-archived/issues/10-x.md",
+		"---\nid: \"10\"\nstatus: cancelled\ntype: research\noriginal_address: [\"mine:follow-ups/10\"]\n---\n\n# 10 — Flaky flows\n\n## Problem\n\nFlows 88 and 99 flake.\n\n## Resolution\n\n- reason: promoted\n")
+	for id, flow := range map[string]string{"01": "88", "02": "99"} {
+		testutil.WriteFile(t, project, "ready/issues/"+id+"-fix.md", fmt.Sprintf(
+			"---\nid: %q\nstatus: open\ntype: implement\noriginal_address: [\"mine:follow-ups/10\"]\n---\n\n# Fix part %s\n\n## What to build\n\nMake flow %s wait.\n", id, id, flow))
+	}
+
+	out, code := runBriefCmd(t, repo, "playwright", "--base", "main", "a.e2e.ts", "-g", "88. Phone")
+	const hit = "known follow-up: mine:ready/01  Fix part 01\n"
+	if code != 0 || !strings.HasPrefix(out, hit) || strings.Count(out, "known follow-up:") != 1 {
+		t.Errorf("exit = %d, want only ready/01 in:\n%s", code, out)
+	}
+}
+
+// Large: each repeat could make its own checkout, run in the branch, or leak it, which needs real git worktrees.
 func TestBrief_BaseRepeatUsesOneWorktree(t *testing.T) {
 	t.Parallel()
 	seen := filepath.Join(t.TempDir(), "dirs")
@@ -200,7 +259,7 @@ func TestStable(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see the rerun line printed after a real base-checkout run keep the base ref.
+// Large: the rerun line could drop the base ref and re-run on the branch, which needs the log of a real base run.
 func TestBrief_FailuresRerunLineKeepsTheBaseRef(t *testing.T) {
 	t.Parallel()
 	repo, _ := baseRepo(t, failingTest)

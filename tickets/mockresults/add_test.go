@@ -182,6 +182,23 @@ func TestAdd_TerminalSkipsBuildCheckAndBindsToWholeTree(t *testing.T) {
 	}
 }
 
+func TestAdd_DottedPartIsReadBack(t *testing.T) {
+	f := newFixture(t, "- {mock}, down, 390px, parts: title-row-docs-store.push-remote.")
+	testutil.WriteFile(t, f.project, "demo/mocks/01.html",
+		`<div data-mock-state="down"><b data-mock-part="title-row-docs-store.push-remote"></b></div>`)
+	o := f.options("unchecked")
+	o.Part, o.Note = "title-row-docs-store.push-remote", "no browser"
+	if err := Add(o); err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.Lines(f.body(t)) {
+		if r, ok := ParseLine(line); ok && r.Part == o.Part {
+			return
+		}
+	}
+	t.Fatalf("no result line for the dotted part:\n%s", f.body(t))
+}
+
 func TestAdd_OldTwoLineForm(t *testing.T) {
 	f := newFixture(t, "- Mock file: `{mock}`\n- States: `down` at `390px`\n- Parts this ticket builds: pill")
 	if err := Add(f.options("unchecked")); err == nil {

@@ -120,10 +120,49 @@ func TestParse_BadInputRefused(t *testing.T) {
 		"unknown section":  {"## Resolution\n\nBlue.\n\n## Decision\n\n- Blue.\n", `"Decision"`},
 		"text before":      {"Blue.\n\n" + simple, "before its first section"},
 		"twice":            {"## Resolution\n\nA.\n\n## Resolution\n\nB.\n\n## Decisions\n\n- B.\n", "twice"},
+		"unindented":       {simple + "Stray.\n", `"Stray."`},
+		"after blank":      {simple + "\n  Stray.\n", `"Stray."`},
 	}
 	for name, tc := range cases {
 		if _, err := Parse(tc.input); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want it to mention %q", name, err, tc.want)
+		}
+	}
+}
+
+func TestParse_AmendsLineLeftOutOfGists(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"after blank":  simple + "\nAmends: p:m/01\n",
+		"under item":   simple + "Amends: none\n",
+		"out of scope": "## Resolution\n\nNo.\n\n## Out of scope\n\n- Blue.\n\nAmends: none\n",
+	}
+	for name, input := range cases {
+		in, err := Parse(input)
+		if err != nil || len(in.Gists) != 1 || in.Gists[0] != "Blue." {
+			t.Errorf("%s: gists = %q, err = %v; want only %q", name, in.Gists, err, "Blue.")
+		}
+	}
+	_, err := Parse("## Resolution\n\nBlue.\n\n## Decisions\n\nAmends: none\n")
+	if err == nil || !strings.Contains(err.Error(), "section is empty") {
+		t.Errorf("Amends only: err = %v, want the empty-section refusal", err)
+	}
+}
+
+func TestResolve_RemovesWaitingForThePersonSection(t *testing.T) {
+	t.Parallel()
+	_, path := newMap(t, "map", "claimed")
+	write(t, path, read(t, path)+"\n## Waiting for the Person\n\nRun the probe.\n\n## Comments\n\nKept.\n")
+	if _, err := resolve(t, path, simple); err != nil {
+		t.Fatal(err)
+	}
+	body := schema.ParseBody(read(t, path))
+	if schema.HasSection(body, "Waiting for the Person") || strings.Contains(body, "Run the probe.") {
+		t.Errorf("waiting section is still there:\n%s", body)
+	}
+	for heading, want := range map[string]string{"Question": "Which?", "Comments": "Kept.", "Resolution": "Blue."} {
+		if got := schema.Section(body, heading); got != want {
+			t.Errorf("%s = %q, want %q", heading, got, want)
 		}
 	}
 }

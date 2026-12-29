@@ -177,6 +177,7 @@ func (d Deps) runContext(o contextOptions, w io.Writer) error {
 		seen:   map[string]string{},
 	}
 	pack.finder.epic = o.Epic
+	defer pack.finder.close()
 	_, pack.rgOK = lookRg()
 	pack.ts = newTSServers(pack.finder, noLSP)
 	defer pack.ts.Close()
@@ -595,10 +596,10 @@ func squashSig(sig string) string {
 	return sig
 }
 
-// newContextFinder is the caller finder of `draft context`: a longer gopls
-// budget, and no declaration line among the rg callers.
+// newContextFinder is the caller finder of `draft context`: no declaration line
+// among the rg callers.
 func newContextFinder(root, commit string, env []string, noLSP bool) *callerFinder {
 	f := newCallerFinder(root, commit, env, noLSP)
-	f.goplsFirst, f.goplsTotal, f.dropDecl = contextGoplsFirst, contextGoplsTotal, true
+	f.dropDecl = true
 	return f
 }

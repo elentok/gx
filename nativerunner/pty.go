@@ -51,6 +51,9 @@ type Pty struct {
 	// StopGrace is how long Stop waits for the holder to exit before it
 	// kills it.
 	StopGrace time.Duration
+	// DoublePressWindow is how long after an interrupting Ctrl+C another one may
+	// still quit claude; zero means defaultDoublePressWindow.
+	DoublePressWindow time.Duration
 	// Procs stamps pid start times; defaults to ps.
 	Procs proctable.ProcessTable
 	// exits watches every adopted holder with one poller.
@@ -121,6 +124,8 @@ type ptySession struct {
 	// owesClear is set while an interrupted claude may still hold the cancelled
 	// prompt in its input.
 	owesClear atomic.Bool
+	// interruptedAt is when the last interrupting Ctrl+C went out; nil if none did.
+	interruptedAt atomic.Pointer[time.Time]
 	// died is set once a step left claude in a state gx can't trust; every
 	// later call fails with it, so the loop pauses the ticket for repair.
 	died error
@@ -540,9 +545,12 @@ func (p *Pty) PromptNudged(s agentrunner.Session, text string, onNudge func(stri
 // press, so it can't empty a multi-line prompt; Ctrl+C on an idle prompt clears
 // it all. It is sent once and only after idle, since a second quick Ctrl+C
 // quits claude. For the same reason no Ctrl+C goes out while claude shows its
-// exit warning. The session is kept, so smart-zone can send /compact next with
-// no further wait. When idle is not seen, or the warning does not clear, in time
-// it returns ErrInterruptSent, and the next Prompt sends the clear.
+// exit warning, and the clear after a Ctrl+C first waits out DoublePressWindow,
+// as claude may paint the warning after it reads as idle. So an interrupt may
+// return that much later. The session is kept, so smart-zone can send /compact
+// next with no further wait. When idle is not seen, or the warning does not
+// clear, in time it returns ErrInterruptSent, and the next Prompt sends the
+// clear.
 func (p *Pty) Interrupt(s agentrunner.Session) error {
 	ss, err := p.reg.live(s)
 	if err != nil {
@@ -573,6 +581,10 @@ func (p *Pty) Interrupt(s agentrunner.Session) error {
 	}
 	if err := ss.holder.SendKeys(key); err != nil {
 		return p.died(ss, err)
+	}
+	if key == "\x03" {
+		now := time.Now()
+		ss.interruptedAt.Store(&now)
 	}
 	// A second Ctrl+C would quit Codex, so it never owes one.
 	if resp.WatchedView() == nil {
@@ -616,11 +628,36 @@ func (p *Pty) awaitNoExitWarning(ss *ptySession) error {
 	}
 }
 
+const defaultDoublePressWindow = 2 * time.Second
+
+// awaitDoublePressWindow returns once a second Ctrl+C can no longer pair with
+// the interrupting one.
+func awaitDoublePressWindow(p *Pty, ss *ptySession) error {
+	at := ss.interruptedAt.Load()
+	if at == nil {
+		return nil
+	}
+	window := p.DoublePressWindow
+	if window == 0 {
+		window = defaultDoublePressWindow
+	}
+	select {
+	case <-ss.exited:
+		return p.died(ss, errors.New("holder exited"))
+	case <-time.After(time.Until(at.Add(window))):
+		return nil
+	}
+}
+
 // clearInterrupted sends the one Ctrl+C an interrupt still owes, if any, once
-// the exit warning is gone. The caller has seen claude idle.
+// the double-press window has passed and the exit warning is gone. The caller
+// has seen claude idle.
 func (p *Pty) clearInterrupted(ss *ptySession) error {
 	if !ss.owesClear.Load() {
 		return nil
+	}
+	if err := awaitDoublePressWindow(p, ss); err != nil {
+		return err
 	}
 	if err := p.awaitNoExitWarning(ss); err != nil {
 		return err

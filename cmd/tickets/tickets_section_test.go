@@ -412,8 +412,9 @@ func TestTicketsSection_HelpAfterAddress(t *testing.T) {
 	path := filepath.Join(issuesDir, "01-a.md")
 	cmdtest.WriteTicket(t, path, "01", "open", "implement")
 	out, err := runIn(t, issuesDir, "tickets", "section", path, "--help")
-	if err != nil || !strings.Contains(out, "Usage:") {
-		t.Errorf("err = %v, out = %q, want help", err, out)
+	// The newline after the content pins that no trailing [flags] follows it.
+	if err != nil || !strings.Contains(out, "section [flags] <addr|path> <heading> [<content|->]\n") || !strings.Contains(out, "gx tickets section --append <addr> <heading> -") {
+		t.Errorf("err = %v, out = %q, want help with flags before the address", err, out)
 	}
 }
 

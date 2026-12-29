@@ -90,7 +90,7 @@ func TestWaitForParts_StopsWhenTheBudgetIsSpent(t *testing.T) {
 	}
 }
 
-// Large: the chat post each notice kind sends only shows against a real server and capture file.
+// Large: a ticket notice kind could never post, or post without its details; only a real server sends it.
 func TestChatTicketsScenario_EveryProducibleKindLandsInTheCaptureFile(t *testing.T) {
 	t.Parallel()
 	r := start(t, "chat-tickets")
@@ -101,7 +101,7 @@ func TestChatTicketsScenario_EveryProducibleKindLandsInTheCaptureFile(t *testing
 	})
 }
 
-// Large: the chat post of each epic outcome only shows against a real server and capture file.
+// Large: an epic merge, completion or escalation could post nothing; only a real server detects these outcomes and posts.
 func TestChatEpicsScenario_EachEpicOutcomeLandsInTheCaptureFile(t *testing.T) {
 	t.Parallel()
 	r := start(t, "chat-epics")
@@ -112,7 +112,7 @@ func TestChatEpicsScenario_EachEpicOutcomeLandsInTheCaptureFile(t *testing.T) {
 	})
 }
 
-// Large: the chat alert of each session state only shows against a real server and capture file.
+// Large: a session state change could raise no chat alert; only a real server watching live agents sends it.
 func TestChatSessionsScenario_EachSessionStateAlertLandsInTheCaptureFile(t *testing.T) {
 	t.Parallel()
 	r := start(t, "chat-sessions")
@@ -124,7 +124,7 @@ func TestChatSessionsScenario_EachSessionStateAlertLandsInTheCaptureFile(t *test
 	})
 }
 
-// Large: the stall-pause chat post only shows once a real ticket stalls under a real server.
+// Large: a stalled ticket's recovery could pause it without a Repair post; only a real stall under a real server shows it.
 func TestChatTicketsRepairScenario_StallPauseLandsInTheCaptureFile(t *testing.T) {
 	t.Parallel()
 	r := start(t, "chat-tickets-stall")
@@ -145,7 +145,7 @@ func slackPosts(path string) int {
 	return n
 }
 
-// Large: the one-post batching only shows with real notices queued in one server tick.
+// Large: notices queued in one tick could post one by one; only the real server loop batches them.
 func TestChatBatchScenario_MessagesQueuedInOneTickArriveInOnePost(t *testing.T) {
 	t.Parallel()
 	r := start(t, "chat-batch")

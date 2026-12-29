@@ -387,6 +387,30 @@ func TestFailures_CheckLogRerunLineNamesTheToolOfTheFailure(t *testing.T) {
 	}
 }
 
+func TestParseCheckLog_VitestUnhandledErrors(t *testing.T) {
+	log := "== test ==\nFAIL vitest: tests passed, 1 unhandled error in 3.2s\n" +
+		"TypeError: sheet.replaceSync is not a function\n ❯ src/sheet.ts:12:3\n/data/brief/1-vitest.log\n"
+
+	units := ParseCheckLog([]byte(log))
+
+	want := []Unit{{
+		Name:    "vitest unhandled errors",
+		Text:    "1 unhandled error\nTypeError: sheet.replaceSync is not a function\n❯ src/sheet.ts:12:3",
+		Kind:    KindTest,
+		Tool:    "vitest",
+		LogPath: "/data/brief/1-vitest.log",
+	}}
+	if !slices.Equal(units, want) {
+		t.Fatalf("units = %+v, want %+v", units, want)
+	}
+	if got := units[0].String(); got != "vitest unhandled errors" {
+		t.Errorf("name = %q", got)
+	}
+	if got := (Vitest{}).RerunArgs(nil, units); got != nil {
+		t.Errorf("rerun args = %q, want none: no test carries the errors", got)
+	}
+}
+
 func vitestUnits(n int) []Unit {
 	var units []Unit
 	for i := range n {

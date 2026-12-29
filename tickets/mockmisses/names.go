@@ -1,6 +1,7 @@
 package mockmisses
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"regexp"
@@ -16,9 +17,7 @@ var (
 	// a plain kebab-case word with a hyphen (a plain word without one is prose).
 	stateName  = regexp.MustCompile("`([^`]+)`\\s+at\\b|(?:^|[\\s(])([a-z0-9]+(?:-[a-z0-9]+)+)\\s+at\\s+`?\\d")
 	backticked = regexp.MustCompile("`([^`]+)`")
-	plainName  = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-	// perStateLine is "<mock file>, <state>, <width>, parts: <parts>".
-	perStateLine = regexp.MustCompile("^`?([^`,\\s]+)`?,\\s*`?([^`,\\s]+)`?,\\s*([^,]*),\\s*parts:\\s*(.*)$")
+	plainName  = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$`)
 )
 
 // mockDoc is what one mock file holds: its states in document order, the parts
@@ -76,10 +75,6 @@ func StateParts(file, state string) ([]string, error) {
 	return slices.Clone(parts), nil
 }
 
-// listedState is a state the old-form "- States:" line lists, with the mock
-// file it is looked up in.
-type listedState struct{ file, name string }
-
 // nameMisses reports each state and part name that section gives and that the
 // mock file and state it is written for does not carry. files are the existing
 // mock files the section names, the first being the ticket's own.
@@ -112,44 +107,51 @@ func nameMisses(projectDir, section string, files []string, removed Removed) []s
 	}
 	all := strings.Join(files, ", ")
 
-	var listed []listedState
-	var wantParts []string
-	for _, l := range CheckLines(strings.ReplaceAll(section, ticketsRootExpr, rootToken)) {
-		line := l.Text
-		if m := perStateLine.FindStringSubmatch(line); m != nil {
-			file := mockPath(projectDir, trimRef(m[1]))
-			doc, ok := docs[file]
-			if !ok {
-				continue // a missing file is reported by Misses
+	// The old-form states some file has, each with that file.
+	var listed []Unit
+	units, wantParts := parseSection(projectDir, section)
+	for _, u := range units {
+		if u.oldForm {
+			// The path of the state's own segment, else any file that has it.
+			candidates, path := files, ""
+			if u.ownPath {
+				candidates, path = []string{u.File}, u.File
 			}
-			if !slices.Contains(doc.states, m[2]) {
-				add("state", m[2], file, "")
+			i := slices.IndexFunc(candidates, func(f string) bool { return slices.Contains(docs[f].states, u.State) })
+			if i < 0 {
+				add("state", u.State, cmp.Or(path, all), "")
 				continue
 			}
-			width := NormalizeWidth(strings.Trim(m[3], "` "))
-			for _, part := range partNames(m[4]) {
-				if !slices.Contains(doc.byState[m[2]], part) && !removed(file, m[2], width, part) {
-					add("part", part, file, " in state "+m[2])
-				}
+			u.File = candidates[i]
+			listed = append(listed, u.Unit)
+			continue
+		}
+		doc, ok := docs[u.File]
+		if !ok {
+			continue // a missing file is reported by Misses
+		}
+		if !slices.Contains(doc.states, u.State) {
+			add("state", u.State, u.File, "")
+			continue
+		}
+		for _, part := range u.Parts {
+			if !slices.Contains(doc.byState[u.State], part) && !removed(u.File, u.State, u.Width, part) {
+				add("part", part, u.File, " in state "+u.State)
 			}
-		} else if rest, ok := strings.CutPrefix(line, "States:"); ok && l.OldForm {
-			listed = append(listed, statesOf(projectDir, rest, files, docs, add, all)...)
-		} else if rest, ok := strings.CutPrefix(line, "Parts this ticket builds:"); ok && l.OldForm {
-			wantParts = append(wantParts, partNames(rest)...)
 		}
 	}
 
 	// The old form: a part must be in a listed state of the ticket's own file,
 	// else of any listed state.
-	scope := slices.DeleteFunc(slices.Clone(listed), func(s listedState) bool { return s.file != files[0] })
+	scope := slices.DeleteFunc(slices.Clone(listed), func(s Unit) bool { return s.File != files[0] })
 	if len(scope) == 0 {
 		scope = listed
 	}
 	for _, part := range wantParts {
-		if slices.ContainsFunc(scope, func(s listedState) bool { return slices.Contains(docs[s.file].byState[s.name], part) }) {
+		if slices.ContainsFunc(scope, func(s Unit) bool { return slices.Contains(docs[s.File].byState[s.State], part) }) {
 			continue
 		}
-		if slices.ContainsFunc(scope, func(s listedState) bool { return removed(s.file, s.name, "", part) }) ||
+		if slices.ContainsFunc(scope, func(s Unit) bool { return removed(s.File, s.State, "", part) }) ||
 			len(scope) == 0 && removed("", "", "", part) {
 			continue
 		}
@@ -157,58 +159,16 @@ func nameMisses(projectDir, section string, files []string, removed Removed) []s
 		if len(scope) > 0 {
 			var fs, ss []string
 			for _, s := range scope {
-				if !slices.Contains(fs, s.file) {
-					fs = append(fs, s.file)
+				if !slices.Contains(fs, s.File) {
+					fs = append(fs, s.File)
 				}
-				ss = append(ss, s.name)
+				ss = append(ss, s.State)
 			}
 			file, where = strings.Join(fs, ", "), " in state "+strings.Join(ss, ", ")
 		}
 		add("part", part, file, where)
 	}
 	return misses
-}
-
-// statesOf is the states one old-form "States:" line lists, each with its file:
-// the path in its ";" segment, else the first file that has the state. A state
-// no file has is reported.
-func statesOf(projectDir, rest string, files []string, docs map[string]mockDoc, add func(kind, name, file, where string), all string) []listedState {
-	var out []listedState
-	for segment := range strings.SplitSeq(rest, ";") {
-		path := ""
-		for _, word := range mockWord.FindAllString(segment, -1) {
-			if strings.Contains(word, "/") && strings.HasSuffix(trimRef(word), ".html") {
-				path = mockPath(projectDir, trimRef(word))
-			}
-		}
-		for _, m := range stateName.FindAllStringSubmatch(segment, -1) {
-			name := m[1] + m[2]
-			candidates := files
-			if path != "" {
-				candidates = []string{path}
-			}
-			file := ""
-			for _, f := range candidates {
-				if slices.Contains(docs[f].states, name) {
-					file = f
-					break
-				}
-			}
-			if file == "" {
-				add("state", name, cmpOr(path, all), "")
-				continue
-			}
-			out = append(out, listedState{file, name})
-		}
-	}
-	return out
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 // partNames is the part names on a "Parts this ticket builds:" line: its

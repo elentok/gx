@@ -156,7 +156,7 @@ func lateFinishReason(t *testing.T, f *schedFixture) (string, bool) {
 
 // The trunk moves past the claim tip during the turn: that alone must not keep the ticket paused.
 // Large: a late finish could stay paused for good, or fail once the trunk moved on, which needs a real merge ticket and a real trunk that moved.
-func TestLateFinish_MergeUnreportedClosesDoneOnceChecksPass(t *testing.T) {
+func TestLateFinish_MergeUnreportedClosesDoneAfterTrunkMovesRecordingWhyAndKeepingTheFeature(t *testing.T) {
 	t.Parallel()
 	f, _ := runMergeTicket(t, func(f *schedFixture, _ string) string {
 		advanceTrunk(t, f, "trunk.txt", "moved on")

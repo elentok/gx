@@ -82,12 +82,17 @@ func Parse(input string) (Input, error) {
 	case decisions != nil && outOfScope != nil:
 		return Input{}, fmt.Errorf("input has both ## %s and ## %s: a ticket is either a decision or out of scope", decisionsHeading, OutOfScope)
 	case decisions != nil:
-		in.Section, in.Gists = DecisionsSoFar, splitDecisions(decisions.String())
+		in.Section = DecisionsSoFar
 	case outOfScope != nil:
-		in.Section, in.Gists = OutOfScope, splitDecisions(outOfScope.String())
+		in.Section = OutOfScope
 	default:
 		return Input{}, fmt.Errorf("input needs ## %s (one \"- <gist>\" line per decision) or ## %s (one line: why it is out of scope)", decisionsHeading, OutOfScope)
 	}
+	gists, err := splitDecisions(sections[inputHeading(in.Section)].String())
+	if err != nil {
+		return Input{}, err
+	}
+	in.Gists = gists
 	if len(in.Gists) == 0 {
 		return Input{}, fmt.Errorf("input's ## %s section is empty: write one \"- <gist>\" line", inputHeading(in.Section))
 	}
@@ -134,8 +139,9 @@ func appendOutOfScope(body, line string) string {
 
 // splitDecisions turns the Decisions section into entries: each "- " item is
 // one, and text before the first item is one more. Wrapped lines are joined
-// with a space.
-func splitDecisions(section string) []string {
+// with a space. The "Amends:" line the Close operation asks for is not an
+// entry. Other text after an item is refused, not dropped.
+func splitDecisions(section string) ([]string, error) {
 	var entries, cur []string
 	flush := func() {
 		if len(cur) > 0 {
@@ -143,21 +149,29 @@ func splitDecisions(section string) []string {
 			cur = nil
 		}
 	}
+	listed, open := false, false // an item was seen; it still takes wrapped lines
 	for line := range strings.Lines(section) {
-		line = strings.TrimSpace(line)
+		text := strings.TrimSpace(line)
 		switch {
-		case line == "":
-		case strings.HasPrefix(line, "- "):
+		case text == "":
+			open = false
+		case strings.HasPrefix(text, "Amends:"):
 			flush()
-			if item := strings.TrimSpace(line[2:]); item != "" {
+			open = false
+		case strings.HasPrefix(text, "- "):
+			flush()
+			listed, open = true, true
+			if item := strings.TrimSpace(text[2:]); item != "" {
 				cur = append(cur, item)
 			}
+		case !listed || open && (line[0] == ' ' || line[0] == '\t'):
+			cur = append(cur, text)
 		default:
-			cur = append(cur, line)
+			return nil, fmt.Errorf("input line %q belongs to no list item: write it as a \"- \" item or indent it under one", text)
 		}
 	}
 	flush()
-	return entries
+	return entries, nil
 }
 
 // mapLine is one map entry: a link to the ticket and the
@@ -223,6 +237,7 @@ func Resolve(tk Ticket, in Input) (Result, error) {
 	}
 
 	err = schema.UpdateTicketWithBody(tk.Path, func(t *schema.Ticket, body *string) {
+		*body = schema.RemoveSection(*body, "Waiting for the Person")
 		*body = schema.SetSection(*body, resolutionHeading, in.Resolution)
 		if t.ClaimedAt.IsZero() {
 			t.ClaimedAt = time.Now().UTC()

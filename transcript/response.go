@@ -3,6 +3,7 @@ package transcript
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 )
 
@@ -22,16 +23,50 @@ type ClaudeResponseObservation struct {
 // message ID. Malformed lines (such as a torn final line) and assistant lines
 // without usage contribute nothing. ok is false if the file doesn't exist.
 func ReadClaudeResponseObservations(path string) (observations []ClaudeResponseObservation, ok bool, err error) {
+	read, ok, err := ReadClaudeResponseObservationsFrom(path, 0)
+	return read.Observations, ok, err
+}
+
+// ClaudeResponseRead is what one read of a transcript saw.
+type ClaudeResponseRead struct {
+	Observations []ClaudeResponseObservation
+	// From is the byte offset the read started at, To the one after the last
+	// complete line: where the next read goes on. An unterminated last line is
+	// in Observations and before To, so it is read again.
+	From, To int64
+}
+
+// ReadClaudeResponseObservationsFrom is ReadClaudeResponseObservations of the
+// lines from offset on. It reads the whole file when no line ends right before
+// offset, as in a file that was truncated or rewritten.
+func ReadClaudeResponseObservationsFrom(path string, offset int64) (read ClaudeResponseRead, ok bool, err error) {
 	f, err := os.Open(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, false, nil
+			return read, false, nil
 		}
-		return nil, false, err
+		return read, false, err
 	}
 	defer f.Close()
 
+	if offset > 0 {
+		last := []byte{0}
+		if _, err := f.ReadAt(last, offset-1); err != nil && err != io.EOF {
+			return read, false, err
+		}
+		if last[0] != '\n' {
+			offset = 0
+		}
+	}
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		return read, false, err
+	}
+	read.From, read.To = offset, offset
+
 	err = ForEachLine(f, func(raw []byte) {
+		if raw[len(raw)-1] == '\n' {
+			read.To += int64(len(raw))
+		}
 		var entry transcriptLine
 		if json.Unmarshal(bytes.TrimSpace(raw), &entry) != nil || entry.Type != "assistant" {
 			return
@@ -40,7 +75,7 @@ func ReadClaudeResponseObservations(path string) (observations []ClaudeResponseO
 		if usage == (Usage{Model: usage.Model, At: usage.At}) {
 			return
 		}
-		observations = append(observations, ClaudeResponseObservation{
+		read.Observations = append(read.Observations, ClaudeResponseObservation{
 			RequestID: entry.RequestID,
 			MessageID: entry.Message.ID,
 			SessionID: entry.SessionID,
@@ -48,7 +83,7 @@ func ReadClaudeResponseObservations(path string) (observations []ClaudeResponseO
 		})
 	})
 	if err != nil {
-		return nil, false, err
+		return ClaudeResponseRead{}, false, err
 	}
-	return observations, true, nil
+	return read, true, nil
 }

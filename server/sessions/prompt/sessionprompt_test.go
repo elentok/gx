@@ -388,7 +388,7 @@ func TestWebSessionPrompt_KeepsTheWriteChecks(t *testing.T) {
 	}
 }
 
-// Large: Codex's rejection shows only on a real pane, so a unit test cannot see the card being raised.
+// Large: a slash command Codex rejects could raise no send-failed card; the rejection is only on the fake Codex's screen, so it needs a real pty and the live server.
 func TestSessionPrompt_CodexUnrecognizedSlashCommandRaisesSendFailed(t *testing.T) {
 	t.Parallel()
 	f := fromPrompt(rigs.StartCodexPromptSession(t))

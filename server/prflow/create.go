@@ -81,17 +81,16 @@ func Create(h CreateHost, req wire.QueueRequest) (wire.QueueResult, error) {
 	case out == OutcomeBlocked:
 		return queue.Refusal(wire.ReasonPROpenFailed, h.Reasons().Reason(root)), nil
 	case out == OutcomeSkipped:
-		// An attempt this one waited for may have opened the PR.
-		if now, ok := h.Epic(project, epic); ok && now.PRNumber != 0 {
-			return hasPR(root, now), nil
+		// An attempt this one waited for may have opened the PR, which is what
+		// the person asked for, so it is no refusal.
+		if now, ok := h.Epic(project, epic); ok && !now.MergedAt.IsZero() {
+			return wire.QueueResult{State: string(OutcomeMerged)}, nil
+		} else if ok && now.PRNumber != 0 {
+			return wire.QueueResult{State: string(OutcomeOpened)}, nil
 		}
 		return queue.Refusal(wire.ReasonNotComplete, root.String()+" is not ready for a PR"), nil
 	}
 	return wire.QueueResult{State: string(out)}, nil
-}
-
-func hasPR(root queue.RootRef, e tickets.Epic) wire.QueueResult {
-	return queue.Refusal(wire.ReasonHasPR, fmt.Sprintf("%s already has PR #%d", root, e.PRNumber))
 }
 
 // openAtFront runs Open for root. When that leaves a pr-text ticket to run, the

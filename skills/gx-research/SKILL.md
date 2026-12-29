@@ -67,7 +67,7 @@ A live probe that the research needs can be denied by the permission classifier 
 - Do not use another source in its place to settle that fact, such as searching the tool's binary.
 - Finish the research that does not depend on the fact.
 - Write the fact in the findings file as waiting for the Person, never as confirmed or inferred.
-- Report to the caller the exact command, what output is needed and which question it answers. Never ask the Person yourself.
+- Report to the caller the exact command, what output is needed and which question it answers, and with its command the host, port, profile directory, worktree and build. Never ask the Person yourself.
 
 **The caller** asks the Person to run the command, in the way the current session asks questions:
 
@@ -76,6 +76,15 @@ A live probe that the research needs can be denied by the permission classifier 
 - Otherwise: in the chat.
 
 The request shows the exact command, says what output to paste back, and says to remove secrets from the output first. Every decision that rests on the fact waits for the output. For a map ticket, also follow gx-wayfinder's [Denied probe](../gx-wayfinder/SKILL.md#denied-probe).
+
+These rules hold for any probe tool, such as Firefox:
+
+- **One self-contained command set.** It holds every value, with no placeholder: the host (the address the server really binds), the port, the profile or data directory with its `mkdir -p` step, the worktree path, and how to build or start the patched build from that worktree, so the Person never runs the stock server from another checkout. Every later set repeats all of it, not only what changed.
+- **Mark what ran.** Say which commands the Agent ran itself and saw work. It calls a command the Agent never ran a guess, a headless mode included.
+- **Start what the set needs.** For a running instance, the Agent starts it first, or says it is not running and gives the start command. It never gives a port that does not exist yet.
+- **Feasibility first.** Before it asks, the Agent checks the tool with a short-timeout version call. A GUI browser can hang that call: report a hang or a failure as not feasible, and never run a GUI browser without a timeout.
+- **A way out.** In round 1 the Person may answer "skip". The fact then stays waiting for the Person, unconfirmed.
+- **Batch repeat runs.** Put several runs in one script in a code block, in full ([Probe commands](#probe-commands)), and ask for one paste of the output, not one round per run.
 
 ## Map research
 

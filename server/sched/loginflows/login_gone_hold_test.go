@@ -81,7 +81,8 @@ func restartGone(t *testing.T, runner int, working bool) resumeRig {
 	return g
 }
 
-// Large: a restart finding a held agent gone, then waiting while blocked, needs a real restart.
+// Large: a restart that finds a held agent gone could resume it while the login is still blocked; only a real
+// restart reclaims a hold with no session.
 func TestClaudeLoginRestoredWorkingHoldOfAGoneAgentWaitsWhileBlocked(t *testing.T) {
 	t.Parallel()
 	for i, runner := range resumingRunners {
@@ -111,7 +112,8 @@ func TestClaudeLoginRestoredWorkingHoldOfAGoneAgentWaitsWhileBlocked(t *testing.
 }
 
 // A budget kill and a process storm mark the run the same way.
-// Large: a stop of a restored hold pausing the ticket, with no restart on login success, needs a real restart.
+// Large: a gx stop could miss a hold reclaimed for a gone agent, which then restarts on login success; only a
+// real restart builds that hold.
 func TestClaudeLoginRestoredHoldOfAGoneAgentEndsOnAStop(t *testing.T) {
 	t.Parallel()
 	for i, runner := range resumingRunners {
@@ -174,7 +176,8 @@ func (f unreachablePromptFake) Prompt(s agentrunner.Session, text string) error 
 	return err
 }
 
-// Large: a failed prompt to an unreachable holder not ending the hold needs a real server and recovery.
+// Large: a "continue" to an unreachable holder could end the hold or pause the ticket; only the real scheduler
+// shows what it does with the failed send.
 func TestClaudeLoginContinueWaitsOutAnUnreachableHolder(t *testing.T) {
 	t.Parallel()
 	var failed atomic.Int32
@@ -207,7 +210,8 @@ func TestClaudeLoginContinueWaitsOutAnUnreachableHolder(t *testing.T) {
 	g.completes(t, queueLabel)
 }
 
-// Large: an unreachable holder not dropping a waiting hold past the re-adopt cap needs a real server and clock.
+// Large: the server's re-adopt cap could drop a waiting hold while its holder is unreachable; only the real
+// guard loop keeps probing past that cap.
 func TestClaudeLoginHoldWaitsOutAnUnreachableHolder(t *testing.T) {
 	t.Parallel()
 	for _, login := range []string{"stays blocked", "works meanwhile"} {

@@ -28,6 +28,20 @@ func RetryAs(t *testing.T, h *Harness, investigator string) wire.QueueResult {
 	return res
 }
 
+// EditMeta rewrites a session's meta.json as edit leaves it.
+func EditMeta(t *testing.T, h *Harness, id string, edit func(map[string]any)) {
+	t.Helper()
+	meta := ReadMeta(t, h, id)
+	edit(meta)
+	data, err := json.Marshal(meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.SessionsDir, id, "meta.json"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // ReadMeta reads a session's meta.json.
 func ReadMeta(t *testing.T, h *Harness, id string) map[string]any {
 	t.Helper()

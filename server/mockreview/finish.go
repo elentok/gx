@@ -2,7 +2,9 @@ package mockreview
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -10,19 +12,19 @@ import (
 	"strings"
 	"time"
 
-	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/mockcapture"
 	wirereview "github.com/elentok/gx/server/wire/mockreview"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/mockmisses"
 	reviewdata "github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/schema"
-	"github.com/elentok/gx/tickets/ticketmove"
+	"github.com/elentok/gx/tickets/typedticket"
 )
 
 const (
 	statesPerFixTicket = 4
 	fixContextWindow   = 60000
+	fixName            = "fix-mock"
 )
 
 // behaviourReport goes into every fix ticket: gx refuses its finished report
@@ -47,7 +49,12 @@ func finishReview(store string) http.HandlerFunc {
 			// Loaded again under the lock, so a second finish sees the first.
 			e := tickets.LoadEpicAt(e.Path)
 			if n := len(d.Rounds); n > 0 && d.Rounds[n-1].Finished {
-				return alreadyFinished(req.Address)
+				round := &d.Rounds[n-1]
+				if !round.Reopening || !isWaiting(e) {
+					return alreadyFinished(req.Address)
+				}
+				res.FixTickets = append(res.FixTickets, round.FixTickets...)
+				return reopen(e, round)
 			}
 			if !isWaiting(e) {
 				return refusef("no mock review is waiting in %s", req.Address)
@@ -60,6 +67,15 @@ func finishReview(store string) http.HandlerFunc {
 			if answered, total := Answered(*round); answered < total {
 				return refusef("%d of %d groups are not answered", total-answered, total)
 			}
+			reviewID := reviewTicket(e).Identifier
+			// Only a finish that stopped before its save leaves such a ticket.
+			err := removeFixTickets(e, func(t tickets.Ticket) bool {
+				return slices.Contains(t.BlockedBy, reviewID) && !slices.Contains(d.FixTickets, t.Identifier)
+			})
+			if err != nil {
+				return err
+			}
+			e = tickets.LoadEpicAt(e.Path)
 			// Restored first: a retry after a later failure restores the same text.
 			undone := undoneRepairs(*d, *round)
 			for _, r := range undone {
@@ -68,20 +84,24 @@ func finishReview(store string) http.HandlerFunc {
 				}
 			}
 			ids, err := addFixTickets(e, *round, undone)
+			if err == nil {
+				// The review ticket's check updates the mock with what was kept.
+				approveKept(d, *round)
+				if len(ids) > 0 {
+					res.FixTickets, round.FixTickets = ids, ids
+					d.FixTickets = append(d.FixTickets, ids...)
+				}
+				round.Finished, round.Reopening = true, true
+				// Saved before the reopen: from here a repeat completes this finish
+				// instead of writing the tickets again.
+				err = reviewdata.Save(e.Path, *d)
+			}
 			if err != nil {
-				return err
+				return errors.Join(err, removeFixTickets(tickets.LoadEpicAt(e.Path), func(t tickets.Ticket) bool {
+					return slices.Contains(ids, t.Identifier)
+				}))
 			}
-			// The review ticket's check updates the mock with what was kept.
-			approveKept(d, *round)
-			if err := waitOn(e, ids); err != nil {
-				return err
-			}
-			if len(ids) > 0 {
-				res.FixTickets, round.FixTickets = ids, ids
-				d.FixTickets = append(d.FixTickets, ids...)
-			}
-			round.Finished = true
-			return nil
+			return reopen(tickets.LoadEpicAt(e.Path), round)
 		})
 		reply(w, res, err)
 	}
@@ -91,12 +111,52 @@ func alreadyFinished(address string) error {
 	return refusef("the mock review of %s is already finished", address)
 }
 
+func reviewTicket(e tickets.Epic) tickets.Ticket {
+	return e.Tickets[slices.IndexFunc(e.Tickets, tickets.Ticket.IsMockReview)]
+}
+
+// removeFixTickets deletes the fix tickets that match picks.
+func removeFixTickets(e tickets.Epic, match func(tickets.Ticket) bool) error {
+	for _, t := range e.Tickets {
+		if filepath.Base(t.FilePath()) != t.Identifier+"-"+fixName+".md" || !match(t) {
+			continue
+		}
+		if err := os.Remove(t.FilePath()); err != nil {
+			return fmt.Errorf("removing fix ticket %s: %w", t.Identifier, err)
+		}
+	}
+	return nil
+}
+
+// reopen releases the round's fix tickets and then reopens the review ticket.
+// The reopen is the last ticket write, so while the ticket waits, all of it is
+// safe to repeat.
+func reopen(e tickets.Epic, round *reviewdata.Round) error {
+	review := reviewTicket(e)
+	held := schema.TicketID(review.Identifier)
+	for _, t := range e.Tickets {
+		if !slices.Contains(round.FixTickets, t.Identifier) || !slices.Contains(t.BlockedBy, review.Identifier) {
+			continue
+		}
+		// The inner form: the epic lock already holds the project's lock.
+		err := schema.UpdateTicketWithBodyInner(t.FilePath(), func(t *schema.Ticket, _ *string) {
+			t.BlockedBy = slices.DeleteFunc(t.BlockedBy, func(id schema.TicketID) bool { return id == held })
+		})
+		if err != nil {
+			return err
+		}
+	}
+	if err := waitOn(review, round.FixTickets); err != nil {
+		return err
+	}
+	round.Reopening = false
+	return nil
+}
+
 // waitOn reopens the paused review ticket, blocked by the fix tickets, so that
 // its check decides whether the epic needs a next review.
-func waitOn(e tickets.Epic, ids []string) error {
-	i := slices.IndexFunc(e.Tickets, tickets.Ticket.IsMockReview)
-	// The inner form: the epic lock already holds the project's lock.
-	return schema.UpdateTicketWithBodyInner(e.Tickets[i].FilePath(), func(t *schema.Ticket, body *string) {
+func waitOn(review tickets.Ticket, ids []string) error {
+	return schema.UpdateTicketWithBodyInner(review.FilePath(), func(t *schema.Ticket, body *string) {
 		t.Status = schema.StatusOpen
 		t.PauseKind, t.PauseReason = "", ""
 		t.IterationStatus, t.IterationFinishedAt = "", time.Time{}
@@ -140,11 +200,24 @@ type fixState struct {
 
 // addFixTickets writes the tickets of every group with a screen to fix and of
 // every undone repair, gives their IDs and sets each group's own on round.
-// Tickets that share a state are chained.
+// Tickets that share a state are chained. With an error it still gives the IDs
+// of the tickets it wrote.
 func addFixTickets(e tickets.Epic, round reviewdata.Round, undone []reviewdata.Repair) ([]string, error) {
 	listed := withoutUnshown(Union(e), round)
 	last := map[fixState]string{}
 	var ids []string
+	// The paused review ticket also blocks each ticket until the finish is saved,
+	// so that no ticket of an unfinished finish is claimed.
+	held := reviewTicket(e).Identifier
+	add := func(blockers []string, body func(id string) string) (string, error) {
+		// Loaded again, so the next ID counts the ticket just written.
+		id, err := addFixTicket(tickets.LoadEpicAt(e.Path), append(blockers, held), body)
+		// A ticket that fails validation is written and has an ID.
+		if id != "" {
+			ids = append(ids, id)
+		}
+		return id, err
+	}
 	for g, group := range round.Groups {
 		var states []fixState
 		screens := map[fixState][]reviewdata.GroupScreen{}
@@ -175,14 +248,12 @@ func addFixTickets(e tickets.Epic, round reviewdata.Round, undone []reviewdata.R
 				mine = append(mine, screens[key]...)
 			}
 			slices.Sort(blockers)
-			// Loaded again, so the next ID counts the ticket just written.
-			id, err := addFixTicket(tickets.LoadEpicAt(e.Path), slices.Compact(blockers), func(id string) string {
+			id, err := add(slices.Compact(blockers), func(id string) string {
 				return fixBody(id, group, mine, notes, listed)
 			})
 			if err != nil {
-				return nil, err
+				return ids, err
 			}
-			ids = append(ids, id)
 			round.Groups[g].FixTickets = append(round.Groups[g].FixTickets, id)
 			previous = id
 			for _, key := range chunk {
@@ -196,13 +267,12 @@ func addFixTickets(e tickets.Epic, round reviewdata.Round, undone []reviewdata.R
 		if previous := last[key]; previous != "" {
 			blockers = []string{previous}
 		}
-		id, err := addFixTicket(tickets.LoadEpicAt(e.Path), blockers, func(id string) string {
+		id, err := add(blockers, func(id string) string {
 			return undoBody(id, r)
 		})
 		if err != nil {
-			return nil, err
+			return ids, err
 		}
-		ids = append(ids, id)
 		last[key] = id
 	}
 	return ids, nil
@@ -226,6 +296,71 @@ func withoutUnshown(units []mockmisses.Unit, round reviewdata.Round) []mockmisse
 	return units
 }
 
+// fixKind is the text that depends on what a fix ticket asks for.
+type fixKind struct {
+	ask, heading, seams, criterion string
+}
+
+var (
+	measuredFix = fixKind{
+		ask:       "Make the built screens match the mock, as the Person asked in the mock review.",
+		heading:   "Differences to fix",
+		seams:     "none — a look fix, proven by the Mock check.",
+		criterion: "- [ ] Every listed difference is gone\n",
+	}
+	noteFix = fixKind{
+		ask:       "Do what the Person's note from the mock review says.",
+		heading:   "Parts the mock cannot show",
+		seams:     "none — the Person's note says what to change.",
+		criterion: "- [ ] The Person's note is done\n",
+	}
+	// An undone repair is a measured fix that the Person asked for another way.
+	repairFix = fixKind{
+		ask:       "The Person undid a mock update, so the mock holds its old picture again. Make the built screen match it.",
+		heading:   measuredFix.heading,
+		seams:     measuredFix.seams,
+		criterion: measuredFix.criterion,
+	}
+)
+
+// groupKind is the kind of a group's ticket and its criteria lines. One part the
+// mock cannot show makes the note lead, and measured screens keep their line.
+func groupKind(screens []reviewdata.GroupScreen) (fixKind, string) {
+	unshown := func(s reviewdata.GroupScreen) bool { return len(s.Unshown) > 0 }
+	if !slices.ContainsFunc(screens, unshown) {
+		return measuredFix, measuredFix.criterion
+	}
+	if slices.ContainsFunc(screens, func(s reviewdata.GroupScreen) bool { return !unshown(s) }) {
+		return noteFix, measuredFix.criterion + noteFix.criterion
+	}
+	return noteFix, noteFix.criterion
+}
+
+// fixTicket is what differs between two fix ticket bodies.
+type fixTicket struct {
+	id, title string
+	kind      fixKind
+	// reason is a whole paragraph with its blank line, or "" with no group.
+	reason       string
+	diffs, notes string
+	// check is the Mock check lines, "" to leave the section out.
+	check    string
+	criteria string
+}
+
+func (t fixTicket) body() string {
+	section := ""
+	if t.check != "" {
+		section = "## Mock check\n\n" + t.check + "\n"
+	}
+	return "\n# " + t.id + " — Fix the build: " + t.title + "\n\n" +
+		"## What to build\n\n" + t.kind.ask + "\n\n" + t.reason + behaviourReport + "\n\n" +
+		t.kind.heading + ":\n\n" + t.diffs + t.notes + "\n" +
+		"## Test seams\n\n" + t.kind.seams + "\n\n" +
+		section +
+		"## Acceptance criteria\n\n" + t.criteria + "- [ ] `gx check` passes\n"
+}
+
 // undoBody is fixBody for an undone repair, which has no measured values.
 func undoBody(id string, r reviewdata.Repair) string {
 	var diffs strings.Builder
@@ -235,46 +370,29 @@ func undoBody(id string, r reviewdata.Repair) string {
 		parts = append(parts, "`"+p.Part+"`")
 	}
 	slices.Sort(parts)
-	return fmt.Sprintf("\n# %s — Fix the build: %s\n\n## What to build\n\nThe Person undid a mock update, so the mock holds its old picture again. Make the built screen match it.\n\n%s\n\nDifferences to fix:\n\n%s\n## Test seams\n\nnone — a look fix, proven by the Mock check.\n\n## Mock check\n\n- %s, %s, %s, parts: %s\n\n## Acceptance criteria\n\n- [ ] Every listed difference is gone\n- [ ] `gx check` passes\n",
-		id, oneLine(r.Title), behaviourReport, diffs.String(), r.Screen.File, r.Screen.State, r.Screen.Width, strings.Join(slices.Compact(parts), ", "))
+	return fixTicket{
+		id:       id,
+		title:    oneLine(r.Title),
+		kind:     repairFix,
+		diffs:    diffs.String(),
+		check:    fmt.Sprintf("- %s, %s, %s, parts: %s\n", r.Screen.File, r.Screen.State, r.Screen.Width, strings.Join(slices.Compact(parts), ", ")),
+		criteria: repairFix.criterion,
+	}.body()
 }
 
 // addFixTicket writes a ticket with no parent: a child would wait for the paused
 // review ticket, which waits for it.
 func addFixTicket(e tickets.Epic, blockers []string, body func(id string) string) (string, error) {
-	id, err := ticketmove.NextTicketID(e, "")
-	if err != nil {
-		return "", err
-	}
-	path := filepath.Join(e.Path, "issues", id+"-fix-mock.md")
-	ticket := schema.Ticket{
-		ID:                    schema.TicketID(id),
-		Status:                schema.StatusOpen,
-		Type:                  schema.TypeImplement,
-		ExpectedContextWindow: fixContextWindow,
+	spec := typedticket.Spec{
+		Type:          schema.TypeImplement,
+		Name:          fixName,
+		ContextWindow: func(tickets.Epic) int { return fixContextWindow },
+		Body:          func(id, _ string) string { return body(id) },
 	}
 	for _, b := range blockers {
-		ticket.BlockedBy = append(ticket.BlockedBy, schema.TicketID(b))
+		spec.BlockedBy = append(spec.BlockedBy, schema.TicketID(b))
 	}
-	address, ok := tickets.AddressOfPath(path, id)
-	if !ok {
-		return "", fmt.Errorf("no address for new ticket %s", path)
-	}
-	ticket.StampCreated(time.Now().UTC(), address.String())
-	out, err := schema.MarshalTicket(ticket, body(id))
-	if err != nil {
-		return "", fmt.Errorf("marshaling fix ticket: %w", err)
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return "", err
-	}
-	if err := fsutil.WriteFileAtomic(path, out); err != nil {
-		return "", err
-	}
-	if _, err := schema.ParseTicket(path); err != nil {
-		return "", fmt.Errorf("fix ticket %s failed validation: %w", path, err)
-	}
-	return id, nil
+	return typedticket.AddLocked(e, e.Path, io.Discard, spec)
 }
 
 // oneLine keeps a stored value from starting a heading in the ticket body.
@@ -304,7 +422,6 @@ func quotedNotes(label string, notes []string) string {
 func fixBody(id string, group reviewdata.Group, screens []reviewdata.GroupScreen, notes map[reviewdata.Screen]string, listed []mockmisses.Unit) string {
 	var diffs, check strings.Builder
 	var persons, builds []string
-	var measured, noted bool
 	for _, s := range screens {
 		at := fmt.Sprintf("%s at %spx", s.Screen.State, s.Screen.Width)
 		var parts []string
@@ -325,13 +442,8 @@ func fixBody(id string, group reviewdata.Group, screens []reviewdata.GroupScreen
 			}
 		}
 		persons = append(persons, notes[s.Screen])
-		if len(s.Unshown) > 0 {
-			noted = true
-			if len(parts) == 0 {
-				continue
-			}
-		} else {
-			measured = true
+		if len(s.Unshown) > 0 && len(parts) == 0 {
+			continue
 		}
 		slices.Sort(parts)
 		parts = slices.Compact(parts)
@@ -340,22 +452,15 @@ func fixBody(id string, group reviewdata.Group, screens []reviewdata.GroupScreen
 		}
 		fmt.Fprintf(&check, "- %s, %s, %s, parts: %s\n", s.Screen.File, s.Screen.State, s.Screen.Width, strings.Join(parts, ", "))
 	}
-	note := quotedNotes("The Person's note", persons) + quotedNotes("The build Agent's note", builds)
-	ask, heading, seams := "Make the built screens match the mock, as the Person asked in the mock review.",
-		"Differences to fix", "none — a look fix, proven by the Mock check."
-	var criteria string
-	if measured {
-		criteria = "- [ ] Every listed difference is gone\n"
-	}
-	if noted {
-		ask, heading, seams = "Do what the Person's note from the mock review says.",
-			"Parts the mock cannot show", "none — the Person's note says what to change."
-		criteria += "- [ ] The Person's note is done\n"
-	}
-	section := ""
-	if check.Len() > 0 {
-		section = "## Mock check\n\n" + check.String() + "\n"
-	}
-	return fmt.Sprintf("\n# %s — Fix the build: %s\n\n## What to build\n\n%s\n\n%s\n\n%s\n\n%s:\n\n%s%s\n## Test seams\n\n%s\n\n%s## Acceptance criteria\n\n%s- [ ] `gx check` passes\n",
-		id, oneLine(group.Title), ask, oneLine(group.Reason), behaviourReport, heading, diffs.String(), note, seams, section, criteria)
+	kind, criteria := groupKind(screens)
+	return fixTicket{
+		id:       id,
+		title:    oneLine(group.Title),
+		kind:     kind,
+		reason:   oneLine(group.Reason) + "\n\n",
+		diffs:    diffs.String(),
+		notes:    quotedNotes("The Person's note", persons) + quotedNotes("The build Agent's note", builds),
+		check:    check.String(),
+		criteria: criteria,
+	}.body()
 }

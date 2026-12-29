@@ -85,13 +85,14 @@ test("Workspaces manage", async ({ page, start }) => {
   await fx.cli("server", "workspaces", "delete", "studies")
   await expect(page.getByRole("button", nav("Workspace: Default workspace"))).toBeVisible()
 
-  // The gear menu holds AFK, Vi mode, Sort & group, Restart server, More settings, Cleanup and Tips; Sort & group is per workspace and follows the CLI.
+  // The gear menu holds AFK, Vi mode, Bionic reading, Sort & group, Restart server, More settings, Cleanup and Tips; Sort & group is per workspace and follows the CLI.
   const gear = page.getByRole("button", nav("Menu"))
   const gearItems = page.getByRole("menu").locator('[role^="menuitem"]')
   await gear.click()
   await expect(gearItems).toHaveText([
     /^AFK$/,
     /^Vi mode$/,
+    /^Bionic reading$/,
     /^Sort & group · Default workspace/,
     /^Restart server$/,
     /^More settings\.\.\.$/,

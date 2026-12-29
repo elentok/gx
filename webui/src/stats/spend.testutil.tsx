@@ -12,6 +12,7 @@ const hoursFromNow = (h: number) => new Date(Date.now() + h * 3600_000).toISOStr
 /** A 5-hour Claude window that is open now; `over` replaces any field. */
 export const spendWindow = (over: Partial<Window> = {}): Window => ({
   harness: "Claude",
+  harness_key: (over.harness ?? "Claude").toLowerCase(),
   limit_id: "x",
   start: hoursFromNow(-1),
   end: hoursFromNow(4),

@@ -41,6 +41,9 @@ file read through a shell command, leaves that file read only in part. It stays 
 line until the rest is read in full with the Read tool. Never write "no findings" or `Not read: none`
 over a part you did not see in full.
 
+A diff with `rename from` / `rename to` lines shows only the changed lines; the whole file is at the
+new path.
+
 ## Report file rules
 
 Quality and Spec subagents write their report to the report path the prompt gives, with a file write
@@ -53,7 +56,7 @@ Quality and Spec subagents write their report to the report path the prompt give
   successful write takes the place of the skill's "return the findings" step.
 - If the write is refused, do not retry under another name and do not write through the shell. Reply
   with the whole report as text, with its headings and its trailing `Not read:` line (and `Covered:`
-  line, if your brief asks for one). The consultant replies: Reply with the whole result as text.
+  line, if your brief asks for one), plus the `Findings:` line. The consultant replies: Reply with the whole result as text.
 - Last lines of a Quality or Spec report: a line `Covered: <addresses reviewed> of <R> code-changing
   tickets` (Spec only) and a last line `Not read: none` or `Not read: <diff files, or none>`: a
   comma-separated list of the diff file names of each chunk of your scope you did not read in full (a
@@ -61,3 +64,5 @@ Quality and Spec subagents write their report to the report path the prompt give
   separate `Read note:` line above it. Neither line is counted in the word cap.
 - Reply with the report path plus the `Not read:` line (and the `Covered:` line, for Spec), not the
   report.
+- A Quality or Spec reply also holds a `Findings: <n>` line. It counts every finding in the report,
+  including entries under the `Spec-mandated` heading. A report with none says "No findings."

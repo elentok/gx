@@ -3,6 +3,7 @@ package wire
 import (
 	"time"
 
+	"github.com/elentok/gx/server/wire/limitburn"
 	"github.com/elentok/gx/server/wire/spendlimit"
 )
 
@@ -31,8 +32,8 @@ type UsageSpend struct {
 // exists.
 type UsageLimitWindow struct {
 	LimitWindow `tstype:",extends"`
-	Chip        *LimitBurnChip `json:"chip,omitempty"`
-	Forecast    *LimitForecast `json:"forecast,omitempty"`
+	Chip        *limitburn.LimitBurnChip `json:"chip,omitempty"`
+	Forecast    *limitburn.LimitForecast `json:"forecast,omitempty"`
 }
 
 // UsageLimits is the 5-hour and weekly window of one provider. ReadAt (epoch

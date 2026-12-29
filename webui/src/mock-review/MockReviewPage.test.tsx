@@ -42,6 +42,7 @@ const group = (id: string, title: string): Group => ({
   recommendation: "",
   failed: false,
   each: false,
+  answered: false,
   screens: [
     {
       file: "m.html",
@@ -80,7 +81,7 @@ const review: Review = {
   fix_tickets: [],
   groups: [
     group("g1", "First group"),
-    { ...group("g2", "Second group"), answer: { choice: "keep", note: "" } },
+    { ...group("g2", "Second group"), answered: true, answer: { choice: "keep", note: "" } },
   ],
   repairs: [repair],
 }
@@ -95,7 +96,8 @@ function stubViewport(px: number) {
   })
 }
 
-const saves = (answered = 1) => vi.fn<SaveMockAnswer>().mockResolvedValue({ answered, total: 2 })
+const saves = (answered = 1, answered_groups: string[] = []) =>
+  vi.fn<SaveMockAnswer>().mockResolvedValue({ answered, total: 2, answered_groups })
 
 function open(
   px: number,
@@ -412,7 +414,8 @@ test("a failed save keeps the pick and note, does not count, and retries", async
 test("an older save's reply does not overwrite a newer pick", async () => {
   let release = () => {}
   const save = saves().mockImplementationOnce(
-    () => new Promise((done) => (release = () => done({ answered: 0, total: 1 }))),
+    () =>
+      new Promise((done) => (release = () => done({ answered: 0, total: 1, answered_groups: [] }))),
   )
   open(1280, async () => two(), save)
   await screen.findByText("why g1")
@@ -465,7 +468,10 @@ test("a finish waits for every answer to be saved", async () => {
   let release = () => {}
   const save = saves()
     .mockImplementationOnce(
-      () => new Promise((done) => (release = () => done({ answered: 5, total: 5 }))),
+      () =>
+        new Promise(
+          (done) => (release = () => done({ answered: 5, total: 5, answered_groups: [] })),
+        ),
     )
     .mockRejectedValueOnce(new Error("down"))
   open(1280, async () => ({ ...review, answered: 5 }), save)
@@ -482,7 +488,8 @@ test("a finish waits for every answer to be saved", async () => {
   expect(finish().disabled).toBe(true)
 })
 
-const marks = () => vi.fn<SaveMockMark>().mockResolvedValue({ answered: 2, total: 5 })
+const marks = () =>
+  vi.fn<SaveMockMark>().mockResolvedValue({ answered: 2, total: 5, answered_groups: [] })
 const mark = { address: "gx:bundle", repair: "r1" }
 
 test("a repair shows its proof and pictures, and Undo and Keep are saved", async () => {
@@ -550,6 +557,201 @@ test("a failed undo save keeps the pick, blocks the finish and retries", async (
   await vi.waitFor(() => expect(finish().disabled).toBe(false))
   expect(screen.queryByText("Could not save")).toBeNull()
   expect(save.mock.calls[1]).toEqual(save.mock.calls[0])
+})
+
+/** A review of one group the server holds `choice` for, told apart on screen by `reason`. */
+const held = (reason: string, choice: "fix" | "keep", note = ""): Review => {
+  const base = two()
+  const g = { ...base.groups[0], reason, answered: true, answer: { choice, note } }
+  return { ...base, answered: 1, groups: [g] }
+}
+
+const counts = async (answered: number, total: number) => {
+  await screen.findByText(`bundle · second review · ${answered} of ${total} groups answered`)
+  expect(screen.getByText(`${answered}/${total}`)).toBeTruthy()
+  expect(screen.getByText(`${total - answered} left. Answers are kept.`)).toBeTruthy()
+}
+
+test("a failed pick on a group the read counts takes it off until a retry saves", async () => {
+  const save = saves(1, ["g1"]).mockRejectedValueOnce(new Error("down"))
+  open(1280, async () => held("why g1", "keep"), save)
+  await screen.findByText("why g1")
+  await counts(1, 1)
+
+  press("Fix the build")
+  await screen.findByText("Could not save")
+  await counts(0, 1)
+
+  press("Try again")
+  await counts(1, 1)
+})
+
+test("a failed pick takes off a group that a save in this visit counted", async () => {
+  const save = saves(1, ["g1"])
+  open(1280, async () => two(), save)
+  await screen.findByText("why g1")
+  press("Keep the build")
+  await counts(1, 1)
+
+  save.mockRejectedValueOnce(new Error("down"))
+  press("Fix the build")
+  await screen.findByText("Could not save")
+  await counts(0, 1)
+})
+
+test("a group is taken off once, and only when the server counts it", async () => {
+  const g1 = { ...two().groups[0], answered: true, answer: { choice: "keep" as const, note: "" } }
+  const g3 = { ...group("g3", "Third group"), answered: true }
+  const groups = [g1, group("g2", "Second group"), g3]
+  const save = saves().mockRejectedValue(new Error("down"))
+  open(1280, async () => ({ ...review, answered: 2, total: 3, groups, repairs: [] }), save)
+  await screen.findByText("why g1")
+
+  fireEvent.click(eachSwitch())
+  press("Fix the build")
+  press(/Second group/)
+  press("Fix the build")
+
+  await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(3))
+  await screen.findByText("Could not save")
+  await counts(1, 3)
+})
+
+/** A review the Person has open while another tab saves: `reread` is what the next read finds. */
+function live(first: Review) {
+  const listeners: Parameters<Connection["onEvent"]>[0][] = []
+  vi.spyOn(connection, "onEvent").mockImplementation((listener) => {
+    listeners.push(listener)
+    return () => true
+  })
+  const fetchReview = vi.fn<FetchMockReview>().mockResolvedValue(first)
+  const changed = () => {
+    for (const listener of listeners) listener("gx:bundle/09", "ticket-changed", {})
+  }
+  const reread = async (next: Review & { groups: Group[] }, shows: string) => {
+    fetchReview.mockResolvedValue(next)
+    changed()
+    await screen.findByText(shows, {}, { timeout: 2000 })
+  }
+  return { fetchReview, changed, reread }
+}
+const noteText = () => (noteBox() as HTMLTextAreaElement).value
+
+test("a saved pick and note give way to what another tab saved, on the same screen", async () => {
+  const { fetchReview, reread } = live(two())
+  open(1280, fetchReview, saves(1, ["g1"]))
+  await screen.findByText("why g1")
+  press("Desktop")
+  press("Keep the build")
+  fireEvent.change(noteBox()!, { target: { value: "mine" } })
+  await screen.findByText("0 left. Answers are kept.")
+
+  await reread(held("read 2", "fix", "theirs"), "read 2")
+
+  expect(row(/First group/).textContent).toContain("Fix the build")
+  expect(view("Fix the build")).toBe("true")
+  expect(noteText()).toBe("theirs")
+  expect(view("Desktop")).toBe("true")
+})
+
+test("a typed note is kept when another tab cleared the answer", async () => {
+  const { fetchReview, reread } = live(two())
+  open(1280, fetchReview, saves(1, ["g1"]))
+  await screen.findByText("why g1")
+  press("Keep the build")
+  fireEvent.change(noteBox()!, { target: { value: "mine" } })
+  await screen.findByText("0 left. Answers are kept.")
+
+  await reread({ ...two(), groups: [{ ...two().groups[0], reason: "read 2" }] }, "read 2")
+
+  expect(row(/First group/).textContent).toContain("Not answered")
+  press("Fix the build")
+  expect(noteText()).toBe("mine")
+})
+
+test("a read that started before the save finished does not undo the pick", async () => {
+  const { fetchReview, changed, reread } = live(two())
+  let saved = () => {}
+  const save = saves(1, ["g1"]).mockImplementationOnce(
+    () =>
+      new Promise(
+        (done) => (saved = () => done({ answered: 1, total: 1, answered_groups: ["g1"] })),
+      ),
+  )
+  open(1280, fetchReview, save)
+  await screen.findByText("why g1")
+  press("Keep the build")
+
+  let arrive = () => {}
+  fetchReview.mockImplementationOnce(
+    () => new Promise((done) => (arrive = () => done(held("stale", "fix")))),
+  )
+  changed()
+  await vi.waitFor(() => expect(fetchReview).toHaveBeenCalledTimes(2), { timeout: 2000 })
+  saved()
+  await screen.findByText("0 left. Answers are kept.")
+  arrive()
+  await screen.findByText("stale")
+  expect(view("Keep the build")).toBe("true")
+
+  await reread(held("read 3", "fix"), "read 3")
+  expect(view("Fix the build")).toBe("true")
+})
+
+test("a save in flight or failed keeps the pick through a new read", async () => {
+  const { fetchReview, reread } = live(two())
+  let fail = () => {}
+  const save = saves(1, ["g1"]).mockImplementationOnce(
+    () => new Promise((_, down) => (fail = () => down(new Error("down")))),
+  )
+  open(1280, fetchReview, save)
+  await screen.findByText("why g1")
+  press("Keep the build")
+
+  await reread(held("read 2", "fix"), "read 2")
+  expect(view("Keep the build")).toBe("true")
+  fail()
+  await screen.findByText("Could not save")
+  await reread(held("read 3", "fix"), "read 3")
+  expect(view("Keep the build")).toBe("true")
+
+  press("Try again")
+  await vi.waitFor(() => expect(screen.queryByText("Could not save")).toBeNull())
+  await reread(held("read 4", "fix"), "read 4")
+  expect(view("Fix the build")).toBe("true")
+})
+
+test("an Undo gives way to another tab's Keep once it is saved, not while it failed", async () => {
+  const { fetchReview, reread } = live(onlyUpdates)
+  const save = marks()
+  open(1280, fetchReview, saves(), undefined, save)
+  fireEvent.click(await screen.findByRole("button", { name: "Undo update" }))
+  await vi.waitFor(() => expect(save).toHaveBeenCalled())
+
+  const kept = (title: string): Review => ({ ...onlyUpdates, repairs: [{ ...repair, title }] })
+  await reread(kept("read 2"), "read 2")
+  expect(screen.getByRole("button", { name: "Undo update" })).toBeTruthy()
+  expect(row(/Mock updates/).textContent).toContain("To check")
+
+  save.mockRejectedValueOnce(new Error("down"))
+  press("Undo update")
+  await screen.findByText("Could not save")
+  await reread(kept("read 3"), "read 3")
+  expect(screen.getByRole("button", { name: "Keep update" })).toBeTruthy()
+})
+
+test("a finished review shows the server's answer and count over a failed save", async () => {
+  const { fetchReview, reread } = live(two())
+  open(1280, fetchReview, saves().mockRejectedValue(new Error("down")))
+  await screen.findByText("why g1")
+  press("Keep the build")
+  await screen.findByText("Could not save")
+
+  await reread({ ...held("why g1", "fix"), state: "finished" }, "Review finished")
+
+  expect(screen.getByText("Fix the build")).toBeTruthy()
+  expect(screen.queryByText("Keep the build")).toBeNull()
+  expect(screen.getByText("bundle · second review · 1 of 1 groups answered")).toBeTruthy()
 })
 
 test("a finished review shows its summary and the kept updates, with nothing to press", async () => {

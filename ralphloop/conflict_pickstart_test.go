@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/ralphloop/internal/fakes"
 	"github.com/elentok/gx/ralphloop/internal/fixture"
 	"github.com/elentok/gx/ralphloop/merge"
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -73,6 +74,62 @@ func TestCherryPick_StalePickWithoutSiblingChildIsAborted(t *testing.T) {
 
 	if *aborts != 1 {
 		t.Errorf("AbortCherryPick called %d times, want 1", *aborts)
+	}
+}
+
+// dirtyPick merges ticket 03 with dirty uncommitted in the feature worktree and
+// reports how many picks git was asked for.
+func dirtyPick(t *testing.T, dirty git.Change) (p iterationParams, picks int, err error) {
+	t.Helper()
+	d, p, _ := siblingPickFixture(t, false)
+	d.CherryPickInProgress = func(string) (bool, error) { return false, nil }
+	d.UncommittedChanges = func(string) ([]git.Change, error) { return []git.Change{dirty}, nil }
+	d.CherryPickRange = func(_, _, _ string) error { picks++; return nil }
+	fakes.OnRunnerStart(d, func(o agentrunner.StartOptions) error {
+		t.Errorf("started agent %s, want none", o.Label)
+		return nil
+	})
+	_, _, err = cherryPickWithConflictResolution(d, p, "base", "branch", "", "")
+	return p, picks, err
+}
+
+func TestCherryPick_DirtyFeatureWorktreeDefers(t *testing.T) {
+	t.Parallel()
+	p, picks, err := dirtyPick(t, git.Change{Kind: git.ChangeModified, Path: "notes.md"})
+
+	if !errors.Is(err, errMergeDeferred) || !strings.Contains(err.Error(), "notes.md") {
+		t.Errorf("err = %v, want a deferral naming notes.md", err)
+	}
+	if picks != 0 {
+		t.Errorf("CherryPickRange called %d times, want 0", picks)
+	}
+	if evs := runEventsOf(t, p.ScratchDir, p.FeatureBranch, string(events.ConflictHit)); len(evs) != 0 {
+		t.Errorf("conflict-hit events = %v, want none", evs)
+	}
+}
+
+func TestCherryPick_UntrackedOnlyDoesNotDefer(t *testing.T) {
+	t.Parallel()
+	_, picks, err := dirtyPick(t, git.Change{Kind: git.ChangeUntracked, Path: "scratch.log"})
+
+	if err != nil || picks != 1 {
+		t.Errorf("err = %v, picks = %d; want one pick and no deferral", err, picks)
+	}
+}
+
+// The holder comes from the passed snapshot: there is no store to read.
+func TestAbortStalePick_FindsHolderInTheSnapshot(t *testing.T) {
+	t.Parallel()
+	d, _, _ := fakes.FakeDeps()
+	d.MergeLockStateDir = t.TempDir()
+	parent := "01"
+
+	err := abortStalePick(d, conflictParams(t, t.TempDir()), []tickets.Ticket{
+		{Type: string(schema.TypeConflictResolution), Status: string(schema.StatusClaimed), Parent: &parent},
+	})
+
+	if de, ok := errors.AsType[*mergeDeferredError](err); !ok || de.holder != parent {
+		t.Errorf("abortStalePick = %v, want a deferral held by ticket %s", err, parent)
 	}
 }
 

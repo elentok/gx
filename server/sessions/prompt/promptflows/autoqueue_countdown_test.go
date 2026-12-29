@@ -33,6 +33,9 @@ func startHeldMap(t *testing.T, c mapCase) (*rigs.GrillingFixture, string) {
 	return rigs.StartHeldAdvancing(t, store), store
 }
 
+// loadWait bounds a wait that a loaded machine stretches.
+const loadWait = 15 * time.Second
+
 // releaseAutoQueue ends the session's running auto-queue countdown now.
 func releaseAutoQueue(t *testing.T, f *rigs.GrillingFixture) {
 	t.Helper()
@@ -66,7 +69,7 @@ func queueText(f *rigs.GrillingFixture) string {
 
 func waitForBanner(t *testing.T, f *rigs.GrillingFixture, want string) {
 	t.Helper()
-	if !servertest.Poll(5*time.Second, func() bool {
+	if !servertest.Poll(loadWait, func() bool {
 		for _, b := range f.H.Banners.Sent() {
 			if strings.Contains(b.Body+b.Title, want) {
 				return true
@@ -78,7 +81,7 @@ func waitForBanner(t *testing.T, f *rigs.GrillingFixture, want string) {
 	}
 }
 
-// Large: only a live server shows the switch, the countdown timer and the queued slices working together.
+// Large: switching on could queue the epic at once, late or never; needs the live server's queue and its real countdown timer.
 func TestAutoQueue_SwitchOnOverAReadyMapCountsDownThenQueues(t *testing.T) {
 	t.Parallel()
 	f, _ := startReadyMap(t, mapCase{step: "branch", implStatus: "open", base: "other"})
@@ -100,7 +103,7 @@ func TestAutoQueue_SwitchOnOverAReadyMapCountsDownThenQueues(t *testing.T) {
 	}
 }
 
-// Large: only a live server shows a not-ready or held map starting no countdown after the switch flips.
+// Large: switching on over a not-ready or held map could start a countdown and queue it; needs the live server, its ticket index and a real clock.
 func TestAutoQueue_SwitchOnOverANotReadyOrHeldMapStartsNothing(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -158,7 +161,8 @@ func TestAutoQueue_ConditionsFailingDuringTheCountdownQueueNothingAndSendABanner
 			f, store := startHeldMap(t, mapCase{step: "branch", implStatus: "open"})
 			setAutoQueue(t, f, true)
 			c.change(t, f, store)
-			// The index follows the filesystem asynchronously: release only once the server sees the change.
+			f.H.Server.Rescan() // the file watcher is not what this test checks
+			// Release only once the server sees the change.
 			if !servertest.Poll(5*time.Second, func() bool {
 				reason, err := f.H.Server.Prompt().AutoQueueNotReady("proj", "map")
 				return err == nil && reason != ""
@@ -239,6 +243,7 @@ func TestAutoQueue_CancelLeavesAutoAdvanceAndAutoAdvanceCancelLeavesAutoQueue(t 
 	waitForSession(f.Ctx, t, f.H, f.Evs, f.ID, func(s wire.SessionInfo) bool { return s.AutoAdvanceAt != nil })
 	setAutoQueue(t, f, true)
 	writeMapCase(t, store, mapCase{name: "map", step: "branch", implStatus: "open"})
+	f.H.Server.Rescan() // the file watcher is not what this test checks
 	prompt := f.H.Server.Prompt()
 	if !servertest.Poll(5*time.Second, func() bool { reason, err := prompt.AutoQueueNotReady("proj", "map"); return err == nil && reason == "" }) {
 		t.Fatal("the map never became ready")
@@ -345,6 +350,7 @@ func TestAutoQueue_ANotReadySliceDuringTheCountdownQueuesNoneAndNamesItInTheBann
 	if err := os.WriteFile(filepath.Join(store, "proj", "two-part-2", "ticket.md"), []byte(md), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	f.H.Server.Rescan() // the file watcher is not what this test checks
 	if !servertest.Poll(5*time.Second, func() bool {
 		reason, err := f.H.Server.Prompt().AutoQueueNotReady("proj", "map")
 		return err == nil && reason != ""
@@ -387,6 +393,7 @@ func TestAutoQueue_ADraftPlannedSliceQueuesNoneAndNamesItInTheBanner(t *testing.
 	if err := os.WriteFile(filepath.Join(store, "proj", "map-impl-2", "ticket.md"), []byte(md), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	f.H.Server.Rescan() // the file watcher is not what this test checks
 	if !servertest.Poll(5*time.Second, func() bool {
 		reason, err := f.H.Server.Prompt().AutoQueueNotReady("proj", "map")
 		return err == nil && reason != ""
@@ -412,6 +419,7 @@ func TestAutoQueue_ACycleBannerNamesEverySliceInListOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	f.H.Server.Rescan() // the file watcher is not what this test checks
 	if !servertest.Poll(5*time.Second, func() bool {
 		reason, err := f.H.Server.Prompt().AutoQueueNotReady("proj", "map")
 		return err == nil && reason != ""

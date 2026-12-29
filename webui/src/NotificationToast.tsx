@@ -1,6 +1,6 @@
 import { useEffect } from "react"
 import { notificationToastEvent, useConnectionContext } from "./connection"
-import { currentRoutePathname, pathnameOf, routeOpener } from "./pwa/notificationTap"
+import { currentRoutePathname, routeTarget } from "./pwa/notificationTap"
 import { showToast } from "./ui/toaster"
 
 const EVENT_TYPE = "notification-toast"
@@ -15,13 +15,13 @@ export function NotificationToast() {
       const { title, body, path } = notificationToastEvent(data)
       if (!title) return
       // The open page already shows its own state.
-      const open = routeOpener(path)
-      if (open && pathnameOf(path as string) === currentRoutePathname()) return
+      const target = routeTarget(path)
+      if (target && target.pathname === currentRoutePathname()) return
       showToast({
         type: "info",
         title,
         description: body,
-        actions: open && [{ label: "Open", onClick: open }],
+        actions: target && [{ label: "Open", onClick: target.open }],
       })
     })
     return () => {

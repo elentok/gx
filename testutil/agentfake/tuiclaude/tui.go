@@ -91,8 +91,11 @@ type tui struct {
 	// invisibleShown is set while notice is the "Removed N invisible character" line.
 	invisibleShown bool
 	// bgAgent is set by ActionBackgroundAgent while the agent runs; the exit
-	// warning shows until exitWarnUntil.
+	// warning shows from exitWarnFrom, warnAfter past the key, until
+	// exitWarnUntil.
 	bgAgent       bool
+	warnAfter     time.Duration
+	exitWarnFrom  time.Time
 	exitWarnUntil time.Time
 	// redraws posts a delayed redraw back to the input loop, which stays the
 	// only writer to the PTY.

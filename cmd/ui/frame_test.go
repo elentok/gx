@@ -1,6 +1,9 @@
 package ui
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 const tsconfigJSON = `{"compilerOptions":{"jsx":"preserve","module":"esnext","moduleResolution":"bundler","noEmit":true},"include":["src"]}`
 
@@ -62,6 +65,30 @@ func TestPageReadsRouteTags(t *testing.T) {
 			checkPage(t, dir, "/about", "route /about\npage About  src/About.tsx\nparts: none\nframe: none\n")
 		})
 	}
+}
+
+// A memory router counts only when no other router gave a route.
+func TestPageReadsMemoryRouterOnlyWithoutARealOne(t *testing.T) {
+	const memory = `export const test = createMemoryRouter([{ path: "/extra", element: <Home /> }])
+`
+	const page = "route /extra\npage Home  src/Home.tsx\nparts: none\nframe: none\n"
+
+	t.Run("only router", func(t *testing.T) {
+		dir := newProjectWith(t, pageFiles(`import { createMemoryRouter } from "react-router"
+import { Home } from "./Home"
+`+memory, "Home"))
+		checkPage(t, dir, "/extra", page)
+	})
+	t.Run("beside a hash router", func(t *testing.T) {
+		dir := newProjectWith(t, pageFiles(`import { createHashRouter, createMemoryRouter } from "react-router"
+import { Home } from "./Home"
+export const router = createHashRouter([{ path: "/", element: <Home /> }])
+`+memory, "Home"))
+		out, err := runPage(t, dir, "/extra")
+		if err == nil || !strings.Contains(err.Error(), `unknown route "/extra"`) {
+			t.Fatalf("want /extra to be unknown, got error %v, output:\n%s", err, out)
+		}
+	})
 }
 
 func TestPageFollowsReferencesAndPathAliases(t *testing.T) {

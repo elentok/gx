@@ -22,8 +22,11 @@ This is the one definition of a part's body format. gx-to-tickets and the collec
   `gx tickets mock add <addr> --terminal ...` template). A story that points at a shared block still ends with its own command. Parts
   written by hand carry it too.
 - The part also tells the agent: run every fixture CLI check with `gxfixture gx <scenario|pid> ...`,
-  never the `gx` on PATH; record same-verdict stories with `--units 1-10,13` in one call; never cite a test you did not run
-  in this session (a story with only that evidence is `unchecked`).
+  never the `gx` on PATH; record same-verdict stories with `--units 1-10,13` in one call; Mock states
+  units stay single: they never go in `--units`, and each is recorded with `gx tickets mock add`
+  (`gx tickets verified add` refuses a Mock states unit); never cite a test you did not run
+  in this session (a story with only that evidence is `unchecked`, and that holds only when the
+  story cannot be driven in the part; a drivable story is run, not left `unchecked`).
 - A next-round part also adds, per story, the finding and the fix ticket it rechecks, and the same
   record command.
 

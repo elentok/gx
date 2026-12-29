@@ -782,7 +782,7 @@ func TestTUIClaude_CtrlCTwiceAfterABackgroundAgentQuits(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.waitStatus(StatusIdle, "")
-	f.waitScreen("Press Ctrl-C again to exit")
+	f.waitScreen("ctrl+c again to exit")
 	if _, err := io.WriteString(f.stdin, "\x03"); err != nil {
 		t.Fatal(err)
 	}
@@ -910,6 +910,10 @@ func TestTUIClaude_TrustDialogBeforePidFile(t *testing.T) {
 	})
 	if f.pidFile() != nil {
 		t.Fatal("pid file written before the trust dialog was answered")
+	}
+	f.waitScreen("❯ No, exit")
+	if screen := f.screen.String(); !strings.Contains(screen, "Trust this folder?") {
+		t.Fatalf("screen is not the 2.1.358 dialog: %q", screen)
 	}
 	f.typeLine("\x1b[B")
 	f.waitStatus(StatusIdle, "")

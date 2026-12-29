@@ -177,7 +177,8 @@ test("88. Phone, Agents page", async ({ page, start }) => {
   // Create opens as a sheet at the bottom of the screen.
   await page.getByRole("menuitem", { name: "New chat", exact: true }).click()
   await expect(newForm(page)).toBeVisible()
-  await expect(page.getByTestId("grab-handle")).toBeVisible()
+  // This sheet has a title band in place of the grab handle.
+  await expect(page.getByTestId("grab-handle")).toHaveCount(0)
   await expect
     .poll(async () => {
       const box = (await newForm(page).boundingBox())!

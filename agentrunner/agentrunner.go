@@ -301,6 +301,9 @@ var (
 	// ErrMissingCapability: the agent lacks a protocol capability the runner
 	// relies on. Retrying cannot help; the agent needs upgrading.
 	ErrMissingCapability = errors.New("agentrunner: agent missing capability")
+	// ErrFolderAccess: the launch is held at Codex's Folder access dialog. It
+	// comes wrapped with ErrMissingCapability, but `gx claude doctor` is no help.
+	ErrFolderAccess = errors.New("codex is held at the Folder access dialog (Open restricted)")
 	// ErrSessionDied: Status or Wait found the session gone without a Stop
 	// (the agent exited, or its host crashed). Build it with SessionDied so
 	// the message carries why; callers pause the ticket for repair with that message.

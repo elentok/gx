@@ -22,8 +22,9 @@ var (
 
 func TestMain(m *testing.M) {
 	os.Exit(fixturetest.Run(m, func() (func(), error) {
-		if !fixturetest.RunMatches("TestMarketing", "TestMarketingSidebarWords", "TestMarketingWaitingAndJudging", "TestMarketingRunningTickets", "TestMarketingDesigns", "TestMarketingSeededStamps", "TestMarketingAuditLogSlices", "TestMarketingAuditLogSidebar", "TestMarketingWeeklyGatewaySpend") {
-			return nil, nil
+		tests, err := fixturetest.TestNames("TestMarketing")
+		if err != nil || !fixturetest.RunMatches(tests...) {
+			return nil, err
 		}
 		var stop func()
 		sharedMarketing.running, startErr = fixturetest.LaunchProc(func(cleanup func()) {

@@ -957,9 +957,17 @@ test("v starts a range, j and k and Shift+j extend it, Esc and v end it, and the
   expect(cursor()).toBe("0:new:2")
 })
 
+// The body sets what `o` runs in an effect, which can lag the rows. Its scroll to the cursor row
+// runs in the same commit's effects, so it shows that `o` is ready.
+const gapPage = async (gap: string) => {
+  scrolls.length = 0
+  await cursorPage(async () => gap)
+  await waitFor(() => expect(scrolls).not.toHaveLength(0))
+}
+
 test("after o expands a gap, j and k stop on the gap's lines", async () => {
   const gap = ["@@ -1,1 +1,1 @@", " a", "@@ -5,1 +5,1 @@", " e", ""].join("\n")
-  await cursorPage(async () => gap)
+  await gapPage(gap)
   press("o")
   press("j")
   expect(cursor()).toBe("0:new:2")
@@ -974,7 +982,7 @@ test("after o expands a gap, j and k stop on the gap's lines", async () => {
 
 test("a gap of more than one chunk opens a chunk at a time, and the rows match", async () => {
   const gap = ["@@ -1,1 +1,1 @@", " a", "@@ -251,1 +251,1 @@", " z", ""].join("\n")
-  await cursorPage(async () => gap)
+  await gapPage(gap)
   press("o")
   press("j")
   expect(cursor()).toBe("0:new:151")
@@ -1141,7 +1149,7 @@ test("the cursor survives a worktree refetch and moves to the nearest row of its
   await waitFor(() => expect(cursor()).toBe("0:new:2"))
 })
 
-test("a worktree refetch scrolls the cursor row into view once, after the new patch has drawn", async () => {
+test("a worktree refetch scrolls the cursor row into view, after the new patch has drawn, and then stops scrolling", async () => {
   const two = ["@@ -1,1 +1,4 @@", " ctx", "+n2", "+n3", "+n4", ""].join("\n")
   const one = ["@@ -1,1 +1,2 @@", " ctx", "+n2", ""].join("\n")
   let n = 1
@@ -1170,8 +1178,25 @@ test("a worktree refetch scrolls the cursor row into view once, after the new pa
   // and nothing scrolls again once the cursor has settled.
   await waitFor(() => expect(scrolls.length).toBeGreaterThanOrEqual(2))
   const settled = scrolls.length
-  await new Promise((r) => setTimeout(r, 100))
-  expect(scrolls).toHaveLength(settled)
+  // Only now: waitFor polls on real timers.
+  vi.useFakeTimers()
+  try {
+    await vi.advanceTimersByTimeAsync(100)
+    expect(scrolls).toHaveLength(settled)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test("the pane pads its scroll by the path line's height, and drops it with the card", async () => {
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(42)
+  render(OPEN, async () => TREE())
+  const padding = () => getComputedStyle(screen.getByTestId("diff-pane")).scrollPaddingTop
+  await waitFor(() => expect(padding()).toBe("42px"))
+  press("/")
+  fireEvent.change(await screen.findByTestId("file-filter"), { target: { value: "zzzz" } })
+  expect(screen.queryByTestId("file-path")).toBeNull()
+  expect(padding()).toBe("")
 })
 
 // Comment box. The faked library draws the one annotation the page asks for, so the box is the view.

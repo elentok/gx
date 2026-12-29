@@ -1,7 +1,7 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import type { Window } from "../generated/server"
-import type { SpendSession, Sessions } from "../generated/statsspend"
+import type { SpendSession, Sessions, Split } from "../generated/statsspend"
 import { Button } from "../ui/button/Button"
 import { chartColorVar } from "../ui/day-chart/DayChart"
 import { Modal } from "../ui/modal/Modal"
@@ -9,7 +9,7 @@ import { TextBox } from "../ui/text-box/TextBox"
 import { exactMoney } from "../ui/stat-card/format"
 import { useDevice } from "../useWide"
 import type { BarRef, FetchSessions } from "./spend"
-import { type BarSlot, groupColor, groupLabel, type SplitBy, spikeTimes } from "./spendBars"
+import { type BarSlot, groupColor, groupLabel, spikeTimes } from "./spendBars"
 import { slotRange } from "./SpendTooltip"
 
 const UNKNOWN = "Unknown sessions"
@@ -28,7 +28,7 @@ export type OpenBar = {
 export function openBarOf(
   w: Window,
   slot: BarSlot,
-  page: Pick<BarRef, "group" | "stepKey" | "steps" | "range"> & { stepName: string; by: SplitBy },
+  page: Pick<BarRef, "group" | "stepKey" | "steps" | "range"> & { stepName: string; by: Split },
 ): OpenBar {
   const { group, stepKey, stepName, by, steps, range } = page
   return {
@@ -202,10 +202,13 @@ function Row({ row, harness, phone }: { row: SpendSession; harness: string; phon
  */
 export function SpendSessionsDialog({
   bar,
+  opener,
   fetchSessions,
   onClose,
 }: {
   bar: OpenBar
+  /** The bar that opened the dialog; focus goes back to it on close. */
+  opener: SVGElement
   fetchSessions: FetchSessions
   onClose: () => void
 }) {
@@ -214,7 +217,6 @@ export function SpendSessionsDialog({
   // Local state: the dialog remounts on every open, so each open starts fresh.
   const [sort, setSort] = useState<Sort>("dollars")
   const [search, setSearch] = useState("")
-  const opener = useRef(document.activeElement as HTMLElement | null)
 
   // Once per open: the bar is fixed for this mount, so the read never repeats.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a snapshot, by design
@@ -229,11 +231,8 @@ export function SpendSessionsDialog({
     }
   }, [])
 
-  // Modal moves focus in but does not save the opener; focus goes back to the bar on close.
-  useEffect(() => {
-    const back = opener.current
-    return () => back?.focus()
-  }, [])
+  // Modal moves focus in but does not save the opener, and a click may not focus an SVG rect.
+  useEffect(() => () => opener.focus(), [opener])
 
   const sessions = typeof read === "object" && read ? read : null
   const needle = search.trim().toLowerCase()

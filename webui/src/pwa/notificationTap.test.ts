@@ -16,6 +16,8 @@ function fakeWorkerContainer() {
   }
 }
 
+const fakeRouter = () => ({ navigate: vi.fn(), state: { location: { pathname: "/" } } })
+
 describe("notificationTap", () => {
   let worker: ReturnType<typeof fakeWorkerContainer>
   beforeEach(() => {
@@ -29,7 +31,7 @@ describe("notificationTap", () => {
   })
 
   it("navigates the registered router and answers on the port", () => {
-    const router = { navigate: vi.fn() }
+    const router = fakeRouter()
     setTapRouter(router)
     const port = worker.tap("/s/1")
     expect(router.navigate).toHaveBeenCalledWith("/s/1")
@@ -44,7 +46,7 @@ describe("notificationTap", () => {
   })
 
   it("stops using a router once it is unregistered", () => {
-    const router = { navigate: vi.fn() }
+    const router = fakeRouter()
     setTapRouter(router)()
     worker.tap("/s/2")
     expect(router.navigate).not.toHaveBeenCalled()
@@ -54,7 +56,7 @@ describe("notificationTap", () => {
   it.each(["//evil.example", "https://evil.example", "/\\evil", "s/1", "", 42, undefined])(
     "ignores the unsafe path %j",
     (path) => {
-      const router = { navigate: vi.fn() }
+      const router = fakeRouter()
       setTapRouter(router)
       const port = worker.tap(path)
       expect(router.navigate).not.toHaveBeenCalled()
@@ -64,7 +66,7 @@ describe("notificationTap", () => {
   )
 
   it("ignores an unrelated message", () => {
-    const router = { navigate: vi.fn() }
+    const router = fakeRouter()
     setTapRouter(router)
     const port = worker.tap("/s/1", "other")
     expect(router.navigate).not.toHaveBeenCalled()

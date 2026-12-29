@@ -6,7 +6,8 @@ import (
 	"github.com/elentok/gx/transcript"
 )
 
-// Large: the scenario starts a server and seeds two sessions.
+// Large: a seeded chat could lose its day boundary or its interrupt and compaction rows once the server parses it;
+// only a started server shows the rows the verify tickets read.
 func TestChatTimes_ScenarioHoldsTheRowsTheVerifyTicketsRead(t *testing.T) {
 	t.Parallel()
 	r := start(t, "agents-chat-times")

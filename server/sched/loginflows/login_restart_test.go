@@ -71,7 +71,8 @@ func (r cutOffWait) Wait(s agentrunner.Session, states []agentrunner.State, time
 	return st, err
 }
 
-// Large: a restarted server holding, not merging, a turn ended on the error needs a real restart.
+// Large: a turn that ended on the error while gx was down could be merged or paused; only a real restart takes
+// the reattach path that reads it.
 func TestClaudeLoginRestartAfterAQueueTurnEndedOnTheLoginError(t *testing.T) {
 	t.Parallel()
 	var cfg *server.Config
@@ -113,7 +114,8 @@ func TestClaudeLoginRestartAfterAQueueTurnEndedOnTheLoginError(t *testing.T) {
 	g.completes(t, queueLabel)
 }
 
-// Large: a restart while logged out keeping the hold, its spent try and its released slot, needs a real restart.
+// Large: a restart could lose the hold, its spent try or its released slot, or send while logged out; only a
+// real restart rebuilds the hold from the saved run.
 func TestClaudeLoginRestartWhileLoggedOutKeepsTheHold(t *testing.T) {
 	t.Parallel()
 	for _, runner := range resumingRunners {

@@ -40,9 +40,10 @@ func completeFolder(home string, deny *files.Checker, typed string) ops.FolderCo
 	}
 	dir = filepath.Clean(dir)
 
-	homes := []string{filepath.Clean(home), files.Resolve(home)}
+	rawHome := filepath.Clean(home)
+	realHome := files.Resolve(home)
 	inHome := func(path string) bool {
-		return insideAny(path, homes) && insideAny(files.Resolve(path), homes[1:])
+		return insideAny(path, []string{rawHome, realHome}) && insideAny(files.Resolve(path), []string{realHome})
 	}
 	if !inHome(dir) || deny.DeniedDir(dir) {
 		return res
@@ -51,23 +52,27 @@ func completeFolder(home string, deny *files.Checker, typed string) ops.FolderCo
 	if err != nil {
 		return res
 	}
-	for _, e := range list {
+	listable := func(e os.DirEntry) bool {
 		name := e.Name()
 		if !strings.HasPrefix(name, prefix) || (strings.HasPrefix(name, ".") && !strings.HasPrefix(prefix, ".")) {
-			continue
+			return false
 		}
 		full := filepath.Join(dir, name)
 		if e.Type()&os.ModeSymlink != 0 {
 			if info, err := os.Stat(full); err != nil || !info.IsDir() || !inHome(full) {
-				continue
+				return false
 			}
 		} else if !e.IsDir() {
+			return false
+		}
+		return !deny.DeniedDir(full)
+	}
+	for _, e := range list {
+		if !listable(e) {
 			continue
 		}
-		if deny.DeniedDir(full) {
-			continue
-		}
-		res.Entries = append(res.Entries, ops.FolderEntry{Name: name, Path: full})
+		name := e.Name()
+		res.Entries = append(res.Entries, ops.FolderEntry{Name: name, Path: filepath.Join(dir, name)})
 		if len(res.Entries) == maxFolderEntries {
 			break
 		}

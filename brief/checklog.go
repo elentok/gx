@@ -4,13 +4,14 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/elentok/gx/brief/checkcount"
 )
 
 var (
 	checkSectionRE = regexp.MustCompile(`(?m)^== \S+ ==$`)
 	testFailRE     = regexp.MustCompile(`(?m)^FAIL (go-test|vitest|playwright): `)
 	reportEndRE    = regexp.MustCompile(`^(\$ |PASS |NO VERDICT |LIST )`)
-	slowLineRE     = regexp.MustCompile(`^\s*slow test (.+? took .+)$`)
 	// wholeFailureRE matches the heading of a package or build failure, which a
 	// trailing (xN) or file:line may follow.
 	wholeFailureRE = regexp.MustCompile(`^(package|build) failed( |$)`)
@@ -18,6 +19,9 @@ var (
 	headingRE      = regexp.MustCompile(`^(.*?)(?: \(x(\d+)\))?(?: (\S+\.\w+:\d+))?$`)
 	briefLogLineRE = regexp.MustCompile(`^/\S*-(go-test|vitest|playwright)\.log$`) // path line after each brief call
 	failedWordRE   = regexp.MustCompile(`(?mi)^FAIL\b|\b[1-9]\d* failed\b`)
+	// unhandledHeadRE matches report's heading of a run that failed outside any
+	// test; its message lines follow with no location or test name.
+	unhandledHeadRE = regexp.MustCompile(`^FAIL vitest: tests passed, (.*unhandled errors?) in \S+$`)
 )
 
 // IsCheckLog reports whether data is a `gx check` test.log: the run of several
@@ -42,7 +46,7 @@ func ParseCheckLog(data []byte) []Unit {
 // name of the failure it belongs to (empty outside any).
 func ScanCheckLog(data []byte, visit func(test, line string)) []Unit {
 	var units []Unit
-	inFail := false
+	inFail, unhandled := false, false
 	location, tool := "", ""
 	sectionStart := 0
 	for line := range strings.Lines(string(data)) {
@@ -56,7 +60,7 @@ func ScanCheckLog(data []byte, visit func(test, line string)) []Unit {
 			visit("", line)
 			continue
 		}
-		if m := slowLineRE.FindStringSubmatch(line); m != nil {
+		if m := checkcount.SlowLineRE.FindStringSubmatch(line); m != nil {
 			units = append(units, Unit{Location: "slow limit", Name: m[1], Kind: KindTest})
 			visit(units[len(units)-1].String(), line)
 			continue
@@ -69,10 +73,15 @@ func ScanCheckLog(data []byte, visit func(test, line string)) []Unit {
 		case strings.HasPrefix(line, "FAIL ") && strings.Contains(line, ":"):
 			inFail, location = true, ""
 			tool, _, _ = strings.Cut(strings.TrimPrefix(line, "FAIL "), ":")
+			m := unhandledHeadRE.FindStringSubmatch(line)
+			if unhandled = m != nil; unhandled {
+				units = append(units, Unit{Name: unhandledTestName, Text: m[1], Kind: KindTest, Tool: tool})
+				owner = units[len(units)-1].String()
+			}
 		case !inFail:
-		case line[0] != ' ':
+		case !unhandled && line[0] != ' ':
 			location = line
-		case strings.HasPrefix(line, "  ") && line[2] != ' ' && location != "":
+		case !unhandled && strings.HasPrefix(line, "  ") && line[2] != ' ' && location != "":
 			u := Unit{Location: location, Name: strings.TrimSpace(line), Kind: KindTest, Tool: tool}
 			if m := wholeFailureRE.FindStringSubmatch(u.Name); m != nil {
 				u.Name, u.Kind = location, map[string]UnitKind{"package": KindPackageFailed, "build": KindBuildFailed}[m[1]]
@@ -84,8 +93,11 @@ func ScanCheckLog(data []byte, visit func(test, line string)) []Unit {
 			owner = u.String()
 		case len(units) > 0:
 			u := &units[len(units)-1]
-			if names, ok := strings.CutPrefix(strings.TrimSpace(line), unfinishedPrefix); ok && u.Kind == KindPackageFailed {
+			note := strings.TrimSpace(line)
+			if names, ok := strings.CutPrefix(note, unfinishedPrefix); ok && u.Kind == KindPackageFailed {
 				u.Unfinished = names
+			} else if strings.HasPrefix(note, cutOffPrefix) && u.Kind == KindPackageFailed {
+				u.CutOff = note
 			} else {
 				u.Text = strings.TrimPrefix(u.Text+"\n"+strings.TrimSpace(line), "\n")
 			}

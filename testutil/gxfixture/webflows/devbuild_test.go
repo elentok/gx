@@ -67,7 +67,8 @@ func (r *running) waitFields(t *testing.T, name string) []string {
 	return strings.Fields(first)
 }
 
-// Large: the make argv and the go.fail target read only show with a real fake make run on a physical checkout.
+// Large: the server could run make in the wrong checkout, lose appended output or miss a failed target read;
+// only a real fake make process shows it.
 func TestDevBuildScenario_RunsSucceedsAndFails(t *testing.T) {
 	r := start(t, "dev-build")
 	checkout := filepath.Join(r.DevBuildDir, "checkout")
@@ -159,7 +160,7 @@ func (r *running) release(t *testing.T, n string, c *restartCheck) (string, erro
 	}
 }
 
-// Large: the fake restart binary's held checks race only as real concurrent processes.
+// Large: a held check could answer with later file contents or wait for an older one; only concurrent processes show it.
 func TestDevBuildScenario_HeldChecksAnswerTheirStartContentsInAnyOrder(t *testing.T) {
 	r := start(t, "dev-build")
 	checkJSON := filepath.Join(r.RestartDir, "check.json")
@@ -238,7 +239,8 @@ func waitGone(t *testing.T, pid int) {
 	}
 }
 
-// Large: the server script's stop, start, restart and kill only show on real processes that a fake build then runs under.
+// Large: the server script could leave the old process alive or lose the fake build across restarts;
+// only real processes show it.
 func TestDevBuildScenario_ServerScriptStopsStartsRestartsAndKills(t *testing.T) {
 	r := start(t, "dev-build")
 	first := r.serverPID(t)

@@ -2,15 +2,13 @@
 package linkstar
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
-	"strings"
 
-	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/sessions/sessionroute"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/chatlink"
 )
@@ -24,19 +22,7 @@ type Starrer struct {
 // Routes lists the star routes. The getter is called per request.
 func Routes(get func() *Starrer) []wire.Route {
 	handle := func(change func(*Starrer, chatlink.StarRequest) (wire.SessionResult, error)) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
-			var req chatlink.StarRequest
-			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
-			}
-			res, err := change(get(), req)
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusInternalServerError)
-				return
-			}
-			wire.WriteJSON(w, res)
-		}
+		return sessionroute.Decode(func(req chatlink.StarRequest) (wire.SessionResult, error) { return change(get(), req) })
 	}
 	return []wire.Route{
 		{Pattern: "POST /v1/sessions/star-link", Web: wire.WebWrite, Handler: handle((*Starrer).Star)},
@@ -84,15 +70,15 @@ func (s *Starrer) Unstar(req chatlink.StarRequest) (wire.SessionResult, error) {
 
 // chatSession resolves a Chat session, or refuses any other.
 func (s *Starrer) chatSession(id string) (string, sessions.Meta, wire.SessionResult, error) {
-	if strings.HasPrefix(id, queue.AgentIDPrefix) {
-		return "", sessions.Meta{}, sessions.Refusal(wire.ReasonSessionQueue, fmt.Sprintf("session %s is a Queue agent", id)), nil
+	if res, refused := sessionroute.RefuseQueue(id); refused {
+		return "", sessions.Meta{}, res, nil
 	}
 	dir, meta, res, err := s.Sessions.SessionDir(id)
 	if res.Refused || err != nil {
 		return "", sessions.Meta{}, res, err
 	}
-	if !meta.IsPlainChat() {
-		return "", sessions.Meta{}, sessions.Refusal(wire.ReasonSessionNotPlain, fmt.Sprintf("session %s is not a plain chat", id)), nil
+	if res, refused := sessionroute.RefuseNotPlain(id, meta); refused {
+		return "", sessions.Meta{}, res, nil
 	}
 	return dir, meta, res, nil
 }

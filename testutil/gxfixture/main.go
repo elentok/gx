@@ -3,6 +3,8 @@
 // removes everything it made. It also stops when its parent process dies or
 // after two hours, and it runs the server with OS notifications off. It never reads or writes the real HOME, config
 // or state: the server and every CLI verb run in a temp HOME and temp XDG dirs.
+// When a ready fixture ends it first prints one `gxfixture:` line to stderr
+// naming why: the signal, a stop request, a gone parent or the lifetime limit.
 //
 //	gxfixture [--web-build | --gx <gx binary>] [--fakeclaude <binary>] [--fakecodex <binary>] [--auto-advance-delay <duration>] [--command-list-age <duration>] [--stall-threshold <duration>] <scenario>
 //
@@ -37,6 +39,7 @@
 // --judge-usage <value> seeds a usage reading of the judge scenario before the server starts; repeatable.
 // `gxfixture judge-usage <scenario|pid> <value>...` rewrites the named sources of such a running fixture;
 // restart its server to read them.
+// `gxfixture gh <scenario|pid> <action> [check]` changes the fake GitHub of a pr-flow fixture and polls the PR.
 // --env prints `export` lines (see Output.ShellEnv) instead of the JSON, so a shell can source them.
 // --config <dotted.key>=<json> sets a config key, e.g. --config server.web.foo=true; repeatable.
 // --mock-dir <path> serves that directory over loopback HTTP and reports its base URL as mock_url.
@@ -73,6 +76,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/evidence"
 	"github.com/elentok/gx/testutil/gxfixture/fakebin"
 	"github.com/elentok/gx/testutil/gxfixture/fixturectl"
+	"github.com/elentok/gx/testutil/gxfixture/lifetime"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/spec/chatprogress"
@@ -131,6 +135,9 @@ func run(args []string) (err error) {
 	}
 	if o.claude != nil {
 		return fixturectl.Claude(o.claude[0], o.claude[1], o.claude[2])
+	}
+	if o.gh != nil {
+		return fixturectl.GH(o.gh[0], o.gh[1], o.gh[2])
 	}
 	if o.add != nil {
 		return fixturectl.Add(o.add)
@@ -218,22 +225,22 @@ func run(args []string) (err error) {
 	// Caught from here on, so a Ctrl-C or kill ends the wait for the root, and
 	// while building or seeding still unwinds through the removeAll below
 	// instead of leaking the root.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	ctx, stop := lifetime.SignalContext()
+	defer stop(nil)
 	// The reader of our output may die with the parent. Caught, a write to the
 	// broken pipe fails instead of killing the fixture before the removeAll.
 	// Notify, not Ignore, so that children do not inherit it.
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 	// Watched from here on, so building and seeding end with the parent too. Not
 	// stop(): it would also restore the signals' default, which kills.
-	ctx, end := context.WithCancel(ctx)
-	defer end()
+	ctx, end := context.WithCancelCause(ctx)
+	defer end(nil)
 	go func() {
-		if watchLifetime(ctx, parent, getppid, lifetimeTTL, parentPoll) != "" {
+		if life := lifetime.Watch(ctx, parent, getppid, lifetime.TTL, lifetime.ParentPoll); life != "" {
 			if d != nil {
 				d.ForceEndAfterLimit()
 			}
-			end()
+			end(errors.New(lifetime.EndReason(life, nil, lifetime.TTL)))
 		}
 	}()
 	stableBase := ""
@@ -250,7 +257,7 @@ func run(args []string) (err error) {
 	defer release()
 	defer removeAll(root)
 	defer func() { evidence.Save(root, o.evidenceDir) }()
-	stopWatch, watchErr := fixturectl.WatchStop(ctx, root, stop)
+	stopWatch, watchErr := fixturectl.WatchStop(ctx, root, func() { stop(lifetime.ErrStopRequest) })
 	if watchErr == nil {
 		defer stopWatch()
 	}
@@ -367,36 +374,6 @@ func serveMock(dir string) (stop func(), url string, err error) {
 	return func() { _ = srv.Close() }, "http://" + ln.Addr().String() + "/", nil
 }
 
-const (
-	// lifetimeTTL caps a fixture a caller forgot to stop.
-	lifetimeTTL = 2 * time.Hour
-	parentPoll  = time.Second
-)
-
-// watchLifetime blocks until the fixture should stop: "parent" when the
-// process that started it is gone (its pid changes, as the kernel reparents an
-// orphan), "ttl" after ttl, or "" when ctx ends first. A fixture started with
-// nohup or & outlives the shell that started it, so the parent check is what
-// stops a leaked one.
-func watchLifetime(ctx context.Context, parent int, getppid func() int, ttl, poll time.Duration) string {
-	timer := time.NewTimer(ttl)
-	defer timer.Stop()
-	tick := time.NewTicker(poll)
-	defer tick.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return ""
-		case <-timer.C:
-			return "ttl"
-		case <-tick.C:
-			if getppid() != parent {
-				return "parent"
-			}
-		}
-	}
-}
-
 type fixture struct {
 	root, gx, hold, store, stateD string
 	// env is what the server and its agents run with; cliEnv is the part a
@@ -431,8 +408,6 @@ var (
 	readyStep  = 50 * time.Millisecond
 )
 
-// waitListening dials the unix socket until something accepts, the server
-// exits, ctx ends or readyLimit passes.
 // sleepOrDone waits step, or returns early with the server's exit error or
 // ctx's error.
 func sleepOrDone(ctx context.Context, exited <-chan error, step time.Duration) error {
@@ -446,6 +421,8 @@ func sleepOrDone(ctx context.Context, exited <-chan error, step time.Duration) e
 	}
 }
 
+// waitListening dials the unix socket until something accepts, the server
+// exits, ctx ends or readyLimit passes.
 func waitListening(ctx context.Context, socket string, exited <-chan error, deadline time.Time) error {
 	for time.Now().Before(deadline) {
 		select {

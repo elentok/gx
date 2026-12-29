@@ -196,7 +196,7 @@ func TestSlackEventSink_LogsNotificationSentToRunLog(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see a failing server reaching the run log only after the real retry backoff, with the caller never blocked.
+// Large: a failing server could block the caller or leave no run-log entry, which needs a real socket and retry backoff.
 func TestSlackEventSink_LogsNotificationFailedToRunLog(t *testing.T) {
 	t.Parallel()
 	dir := fixture.EpicScratchDir(t, "epic")
@@ -228,7 +228,7 @@ func TestSlackEventSink_LogsNotificationFailedToRunLog(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see the real transport error, which embeds the webhook URL, reach the run log redacted with an unreachable server never blocking the caller.
+// Large: the HTTP client's error could leak the webhook URL into the run log, which needs a real failed request and retry.
 func TestSlackEventSink_LogsNotificationFailedToRunLog_RedactsWebhookSecret(t *testing.T) {
 	t.Parallel()
 	dir := fixture.EpicScratchDir(t, "epic")

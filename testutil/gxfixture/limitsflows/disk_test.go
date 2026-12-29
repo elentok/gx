@@ -26,7 +26,8 @@ func (r *running) waitDiskStatus(t *testing.T, want string) {
 	t.Fatalf("disk status never showed %q:\n%s", want, out)
 }
 
-// Large: the fixture's free and clean files must steer the disk the running server reads.
+// Large: the server could read the real disk instead of the fixture's free and clean files, or hide a failed clean;
+// only a running server with its cleanup script shows it.
 func TestDiskLow_TheFreeAndCleanFilesSteerTheDisk(t *testing.T) {
 	r := start(t, "disk-low")
 	defer r.Stop(t)
@@ -57,7 +58,7 @@ func TestDiskLow_TheFreeAndCleanFilesSteerTheDisk(t *testing.T) {
 	}
 }
 
-// Large: every other scenario must start with 100G free and no disk file; needs each scenario started.
+// Large: a scenario could inherit a low fixture disk and hold its queue; only a started server's disk status shows it.
 func TestDisk_EveryOtherScenarioStartsAt100GWithNoDisk(t *testing.T) {
 	r := start(t, "ready")
 	defer r.Stop(t)

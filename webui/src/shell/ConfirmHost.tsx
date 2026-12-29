@@ -17,7 +17,7 @@ import { BottomSheet } from "../ui/modal/BottomSheet"
 import { useIsTopLayer } from "../ui/modal/layers"
 import { Modal } from "../ui/modal/Modal"
 import { showToast } from "../ui/toaster"
-import { useWide } from "../useWide"
+import { useCoarsePointer, useWide } from "../useWide"
 import { refusalText, WriteError } from "../useWrite"
 import { focusMainHeadingAfterLanding, locationKey, mainHeading } from "./focusMainHeading"
 
@@ -294,11 +294,16 @@ function restoreFocus(request: ConfirmRequest) {
   fallback?.focus()
 }
 
+/** A button's key hint, with its leading space; nothing where the pointer is touch. */
 function Key({ children }: { children: string }) {
+  if (useCoarsePointer()) return null
   return (
-    <Text as="span" fontWeight="400" opacity={0.7}>
-      {children}
-    </Text>
+    <>
+      {" "}
+      <Text as="span" fontWeight="400" opacity={0.7}>
+        {children}
+      </Text>
+    </>
   )
 }
 
@@ -410,7 +415,8 @@ function ConfirmCard({
           disabled={busy}
           onClick={onCancel}
         >
-          {request.dismissLabel} <Key>n</Key>
+          {request.dismissLabel}
+          <Key>n</Key>
         </Button>
         <Button
           data-part="confirm-button"
@@ -420,7 +426,8 @@ function ConfirmCard({
           onClick={onConfirm}
         >
           {busy && <Spinner size="sm" />}
-          {request.confirmLabel} <Key>y</Key>
+          {request.confirmLabel}
+          <Key>y</Key>
         </Button>
       </Box>
     </Box>

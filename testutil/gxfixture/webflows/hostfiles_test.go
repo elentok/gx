@@ -33,7 +33,8 @@ func readFile(t *testing.T, path string) string {
 	return string(data)
 }
 
-// Large: the symlink and owner security checks need real files on disk.
+// Large: the seed could lose the symlink, the owned temp file or the second worktree the file security checks rely on;
+// only real files and git show it.
 func TestHostFiles_SeedsRepoFilesAndSecondWorktree(t *testing.T) {
 	r := start(t, "host-files")
 	hf := r.HostFiles
@@ -89,7 +90,8 @@ func TestHostFiles_SeedsRepoFilesAndSecondWorktree(t *testing.T) {
 	}
 }
 
-// Large: the CORS check of the second origin needs a real server.
+// Large: the second origin could stop serving or start sending CORS headers, so the blocked fetch proves nothing;
+// only a real listener shows its headers.
 func TestHostFiles_MockPageAndSecondOrigin(t *testing.T) {
 	r := start(t, "host-files")
 	hf := r.HostFiles
@@ -127,7 +129,7 @@ func TestHostFiles_MockPageAndSecondOrigin(t *testing.T) {
 	}
 }
 
-// Large: the session count, the round card's two options and the second worktree chat are asserted by no flow.
+// Large: the server could drop a seeded link, the round's options or the second worktree's chat; no flow asserts them.
 func TestHostFiles_ChatAndTicketHoldTheLinks(t *testing.T) {
 	r := start(t, "host-files")
 	hf := r.HostFiles
@@ -186,7 +188,7 @@ func TestHostFiles_ChatAndTicketHoldTheLinks(t *testing.T) {
 	}
 }
 
-// Large: the trunk checked out nowhere only shows against real worktrees.
+// Large: the no-main-worktree shape could still check out trunk, or resolve its files; only real worktrees show it.
 func TestHostFiles_NoMainWorktreeShapeChecksOutTrunkNowhere(t *testing.T) {
 	r := startWith(t, "host-files", nil, "--shape", "no-main-worktree")
 	hf := r.HostFiles

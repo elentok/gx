@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, renderHook, screen, waitFor } from "@testing-library/react"
+import type { ReactElement } from "react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import {
   closeConfirm,
@@ -13,7 +14,7 @@ import type { RebasePreview } from "../generated/rebaseprogress"
 import { expectViEditor, findLargeEditor, viConnection } from "../ui/expandable-text/testing"
 import { Modal } from "../ui/modal/Modal"
 import { renderThemed } from "../ui/render"
-import { WideContext } from "../useWide"
+import { CoarsePointerContext, WideContext } from "../useWide"
 import { ConfirmHost } from "./ConfirmHost"
 import { MAIN_HEADING_ATTR } from "./focusMainHeading"
 
@@ -60,9 +61,9 @@ function request(over: Partial<ConfirmRequest> = {}): ConfirmRequest {
   }
 }
 
-function open(over: Partial<ConfirmRequest> = {}) {
+function open(over: Partial<ConfirmRequest> = {}, host: ReactElement = <ConfirmHost />) {
   const req = request(over)
-  renderThemed(<ConfirmHost />)
+  renderThemed(host)
   act(() => openConfirm(req))
   return req
 }
@@ -219,6 +220,31 @@ describe.each(["anchor", "modal"] as const)("keys in %s mode", (mode) => {
   })
   test("n cancels", () => {
     const req = open({ surface: surface() })
+    fireEvent.keyDown(window, { key: "n" })
+    expect(req.onConfirm).not.toHaveBeenCalled()
+    expect(screen.queryByText("Remove gx bugs")).toBeNull()
+  })
+
+  const openOnTouch = () =>
+    open(
+      { surface: surface() },
+      <CoarsePointerContext.Provider value={true}>
+        <ConfirmHost />
+      </CoarsePointerContext.Provider>,
+    )
+
+  test("a touch pointer hides the key hints and y still confirms", () => {
+    const req = openOnTouch()
+    expect(confirm("Remove")).toBeTruthy()
+    expect(confirm("Cancel")).toBeTruthy()
+    fireEvent.keyDown(window, { key: "y" })
+    expect(req.onConfirm).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText("Remove gx bugs")).toBeNull()
+  })
+
+  test("a touch pointer keeps n cancelling", () => {
+    const req = openOnTouch()
+    expect(confirm("Cancel")).toBeTruthy()
     fireEvent.keyDown(window, { key: "n" })
     expect(req.onConfirm).not.toHaveBeenCalled()
     expect(screen.queryByText("Remove gx bugs")).toBeNull()

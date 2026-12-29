@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -32,6 +33,12 @@ func (f fakeSessions) ListSessions() ([]wire.SessionInfo, error) {
 		*f.calls++
 	}
 	return f.list, f.err
+}
+
+func (f fakeSessions) DesignSessions(address string) ([]wire.SessionInfo, error) {
+	return slices.DeleteFunc(slices.Clone(f.list), func(i wire.SessionInfo) bool {
+		return !i.Design || oneoff.EpicAddress(i.Ticket) != address
+	}), f.err
 }
 
 type fakeQueue struct{ items []wire.QueueItem }

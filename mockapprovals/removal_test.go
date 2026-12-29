@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -139,7 +138,7 @@ func TestLoadRemovals_AnswersForTheWholeEpic(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	removals, err := LoadRemovals(epicDir, tickets.LoadEpicAt(epicDir).Tickets)
+	removals, err := LoadEpicRemovals(epicDir)
 	if err != nil {
 		t.Fatal(err)
 	}

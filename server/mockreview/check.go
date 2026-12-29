@@ -58,28 +58,11 @@ func removalsOf(e tickets.Epic) mockapprovals.Removals {
 	return r
 }
 
-// notYetInMock holds the parts the Person kept as missing while the stored mock
-// still has them: the run must measure them once more, or updateKept has no
-// difference to update the mock from.
-func notYetInMock(data reviewdata.Data) func(reviewdata.Screen, string) bool {
-	return func(screen reviewdata.Screen, part string) bool {
-		return slices.ContainsFunc(data.Measurements, func(m reviewdata.Measurement) bool {
-			return m.Screen == screen && slices.ContainsFunc(m.Differences, func(d reviewdata.Difference) bool {
-				return d.Part == part && partAbsent(d) && mockapprovals.Kept(data, screen, d)
-			})
-		})
-	}
-}
-
-func partAbsent(d reviewdata.Difference) bool {
-	return d.Property == "part" && d.BuiltValue == "absent"
-}
-
 func listedUnits(e tickets.Epic, removals mockapprovals.Removals) []mockmisses.Unit {
 	projectDir := filepath.Dir(e.Path)
 	var units []mockmisses.Unit
 	terminal := map[reviewdata.Screen][]mockresults.Result{}
-	handed := map[string]bool{}
+	handed := map[mockmisses.StateKey]bool{}
 	for _, t := range e.Tickets {
 		units = append(units, mockmisses.Units(projectDir, t.Body)...)
 		maps.Copy(handed, mockresults.HandedToReview(t.Body))
@@ -97,7 +80,7 @@ func listedUnits(e tickets.Epic, removals mockapprovals.Removals) []mockmisses.U
 		if len(results) == 0 {
 			return false
 		}
-		return !handed[u.File+"|"+u.State] || checkedInTerminal(e, data, u, results, removals)
+		return !handed[u.Key()] || checkedInTerminal(e, data, u, results, removals)
 	})
 }
 
@@ -152,12 +135,8 @@ func check(ctx context.Context, e tickets.Epic, browser mockcapture.Browser, out
 	if i < 0 {
 		return Result{}, errors.New("the epic has no mock review ticket")
 	}
-	earlier, err := reviewdata.Load(e.Path)
-	if err != nil {
-		return Result{}, err
-	}
 	removals := removalsOf(e)
-	units, _ := removals.Standing(listedUnits(e, removals), notYetInMock(earlier))
+	units, _ := removals.Standing(listedUnits(e, removals), removals.NotYetInMock)
 	var report mockrun.Report
 	options := mockrun.Options{
 		TicketPath: e.Tickets[i].FilePath(), ProjectDir: filepath.Dir(e.Path),

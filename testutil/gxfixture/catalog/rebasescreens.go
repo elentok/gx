@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/ghfake"
+	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 )
 
@@ -70,11 +71,52 @@ func screenPR() ghfake.PR {
 	return ghfake.PR{Number: 79, URL: "https://github.com/" + ghfake.Repo + "/pull/79", Head: screenEpic, Base: "main", State: "OPEN", HeadSHA: screenPRHead, Mergeable: "MERGEABLE"}
 }
 
-func screenEpicMeta(meta map[string]string) map[string]string {
+// screenShapes are the screens of the stored mock. The plain screen shares the
+// project repo; the others have repos of their own.
+func screenShapes() shapeSet {
 	pr := screenPR()
-	meta[screenPlain+":"+screenEpic] = fmt.Sprintf("status: open\npr_number: %d\npr_url: %s\n", pr.Number, pr.URL)
-	meta[screenRefused+":"+screenEpic] = "status: open\nrebase_push: refused\n"
-	return meta
+	var claimed []string
+	for _, id := range screenAgents {
+		for _, p := range []string{screenPlain, screenRefused} {
+			claimed = append(claimed, p+":"+screenEpic+"/"+id)
+		}
+	}
+	return shapeSet{
+		epics: screenEpics(),
+		epicMeta: map[string]string{
+			screenPlain + ":" + screenEpic:   fmt.Sprintf("status: open\npr_number: %d\npr_url: %s\n", pr.Number, pr.URL),
+			screenRefused + ":" + screenEpic: "status: open\nrebase_push: refused\n",
+		},
+		runLog: screenRefusedRunLog(),
+		queue:  []string{screenPlain + ":" + screenEpic, screenRefused + ":" + screenEpic},
+		behaviour: map[string]string{
+			agentfake.ResolveKey(screenEpic):                                 agentfake.BehaviourResolveHold,
+			agentfake.ResolveKey(worktree.IterationBranch(screenEpic, "05")): agentfake.BehaviourResolveHold,
+		},
+		prs:        []ghfake.PR{pr},
+		checks:     map[string][]ghfake.Check{screenPRHead: nil},
+		ownRepos:   []string{screenIdle, screenRebasing, screenConflict, screenFailed, screenOldBase, screenRefused},
+		agentRepos: []string{screenRefused},
+		ownGitSetup: map[string]func(spec.Git, string) error{
+			screenIdle:     screenIdleGitSetup,
+			screenRebasing: screenRebasingGitSetup,
+			screenConflict: screenConflictGitSetup,
+			// The same clash on the feature branch; its conflict agent gives up.
+			screenFailed:  screenConflictGitSetup,
+			screenOldBase: screenOldBaseGitSetup,
+			screenRefused: screenRefusedGitSetup,
+		},
+		// No commit of its own: the mock's menu has no Show diff.
+		cutBranches: func(git spec.Git, repo string) error { return git(repo, "branch", screenEpic) },
+		originSetup: func(git spec.Git, repo string) error { return git(repo, "push", "-q", "origin", screenEpic) },
+		claimed:     claimed,
+		postStart: func(env output.PostStartEnv, wtDir string) error {
+			if err := addScreenTicketWorktree(env.Git, env.Repo, wtDir); err != nil {
+				return err
+			}
+			return screenWorkerConfigs(env.Root, env.Repo)
+		},
+	}
 }
 
 // screenRefusedRunLog is a finished rebase of three ticket branches whose push

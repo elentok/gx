@@ -341,7 +341,7 @@ func TestSnapshot_FollowsTwoBuilds(t *testing.T) {
 	}
 }
 
-// Large: only a real child that ignores SIGTERM shows the result not waiting for the group stop while the child still dies after the grace.
+// Large: the result could wait for the group stop, or a SIGTERM-proof child survive it, which needs a real child process.
 func TestStart_StopsTheGroupAfterMakeExits(t *testing.T) {
 	t.Parallel()
 	// The trap is set before the fork, so the child ignores SIGTERM from birth.

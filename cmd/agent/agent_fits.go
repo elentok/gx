@@ -22,6 +22,7 @@ var stepGrowth = map[string]int{
 	// Entering the spec step needs the redraft room plus the first draft and one round.
 	string(tickets.StepSpec):           40_000,
 	fitsSpecRedraft:                    25_000,
+	fitsClaimCheck:                     25_000,
 	string(tickets.StepReview):         20_000,
 	string(tickets.StepResolveTickets): 50_000,
 	string(tickets.StepChart):          60_000,
@@ -31,9 +32,12 @@ var stepGrowth = map[string]int{
 	string(tickets.StepDone):           0,
 }
 
-// fitsSpecRedraft is a --fits name only, not a Design step: it asks whether one
-// more spec redraft fits.
-const fitsSpecRedraft = "spec-redraft"
+// These are --fits names only, not Design steps: each asks whether one more
+// round of that work fits.
+const (
+	fitsSpecRedraft = "spec-redraft"
+	fitsClaimCheck  = "claim-check"
+)
 
 // checkFitsStep refuses a step that is not a Design step.
 func checkFitsStep(step string) error {
@@ -47,7 +51,7 @@ func checkFitsStep(step string) error {
 			valid = append(valid, s)
 		}
 	}
-	valid = append(valid, fitsSpecRedraft)
+	valid = append(valid, fitsSpecRedraft, fitsClaimCheck)
 	return fmt.Errorf("step %q; want one of %s", step, strings.Join(valid, ", "))
 }
 

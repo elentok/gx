@@ -17,15 +17,7 @@ func (f *FollowUps) Failure(currentJudge string, epics []tickets.Epic) (reason s
 	if currentJudge == "" {
 		return "", false, nil
 	}
-	judge, err := tickets.ParseAddress(currentJudge, tickets.AddressContext{})
-	if err != nil {
-		return "", false, err
-	}
-	dir, err := f.d.Projects.Dir(judge.Project)
-	if err != nil {
-		return "", false, err
-	}
-	loc, err := tickets.Locate(judge.Project, dir, epics, judge)
+	loc, err := f.locateJudge(currentJudge, epics)
 	if err != nil {
 		return "", false, err
 	}
@@ -38,4 +30,17 @@ func (f *FollowUps) Failure(currentJudge string, epics []tickets.Epic) (reason s
 		}
 	}
 	return "", false, nil
+}
+
+// locateJudge finds the judge ticket at currentJudge in its project's loaded epics.
+func (f *FollowUps) locateJudge(currentJudge string, epics []tickets.Epic) (tickets.Location, error) {
+	judge, err := tickets.ParseAddress(currentJudge, tickets.AddressContext{})
+	if err != nil {
+		return tickets.Location{}, err
+	}
+	dir, err := f.d.Projects.Dir(judge.Project)
+	if err != nil {
+		return tickets.Location{}, err
+	}
+	return tickets.Locate(judge.Project, dir, epics, judge)
 }

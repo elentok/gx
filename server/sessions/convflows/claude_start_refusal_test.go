@@ -259,7 +259,7 @@ func TestClaudeStartRefusal_QueuedWorkIsAllowed(t *testing.T) {
 	}
 }
 
-// Large: a live session surviving a login block through restart, resume and server restore needs the real holder process and resumer.
+// Large: a login block could refuse to prompt, restart, resume or restore a session already live; only a real holder process and resumer show it.
 func TestClaudeStartRefusal_LiveSessionIsAllowed(t *testing.T) {
 	t.Parallel()
 	for _, c := range allowedStates {

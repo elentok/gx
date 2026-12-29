@@ -22,12 +22,16 @@ type AddProjectResult struct {
 	TakenTicketOnly bool `json:"taken_ticket_only,omitempty"`
 }
 
-// Refusal reasons of a project add.
+// Refusal reasons shared by project add, remove and set-path.
 const (
-	AddRefusedBadName      = "bad-name"
-	AddRefusedReservedName = "reserved-name"
-	AddRefusedNameTaken    = "name-taken"
-	AddRefusedNotRepo      = "not-a-repo"
+	ProjectRefusedBadName      = "bad-name"
+	ProjectRefusedReservedName = "reserved-name"
+	ProjectRefusedNameTaken    = "name-taken"
+	ProjectRefusedNotRepo      = "not-a-repo"
+)
+
+// Refusal reasons of a project add only.
+const (
 	AddRefusedBadVCS       = "bad-vcs"
 	AddRefusedRelativePath = "relative-path"
 )

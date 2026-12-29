@@ -114,9 +114,13 @@ type diskState struct {
 	probe     string // a path on the disk, read again when a clean ends
 }
 
+// dispatchHeld reports whether the disk holds dispatch: a clean that waits for
+// the Check lock does not.
+func (st *diskState) dispatchHeld() bool { return st.held && !st.lockWait }
+
 func (st *diskState) status(id string) wire.DiskStatus {
 	return wire.DiskStatus{ID: id, Name: st.reading.Name, FreeBytes: st.reading.Free,
-		TotalBytes: st.reading.Total, Projects: slices.Clone(st.projects), Warned: st.warned, Held: st.held && !st.lockWait, ReadAt: st.at,
+		TotalBytes: st.reading.Total, Projects: slices.Clone(st.projects), Warned: st.warned, Held: st.dispatchHeld(), ReadAt: st.at,
 		Cleaning: st.cleaning, LastClean: st.lastClean}
 }
 
@@ -237,7 +241,7 @@ func (s *Disk) transition(r wire.DiskReading, probe string, projects []string, n
 		st.projects = projects
 	}
 	c := fn(st, uint64(ds.WarnBelow), uint64(ds.CleanBelow))
-	return c, diskSnapshot{held: st.held && !st.lockWait, projects: slices.Clone(st.projects), lastClean: st.lastClean}
+	return c, diskSnapshot{held: st.dispatchHeld(), projects: slices.Clone(st.projects), lastClean: st.lastClean}
 }
 
 // observe applies one ordinary reading to the state machine and reports

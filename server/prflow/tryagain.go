@@ -24,7 +24,7 @@ func TryAgain(h CreateHost, req wire.QueueRequest) (wire.QueueResult, error) {
 		return queue.Refusal(wire.ReasonUnknownTicket, "no epic "+root.String()), nil
 	}
 	kind := schema.PauseReason(e.MergeBlockKind)
-	if e.RebaseState != "" {
+	if e.IsRebasing() {
 		return queue.Refusal(wire.ReasonNotPaused, root.String()+" is rebasing on main; try again after the rebase"), nil
 	}
 	if kind != schema.PauseCIFailing && kind != schema.PausePRTextFailed {
@@ -45,7 +45,7 @@ func TryAgain(h CreateHost, req wire.QueueRequest) (wire.QueueResult, error) {
 		res, err = retryText(h, root, e.Path)
 	} else {
 		res, err = queue.RequeueAround(h.Queue(), root, true, func() (wire.QueueResult, error) {
-			return wire.QueueResult{}, ResetBlock(e.Path, "Try again")
+			return wire.QueueResult{}, ResetBlock(e.Path, "")
 		})
 	}
 	if err != nil || res.Refused {
@@ -61,7 +61,7 @@ func retryText(h CreateHost, root queue.RootRef, epicDir string) (wire.QueueResu
 	if r := queue.FrontRefusal(h.Queue(), root); r != nil {
 		return *r, nil
 	}
-	if err := ResetBlock(epicDir, "Try again"); err != nil {
+	if err := ResetBlock(epicDir, ""); err != nil {
 		return wire.QueueResult{}, err
 	}
 	_, refused, err := openAtFront(h, root)

@@ -47,10 +47,7 @@ func newServerStatsCmd(d Deps) *cobra.Command {
 // with their bars, coverage per day and limit samples.
 func newServerStatsSpendCmd(d Deps) *cobra.Command {
 	var jsonOut bool
-	var group, split, stepKey string
-	var steps []string
-	var from, to string
-	var bar apiclient.SessionsBar
+	var q apiclient.SpendQuery
 	cmd := &cobra.Command{
 		Use:   "spend",
 		Short: "show the Spend page data: windows, bars, spike marks, coverage, limit samples and the sessions behind a bar",
@@ -58,21 +55,21 @@ func newServerStatsSpendCmd(d Deps) *cobra.Command {
 		RunE: func(c *cobra.Command, args []string) error {
 			return cmdbase.ServerRead(d.Dial(), c.Context(), jsonOut, c.OutOrStdout(),
 				func(ctx context.Context, cl *apiclient.Client) (statsspend.Spend, error) {
-					return cl.Reads.StatsSpend(ctx, group, split, stepKey, steps, from, to, bar)
+					return cl.Reads.StatsSpend(ctx, q)
 				},
 				printStatsSpend)
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit structured JSON instead of human-readable text")
-	cmd.Flags().StringVar(&group, "group", "", "only this exact group name (default: every group)")
-	cmd.Flags().StringVar(&split, "split", "", "split bars and legend by: group (default) or step")
-	cmd.Flags().StringVar(&stepKey, "step-key", "", "only this step key, such as merge, group:<name>, old-queue (default: every step)")
-	cmd.Flags().StringArrayVar(&steps, "step", nil, "show a past window: <limit id>@<window start in unix seconds> (repeat for several limits)")
-	cmd.Flags().StringVar(&from, "from", "", "first local day of a custom range, YYYY-MM-DD (use with --to)")
-	cmd.Flags().StringVar(&to, "to", "", "last local day of a custom range, YYYY-MM-DD, inclusive")
-	cmd.Flags().StringVar(&bar.Harness, "sessions-harness", "", "list the sessions behind one bar: the bar's harness, claude or codex (use with --sessions-limit and --sessions-at)")
-	cmd.Flags().StringVar(&bar.Limit, "sessions-limit", "", "list the sessions behind one bar: the bar's limit id")
-	cmd.Flags().StringVar(&bar.At, "sessions-at", "", "list the sessions behind one bar: the bar start in unix seconds")
+	cmd.Flags().StringVar(&q.Group, "group", "", "only this exact group name (default: every group)")
+	cmd.Flags().StringVar(&q.Split, "split", "", "split bars and legend by: group (default) or step")
+	cmd.Flags().StringVar(&q.StepKey, "step-key", "", "only this step key, such as merge, group:<name>, old-queue (default: every step)")
+	cmd.Flags().StringArrayVar(&q.Steps, "step", nil, "show a past window: <limit id>@<window start in unix seconds> (repeat for several limits)")
+	cmd.Flags().StringVar(&q.From, "from", "", "first local day of a custom range, YYYY-MM-DD (use with --to)")
+	cmd.Flags().StringVar(&q.To, "to", "", "last local day of a custom range, YYYY-MM-DD, inclusive")
+	cmd.Flags().StringVar(&q.Bar.Harness, "sessions-harness", "", "list the sessions behind one bar: the bar's harness, claude or codex (use with --sessions-limit and --sessions-at)")
+	cmd.Flags().StringVar(&q.Bar.Limit, "sessions-limit", "", "list the sessions behind one bar: the bar's limit id")
+	cmd.Flags().StringVar(&q.Bar.At, "sessions-at", "", "list the sessions behind one bar: the bar start in unix seconds")
 	return cmd
 }
 

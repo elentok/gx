@@ -293,7 +293,7 @@ func TestSubmit_RefusesAPartThatFailsAPublishOrClaimCheck(t *testing.T) {
 		"part 1: no ## Test seams section",
 		"part 1: still has a " + ticketspec.DraftMarker + " marker: write every part it marks",
 		"part 1: pkg/gone.go: no such file",
-		"part 1: -run 'TestGone': matches no Test function",
+		"part 1: -run 'TestGone': matches no Test function (if the ticket creates it, put one of new, add, adds, added, adding within 5 words before the name, in What to build or Acceptance criteria)",
 		"part 1: gx nosuch: no such command \"nosuch\"",
 	}
 	question := questionResult(func(res *wirejudges.Result) { res.Parts = oneBody(draft).Parts })

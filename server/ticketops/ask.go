@@ -38,7 +38,7 @@ func (o *Ops) Ask(req wire.QueueRequest) (wire.QueueResult, error) {
 		// their error waits until the key is known to be good.
 		pictures, savePictures, pictureErr := mockapprovals.RemovalPictures(ref.ProjectDir, ref.Ticket.Path, q)
 		ev.Pictures = pictures
-		_, err := ticketlog.AppendLogIf(ref.Ticket.Path, ev, func(events []ticketlog.LogEvent) error {
+		asked, err := ticketlog.AppendLogIf(ref.Ticket.Path, ev, func(events []ticketlog.LogEvent) error {
 			if ticketlog.OpenQuestion(events) != nil {
 				return errQuestionOpen
 			}
@@ -66,7 +66,7 @@ func (o *Ops) Ask(req wire.QueueRequest) (wire.QueueResult, error) {
 			return wire.QueueResult{}, fmt.Errorf("ask %s: setting iteration_status: %w", ref.Addr, err)
 		}
 		o.d.Index.Rescan()
-		return wire.QueueResult{}, nil
+		return wire.QueueResult{Question: &asked}, nil
 	})
 }
 

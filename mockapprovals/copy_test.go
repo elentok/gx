@@ -1,6 +1,7 @@
 package mockapprovals
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/tickets/forkprogress"
+	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/mockresults"
 	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/schema"
@@ -109,6 +111,64 @@ func (f forkFixture) unsettledOf(t *testing.T, path string, ids mockresults.IDs)
 	return out
 }
 
+// uncheckErr adds a part with no result to "err", so it moves with its approval.
+func (f forkFixture) uncheckErr(t *testing.T) {
+	t.Helper()
+	if err := schema.UpdateTicketWithBody(f.orig, func(_ *schema.Ticket, b *string) {
+		*b = strings.Replace(*b, ", err, 390px, parts: pill\n", ", err, 390px, parts: pill, strip\n", 1)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFork_FailedEventAppendChangesNeitherTicket(t *testing.T) {
+	f := newForkFixture(t)
+	f.uncheckErr(t)
+	child := f.child(t, "03")
+	old := appendEvent
+	appendEvent = func(string, ticketlog.LogEvent) error { return errors.New("disk full") }
+	t.Cleanup(func() { appendEvent = old })
+	childBefore, origBefore := body(t, child), body(t, f.orig)
+
+	err := Fork(f.project, "wt", origAddr, f.orig, "proj:epic/03", child, f.read)
+
+	if err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Fatalf("Fork err = %v, want the append failure", err)
+	}
+	if got := body(t, child); got != childBefore {
+		t.Errorf("child changed:\n%s", got)
+	}
+	if got := body(t, f.orig); got != origBefore {
+		t.Errorf("original changed:\n%s", got)
+	}
+}
+
+func TestFork_FailedParentWritePutsTheChildBack(t *testing.T) {
+	f := newForkFixture(t)
+	child := f.child(t, "03")
+	// A status that the reads ignore and the write's validation refuses.
+	writeFile(t, f.orig, strings.Replace(body(t, f.orig), "status: claimed", "status: bogus", 1))
+	writeFile(t, child, body(t, child)+"\n## Notes\n\nold text\n")
+	childBefore := strings.TrimSpace(schema.ParseBody(body(t, child)))
+	states, err := Read(f.project, "wt", origAddr, f.orig, f.read)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = states.Fork().Move("proj:epic/03", child,
+		Section{Heading: "Notes", Content: "new text"}, Section{Heading: "Added", Content: "added text"})
+
+	if err == nil {
+		t.Fatal("Fork succeeded, want the parent write to fail")
+	}
+	if got := strings.TrimSpace(schema.ParseBody(body(t, child))); got != childBefore {
+		t.Errorf("child = %q, want it as before %q", got, childBefore)
+	}
+	if strings.Contains(body(t, f.orig), mockresults.HandedPrefix) {
+		t.Errorf("original holds a handed line:\n%s", body(t, f.orig))
+	}
+}
+
 func TestFork_CopiesOnlyUnsettledStatesAndOriginalFinishPasses(t *testing.T) {
 	f := newForkFixture(t)
 	ids := mockresults.IDs{Web: "w1"}
@@ -129,7 +189,7 @@ func TestFork_CopiesOnlyUnsettledStatesAndOriginalFinishPasses(t *testing.T) {
 	if got := f.unsettledOf(t, f.orig, ids); len(got) != 0 {
 		t.Errorf("original unsettled after the fork = %v, want none", got)
 	}
-	if !mockresults.HandedStates(body(t, f.orig))[f.mock+"|down"] {
+	if !mockresults.HandedStates(body(t, f.orig))[mockmisses.StateKey{File: f.mock, State: "down"}] {
 		t.Errorf("original does not mark down as handed:\n%s", body(t, f.orig))
 	}
 }
@@ -167,7 +227,7 @@ func TestForkOpen_MovesOnlyStatesWithAnUnapprovedFail(t *testing.T) {
 		t.Errorf("child mock check:\n%s", check)
 	}
 	handed := mockresults.HandedStates(body(t, f.orig))
-	if len(handed) != 1 || !handed[f.mock+"|down"] {
+	if len(handed) != 1 || !handed[mockmisses.StateKey{File: f.mock, State: "down"}] {
 		t.Errorf("handed states = %v, want only down", handed)
 	}
 	if got := open(); len(got) != 0 {
@@ -193,7 +253,7 @@ func TestFork_LeavesAnUnreachableStateBehind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{f.mock + "|down"}; !slices.Equal(keys, want) {
+	if want := []string{f.mock + "|down"}; !slices.Equal(keyStrings(keys), want) {
 		t.Errorf("UnsettledKeys = %v, want %v", keys, want)
 	}
 	child := f.child(t, "03")
@@ -354,7 +414,7 @@ func TestFork_FreshUnapprovedFailCountsAsProgress(t *testing.T) {
 				t.Fatal(err)
 			}
 			marker, err := forkprogress.Check(forkprogress.Input{
-				Parent:    forkprogress.Marker{Inherited: []string{f.mock + "|up"}},
+				Parent:    forkprogress.Marker{Inherited: []mockmisses.StateKey{{File: f.mock, State: "up"}}},
 				Unsettled: unchecked,
 			})
 			if progress := err == nil && marker.NoProgress == 0; progress != wantProgress {

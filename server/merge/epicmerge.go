@@ -28,49 +28,49 @@ import (
 // otherwise. A manual ticket resets the merge-ticket cap and merges the epic
 // whatever auto-ff-merge says.
 func (s *Merger) EpicMerge(req wire.QueueRequest) (wire.QueueResult, error) {
-	m, err := s.loadMergeEpic(req)
+	m, err := s.LoadEpic(req)
 	if err != nil {
-		return mergeVerbError(err)
+		return VerbError(err)
 	}
 	// A blocked Trunk update of a merged pull request retries the update; there is no branch to merge.
-	if k := m.epic.MergeBlockKind; k == string(schema.PausePRTrunkUpdate) || k == string(schema.PausePRDirtyTrunk) {
-		if r := epicMergeRefusal(s.log, m.root, m.epic, m.repo); r != nil {
+	if k := m.Epic.MergeBlockKind; k == string(schema.PausePRTrunkUpdate) || k == string(schema.PausePRDirtyTrunk) {
+		if r := epicMergeRefusal(s.log, m.Root, m.Epic, m.Repo); r != nil {
 			return *r, nil
 		}
 		s.retryTrunkUpdate(m)
 		return wire.QueueResult{}, nil
 	}
-	first, _, target, err := s.EpicRefs(m.root.Project, m.epics, m.root.Epic, m.repo)
+	first, _, target, err := s.EpicRefs(m.Root.Project, m.Epics, m.Root.Epic, m.Repo)
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
-	one := ralphloop.OneIteration{Epic: m.root.Epic, Ticket: first}
-	unlock := s.guards.LockTrunkMerge(m.root.String(), m.repo, target)
-	d, err := s.epicMergeLocked(m.root, one, m.repo, m.epics, m.epic, target)
+	one := ralphloop.OneIteration{Epic: m.Root.Epic, Ticket: first}
+	unlock := s.guards.LockTrunkMerge(m.Root.String(), m.Repo, target)
+	d, err := s.epicMergeLocked(m.Root, one, m.Repo, m.Epics, m.Epic, target)
 	unlock()
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
-	return s.actOnMerge(m.root, one, m.dir, m.epic, d), nil
+	return s.actOnMerge(m.Root, one, m.Dir, m.Epic, d), nil
 }
 
 // retryTrunkUpdate is the Trunk update of a merged pull request, run by hand: a
 // failure keeps or changes the stored block, a success logs "trunk updated".
-func (s *Merger) retryTrunkUpdate(m mergeEpicRef) {
-	if s.SyncTrunkAfterMerge(m.root) {
-		_ = prflow.Append(m.epic.Path, prflow.Entry{Kind: prflow.KindTrunkUpdated})
+func (s *Merger) retryTrunkUpdate(m LoadedEpic) {
+	if s.SyncTrunkAfterMerge(m.Root) {
+		_ = prflow.Append(m.Epic.Path, prflow.Entry{Kind: prflow.KindTrunkUpdated})
 	}
 }
 
-// mergeEpicRef is the epic a manual merge verb acts on, loaded and checked.
-type mergeEpicRef struct {
-	root      queue.RootRef
-	dir, repo string
-	epics     []tickets.Epic
-	epic      tickets.Epic
+// LoadedEpic is the epic a manual merge verb acts on, loaded and checked.
+type LoadedEpic struct {
+	Root      queue.RootRef
+	Dir, Repo string
+	Epics     []tickets.Epic
+	Epic      tickets.Epic
 }
 
-// mergeRefused is the error loadMergeEpic returns when the verb must stop with
+// mergeRefused is the error LoadEpic returns when the verb must stop with
 // a refusal rather than fail.
 type mergeRefused struct{ res wire.QueueResult }
 
@@ -80,9 +80,9 @@ func refuseMerge(reason, msg string) error {
 	return mergeRefused{res: queue.Refusal(reason, msg)}
 }
 
-// mergeVerbError turns loadMergeEpic's error into the verb's return: a refusal
+// VerbError turns LoadEpic's error into the verb's return: a refusal
 // is a result, anything else an error.
-func mergeVerbError(err error) (wire.QueueResult, error) {
+func VerbError(err error) (wire.QueueResult, error) {
 	var refused mergeRefused
 	if errors.As(err, &refused) {
 		return refused.res, nil
@@ -100,48 +100,48 @@ func (s *Merger) shownEpicState(shown wire.EpicState, e tickets.Epic) wire.EpicS
 	return shown
 }
 
-// loadMergeEpic resolves req's epic address for a manual merge verb. A
+// LoadEpic resolves req's epic address for a manual merge verb. A
 // mergeRefused error means the verb stops there; req's state token, when it has
 // one, must match the epic's current state.
-func (s *Merger) loadMergeEpic(req wire.QueueRequest) (mergeEpicRef, error) {
+func (s *Merger) LoadEpic(req wire.QueueRequest) (LoadedEpic, error) {
 	project, epic, ok := tickets.ParseEpicAddress(req.Address)
 	if !ok {
-		return mergeEpicRef{}, refuseMerge(wire.ReasonInvalidAddress, req.Address+" is not an epic address (want project:epic)")
+		return LoadedEpic{}, refuseMerge(wire.ReasonInvalidAddress, req.Address+" is not an epic address (want project:epic)")
 	}
 	root := queue.RootRef{Project: project, Epic: epic}
 	dir, repo, err := s.projects.Of(project)
 	if err != nil {
-		return mergeEpicRef{}, refuseMerge(wire.ReasonUnknownTicket, "no epic "+root.String())
+		return LoadedEpic{}, refuseMerge(wire.ReasonUnknownTicket, "no epic "+root.String())
 	}
 	epics, err := tickets.LoadResolved(project, dir)
 	if err != nil {
-		return mergeEpicRef{}, err
+		return LoadedEpic{}, err
 	}
 	i := slices.IndexFunc(epics, func(e tickets.Epic) bool { return filepath.Base(e.Path) == epic })
 	if i >= 0 && epics[i].IsInitiative {
-		return mergeEpicRef{}, refuseMerge(wire.ReasonInitiativeEpic, root.String()+" is an Initiative; it never merges")
+		return LoadedEpic{}, refuseMerge(wire.ReasonInitiativeEpic, root.String()+" is an Initiative; it never merges")
 	}
 	if i < 0 || len(epics[i].Tickets) == 0 {
-		return mergeEpicRef{}, refuseMerge(wire.ReasonUnknownTicket, "no epic "+root.String())
+		return LoadedEpic{}, refuseMerge(wire.ReasonUnknownTicket, "no epic "+root.String())
 	}
 	e := epics[i]
 	if e.IsMap {
-		return mergeEpicRef{}, refuseMerge(wire.ReasonMapEpic, root.String()+" is a map epic; its tickets are resolved by hand")
+		return LoadedEpic{}, refuseMerge(wire.ReasonMapEpic, root.String()+" is a map epic; its tickets are resolved by hand")
 	}
 	if e.IsBacklog {
-		return mergeEpicRef{}, refuseMerge(wire.ReasonBacklogEpic, root.String()+" is a backlog; it never merges")
+		return LoadedEpic{}, refuseMerge(wire.ReasonBacklogEpic, root.String()+" is a backlog; it never merges")
 	}
 	if !root.Mergeable() {
-		return mergeEpicRef{}, refuseMerge(wire.ReasonOneOffsEpic, root.String()+" is the one-offs inbox; it never merges")
+		return LoadedEpic{}, refuseMerge(wire.ReasonOneOffsEpic, root.String()+" is the one-offs inbox; it never merges")
 	}
 	// The web page sends the state it shows; the socket route sends none.
 	if shown := wire.EpicState(req.State); shown != "" {
 		now := s.host.EpicState(root, e)
 		if shown = s.shownEpicState(shown, e); shown != now {
-			return mergeEpicRef{}, refuseMerge(wire.ReasonStale, fmt.Sprintf("%s is %s now, the page showed %s", root, now, shown))
+			return LoadedEpic{}, refuseMerge(wire.ReasonStale, fmt.Sprintf("%s is %s now, the page showed %s", root, now, shown))
 		}
 	}
-	return mergeEpicRef{root: root, dir: dir, repo: repo, epics: epics, epic: e}, nil
+	return LoadedEpic{Root: root, Dir: dir, Repo: repo, Epics: epics, Epic: e}, nil
 }
 
 // epicMergeLocked is epicMerge's work under the trunk lock; the caller acts on
@@ -154,7 +154,7 @@ func (s *Merger) epicMergeLocked(root queue.RootRef, one ralphloop.OneIteration,
 	if !git.RefExists(repo, "refs/heads/"+root.Epic) {
 		return s.mergeEpic(root, one, repo, epics, e, target, true), nil
 	}
-	if err := s.ensureFeatureWorktree(root.Project, root.Epic, repo); err != nil {
+	if err := s.EnsureFeatureWorktree(root.Project, root.Epic, repo); err != nil {
 		return mergeDecision{}, err
 	}
 	// Queued first, so a pause of the merge below or of the merge ticket's shows.
@@ -179,9 +179,9 @@ func (s *Merger) epicMergeLocked(root queue.RootRef, one ralphloop.OneIteration,
 	return mergeDecision{result: wire.QueueResult{MergeTicket: tickets.Address{Project: root.Project, Epic: root.Epic, ID: id}.String()}, outcome: outcomeMergeTicket}, nil
 }
 
-// lowestTicket is the epic's Root ticket: the lowest-numbered one, whatever
+// LowestTicket is the epic's Root ticket: the lowest-numbered one, whatever
 // its status, cancelled included.
-func lowestTicket(e tickets.Epic) tickets.Ticket {
+func LowestTicket(e tickets.Epic) tickets.Ticket {
 	return slices.MinFunc(e.Tickets, func(x, y tickets.Ticket) int {
 		return cmp.Or(cmp.Compare(x.Number, y.Number), cmp.Compare(x.Identifier, y.Identifier))
 	})
@@ -318,7 +318,7 @@ func epicMergeRefusal(log *slog.Logger, root queue.RootRef, e tickets.Epic, repo
 	switch {
 	case !tickets.LoadEpicTicketMD(e.Path).MergedAt.IsZero():
 		r = queue.Refusal(wire.ReasonAlreadyMerged, root.String()+" is already merged")
-	case tickets.LoadEpicAt(e.Path).RebaseState != "":
+	case tickets.LoadEpicAt(e.Path).IsRebasing():
 		r = queue.Refusal(wire.ReasonEpicNotOpen, root.String()+" is rebasing on main; merge after the rebase")
 	case slices.ContainsFunc(e.Tickets, func(t tickets.Ticket) bool { return pendingMerge(e, t) }):
 		r = queue.Refusal(wire.ReasonMergePending, root.String()+" already has a merge ticket pending")
@@ -348,14 +348,14 @@ func pendingMerge(e tickets.Epic, t tickets.Ticket) bool {
 	return false
 }
 
-// ensureFeatureWorktree recreates the epic's feature worktree from its branch
-// when a person removed it. The post-merge removal (removeMergedWorktree) is the
+// EnsureFeatureWorktree recreates the epic's feature worktree from its branch
+// when a person removed it.The post-merge removal (removeMergedWorktree) is the
 // one place the server removes it again.
 //
 // Another creator (the ralph loop's own feature setup) can add the worktree
 // between the stat and the add, so a failed add is re-checked: if the path now
 // exists, someone else won the race and that is the outcome we wanted.
-func (s *Merger) ensureFeatureWorktree(project, epic, repo string) error {
+func (s *Merger) EnsureFeatureWorktree(project, epic, repo string) error {
 	path := filepath.Join(s.projects.WorktreeDir(project), epic)
 	unlock := worktreeLocks.lock(path)
 	defer unlock()
@@ -375,7 +375,7 @@ func (s *Merger) ensureFeatureWorktree(project, epic, repo string) error {
 	return nil
 }
 
-// worktreeLocks serialises ensureFeatureWorktree per worktree path.
+// worktreeLocks serialises EnsureFeatureWorktree per worktree path.
 var worktreeLocks pathLocks
 
 type pathLocks struct{ m sync.Map }

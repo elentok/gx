@@ -163,7 +163,7 @@ func TestAskKeys_MultiSelectOtherIsTypedNeverEntered(t *testing.T) {
 	d.wantKeys(t, "down", "enter", "down", "down", "X", "L", "down", "enter")
 }
 
-// Large: the card by card walk through a multi-question dialog needs a live holder.
+// Large: an answer could land on the wrong question or leave the review unsubmitted; only a real holder redrawing between cards shows it.
 func TestAskKeys_ThreeQuestionsAnswerOneCardEachAndSubmitTheReview(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil)
@@ -200,7 +200,7 @@ func TestAskKeys_TwoQuestionDialogSubmitsEitherReviewScreen(t *testing.T) {
 	}
 }
 
-// Large: keys stopping at an unreadable review screen need a real holder to receive them.
+// Large: gx could keep pressing Enter on a review screen it cannot read; only a real holder records the keys sent.
 func TestAskKeys_UnreadableReviewScreenIsRefusedWithNoMoreKeys(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil)
@@ -218,7 +218,7 @@ func TestAskKeys_UnreadableReviewScreenIsRefusedWithNoMoreKeys(t *testing.T) {
 	}
 }
 
-// Large: cards listed from a drawn side panel and answers reaching it need a live holder.
+// Large: a side panel could hide the card or send the answer to the wrong row; only a real holder screen and keys show it.
 func TestAskKeys_BesidePanelCardsListAndAnswersReachTheDialog(t *testing.T) {
 	t.Parallel()
 	type step struct {
@@ -259,7 +259,7 @@ func TestAskKeys_BesidePanelCardsListAndAnswersReachTheDialog(t *testing.T) {
 	}
 }
 
-// Large: the dialog staying open after a mid-answer screen change needs a real holder.
+// Large: keys could keep going after the screen changed and pick a wrong answer; only a real holder redrawing mid-answer shows it.
 func TestAskKeys_ScreenChangingBetweenKeysStopsWithAnErrorAndLeavesTheDialogOpen(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil)
@@ -306,7 +306,7 @@ func TestAskKeys_DismissSendsEsc(t *testing.T) {
 	d.wantKeys(t, "esc")
 }
 
-// Large: the exact keys a real dialog receives for a note need a live holder.
+// Large: a note's newline could submit it early, or its Esc and Enter go missing; only a real holder records the exact keys.
 func TestAskKeys_PreviewAnswerTypesTheNoteOnOneLineThenEnters(t *testing.T) {
 	t.Parallel()
 	// Long enough to wrap on screen. The panel also wraps the open field's footer.
@@ -329,7 +329,7 @@ func TestAskKeys_PreviewAnswerTypesTheNoteOnOneLineThenEnters(t *testing.T) {
 	}
 }
 
-// Large: a half-drawn screen read by the key sender needs a real holder redrawing the dialog.
+// Large: the key sender could act on a half-drawn frame and stop or pick wrong; only a real holder drawing in two parts, on a real clock, shows it.
 func TestAskKeys_AFrameDrawnInTwoPartsIsAnswered(t *testing.T) {
 	t.Parallel()
 	// Longer than the fixture's 20ms settle step, shorter than the 1500ms cap.
@@ -358,7 +358,7 @@ func TestAskKeys_AFrameDrawnInTwoPartsIsAnswered(t *testing.T) {
 	})
 }
 
-// Large: a screen that changes mid-note needs a real holder to receive the keys.
+// Large: note text could be typed into a screen that changed after `n`; only a real holder redrawing and recording keys shows it.
 func TestAskKeys_PreviewScreenChangingDuringTheNoteStopsTheKeys(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil)
@@ -458,7 +458,7 @@ func (f askFixture) moreInput(before string) bool {
 	return servertest.Poll(time.Second, func() bool { return f.input() != before })
 }
 
-// Large: the note waiting for Claude to turn idle needs a real session status.
+// Large: the note could be typed while Claude is still busy and get lost; only a real session status and pty show when it is sent.
 func TestAskKeys_PreviewChatAboutSendsTheNoteOnceClaudeIsIdle(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil)
@@ -474,13 +474,18 @@ func TestAskKeys_PreviewChatAboutSendsTheNoteOnceClaudeIsIdle(t *testing.T) {
 	}
 	const typed = `Their note on "Which layout?": "why stacked?"` + "\r"
 	servertest.WaitFor(t, 10*time.Second, "the note prompt", func() bool { return strings.HasSuffix(f.input(), "\r") && f.input() != busy })
+	// The note starts a turn the fake holds until told to finish.
+	servertest.WaitForSession(f.ctx, t, f.h, f.evs, f.id, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionWorking })
+	if err := agentfake.SendTUIControl(f.home, f.conv, agentfake.Control{Action: agentfake.ActionFinish}); err != nil {
+		t.Fatal(err)
+	}
 	f.waitIdle(t)
 	if got := strings.TrimPrefix(f.input(), busy); got != typed {
 		t.Errorf("typed once idle = %q, want %q", got, typed)
 	}
 }
 
-// Large: no prompt reaching the session needs the real prompt path.
+// Large: a blank note could still send Claude a prompt; only the bytes the fake agent reads from a real pty show it.
 func TestAskKeys_PreviewChatAboutWithoutANoteSendsNoPrompt(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil)
@@ -494,7 +499,7 @@ func TestAskKeys_PreviewChatAboutWithoutANoteSendsNoPrompt(t *testing.T) {
 	}
 }
 
-// Large: the delivery card after a failed note send needs the real prompt path.
+// Large: a note Claude never takes could vanish with no delivery card; only the real prompt path against swallowed Enters shows it.
 func TestAskKeys_PreviewChatAboutFailedNoteSendRaisesTheDeliveryCard(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil, func(c *server.Config) { c.PromptGrace = rigs.FirstPromptGrace })

@@ -3,11 +3,13 @@ package mockcapture
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image/color"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/elentok/gx/tickets/mockreview"
@@ -86,6 +88,70 @@ func TestShipGate_CompareStateBoxesAndPictures(t *testing.T) {
 				if part.Name == "low" && (extra == nil || extra.MockBox.Height != 20 || extra.BuiltBox != (mockreview.Box{})) {
 					t.Errorf("missing element = %+v, want a box on the mock side only", extra)
 				}
+			}
+		})
+	}
+}
+
+func TestShipGate_CompareStateFindsAbsentUnlistedParts(t *testing.T) {
+	b := openShipGateBrowser(t)
+	mock := `<div data-mock-part="card">A</div><div data-mock-part="shown">B</div><div data-mock-part="gone">C</div>` +
+		`<div data-mock-part="hidden">D</div><div data-mock-part="empty">E</div>`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, `<div data-mock-part="card">A</div><div data-mock-part="shown" style="color:red">other</div>`+
+			`<div data-mock-part="hidden" style="visibility:hidden">D</div><div data-mock-part="empty"></div>`)
+	}))
+	t.Cleanup(server.Close)
+	req := compareRequest(t, mock, "card")
+	req.State.Clicks, req.State.BuildClicks = nil, nil
+	req.URL, req.Unlisted = server.URL, true
+
+	got, err := CompareState(context.Background(), b, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var absent []string
+	for _, part := range got.Parts {
+		if part.Unlisted {
+			absent = append(absent, part.Name)
+		}
+	}
+	if want := []string{"gone", "hidden", "empty"}; !slices.Equal(absent, want) {
+		t.Errorf("absent = %q, want %q", absent, want)
+	}
+}
+
+func TestShipGate_CompareStateRepeatedNames(t *testing.T) {
+	b := openShipGateBrowser(t)
+	const first = `<div data-mock-part="card">A</div><div data-mock-part="row">B</div>`
+	for _, tc := range []struct{ name, second, message string }{
+		{"visible unlisted", `<div data-mock-part="row">C</div>`, `two rendered parts are named "row"`},
+		{"display none", `<div data-mock-part="row" style="display:none">C</div>`, ""},
+		{"visibility hidden", `<div data-mock-part="row" style="visibility:hidden">C</div>`, ""},
+		{"inside the switcher", `<div class="mk-sw"><div data-mock-part="row">C</div></div>`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				fmt.Fprint(w, first+tc.second)
+			}))
+			t.Cleanup(server.Close)
+			req := compareRequest(t, first, "card")
+			req.State.Clicks, req.State.BuildClicks = nil, nil
+			req.URL = server.URL
+
+			_, err := CompareState(context.Background(), b, req)
+
+			var failure *StateFailure
+			message := ""
+			if errors.As(err, &failure) {
+				message = failure.Message
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if message != tc.message {
+				t.Errorf("CompareState failure = %q, want %q", message, tc.message)
 			}
 		})
 	}

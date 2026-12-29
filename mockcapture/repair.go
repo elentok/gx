@@ -105,7 +105,7 @@ func Repair(ctx context.Context, b Browser, req RepairRequest, w io.Writer) erro
 		return err
 	}
 	var saved savedStates
-	saved.add(old.Name, old.Width, old.Height, attrs, nil, got)
+	saved.add(old.Name, old.Width, old.Height, attrs, variantFields{}, nil, got)
 
 	head, _, tail, err := splitState(req.Mock, src, req.State)
 	if err != nil {
@@ -146,7 +146,7 @@ func Repair(ctx context.Context, b Browser, req RepairRequest, w io.Writer) erro
 			BeforeBoxes: beforeBoxes, AfterBoxes: afterBoxes,
 		})
 	}}
-	return writeChecked(b, save, page, ShootRequest{States: []string{req.State},
+	return writeChecked(b, save, page, page, ShootRequest{States: []string{req.State},
 		Boxes: func(_ string, parts map[string]mockreview.Box) { afterBoxes = parts }}, w)
 }
 

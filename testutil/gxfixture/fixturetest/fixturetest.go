@@ -421,10 +421,16 @@ func (r *Running) Kill() {
 // Stop sends SIGTERM and waits for the fixture to exit.
 func (r *Running) Stop(t *testing.T) {
 	t.Helper()
-	r.stopped = true
 	if err := r.cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
+	r.WaitExit(t)
+}
+
+// WaitExit waits for a fixture that was told to stop to exit cleanly.
+func (r *Running) WaitExit(t *testing.T) {
+	t.Helper()
+	r.stopped = true
 	done := make(chan error, 1)
 	go func() { done <- r.cmd.Wait() }()
 	select {
@@ -434,7 +440,7 @@ func (r *Running) Stop(t *testing.T) {
 		}
 	case <-time.After(30 * time.Second):
 		_ = syscall.Kill(-r.cmd.Process.Pid, syscall.SIGKILL)
-		t.Fatal("fixture did not stop on SIGTERM")
+		t.Fatal("fixture did not stop")
 	}
 }
 
@@ -458,7 +464,11 @@ func (r *Running) TryGx(t *testing.T, args ...string) (string, error) {
 
 func (r *Running) TicketStatus(t *testing.T, address string) string {
 	t.Helper()
-	for _, tk := range r.Snapshot(t).Tickets {
+	return statusOf(r.Snapshot(t), address)
+}
+
+func statusOf(snap wire.Snapshot, address string) string {
+	for _, tk := range snap.Tickets {
 		if tk.Address == address {
 			return tk.Status
 		}
@@ -466,12 +476,29 @@ func (r *Running) TicketStatus(t *testing.T, address string) string {
 	return ""
 }
 
+// WaitStatus treats a failed read as "not yet", so it also waits out a restart.
 func (r *Running) WaitStatus(t *testing.T, addr, want string) {
 	t.Helper()
-	if !testutil.Poll(90*time.Second, time.Second, func() bool { return r.TicketStatus(t, addr) == want }) {
-		t.Logf("history:\n%s", r.Gx(t, "server", "tickets", "history", addr))
-		t.Fatalf("ticket %s is %q, want %s", addr, r.TicketStatus(t, addr), want)
+	var status string
+	var read bool
+	var readErr error
+	if testutil.Poll(90*time.Second, time.Second, func() bool {
+		snap, err := r.TrySnapshot()
+		if err != nil {
+			readErr = err
+			return false
+		}
+		status, read = statusOf(snap, addr), true
+		return status == want
+	}) {
+		return
 	}
+	history, err := r.TryGx(t, "server", "tickets", "history", addr)
+	t.Logf("history (error %v):\n%s", err, history)
+	if !read {
+		t.Fatalf("ticket %s: no snapshot read succeeded, want %s: %v", addr, want, readErr)
+	}
+	t.Fatalf("ticket %s is %q, want %s", addr, status, want)
 }
 
 // WaitAgentGone waits for an exit-after-ask fake agent to leave, so an answer

@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/cmd/ticketsflow"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets/forkprogress"
+	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/schema"
 
 	"github.com/spf13/cobra"
@@ -69,9 +70,9 @@ func (f reviewFixture) handOver(t *testing.T, to string, flags ...string) error 
 // inherited.
 func (f reviewFixture) forked(t *testing.T, noProgress int, inherited ...string) {
 	t.Helper()
-	keys := make([]string, len(inherited))
+	keys := make([]mockmisses.StateKey, len(inherited))
 	for i, state := range inherited {
-		keys[i] = f.mock + "|" + state
+		keys[i] = mockmisses.StateKey{File: f.mock, State: state}
 	}
 	marker := forkprogress.Section(forkprogress.Marker{Inherited: keys, NoProgress: noProgress})
 	cmdtest.WriteTicketFile(t, f.orig, read(t, f.orig)+"\n## "+forkprogress.Heading+"\n\n"+marker)

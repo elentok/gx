@@ -17,10 +17,17 @@ type Unit struct {
 }
 
 var (
-	// perStateUnit is perStateLine with the width kept.
-	perStateUnit = regexp.MustCompile("^`?([^`,\\s]+)`?,\\s*`?([^`,\\s]+)`?,\\s*`?([^`,]*?)`?,\\s*parts:\\s*(.*)$")
+	// perStateUnit is "<mock file>, <state>, <width>, parts: <parts>".
+	perStateUnit = regexp.MustCompile("^`?([^`,\\s]+)`?,\\s*`?([^`,\\s]+)`?,\\s*([^,]*),\\s*parts:\\s*(.*)$")
 	widthAfter   = regexp.MustCompile("^\\s*`?(\\d+)")
 )
+
+// bareWidth says the width of a per-state line stands alone, at most wrapped in
+// backticks. A line with more there (a note) is no Unit, though Misses still
+// checks its names.
+func bareWidth(width string) bool {
+	return !strings.Contains(strings.TrimSuffix(strings.TrimPrefix(width, "`"), "`"), "`")
+}
 
 // NormalizeWidth is a width without its unit: "390px" is "390".
 func NormalizeWidth(w string) string {
@@ -45,7 +52,8 @@ func CheckLines(section string) []CheckLine {
 		raw = strings.TrimRight(raw, "\n")
 		text := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(raw), "-"))
 		notes = notes || strings.HasPrefix(text, "###")
-		perState = perState || perStateUnit.MatchString(text)
+		m := perStateUnit.FindStringSubmatch(text)
+		perState = perState || m != nil && bareWidth(m[3])
 		old := !notes && (strings.HasPrefix(text, "States:") || strings.HasPrefix(text, "Parts this ticket builds:"))
 		lines = append(lines, CheckLine{raw, text, old})
 	}
@@ -64,41 +72,66 @@ func CheckLines(section string) []CheckLine {
 // says which of them count). projectDir is that of the ticket holding body.
 func Units(projectDir, body string) []Unit {
 	var units, old []Unit
-	var wantParts, refs []string
-	for _, l := range CheckLines(strings.ReplaceAll(schema.Section(body, mockCheckSection), ticketsRootExpr, rootToken)) {
+	listed, wantParts := parseSection(projectDir, schema.Section(body, mockCheckSection))
+	for _, l := range listed {
+		switch {
+		case l.oldForm:
+			l.Parts = wantParts
+			old = append(old, l.Unit)
+		case !l.noteInWidth:
+			units = append(units, l.Unit)
+		}
+	}
+	return append(units, old...)
+}
+
+// listedUnit is a Unit as its line wrote it.
+type listedUnit struct {
+	Unit
+	noteInWidth bool // per-state form: see bareWidth
+	oldForm     bool // a state of a "States:" line, without parts
+	ownPath     bool // old form: the state's ";" segment names File
+}
+
+// parseSection is the units a "## Mock check" section lists, in line order, and
+// the parts its old-form lines build, which stand even when no state is listed.
+func parseSection(projectDir, section string) (listed []listedUnit, wantParts []string) {
+	var refs []string
+	for _, l := range CheckLines(strings.ReplaceAll(section, ticketsRootExpr, rootToken)) {
 		line := l.Text
 		if m := perStateUnit.FindStringSubmatch(line); m != nil {
-			units = append(units, Unit{mockPath(projectDir, trimRef(m[1])), m[2], NormalizeWidth(m[3]), partNames(m[4])})
-			continue
+			width := NormalizeWidth(strings.Trim(m[3], "` "))
+			unit := Unit{mockPath(projectDir, trimRef(m[1])), m[2], width, partNames(m[4])}
+			note := !bareWidth(m[3])
+			listed = append(listed, listedUnit{Unit: unit, noteInWidth: note})
+			if !note {
+				continue
+			}
 		}
 		refs = append(refs, mockRefs(line)...)
 		if !l.OldForm {
 			continue
 		}
 		if rest, ok := strings.CutPrefix(line, "States:"); ok {
-			old = append(old, oldStates(projectDir, rest, refs)...)
+			listed = append(listed, oldStates(projectDir, rest, refs)...)
 		} else if rest, ok := strings.CutPrefix(line, "Parts this ticket builds:"); ok {
 			wantParts = append(wantParts, partNames(rest)...)
 		}
 	}
-	for _, u := range old {
-		u.Parts = wantParts
-		units = append(units, u)
-	}
-	return units
+	return listed, wantParts
 }
 
 // oldStates is the units of one old-form "States:" line, without parts.
-func oldStates(projectDir, rest string, refs []string) []Unit {
-	var out []Unit
+func oldStates(projectDir, rest string, refs []string) []listedUnit {
+	var out []listedUnit
 	for segment := range strings.SplitSeq(rest, ";") {
-		file := ""
+		file, ownPath := "", false
 		if len(refs) > 0 {
 			file = mockPath(projectDir, refs[0])
 		}
 		for _, word := range mockWord.FindAllString(segment, -1) {
 			if strings.Contains(word, "/") && strings.HasSuffix(trimRef(word), ".html") {
-				file = mockPath(projectDir, trimRef(word))
+				file, ownPath = mockPath(projectDir, trimRef(word)), true
 			}
 		}
 		for _, idx := range stateName.FindAllStringSubmatchIndex(segment, -1) {
@@ -112,7 +145,8 @@ func oldStates(projectDir, rest string, refs []string) []Unit {
 			if w := widthAfter.FindStringSubmatch(segment[idx[1]:]); w != nil {
 				width = w[1]
 			}
-			out = append(out, Unit{File: file, State: name, Width: width})
+			unit := Unit{File: file, State: name, Width: width}
+			out = append(out, listedUnit{Unit: unit, oldForm: true, ownPath: ownPath})
 		}
 	}
 	return out

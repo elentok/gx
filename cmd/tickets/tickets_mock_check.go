@@ -3,7 +3,6 @@ package tickets
 import (
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 
 	"github.com/elentok/gx/cmd/ticketref"
@@ -11,6 +10,7 @@ import (
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/mockapprovals"
 	"github.com/elentok/gx/mockcapture"
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/mockrun"
 
 	"github.com/spf13/cobra"
@@ -37,7 +37,9 @@ func newTicketsMockCheckCmd(d Deps) *cobra.Command {
 			"unchecked and the exit code is 1. A part the mock cannot show (it lacks,\n" +
 			"hides or doubles it) is recorded unchecked and does not change the exit\n" +
 			"code. A part or a state the Person removed is skipped. Terminal mocks are not run here: use\n" +
-			"`gx tickets mock add --terminal`.\n\n" + mockStatesHelp +
+			"`gx tickets mock add --terminal`.\n\n" +
+			"Under each state that did not pass, the failed and unchecked parts are listed\n" +
+			"with their picture paths.\n\n" + mockStatesHelp +
 			" A listed state that no implement ticket\n" +
 			"builds is named, the other states run, and the exit code is 1.\n\n" + mockBuildLogHelp,
 		Args: cobra.ExactArgs(1),
@@ -70,7 +72,7 @@ func newTicketsMockCheckCmd(d Deps) *cobra.Command {
 			ctx, stop := signal.NotifyContext(c.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			runErr := mockrun.Run(ctx, mockrun.Options{
-				TicketPath: path, ProjectDir: filepath.Dir(filepath.Dir(filepath.Dir(path))),
+				TicketPath: path, ProjectDir: tickets.ProjectDirOf(path),
 				Browser:  mockcapture.Browser{Env: env, Dir: root},
 				Approved: mockapprovals.Approver(path), Out: c.OutOrStdout(),
 			}, mockrun.Logged(env, dataDir, c.OutOrStdout()))

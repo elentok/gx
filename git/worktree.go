@@ -85,11 +85,15 @@ func changeWorktrees(dir string, args ...string) error {
 	return err
 }
 
-var branchHeldRe = regexp.MustCompile(`already (?:used by worktree|checked out) at '([^']+)'`)
+var (
+	branchHeldRe     = regexp.MustCompile(`already (?:used by worktree|checked out) at '([^']+)'`)
+	pathRegisteredRe = regexp.MustCompile(`'([^']+)' is a missing but already registered worktree`)
+)
 
 // addWorktreeHealing runs `git worktree add`. When git refuses because the
-// branch is registered to a worktree whose folder is already gone, it prunes
-// and retries once. A holder that still exists keeps git's original error.
+// branch or the target path is registered to a worktree whose folder is already
+// gone, it prunes and retries once. A holder that still exists keeps git's
+// original error.
 func addWorktreeHealing(dir string, args ...string) error {
 	err := changeWorktrees(dir, args...)
 	var re *run.RunError
@@ -97,6 +101,9 @@ func addWorktreeHealing(dir string, args ...string) error {
 		return err
 	}
 	m := branchHeldRe.FindStringSubmatch(re.Stderr)
+	if m == nil {
+		m = pathRegisteredRe.FindStringSubmatch(re.Stderr)
+	}
 	if m == nil {
 		return err
 	}

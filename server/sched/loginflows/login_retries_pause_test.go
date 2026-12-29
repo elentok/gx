@@ -95,7 +95,8 @@ func (ff *failingFixture) assertRetriesPause(ctx context.Context, t *testing.T, 
 	}
 }
 
-// Large: three failed continues pausing the ticket, then Retry merging, need real transcripts and a server.
+// Large: spent retries could leave the agent running or the ticket unpaused, or block a later Retry; only the
+// real scheduler writes that pause and relaunches.
 func TestClaudeLoginHoldPausesAQueueAgentAfterThreeFailedTries(t *testing.T) {
 	t.Parallel()
 	ff := newFailingFixture(t, func(f *servertest.SchedFixture, p *servertest.Turn) {
@@ -128,7 +129,8 @@ func TestClaudeLoginHoldPausesAQueueAgentAfterThreeFailedTries(t *testing.T) {
 }
 
 // Covers settleRun's check on the finish path's error.
-// Large: the finish-path error check stopping the resolver, then Retry creating a new one, needs real git.
+// Large: a resolver out of retries could stay running with its parent unpaused, or Retry could reuse its stale
+// child; only a real merge takes the finish path.
 func TestClaudeLoginHoldPausesTheParentOfAMergeConflictAgentAfterThreeFailedTries(t *testing.T) {
 	t.Parallel()
 	var resolvers atomic.Int32

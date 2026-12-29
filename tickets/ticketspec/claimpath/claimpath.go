@@ -24,6 +24,18 @@ func Resolve(root, claimed string) string {
 	return atRoot
 }
 
+// HasModule reports whether claimed names a TypeScript module the way an import
+// writes it, without the extension. The case must match, which a stat on macOS
+// ignores.
+func HasModule(root, claimed string) bool {
+	for _, ext := range []string{".ts", ".tsx"} {
+		if path := Resolve(root, claimed+ext); exists(path) && HasExactName(path) {
+			return true
+		}
+	}
+	return false
+}
+
 func exists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil

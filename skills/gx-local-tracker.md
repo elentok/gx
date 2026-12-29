@@ -150,12 +150,13 @@ Skills name tools by plain phrase.
 | stop a background shell | TaskStop | none: a step that asks for it waits or runs inline |
 | load a deferred tool | ToolSearch | none: every tool is already loaded |
 | run in the background | `run_in_background` | none: a step that asks for it waits or runs inline |
-| wait for a background shell task (not `gx check`) | Monitor | none: a step that asks for it waits or runs inline |
+| wait for a condition in a process that keeps running | Monitor | none: a step that asks for it waits or runs inline |
 | ask a person | `gx tickets ask` | `gx tickets ask` |
 
-Load a deferred tool before its first use, or the call fails with `InputValidationError`. To wait on
-a background shell task, use the Monitor tool, not a `sleep` or `until` loop. A background
-`gx check` is waited on by notice only.
+Load a deferred tool before its first use, or the call fails with `InputValidationError`. A
+background command that ends by itself (a test, build or e2e run, `gx check`) is waited on by the
+completion notice only: end the turn. Use Monitor only for a condition inside a process that keeps
+running, such as a server that prints its address. Never write a `sleep` or `until` loop.
 
 ### A check that outlasts the shell limit
 
@@ -225,7 +226,8 @@ One answer has to be enough.
 - `gx tickets show <addr>` ends with a generated **Pause rounds** block: earlier rounds on one line
   each, the latest in full with its question, handoff and answer.
 - For a ticket with `blocked_by`, plain `show` then ends with a generated **Blockers** block of what
-  each blocker left. When it is short, run the `--section` commands it gives.
+  each blocker left. When it is short, run the `--section` commands it gives (a `Role: collect`
+  ticket gets the parts' Results and the epic's deviations).
 - `gx tickets log <addr> [--type ...]` prints the raw log events; `show` never does.
 
 ## Iteration summaries

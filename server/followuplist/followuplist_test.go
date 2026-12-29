@@ -26,15 +26,13 @@ func (p diskProjects) Epics(project string) ([]tickets.Epic, error) {
 	return tickets.LoadResolved(project, filepath.Join(p.store, project))
 }
 
-// fakeJudges fails the named judges and holds back follow-ups with the named source.
+// fakeJudges holds back follow-ups with the named source.
 type fakeJudges struct {
-	failed  map[string]string
 	waiting map[string][]string
 }
 
-func (f fakeJudges) Failure(judge string, _ []tickets.Epic) (string, bool, error) {
-	reason, ok := f.failed[judge]
-	return reason, ok, nil
+func realJudges(store string) followuplist.Judges {
+	return judges.New(judges.Deps{Projects: storeDirs(store)}).FollowUps
 }
 
 func (f fakeJudges) waitingOn(sources []string) []string {
@@ -90,7 +88,7 @@ func TestList_PaceFieldsOnlyOnAWaitingRowWithAHeldJudge(t *testing.T) {
 		put(t, store, "p", tickets.OneOffsEpic, "", id, "status: "+status+"\ntype: judge\n", "")
 		return "p:" + tickets.OneOffsEpic + "/" + id
 	}
-	held, claimed, failed := judge("01", "open"), judge("02", "claimed"), judge("03", "open")
+	held, claimed, failed := judge("01", "open"), judge("02", "claimed"), judge("03", "cancelled")
 	asking, free := judge("04", "open"), judge("05", "draft")
 	followUp := func(id, front string) {
 		put(t, store, "p", tickets.FollowUpsEpic, "", id, "status: open\ntype: implement\n"+front, "")
@@ -105,7 +103,7 @@ func TestList_PaceFieldsOnlyOnAWaitingRowWithAHeldJudge(t *testing.T) {
 
 	l := &followuplist.Lister{
 		ProjectCache: tickets.NewProjectCache(store, nil), Projects: diskProjects{store},
-		Judges:    fakeJudges{failed: map[string]string{failed: "boom"}},
+		Judges:    realJudges(store),
 		WaitingOn: func([]string) []string { return []string{"p:epic-a"} },
 		Pace:      paceHolding(held, claimed, failed, asking),
 	}
@@ -141,7 +139,7 @@ func noPace() judgepace.Asker {
 
 func list(t *testing.T, store string, j fakeJudges, q wirelist.FollowUpQuery) wirelist.FollowUpList {
 	t.Helper()
-	l := &followuplist.Lister{ProjectCache: tickets.NewProjectCache(store, nil), Projects: diskProjects{store}, Judges: j, WaitingOn: j.waitingOn, Pace: noPace}
+	l := &followuplist.Lister{ProjectCache: tickets.NewProjectCache(store, nil), Projects: diskProjects{store}, Judges: realJudges(store), WaitingOn: j.waitingOn, Pace: noPace}
 	got, err := l.List(q)
 	if err != nil {
 		t.Fatal(err)
@@ -160,6 +158,11 @@ func addresses(rows []wirelist.FollowUpRow) []string {
 func judgeOneOff(t *testing.T, store, id, claimedAt string) {
 	t.Helper()
 	put(t, store, "p", tickets.OneOffsEpic, "", id, "status: claimed\ntype: judge\nclaimed_at: "+claimedAt+"\n", "")
+}
+
+func cancelledJudge(t *testing.T, store, id, claimedAt string) {
+	t.Helper()
+	put(t, store, "p", tickets.OneOffsEpic, "", id, "status: cancelled\ntype: judge\nclaimed_at: "+claimedAt+"\n", "")
 }
 
 // heldProjects always answers with the epics it was given.
@@ -192,7 +195,7 @@ func TestList_JudgeFailureComesFromTheLoadedEpics(t *testing.T) {
 	}
 	l := &followuplist.Lister{
 		ProjectCache: tickets.NewProjectCache(store, nil), Projects: heldProjects(epics),
-		Judges: judges.New(judges.Deps{Projects: storeDirs(store)}).FollowUps, Pace: noPace,
+		Judges: realJudges(store), Pace: noPace,
 	}
 
 	got, err := l.List(wirelist.FollowUpQuery{})
@@ -225,7 +228,7 @@ func TestList_ResultsComeFromTheLoadedEpics(t *testing.T) {
 		}
 	}
 	l := &followuplist.Lister{
-		ProjectCache: tickets.NewProjectCache(store, nil), Projects: heldProjects(epics), Judges: fakeJudges{}, Pace: noPace,
+		ProjectCache: tickets.NewProjectCache(store, nil), Projects: heldProjects(epics), Judges: realJudges(store), Pace: noPace,
 	}
 
 	got, err := l.List(wirelist.FollowUpQuery{})
@@ -246,7 +249,7 @@ func TestOpen_HasTheOpenGroupsAndReadyCountsAndNoResults(t *testing.T) {
 	put(t, store, "p", "backlog", "kind: backlog\n", "03", "status: open\ntype: implement\njudge_state: result\njudge_result: backlog\n", "")
 	put(t, store, "p", "ready", "ready_follow_ups: true\n", "04", "status: open\ntype: implement\noriginal_address: p:follow-ups/04\n", "")
 	l := &followuplist.Lister{
-		ProjectCache: tickets.NewProjectCache(store, nil), Projects: diskProjects{store}, Judges: fakeJudges{}, Pace: noPace,
+		ProjectCache: tickets.NewProjectCache(store, nil), Projects: diskProjects{store}, Judges: realJudges(store), Pace: noPace,
 		WaitingOn: func([]string) []string { return nil },
 	}
 	full, err := l.List(wirelist.FollowUpQuery{})
@@ -309,13 +312,13 @@ func TestList_OpenFollowUpsFallInOneGroupEach(t *testing.T) {
 	put(t, store, "p", tickets.FollowUpsEpic, "", "04", "status: draft\ntype: implement\nsource_epics: [p:big]\n", "")
 	put(t, store, "p", tickets.FollowUpsEpic, "", "05", "status: open\ntype: implement\ncurrent_judge: p:one-offs/13\njudge_state: result\njudge_result: ready\n", "")
 	put(t, store, "p", tickets.FollowUpsEpic, "", "06", "status: claimed\ntype: implement\n", "")
-	judgeOneOff(t, store, "11", "2026-01-02T00:00:00Z")
+	cancelledJudge(t, store, "11", "2026-01-02T00:00:00Z")
 	judgeOneOff(t, store, "12", "2026-01-03T00:00:00Z")
 	// An older judging row comes first.
 	put(t, store, "p", tickets.FollowUpsEpic, "", "07", "status: open\ntype: implement\ncurrent_judge: p:one-offs/14\n", "")
 	judgeOneOff(t, store, "14", "2026-01-01T00:00:00Z")
 
-	j := fakeJudges{failed: map[string]string{"p:one-offs/11": "retry-exhausted"}, waiting: map[string][]string{"p:big": {"p:big"}}}
+	j := fakeJudges{waiting: map[string][]string{"p:big": {"p:big"}}}
 	got := list(t, store, j, wirelist.FollowUpQuery{})
 
 	if want := []string{"p:follow-ups/01"}; !slices.Equal(addresses(got.Asking), want) {
@@ -328,7 +331,7 @@ func TestList_OpenFollowUpsFallInOneGroupEach(t *testing.T) {
 	if want := []string{"p:follow-ups/02"}; !slices.Equal(addresses(got.Failed), want) {
 		t.Errorf("failed = %v, want %v", addresses(got.Failed), want)
 	}
-	if f := got.Failed[0]; f.Reason != "retry-exhausted" || f.Judge != "p:one-offs/11" || !f.Since.Equal(time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)) {
+	if f := got.Failed[0]; f.Reason != "cancelled" || f.Judge != "p:one-offs/11" || !f.Since.Equal(time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)) {
 		t.Errorf("failed row = %+v", f)
 	}
 	if want := []string{"p:follow-ups/07", "p:follow-ups/03"}; !slices.Equal(addresses(got.Judging), want) {
@@ -632,19 +635,17 @@ func TestList_OtherGroupsCarryTheMarkAndKeepTheirOrder(t *testing.T) {
 	}
 	asking("01", "10", schema.UrgentMark{})
 	asking("02", "11", schema.PersonUrgentMark())
-	failed := map[string]string{}
-	judged := func(id, judge string, day int, front string) {
-		judgeOneOff(t, store, judge, fmt.Sprintf("2026-01-%02dT00:00:00Z", day))
+	judged := func(id, judge string, day int, front string, write func(t *testing.T, store, id, claimedAt string)) {
+		write(t, store, judge, fmt.Sprintf("2026-01-%02dT00:00:00Z", day))
 		put(t, store, "p", tickets.FollowUpsEpic, "", id, "status: open\ntype: implement\ncurrent_judge: p:one-offs/"+judge+"\n"+front, "")
 	}
-	judged("03", "12", 1, "")
-	judged("04", "13", 2, agentMark)
-	failed["p:one-offs/12"], failed["p:one-offs/13"] = "boom", "boom"
-	judged("05", "14", 1, "")
-	judged("06", "15", 2, agentMark)
+	judged("03", "12", 1, "", cancelledJudge)
+	judged("04", "13", 2, agentMark, cancelledJudge)
+	judged("05", "14", 1, "", judgeOneOff)
+	judged("06", "15", 2, agentMark, judgeOneOff)
 	put(t, store, "p", tickets.ArchivedFollowUpsEpic, "", "07", "status: done\ntype: implement\njudge_state: result\njudge_result: closed-fixed\n"+agentMark, resolution("fixed", "n"))
 
-	got := list(t, store, fakeJudges{failed: failed}, wirelist.FollowUpQuery{})
+	got := list(t, store, fakeJudges{}, wirelist.FollowUpQuery{})
 
 	for name, g := range map[string]struct {
 		rows []wirelist.FollowUpRow

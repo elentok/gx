@@ -2,7 +2,6 @@ package judges
 
 import (
 	"errors"
-	"strings"
 
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
@@ -78,67 +77,36 @@ func (f *FollowUps) SetUrgent(c UrgentChange) (UrgentOutcome, error) {
 	if err != nil {
 		return UrgentOutcome{}, err
 	}
-	asking := tk.CurrentJudge != "" && tk.JudgeState == schema.JudgeStateAsking &&
-		tk.JudgeResult == schema.JudgeResultQuestion
-	open := tk.Status == schema.StatusDraft || tk.Status == schema.StatusOpen
-	if !open || (!asking && !awaitsResult(loc.Epic.Name, tk)) {
-		return closed, nil
+	p, err := look.project(loc.Addr.Project)
+	if err != nil {
+		return UrgentOutcome{}, err
 	}
-	if !asking {
-		judging, err := f.judgeRunning(look, loc.Addr.Project, tk.CurrentJudge)
-		if err != nil {
-			return UrgentOutcome{}, err
-		}
-		if judging {
-			return refuseUrgent(UrgentRefusedJudging, "This follow-up's Judge is already running. Reload the page."), nil
-		}
+	switch f.Phase(tk, p.live).Kind {
+	case PhaseClosed:
+		return closed, nil
+	case PhaseJudging:
+		return refuseUrgent(UrgentRefusedJudging, "This follow-up's Judge is already running. Reload the page."), nil
 	}
 
 	var mark schema.UrgentMark
-	switch reason := strings.TrimSpace(c.Reason); {
+	switch agentMark, reasoned := schema.NewAgentUrgentMark(c.Reason); {
 	case !c.Urgent:
 		mark = schema.PersonOffMark()
 	case c.By != schema.UrgentByAgent:
 		mark = schema.PersonUrgentMark()
-	case reason == "":
+	case !reasoned:
 		return refuseUrgent(UrgentRefusedNoReason, "an urgent mark needs a reason"), nil
 	case tk.UrgentOffByPerson():
 		return refuseUrgent(UrgentRefusedTurnedOff, "the Person turned the urgent mark off"), nil
 	case tk.Urgent():
 		return UrgentOutcome{Kept: "already urgent"}, nil
 	default:
-		mark = schema.AgentUrgentMark(reason)
+		mark = agentMark
 	}
 	if err := schema.UpdateTicket(path, func(t *schema.Ticket) { t.UrgentMark = mark }); err != nil {
 		return UrgentOutcome{}, err
 	}
 	return UrgentOutcome{Changed: true}, nil
-}
-
-// judgeRunning splits the follow-ups with a judge as the Follow-ups page does:
-// a judge that waits to be claimed, or that failed, is not running.
-func (f *FollowUps) judgeRunning(look *lookup, project, currentJudge string) (bool, error) {
-	if currentJudge == "" {
-		return false, nil
-	}
-	p, err := look.project(project)
-	if err != nil {
-		return false, err
-	}
-	// The page lists a judge it cannot read as Judging, so neither error leaves.
-	if _, failed, err := f.Failure(currentJudge, p.live); err == nil && failed {
-		return false, nil
-	}
-	addr, err := tickets.ParseAddress(currentJudge, tickets.AddressContext{})
-	if err != nil {
-		return true, nil
-	}
-	judge, err := tickets.Locate(project, p.dir, p.live, addr)
-	if err != nil {
-		return true, nil
-	}
-	status := schema.Status(judge.Ticket.Status)
-	return status != schema.StatusOpen && status != schema.StatusDraft, nil
 }
 
 // UrgentJudges returns the judges whose follow-up is urgent. The claim loop

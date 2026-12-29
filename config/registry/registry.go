@@ -112,6 +112,15 @@ type Exclusion struct {
 	// Project: the key is excluded from project.json, not config.json.
 	Project bool
 	Reason  string
+	// Schema, when set, types the key in the config schema.
+	Schema *SchemaHint
+}
+
+// SchemaHint describes an excluded config.json key to an editor.
+type SchemaHint struct {
+	Description      string // shown to the person, ahead of the exclusion reason
+	JSONType         string
+	ExclusiveMinimum float64
 }
 
 // Registry is an ordered set of entries.

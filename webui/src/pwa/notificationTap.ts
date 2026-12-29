@@ -2,7 +2,7 @@ import { TAP_MESSAGE } from "./workerCore"
 
 type TapRouter = {
   navigate: (to: string) => unknown
-  state?: { location: { pathname: string } }
+  state: { location: { pathname: string } }
 }
 
 let router: TapRouter | null = null
@@ -15,14 +15,14 @@ export function setTapRouter(next: TapRouter | null): () => void {
   }
 }
 
-export function pathnameOf(path: string): string {
+function pathnameOf(path: string): string {
   return path.split(/[?#]/)[0]
 }
 
 // The route the page is on now, without query or hash. Falls back to the location hash when no
 // router is registered (login and setup screens).
 export function currentRoutePathname(): string {
-  if (router?.state) return pathnameOf(router.state.location.pathname)
+  if (router) return pathnameOf(router.state.location.pathname)
   return pathnameOf(window.location.hash.replace(/^#/, ""))
 }
 
@@ -37,22 +37,26 @@ function isRoutePath(path: unknown): path is string {
   )
 }
 
-// Returns a function that navigates to path, or undefined when path is not a route path.
-export function routeOpener(path: unknown): (() => void) | undefined {
+// Returns undefined when path is not a route path.
+export function routeTarget(path: unknown): { open: () => void; pathname: string } | undefined {
   if (!isRoutePath(path)) return undefined
-  return () => {
-    if (router) void router.navigate(path)
-    else window.location.hash = `#${path}`
+  return {
+    pathname: pathnameOf(path),
+    open: () => {
+      if (router) void router.navigate(path)
+      else window.location.hash = `#${path}`
+    },
   }
 }
 
 function onMessage(event: MessageEvent) {
   const data = event.data as { type?: unknown; path?: unknown } | null
-  if (data?.type !== TAP_MESSAGE || !isRoutePath(data.path)) return
+  if (data?.type !== TAP_MESSAGE) return
+  const target = routeTarget(data.path)
+  if (!target) return
   // The answer tells the worker a window is listening, so it never calls navigate().
   event.ports[0]?.postMessage(true)
-  if (router) void router.navigate(data.path)
-  else window.location.hash = `#${data.path}`
+  target.open()
 }
 
 export function listenForNotificationTaps(): void {

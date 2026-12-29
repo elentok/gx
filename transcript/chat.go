@@ -55,6 +55,9 @@ type ChatMessage struct {
 	SubagentCalls []SubagentCall
 	// Images are the Prompt images a person message carries, in chip order.
 	Images []ChatImage
+	// Pasted marks a prompt Claude Code recorded as pasted text; Text holds it
+	// without the wrapper, so a reader that cares (the launch proof) needs this.
+	Pasted bool
 	At     time.Time
 }
 
@@ -112,7 +115,20 @@ var (
 	imageChipRE     = regexp.MustCompile(`\[Image #\d+\]`)
 	imageSourceRE   = regexp.MustCompile(`\[Image: source: ([^\]]+)\]`)
 	spaceRunRE      = regexp.MustCompile(` {2,}`)
+	// pastedRE captures the opening tag's id, the body and the closing tag's id.
+	pastedRE = regexp.MustCompile(`(?s)^<pasted_content( id="[^"]*")?>(.*)</pasted_content( id="[^"]*")?>$`)
 )
+
+// unwrapPasted returns the body of a prompt that is exactly one pasted_content
+// block, which Claude Code writes around a long prompt.
+func unwrapPasted(text string) (string, bool) {
+	m := pastedRE.FindStringSubmatch(text)
+	// A closing tag like our own inside the body means there are two blocks.
+	if m == nil || m[1] != m[3] || strings.Contains(m[2], "</pasted_content"+m[1]+">") {
+		return "", false
+	}
+	return strings.Trim(m[2], "\n"), true
+}
 
 // MaxCommandOutputBytes caps one output entry; a cut entry ends with
 // commandOutputCutMarker.
@@ -304,7 +320,7 @@ func (p *chatParser) messages() []ChatMessage {
 // ForEachLine calls fn with each line of r, newline included; a last line with
 // no newline is still delivered. Lines have no size cap on purpose: an image
 // line is megabytes of base64, which a bufio.Scanner limit would reject. fn
-// must not keep the slice.
+// must not keep the slice: the next line overwrites it.
 func ForEachLine(r io.Reader, fn func(line []byte)) error {
 	return forEachLineUntil(r, func(line []byte) bool {
 		fn(line)
@@ -316,8 +332,18 @@ func ForEachLine(r io.Reader, fn func(line []byte)) error {
 // soon as fn returns false.
 func forEachLineUntil(r io.Reader, fn func(line []byte) bool) error {
 	br := bufio.NewReaderSize(r, 64*1024)
+	// long collects a line that does not fit the reader's buffer, and is reused.
+	var long []byte
 	for {
-		raw, err := br.ReadBytes('\n')
+		raw, err := br.ReadSlice('\n')
+		if err == bufio.ErrBufferFull {
+			long = append(long, raw...)
+			continue
+		}
+		if len(long) > 0 {
+			long = append(long, raw...)
+			raw, long = long, long[:0]
+		}
 		if len(raw) > 0 && !fn(raw) {
 			return nil
 		}
@@ -477,6 +503,10 @@ func (l chatLine) message() (ChatMessage, bool) {
 		return ChatMessage{ID: l.UUID, Kind: ChatKindInterrupted, At: l.at()}, true
 	}
 	msg.Role = ChatRolePerson
+	if prompt, ok := unwrapPasted(text); ok {
+		msg.Kind, msg.Text, msg.Pasted = ChatKindPrompt, prompt, true
+		return msg, true
+	}
 	if out := commandOutputRE.FindStringSubmatch(text); out != nil {
 		return commandOutput(msg, out[1])
 	}

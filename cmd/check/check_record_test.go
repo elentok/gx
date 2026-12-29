@@ -1,9 +1,11 @@
 package check
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -235,7 +237,7 @@ func TestCheck_TestsOnRedGuards(t *testing.T) {
 
 const slowSuite = `{"test":{"full":"sleep 3","changed":"sleep 3","limits":{"suite":"1s"}}}`
 
-// Large: a unit test cannot see a real full run exceed the suite limit and exit non-zero.
+// Large: a full run over the suite limit could exit 0, which needs a real timed test command.
 func TestCheck_SuiteLimitFailsFullRun(t *testing.T) {
 	repo, _ := registeredCheckRepo(t, slowSuite)
 	out, code := runCheckCmdLoad(t, func() float64 { return 0 }, repo, "--full", "--kind", "test")
@@ -244,7 +246,7 @@ func TestCheck_SuiteLimitFailsFullRun(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see a real changed-file run ignore the suite limit it exceeds.
+// Large: the full-run suite limit could fail a changed-file run, which needs a real timed run in a git repo.
 func TestCheck_SuiteLimitIgnoredOnChangedRun(t *testing.T) {
 	repo, _ := registeredCheckRepo(t, slowSuite)
 	testutil.WriteFile(t, repo, "new.txt", "x")
@@ -253,7 +255,7 @@ func TestCheck_SuiteLimitIgnoredOnChangedRun(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see a real run over the suite limit warn under high load and record the load.
+// Large: a loaded machine could fail a slow suite or record no load or warning, which needs a real timed run.
 func TestCheck_SuiteLimitWarnsUnderHighLoadAndRecordsLoad(t *testing.T) {
 	repo, data := registeredCheckRepo(t, slowSuite)
 	out, code := runCheckCmdLoad(t, func() float64 { return 1000 }, repo, "--full", "--kind", "test")
@@ -339,7 +341,7 @@ func TestCheck_ConfiguredCommandWithoutBriefRecordsNoTestNames(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see the configured command call the real brief and name the failing tests.
+// Large: a nested brief could lose its link to the check run, so no failing test is recorded; needs the real gx binary.
 func TestCheck_BriefCalledByConfiguredCommandNamesFailingTests(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {
@@ -368,7 +370,7 @@ func TestCheck_BriefCalledByConfiguredCommandNamesFailingTests(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see a real hung test killed at the hang limit and named in the output.
+// Large: the hang limit could not reach a nested brief, leaving a hung test unkilled or unnamed; needs real processes.
 func TestCheck_HangLimitKillsHungTestAndNamesIt(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {
@@ -419,7 +421,7 @@ func flakySlowRepo(t *testing.T, stayslow bool, onFirst ...string) (repo, data s
 	return repo, data
 }
 
-// Large: a unit test cannot see a real slow test rerun alone under high load and the warning recorded.
+// Large: a load-slowed test could fail the run, or a truly slow one pass, which needs real re-runs on the clock.
 func TestCheck_SlowTestRerunUnderHighLoad(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {
@@ -473,6 +475,10 @@ func TestCheck_SlowTestRerunUnderHighLoad(t *testing.T) {
 		if code != 0 || !strings.Contains(out, "flaky test example.com/tiny.TestSlow failed, then passed when re-run alone") || strings.Contains(out, "the failure still counts") {
 			t.Fatalf("exit %d; want 0 with a flaky warning\n%s", code, out)
 		}
+		note := regexp.MustCompile(`failed, then passed when re-run alone \(took \d+\.\d\ds in the full run, over the 1s slow limit; re-run alone took \d+\.\d\ds; passed alone, but failed under load; check that your change did not slow it\)`)
+		if !note.MatchString(out) {
+			t.Errorf("flaky warning lacks the timing note\n%s", out)
+		}
 	})
 	t.Run("stays slow: exits 1 and names the test", func(t *testing.T) {
 		repo, _ := flakySlowRepo(t, true)
@@ -494,6 +500,122 @@ func TestCheck_SlowTestRerunUnderHighLoad(t *testing.T) {
 			}
 		}
 	})
+}
+
+// manySlowRepo has 11 Go tests that sleep over the 1s slow limit and fail on
+// their first run only, and broken tests that always fail at once.
+func manySlowRepo(t *testing.T, broken int) (repo, data string) {
+	t.Helper()
+	repo, data = slowTestRepo(t, `{"test":{"full":"gx brief go-test ./...","limits":{"slow":"1s","suite":"1m"}}}`)
+	state := t.TempDir()
+	var src strings.Builder
+	fmt.Fprintf(&src, "package tiny\n\nimport (\n\t\"os\"\n\t\"testing\"\n\t\"time\"\n)\n\nfunc slowOnce(t *testing.T) {\n\tt.Parallel()\n\tstate := %s + t.Name()\n\tif _, err := os.Stat(state); err != nil {\n\t\tos.WriteFile(state, nil, 0o644)\n\t\ttime.Sleep(1200 * time.Millisecond)\n\t\tt.Error(\"boom\")\n\t}\n}\n", strconv.Quote(state+"/"))
+	for i := range 11 {
+		fmt.Fprintf(&src, "\nfunc TestSlow%02d(t *testing.T) { slowOnce(t) }\n", i)
+	}
+	for i := range broken {
+		fmt.Fprintf(&src, "\nfunc TestBroken%02d(t *testing.T) { t.Error(\"broken\") }\n", i)
+	}
+	testutil.WriteFile(t, repo, "a_test.go", src.String())
+	testutil.CommitAll(t, repo, "many")
+	return repo, data
+}
+
+// rerunsByPattern counts the check's re-run index lines by their -run pattern.
+func rerunsByPattern(data string) map[string]int {
+	lines, _ := brief.ReadIndex(data)
+	reruns := map[string]int{}
+	for _, l := range lines {
+		if l.CheckKind == "test-rerun" {
+			reruns[l.Args[len(l.Args)-1]]++
+		}
+	}
+	return reruns
+}
+
+// Large: a load-only timeout among many failures could still fail the check, or a test run twice; needs real re-runs on the clock.
+func TestCheck_ManySlowFailuresUnderLoad(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("builds the gx binary")
+	}
+	high := func() float64 { return 1000 }
+	run := func(t *testing.T, load func() float64, broken, wantCode int) (string, []string, map[string]int) {
+		t.Helper()
+		repo, data := manySlowRepo(t, broken)
+		out, code := runCheckCmdLoad(t, load, repo, "--full", "--kind", "test")
+		if code != wantCode {
+			t.Fatalf("exit %d, want %d\n%s", code, wantCode, out)
+		}
+		recs, _ := check.ReadRecords(data, "p")
+		return out, kindRecord(t, recs[0], "test").Failed, rerunsByPattern(data)
+	}
+	wantOncePerSlow := func(t *testing.T, out string, reruns map[string]int) {
+		t.Helper()
+		for i := range 11 {
+			name := fmt.Sprintf("TestSlow%02d", i)
+			if !strings.Contains(out, "flaky test example.com/tiny."+name+" failed") {
+				t.Errorf("%s not named flaky\n%s", name, out)
+			}
+			if n := reruns["^"+name+"$"]; n != 1 {
+				t.Errorf("%s re-run %d times, want 1", name, n)
+			}
+		}
+		if strings.Contains(out, "the failure still counts") {
+			t.Errorf("a cleared test still counts\n%s", out)
+		}
+	}
+	t.Run("all slow failures are cleared", func(t *testing.T) {
+		out, failed, reruns := run(t, high, 0, 0)
+		wantOncePerSlow(t, out, reruns)
+		if len(failed) != 0 {
+			t.Errorf("failed = %v, want none", failed)
+		}
+	})
+	t.Run("one real failure stays and is re-run", func(t *testing.T) {
+		out, failed, reruns := run(t, high, 1, 1)
+		wantOncePerSlow(t, out, reruns)
+		if !reflect.DeepEqual(failed, []string{"example.com/tiny.TestBroken00"}) || reruns["^TestBroken00$"] != 1 {
+			t.Errorf("failed = %v, re-runs = %v\n%s", failed, reruns, out)
+		}
+	})
+	t.Run("over ten real failures are left and not re-run", func(t *testing.T) {
+		out, failed, reruns := run(t, high, 11, 1)
+		wantOncePerSlow(t, out, reruns)
+		if !strings.Contains(out, "11 tests are left failing, over the 10 the check re-runs; 11 of them were not re-run") {
+			t.Errorf("want the count of the tests left\n%s", out)
+		}
+		if len(failed) != 11 || len(reruns) != 11 {
+			t.Errorf("failed = %v, re-runs = %v; want the 11 broken tests failed and only the slow ones re-run", failed, reruns)
+		}
+	})
+	t.Run("low load: exits 1 with no re-run", func(t *testing.T) {
+		out, _, reruns := run(t, func() float64 { return 0 }, 0, 1)
+		if len(reruns) != 0 || !strings.Contains(out, "none was re-run") {
+			t.Errorf("re-runs = %v\n%s", reruns, out)
+		}
+	})
+}
+
+// Large: a failure the log does not list could be dropped with the listed flakes, passing a broken run; needs two real brief calls.
+func TestCheck_UnlistedFailureKeepsKindFailed(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("builds the gx binary")
+	}
+	repo, data := flakyFailRepo(t, false)
+	testutil.Mkdir(t, filepath.Join(repo, "broken"))
+	testutil.WriteFile(t, repo, "broken/b_test.go", "package broken\n\nimport \"testing\"\n\nfunc TestBroken(t *testing.T) { t.Error(\"broken\") }\n")
+	testutil.WriteFile(t, repo, ".gx/checks.json", `{"test":{"full":"gx brief go-test ./broken >/dev/null; gx brief go-test ."}}`)
+	testutil.CommitAll(t, repo, "broken")
+	out, code := runCheckCmd(t, repo, "--full", "--kind", "test")
+	if code != 1 {
+		t.Fatalf("exit %d, want 1\n%s", code, out)
+	}
+	recs, _ := check.ReadRecords(data, "p")
+	if failed := kindRecord(t, recs[0], "test").Failed; !reflect.DeepEqual(failed, []string{"example.com/tiny/broken.TestBroken"}) {
+		t.Errorf("failed = %v\n%s", failed, out)
+	}
 }
 
 // TestCheck_SlowTestRerunNodeTools stubs vitest and playwright to be slow on
@@ -562,7 +684,7 @@ func TestCheck_SlowTestRerunNodeTools(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see a real slow test judged against the limit for each config shape.
+// Large: a config shape could be dropped on the way to brief, so a slow test passes; needs real timed go test runs.
 func TestCheck_SlowLimit(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {
@@ -638,10 +760,17 @@ func TestCheck_FailedTestIsRerunAlone(t *testing.T) {
 		if code != 0 || !strings.Contains(out, "flaky test example.com/tiny.TestFlaky failed, then passed when re-run alone") {
 			t.Fatalf("exit %d; want 0 with a flaky warning\n%s", code, out)
 		}
+		if strings.Contains(out, "in the full run") {
+			t.Errorf("a test with no slow limit got a timing note\n%s", out)
+		}
 		recs, _ := check.ReadRecords(data, "p")
 		k := kindRecord(t, recs[0], "test")
 		if len(k.Warnings) != 1 || len(k.Failed) != 0 {
 			t.Errorf("record = %+v; want one warning and no failures", k)
+		}
+		log, err := os.ReadFile(k.Log)
+		if err != nil || !strings.Contains(string(log), "\nflaky test example.com/tiny.TestFlaky failed, then passed when re-run alone\n") {
+			t.Errorf("test log lacks the flaky line (%v):\n%s", err, log)
 		}
 	})
 	t.Run("fails again: exits 1 and names the test", func(t *testing.T) {

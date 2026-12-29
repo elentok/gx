@@ -1,7 +1,8 @@
 import { Box, Text } from "@chakra-ui/react"
 import { chartColorVar } from "../ui/day-chart/DayChart"
 import { exactMoney } from "../ui/stat-card/format"
-import { entryColor, entryLabel, type SplitBy } from "./spendBars"
+import type { Split } from "../generated/statsspend"
+import { entryColor, entryLabel } from "./spendBars"
 
 /** One swatch per Agent group, plus the limit line's entry unless this is a range card. */
 export function Legend({
@@ -14,7 +15,7 @@ export function Legend({
   totals: [string, number][]
   harness: string
   range: boolean
-  split: SplitBy
+  split: Split
   labels?: Record<string, string>
 }) {
   return (

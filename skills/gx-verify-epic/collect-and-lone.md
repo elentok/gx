@@ -98,6 +98,28 @@ not red for it. A test that fails again is a real failure: sort it with
 - A failing check is a result to read. Send it through the failing-tests rule. Never run the check
   again because it failed.
 
+**Flakes.** File each test that failed and then passed through
+[gx-follow-up](../gx-follow-up/SKILL.md), unattended:
+
+- This covers the check's `flaky test <name> failed, then passed when re-run alone` warning, a flow
+  or test this ticket reruns and sees pass, and each `load flake` note on a `pass` line in the parts'
+  Results (in a lone ticket, its own).
+- Put the exact test or flow name in the title. An open follow-up with that test gets a "seen again"
+  entry instead, as gx-follow-up says.
+- The fail and the pass are the evidence: no extra rerun and no base run.
+- File as soon as you read the warning or note, so a cap stop or a round-cap ask cannot lose it.
+- The verdict does not change: a flake is still a warning, a `pass` line stays `pass`, the run is not
+  red, and `finished` needs no `--check-failures` for it.
+- A part that is not a lone ticket files nothing; its collect ticket does.
+
+**Record a red one before you sort it.** A red flow or guard from the full check or a backstop flow
+that no story covers goes into your ticket's `## Results` as a finding in the next call, before you
+sort it. In a lone ticket, one that a story covers also follows the
+[`fail` rule](SKILL.md#4-run-and-record). Say `not sorted yet` in each unsorted `fail` or finding. On
+a relaunch, sort those lines first, even when the launch note says to skip the story. After sorting,
+replace the record with the outcome: a flake is `pass` with the flake note, and a pre-existing
+failure with no other covering check is `unchecked`, naming the follow-up.
+
 Sort a flow that fails at HEAD with the steps in
 [Sorting a failing test](../gx-failing-tests.md#sorting-a-failing-test). This is not an implement
 ticket, so its Playwright exception does not apply. The base run there is
@@ -167,6 +189,8 @@ For hand-planned or derived checks that the command cannot render, [write the pa
 in `Round: N` and leave out fix blockers. Open the parts and a collect ticket (the first one when you
 are a lone ticket) that names them in `blocked_by`, all with the same `Round: N`.
 
+- An `unchecked` story whose reason is only "read code" or "not run", with no cannot-drive reason,
+  is a cap-stop leftover to rerun, not an accepted `unchecked`.
 - A story left unchecked for the second time in a round gets a solo extra part (one story).
 - If that solo part also stops at the cap, mark the story `fail`, "too large for one session",
   record every other decision, open all other work first, then run `gx tickets ask` for it last (see
@@ -226,11 +250,12 @@ In both cases no new part repeats the same wording.
   the fix ticket, follow-up, inline commit or reason in its table row and in the Summary. It never
   ends only in prose.
 - A fix ticket for a finding about look or layout (a difference from the mock) must carry a
-  `## Mock check` section: the mock path plus the width to check, in the format of `## Mock check`
-  in [gx-to-tickets](../gx-to-tickets/writer.md) (Mock file, States at width, Parts, Fixture
-  scenario). Without it the implementing agent never opens the mock or a browser. For an unreachable
+  `## Mock check` section: the mock path plus the width to check, as the
+  [code-review fix-ticket guide](../gx-to-tickets/fix-tickets.md) states
+  (`<mock file>, <state>, <width>, parts: <parts>` lines and the fixture scenario line). Without it the implementing agent never opens the mock or a browser. For an unreachable
   state, the ticket lists the state and holds the work that makes it reachable.
 - A part's `load flake` note on a `pass` line is accepted as is. Do not rerun that test to check it.
+  File it as **Flakes.** (step 3) says.
 - **History note.** When the only fix for a finding is rewording the message of a commit already
   merged, and no code, test or doc edit could settle it, write no inline fix, no fix ticket, no
   follow-up and no next round. In the story's Table row (finding column) put the commit sha, the
@@ -317,7 +342,8 @@ exception in the body format. Use the round and blockers from the cap-stop or fi
 - Write a `### Summary` under `## Table` before you report. Keep it short: what you ran (lone), the
   result per story, what you did about findings (inline commit, tickets and
   follow-ups opened, or none), the stories left to a person (`needs human`), and anything you
-  skipped. While any table row (story or Mock) is `unchecked` or unsettled, the Summary and the
+  skipped. For each flake, name the address of its follow-up, or the archived address that
+  gx-follow-up dropped the finding against. While any table row (story or Mock) is `unchecked` or unsettled, the Summary and the
   `finished` report never say "every story passes", "all passing" or the like. They list those rows by
   name and say which round re-checks them.
 - **Round cap ask** (step 6): ask as the round cap says. Skip the `finished` reports below.

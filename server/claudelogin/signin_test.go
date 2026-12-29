@@ -273,10 +273,8 @@ func TestClaudeLoginSignInCancelAfterTheLoginIsSavedIsTooLate(t *testing.T) {
 	fake := claudefake.New(t)
 	login := startSignInServer(t, fake, claudefake.SignInOK)
 	fake.Update(func(s *claudefake.State) { s.StatusHang = true })
-	before := len(statusCalls(fake))
 	submitAtLink(t, login)
-	// The check of the new login only starts once the process has exited and the login is saved.
-	servertest.WaitFor(t, wait, "the held check", func() bool { return len(statusCalls(fake)) > before })
+	servertest.WaitFor(t, wait, "the saved login", login.SignIns().SavedUnchecked)
 
 	if err := login.SignIns().Cancel(); !errors.Is(err, claudelogin.ErrSignInSaved) {
 		t.Errorf("Cancel = %v, want ErrSignInSaved", err)
@@ -286,16 +284,6 @@ func TestClaudeLoginSignInCancelAfterTheLoginIsSavedIsTooLate(t *testing.T) {
 	}
 	fake.Update(func(s *claudefake.State) { s.StatusHang = false })
 	waitSignIn(t, login, claudelogin.SignInSuccess)
-}
-
-func statusCalls(fake *claudefake.Fake) []claudefake.Call {
-	var calls []claudefake.Call
-	for _, c := range fake.Calls() {
-		if c.Program == "claude" && len(c.Args) >= 2 && c.Args[0] == "auth" && c.Args[1] == "status" {
-			calls = append(calls, c)
-		}
-	}
-	return calls
 }
 
 func TestClaudeLoginSignInSuccessSendsOneTestRequest(t *testing.T) {

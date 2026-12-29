@@ -234,6 +234,7 @@ func TestWaitIterationFinished_ClassifierOutageSkipsStallNudge(t *testing.T) {
 	for _, ev := range runEventsOf(t, one.ScratchDir, one.Epic, string(events.Paused)) {
 		if ev.Kind == string(events.ClassifierOutage) {
 			paused++
+			assertNamesAgent(t, ev, d, "iter-01")
 		}
 	}
 	if paused != 1 {
@@ -627,12 +628,26 @@ func waitBlocked(t *testing.T, d deps.Deps, one ralphloop.OneIteration) error {
 	return ralphloop.WaitIterationFinished(d, one, ralphloop.IterationWorktree{Label: "iter-01"}, agentrunner.Session{Label: "iter-01", ID: "pane-1"})
 }
 
+// assertNamesAgent checks a pause event names the runner and label a late
+// finish rebuilds the run from.
+func assertNamesAgent(t *testing.T, ev runlog.Event, d deps.Deps, label string) {
+	t.Helper()
+	if want := d.Runner.Name(); want == "" || ev.Runner != want || ev.Label != label {
+		t.Errorf("%s pause runner, label = %q, %q; want %q, %q", ev.Kind, ev.Runner, ev.Label, want, label)
+	}
+}
+
 func TestWaitIterationFinished_HeadlessBlockedPausesAtOnce(t *testing.T) {
 	d, _, one, sleeps := blockedWaitFixture(t, agent.AgentClaude, agentrunner.ChoiceHeadless, nil)
 	var paused *supervise.BlockedPausedError
 	if err := waitBlocked(t, d, one); !errors.As(err, &paused) {
 		t.Fatalf("err = %v, want *supervise.BlockedPausedError", err)
 	}
+	evs := runEventsOf(t, one.ScratchDir, one.Epic, string(events.Paused))
+	if len(evs) != 1 {
+		t.Fatalf("paused events = %+v, want one", evs)
+	}
+	assertNamesAgent(t, evs[0], d, "iter-01")
 	if len(*sleeps) != 0 {
 		t.Errorf("sleeps = %v, want none", *sleeps)
 	}

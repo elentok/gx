@@ -538,15 +538,17 @@ export function SettingsShellView(props: ShellProps) {
           }
           icon={<PageIcon kind="settings" />}
         />
-        {!searching && <SectionBody {...props} section={section} />}
-        {searching && hits.length === 0 && (
-          <EmptyState title="No settings match">
-            Nothing in {scopeName} matches “{query.trim()}”.
-          </EmptyState>
-        )}
-        {searching && hits.length > 0 && (
-          <SearchResults {...props} hits={hits} query={query.trim()} />
-        )}
+        <Box data-settings-content display="contents">
+          {!searching && <SectionBody {...props} section={section} />}
+          {searching && hits.length === 0 && (
+            <EmptyState title="No settings match">
+              Nothing in {scopeName} matches “{query.trim()}”.
+            </EmptyState>
+          )}
+          {searching && hits.length > 0 && (
+            <SearchResults {...props} hits={hits} query={query.trim()} />
+          )}
+        </Box>
       </Box>
     </Box>
   )

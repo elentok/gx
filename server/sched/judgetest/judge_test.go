@@ -60,9 +60,23 @@ func queueJudges(t *testing.T, ids []string, agentName, version string, setup ..
 // its project.json.
 func queueJudgesAt(t *testing.T, repo, projectJSON string, ids []string, agentName, version string, setup ...func(*runnerfake.Runner, *server.Config)) (*servertest.Harness, *runnerfake.Runner, string) {
 	t.Helper()
-	store := t.TempDir()
+	var rows []judgeRow
 	for _, id := range ids {
-		servertest.WriteTicketWith(t, store, "proj", "epic-a", id, "judge", servertest.TicketOpts{Type: "judge"})
+		rows = append(rows, judgeRow{id: id, agent: agentName, followUp: "07"})
+	}
+	return queueJudgeRows(t, repo, projectJSON, rows, version, setup...)
+}
+
+// judgeRow is one judge ticket to queue, with its harness and the id of the
+// follow-up it judges.
+type judgeRow struct{ id, agent, followUp string }
+
+// queueJudgeRows is queueJudgesAt for judges that differ from each other.
+func queueJudgeRows(t *testing.T, repo, projectJSON string, rows []judgeRow, version string, setup ...func(*runnerfake.Runner, *server.Config)) (*servertest.Harness, *runnerfake.Runner, string) {
+	t.Helper()
+	store := t.TempDir()
+	for _, row := range rows {
+		servertest.WriteTicketWith(t, store, "proj", "epic-a", row.id, "judge", servertest.TicketOpts{Type: "judge"})
 	}
 	if err := servertest.WriteProjectRepo(store, "proj", repo,
 		projectJSON+`,"agents":{"env":["JUDGE_VAR=row","MCP_TIMEOUT=1","CLAUDE_CODE_PLUGIN_DIRS=/rows","CODEX_SQLITE_HOME=/rows"],`+
@@ -78,11 +92,11 @@ func queueJudgesAt(t *testing.T, repo, projectJSON string, ids []string, agentNa
 		}
 	})
 	// Every record is written first: queuing one ticket lets the epic launch.
-	followUp := tickets.Address{Project: "proj", Epic: "follow-ups", ID: "07"}
 	var addrs []tickets.Address
-	for _, id := range ids {
-		judge := tickets.Address{Project: "proj", Epic: "epic-a", ID: id}
-		records := judges.New(judges.Deps{StateDir: h.StateDir, Harness: func(string) string { return agentName }})
+	for _, row := range rows {
+		judge := tickets.Address{Project: "proj", Epic: "epic-a", ID: row.id}
+		followUp := tickets.Address{Project: "proj", Epic: "follow-ups", ID: row.followUp}
+		records := judges.New(judges.Deps{StateDir: h.StateDir, Harness: func(string) string { return row.agent }})
 		if err := records.Create(judge, followUp, ""); err != nil {
 			t.Fatal(err)
 		}
@@ -90,8 +104,8 @@ func queueJudgesAt(t *testing.T, repo, projectJSON string, ids []string, agentNa
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	for _, judge := range addrs {
-		if res, err := h.Client.Queue.Add(ctx, judge.String(), agentName); err != nil || res.Refused {
+	for i, judge := range addrs {
+		if res, err := h.Client.Queue.Add(ctx, judge.String(), rows[i].agent); err != nil || res.Refused {
 			t.Fatalf("add: %+v, %v", res, err)
 		}
 	}

@@ -55,8 +55,12 @@ func ProjectDirByName(storePath, name string) (string, error) {
 	return found, nil
 }
 
-// ProjectDirs lists every project directory in the ticket store: each
-// subdirectory holding a project.json. A missing store has no projects.
+// ProjectDirOf is the project dir of <project>/<epic>/issues/<file>.
+func ProjectDirOf(ticketPath string) string {
+	return filepath.Dir(filepath.Dir(filepath.Dir(ticketPath)))
+}
+
+// ProjectDirs lists the store's folders that hold a project.json.
 func ProjectDirs(storePath string) ([]string, error) {
 	var dirs []string
 	err := forEachProject(storePath, func(dir string, _ config.ProjectFile) bool {
@@ -66,9 +70,8 @@ func ProjectDirs(storePath string) ([]string, error) {
 	return dirs, err
 }
 
-// forEachProject calls fn for each subdirectory of storePath holding a
-// project.json, stopping early when fn returns true. A missing store has no
-// projects.
+// forEachProject calls fn for each project folder of storePath until fn returns
+// true. A missing store has no projects.
 func forEachProject(storePath string, fn func(dir string, pf config.ProjectFile) (stop bool)) error {
 	return forEachProjectRead(storePath, config.ReadProjectFile, fn)
 }
@@ -113,8 +116,7 @@ func (storeFolderError) Error() string {
 
 func (storeFolderError) Is(target error) bool { return target == ErrNoProject }
 
-// RootIn resolves dir to its project directory in the ticket store at
-// storePath: by folder when dir is inside the store, else by dir's repo.
+// RootIn is dir's project in the store: by folder inside it, else by dir's repo.
 func RootIn(storePath, dir string) (string, error) {
 	// Checked before git: the store is its own repo, which no project names.
 	rel, err := filepath.Rel(canonicalPath(storePath), canonicalPath(dir))
@@ -170,8 +172,7 @@ func ResolveEpicTarget(cfgDirs config.Dirs, cwd, arg string) (projectDir, projec
 	return "", "", "", &AddressError{Code: CodeUnknownProject, Msg: fmt.Sprintf("no project %q", project)}
 }
 
-// ProjectName is the name addresses carry for projectDir: project.json's
-// name, falling back to the directory name.
+// ProjectName is projectDir's name in addresses: project.json's, else the folder.
 func ProjectName(projectDir string) string {
 	if pf, err := config.ReadProjectFile(projectDir); err == nil && pf.Name != nil && *pf.Name != "" {
 		return *pf.Name
@@ -179,8 +180,7 @@ func ProjectName(projectDir string) string {
 	return filepath.Base(projectDir)
 }
 
-// canonicalPath makes equal directories compare equal across symlinks (e.g.
-// macOS /var vs /private/var) and trailing slashes.
+// canonicalPath evens out symlinks (macOS /private/var) and trailing slashes.
 func canonicalPath(p string) string {
 	if resolved, err := filepath.EvalSymlinks(p); err == nil {
 		p = resolved

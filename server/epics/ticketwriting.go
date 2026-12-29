@@ -12,7 +12,6 @@ import (
 	"github.com/elentok/gx/server/wire"
 	wiretw "github.com/elentok/gx/server/wire/ticketwriting"
 	"github.com/elentok/gx/tickets"
-	"github.com/elentok/gx/tickets/oneoff"
 	sliceslist "github.com/elentok/gx/tickets/slices"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
@@ -97,9 +96,11 @@ func (s *Epics) ticketWriting(address string, m tickets.Epic, byName map[string]
 // designRuns reads the subagent runs of every Design session of the map, and
 // the main session: the one the Design page shows.
 func (s *Epics) designRuns(address string) ([]ticketwriting.Run, ticketwriting.Main) {
-	sessions := slices.DeleteFunc(s.listSessions(), func(i wire.SessionInfo) bool {
-		return !i.Design || oneoff.EpicAddress(i.Ticket) != address
-	})
+	sessions, err := s.Sessions.DesignSessions(address)
+	if err != nil {
+		s.Log.Warn("epics: list sessions", "err", err)
+		sessions = nil
+	}
 	// Live sessions first, latest run start first; then the latest exited one.
 	slices.SortStableFunc(sessions, func(a, b wire.SessionInfo) int {
 		aExited, bExited := a.Status.State == wire.SessionExited, b.Status.State == wire.SessionExited

@@ -240,6 +240,9 @@ func TestSnapshot_HandEditShowsUpWithWatchAndWithPollOnly(t *testing.T) {
 					c.PollInterval = time.Hour
 				}
 			})
+			// An edit before the watch is armed is read by the start-up scan
+			// instead, which proves nothing about the watch.
+			<-h.Server.StartupDone()
 
 			path := filepath.Join(store, "proj", "epic", "issues", "01-first.md")
 			body, err := os.ReadFile(path)
@@ -252,7 +255,9 @@ func TestSnapshot_HandEditShowsUpWithWatchAndWithPollOnly(t *testing.T) {
 			}
 
 			var snap wire.Snapshot
-			servertest.WaitFor(t, 5*time.Second, "the edit to reach the snapshot", func() bool {
+			// The watcher is what is checked, so no forced rescan: the OS may
+			// deliver its event late on a loaded machine.
+			servertest.WaitFor(t, 15*time.Second, "the edit to reach the snapshot", func() bool {
 				var err error
 				if snap, err = h.Client.Snapshot(context.Background()); err != nil {
 					t.Fatal(err)

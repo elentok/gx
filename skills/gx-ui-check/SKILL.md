@@ -86,7 +86,9 @@ of that config whose `contextOptions.serviceWorkers` is `"allow"`, and which als
   `eval "$(go run ./testutil/gxfixture env <pid> --show-secrets)" && playwright-cli -s=$GXF_BROWSER_SESSION run-code "async page => { await page.context().addCookies([{ name: '${GXF_WEB_COOKIE%%=*}', value: '${GXF_WEB_COOKIE#*=}', url: '$GXF_WEB_URL', secure: true }]) }" >/dev/null`
 - **Print only an eval result:** `playwright-cli --raw -s=<browser_session> eval "() => document.title"`.
   `--raw` goes before the verb and drops the status and code lines.
-- **Script files:** `run-code` has no `require` or `import`. Follow
+- **Script files:** `run-code` has no `require` or `import`. Run one as
+  `playwright-cli --raw -s=<session> run-code --filename=<absolute path>`, or the whole script is
+  echoed back. Follow
   [Run a script file](../gx-playwright-cli/references/running-code.md#run-a-script-file).
 - **Routes use the hash:** the page is `<web_url>/#/settings`, not `/settings`. A Settings section is
   `<web_url>/#/settings/s/<slug>`, for example `#/settings/s/access`. Without the hash the page says
@@ -197,10 +199,9 @@ Read this before you guess; each wrong guess costs a rebuild.
 
 ## Porting e2e flows
 
-- Run one flow at a time with `gx brief -C webui playwright <file> <flow numbers>`, or
-  `make web-e2e ARGS='<file> <flow numbers>'`. A whole-file run makes every wrong locator wait the
-  full 60s timeout. `pnpm run e2e -- <filter>` is unreliable (the filter can be dropped and every
-  flow runs), so do not use it.
+- Run one flow at a time with `gx brief -C webui playwright <file> <flow numbers>`. A whole-file
+  run makes every wrong locator wait the full 60s timeout. `pnpm run e2e -- <filter>` is unreliable
+  (the filter can be dropped and every flow runs), so do not use it.
 - When you write an explore ticket for UI or e2e work, run the suite and check each locator and
   card placement against the running UI. Reading the code is not enough. Record which flows fail
   now.

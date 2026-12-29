@@ -1,6 +1,7 @@
 package migrations
 
 import (
+	"log/slog"
 	"path/filepath"
 	"strings"
 
@@ -18,25 +19,30 @@ import (
 // outside gx. It walks the projects once. A session whose data names no group
 // is left out, so its rollout stays Other until later evidence shows up.
 func CodexSpendEvidence(dirs config.Dirs, roots []string) (map[string]string, spendcollect.ProjectEvidence) {
-	groups, projects := codexEvidence(dirs, roots)
-	// A ticket store that cannot be read leaves the records without a step; the
-	// next changed tick tries again.
-	var c sliceCache
-	_, steps, _ := c.get(ClaudeCollect{Dirs: dirs, Roots: roots})
+	return codexSpendEvidence(dirs, roots, newEvidenceRun(nil))
+}
+
+// CodexSpendEvidence is the package function reading through the cache, which
+// the caller has just Refreshed.
+func (e *EvidenceCache) CodexSpendEvidence(dirs config.Dirs, roots []string) (map[string]string, spendcollect.ProjectEvidence) {
+	return codexSpendEvidence(dirs, roots, &evidenceRun{cache: e, current: true})
+}
+
+// codexSpendEvidence is CodexSpendEvidence reading through run.
+func codexSpendEvidence(dirs config.Dirs, roots []string, run *evidenceRun) (map[string]string, spendcollect.ProjectEvidence) {
+	c := ClaudeCollect{Dirs: dirs, Roots: roots}
+	groups, projects := codexEvidence(run.attributions(c))
+	_, steps, err := run.sliceTickets(c)
+	if err != nil {
+		// Not returned: the records only lack a step, and the rest still counts.
+		slog.Warn("Codex spend evidence has no Slice steps; the next tick retries", "err", err)
+	}
 	return groups, spendcollect.ProjectEvidence{Roots: projects, Checkout: CheckoutProjects(roots), Steps: steps}
 }
 
-func codexEvidence(dirs config.Dirs, roots []string) (groups, projects map[string]string) {
+func codexEvidence(attrs []Attributions) (groups, projects map[string]string) {
 	groups, projects = map[string]string{}, map[string]string{}
-	for _, root := range roots {
-		if _, err := config.ReadProjectFile(root); err != nil {
-			continue
-		}
-		attr, err := Attribute(dirs, root)
-		if err != nil {
-			// Another project's broken tickets must not fail this project's run.
-			continue
-		}
+	for _, attr := range attrs {
 		for id, e := range attr.entries {
 			if e.harness != string(harness.Codex) {
 				continue

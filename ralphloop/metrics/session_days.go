@@ -96,31 +96,50 @@ func ClaudeObservations(home string) ([]ClaudeObservation, error) {
 // the same root evidence ClaudeObservations gives it. A file outside that
 // layout, or one that is gone, has none.
 func ClaudeFileObservations(home, path string) ([]ClaudeObservation, error) {
-	rel, err := filepath.Rel(filepath.Join(home, ".claude", "projects"), path)
-	if err != nil {
-		return nil, nil
+	out, _, err := ClaudeFileObservationsFrom(home, path, 0)
+	return out, err
+}
+
+// ClaudeFileObservationsFrom is ClaudeFileObservations of the lines from offset
+// on; see transcript.ReadClaudeResponseObservationsFrom. The read it returns
+// has no offsets when the file has no observations to give.
+func ClaudeFileObservationsFrom(home, path string, offset int64) ([]ClaudeObservation, transcript.ClaudeResponseRead, error) {
+	root, child, ok := ClaudeFileRoot(home, path)
+	if !ok {
+		return nil, transcript.ClaudeResponseRead{}, nil
 	}
-	parts := strings.Split(rel, string(filepath.Separator))
-	if len(parts) < 2 || !strings.HasSuffix(path, ".jsonl") {
-		return nil, nil
-	}
-	root, child := parts[1], len(parts) > 2
-	if !child {
-		root = strings.TrimSuffix(root, ".jsonl")
-	}
-	obs, ok, err := transcript.ReadClaudeResponseObservations(path)
+	read, ok, err := transcript.ReadClaudeResponseObservationsFrom(path, offset)
 	if err != nil || !ok {
-		return nil, err
+		return nil, read, err
 	}
 	var out []ClaudeObservation
-	for _, o := range obs {
+	for _, o := range read.Observations {
 		roots := []string{root}
 		if child && o.SessionID != "" && o.SessionID != root {
 			roots = append(roots, o.SessionID)
 		}
 		out = append(out, ClaudeObservation{Source: path, Observation: o, Roots: roots})
 	}
-	return out, nil
+	return out, read, nil
+}
+
+// ClaudeFileRoot is the root conversation a transcript's location under
+// home/.claude/projects names; child says the file is below the root's folder.
+// ok is false outside that layout.
+func ClaudeFileRoot(home, path string) (root string, child, ok bool) {
+	rel, err := filepath.Rel(filepath.Join(home, ".claude", "projects"), path)
+	if err != nil {
+		return "", false, false
+	}
+	parts := strings.Split(rel, string(filepath.Separator))
+	if len(parts) < 2 || !strings.HasSuffix(path, ".jsonl") {
+		return "", false, false
+	}
+	root, child = parts[1], len(parts) > 2
+	if !child {
+		root = strings.TrimSuffix(root, ".jsonl")
+	}
+	return root, child, true
 }
 
 // Lineage is how a reconciled response's root is established.

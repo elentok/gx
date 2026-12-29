@@ -90,6 +90,16 @@ A new key reaches the settings page or is excluded with a reason:
    `go test ./config/registry -run TestGeneratedSchemas -update`.
 3. Run the guard, which names missing keys: `go test ./config -run TestSettingsGuard`.
 
+The key is also wired in these places. Follow a similar key, such as `ticket-store.push-remote`:
+
+- Config struct (`config/ticket_store.go` for that key), raw parsing in `config/rawconfig.go`, and
+  the default and copy in `config/config.go`.
+- Its label in `config/registry/labels.go`, and the tests that list keys:
+  `config/registry/registry_test.go` and `config/registry/entries_agents_test.go`.
+- A key that takes effect live: `server/settings/settings.go`, the changed-key list in
+  `server/settings/reload.go`, and `liveKeys` in `config/registry/live_keys_test.go`. A key with no
+  live reader needs `Restart: true` on its entry.
+
 ## Testing
 
 - Test the packages you touched plus their direct importers (find importers with `findReferences`,
@@ -101,24 +111,33 @@ A new key reaches the settings page or is excluded with a reason:
   `testutil/gxfixture/tuiflows`) and `make web-e2e`. `scripts/test.sh` budgets half the cores
   (`GX_TEST_CPUS=<n>` overrides); `gx brief go-test` caps itself with GOMAXPROCS unless it is set.
 - Slow packages need a longer `-timeout` than the 60s used while iterating: `./testutil/gxfixture`
-  needs `-timeout 400s` (the full run in `scripts/test.sh` uses `10m`). Pick the timeout before the
-  first run; a too-short one only shows up as a panic after it expires.
+  needs `-timeout 400s` (the full run in `scripts/test.sh` uses `10m`), and a whole run of
+  `./server/prflow` (about 263s) or `./server/merge` (about 301s) needs `-timeout 600s`. Pick the
+  timeout before the first run; a too-short one only shows up as a panic after it expires.
 - Shared test-writing rules: `skills/gx-test-guidelines/SKILL.md`; portable Go test rules:
   `skills/gx-go-tests/SKILL.md`. The rules below are gx-only.
+- Fixture tests drive the running server through `apiclient` (`apiclient.New(r.Socket)`, never
+  `r.Gx` or `r.TryGx`), because the spawn guard (`spawnguard`) refuses a new spawn. Never raise a
+  seed or wrap the helper to get round the guard.
+- The spawn guard counts `testutil.MustGitExported`. Other git helpers (`testutil.TempRepo`,
+  `testutil.CommitAll`) start processes too, uncounted. `testutil.RepoLog` (commit subjects) and
+  `testutil.TempEmptyBareRepo` need none.
 - **Default to no new Playwright flow.** Cover render and component logic with vitest and server
   rules with Go tests. A flow needs a real server round trip, browser layout, or a multi-page
   journey, and extends an existing flow when it can. `playwrightguard` fails above `maxFlows`. Before
   touching a Playwright file, read `gx-only-e2es` (`.claude/skills/gx-only-e2es/SKILL.md`).
 - Only the epic's verify ticket, the proof and the person run `gx check --full`; ticket agents run
   changed-file `gx check`. It outlasts the 600 s shell cap, so start it with `run_in_background`
-  from the first call, with no pipe and no `( ... ) > file` wrapper, wait for the completion notice
-  (no polling), and stop the shell with TaskStop before reporting finished. Reuse sibling tickets'
-  Results instead of re-running it.
+  from the first call, with no pipe and no `( ... ) > file` wrapper. End the turn and wait for the
+  completion notice: no Monitor and no `sleep`, `until` or `pgrep` loop. Then read the output file,
+  and stop the shell with TaskStop if it is still listed, before reporting finished. Reuse sibling
+  tickets' Results instead of re-running it.
 - Never run `go clean -cache` directly, use `gx brief go-clean-cache`.
 - `gx brief go-test` and `gx check` cap the process count themselves: never add `-exec` there. A raw
-  `go test` (the Makefile) passes `-exec scripts/proc-cap`, default headroom 800
-  (`GX_PROC_HEADROOM` overrides). A test binary that forks itself fails under the cap: `TestMain`
-  needs `servertest.RunSessionProcesses()` (or `cmdtest.Main`) for `servertest`, and
+  `go test` (the Makefile) passes `$PWD/scripts/proc-cap` as `-exec`, default headroom 800
+  (`GX_PROC_HEADROOM` overrides). The path must be absolute, because `go test` runs it from each
+  package's directory. A test binary that forks itself fails under the cap: `TestMain` needs
+  `servertest.RunSessionProcesses()` (or `cmdtest.Main`) for `servertest`, and
   `herdrfake.RunHelperProcess()` for `herdrfake`.
 - Socket paths must be short (rule in `skills/gx-go-tests/SKILL.md`). A cmd test package that
   binds or dials a unix socket takes the dir from `cmdtest.ShortTempDir` and calls `cmdtest.Main`
@@ -146,6 +165,9 @@ A new key reaches the settings page or is excluded with a reason:
   - Web build: brief builds a missing `webui/dist`, and the e2e global setup rebuilds a stale one.
     Do not run `make web-build` before `gx brief playwright`. When you need a build for something
     else, use `gx brief web-build` instead of an ad hoc `pnpm build`.
+- `-v` on `gx brief` prints what passing and failing tests logged: `t.Log` for `go-test`, console
+  output (`stdout` and `stderr`) for `vitest` and `playwright`. In `playwright`, a page's console
+  shows only when the test forwards it (`page.on('console', ...)`).
 - Tests build repos with `testutil.TempRepo`. Rule: real machine state in `skills/gx-go-tests/SKILL.md`.
 
 ## Adding a server route
@@ -154,9 +176,30 @@ A new route needs all of these; a missing one fails a test, not the build:
 
 - The route in the owning package's `Routes() []wire.Route` (`server/wire/route.go`), gathered by
   `assembleRoutes` (`server/routes.go`; add new packages there). Routes of no subsystem go in
-  `rootRoutes` (`server/rootroutes.go`). The web mode decides what the web mux serves.
-- A CLI verb: the command plus `routeVerbs` in `cmd/server_parity_test.go`.
-- The allowlist in `TestWeb_EverythingElseIs404` (`server/web/web_test.go`).
+  `rootRoutes` (`server/rootroutes.go`).
+- For every route with a socket `Handler`, a CLI verb with a `--json` flag, in the same change: the
+  command plus `routeVerbs` in `cmd/server_parity_test.go`. A web-only route (no socket handler)
+  needs none. Before finishing the ticket that adds the route, run
+  `gx brief go-test -run '^TestRouteTableHasCLIVerbs$' ./cmd`. A ticket that adds a route names its
+  verb, lists that test in its acceptance criteria, and never specifies such a verb without
+  `--json`.
+- For a web-served route, an entry in the `webAllowed` list of `TestWeb_EverythingElseIs404`
+  (`server/web/web_test.go`).
+
+The `Web` field of `wire.Route` decides what the web mux serves. Unset, it is `WebNone`:
+socket-only. The web mux does not serve the route, and it must not be in the allowlist. The
+web-served modes are:
+
+- `WebRead`: a read served with `Handler`.
+- `WebWrite`: a write served with `WebHandler`, or `Handler` when `WebHandler` is nil.
+- `WebPublic`: a web-only route served with `WebHandler` before the login check.
+- `WebReadPrefix`: a web-only GET behind the login, matched by path prefix on the raw escaped path
+  and served with `WebHandler`. The pattern ends in `/`.
+
+The allowlist test walks only routes with a socket `Handler`, so a web-only route (nil `Handler`)
+needs no entry. After you add or change a route, run
+`gx brief go-test -run '^TestWeb_EverythingElseIs404$' ./server/web`. Run it in the implement
+ticket, not only in a later full run.
 
 Server tests: build fixtures with `servertest.WriteTicketWith` (`server/servertest/store.go`)
 instead of hand-written helpers. A web test that needs a project repo also needs
@@ -219,6 +262,8 @@ to every page:
   (`webui/src/pageCache.ts`).
 - A page without data yet shows the centered `Spinner`, never skeleton placeholders.
 
+A new web route is registered in several places: see "Adding a web route" in `webui/README.md`.
+
 Before adding or changing a text box (an input or textarea a person types in), read
 `docs/text-boxes.md`.
 
@@ -236,7 +281,8 @@ Web checks:
 - tygo makes a union only when 2 or more constants all start with the full type name; else
   `string`, which `TestGeneratedStringTypesAreAllowlisted` fails unless listed in `stringTypes`.
   `tygo.yaml` lists wire files, so a moved type silently drops out; `server/wire/tygo_test.go`
-  catches that (list intentional omissions in `notGenerated`) and duplicate type names.
+  catches that (list intentional omissions in `notGenerated`) and duplicate type names. The guards
+  step of `gx check` runs these and the other static wire type tests.
 
 ## UI
 

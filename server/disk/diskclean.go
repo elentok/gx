@@ -96,13 +96,16 @@ func (s *Disk) startClean(id, probe string, projects []string) {
 		return
 	}
 	s.guards.GoSettle(func() {
-		s.endClean(id, probe, s.workEnd(s.runCleanWork(s.stop, id, work, nil), false))
+		s.endClean(id, probe, s.workEnd(s.runCleanWork(s.stop, id, work, noWait), false))
 	})
 }
 
+// noWait is the onWait of a clean whose caller does not track the Check lock wait.
+func noWait(bool) {}
+
 // runCleanWork runs every command, each under its own time limit, and returns
 // the first failed command ("" when none failed).
-// onWait, when set, gets true when the Check lock wait starts and false when it ends.
+// onWait gets true when the Check lock wait starts and false when it ends.
 // runCtx and the server's stop end the Check lock wait, the gate wait and the
 // commands. A clean cut short by the stop returns "" and logs no failure.
 func (s *Disk) runCleanWork(runCtx context.Context, id string, work []cleanCmd, onWait func(waiting bool)) (failed string) {
@@ -186,9 +189,7 @@ func (s *Disk) waitForCheckLock(ctx context.Context, id string, onWait func(wait
 	if after <= 0 {
 		after = 30 * time.Minute
 	}
-	if onWait != nil {
-		onWait(true)
-	}
+	onWait(true)
 	s.setLockWait(id, true)
 	timer := time.AfterFunc(after, func() {
 		s.chat.Notice(notify.ServerNotice{Kind: NoticeDiskClean, Emoji: "🧹", Title: "disk clean is waiting for a test run",
@@ -218,9 +219,7 @@ func (s *Disk) waitForCheckLock(ctx context.Context, id string, onWait func(wait
 	}
 	timer.Stop()
 	s.setLockWait(id, false)
-	if onWait != nil {
-		onWait(false)
-	}
+	onWait(false)
 	switch {
 	case ctx.Err() != nil && a.lock == nil:
 		return func() {}

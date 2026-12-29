@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -780,6 +781,63 @@ func TestLoadArchivedMeta_RereadsOnlyAChangedEntryFile(t *testing.T) {
 	}
 	if got := loadArchivedMeta(t, dir); len(got) != 0 {
 		t.Fatalf("after removal: %+v, want no epics", got)
+	}
+}
+
+func TestLoadOneOffs_ReadsOnlyTheOneOffEpics(t *testing.T) {
+	dir := t.TempDir()
+	for _, epic := range []string{OneOffsEpic, ArchivedOneOffsEpic, "alpha", "beta"} {
+		writeFile(t, filepath.Join(dir, epic, "ticket.md"), "---\nstatus: open\n---\n")
+	}
+
+	var mu sync.Mutex
+	var read []string
+	orig := readEpicFile
+	readEpicFile = func(p string) ([]byte, error) {
+		mu.Lock()
+		read = append(read, p)
+		mu.Unlock()
+		return orig(p)
+	}
+	t.Cleanup(func() { readEpicFile = orig })
+
+	live, archived, err := LoadOneOffs(dir)
+	if err != nil || live.Name != OneOffsEpic || archived.Name != ArchivedOneOffsEpic {
+		t.Fatalf("LoadOneOffs = %q, %q, %v", live.Name, archived.Name, err)
+	}
+	want := []string{epicEntryPath(live.Path), epicEntryPath(archived.Path)}
+	slices.Sort(want)
+	slices.Sort(read)
+	if !slices.Equal(read, want) {
+		t.Errorf("entry reads = %v, want %v", read, want)
+	}
+}
+
+func TestLoadOneOffs_AMissingDirectoryGivesTheZeroEpic(t *testing.T) {
+	noOneOffs := t.TempDir()
+	writeFile(t, filepath.Join(noOneOffs, "alpha", "ticket.md"), "---\nstatus: open\n---\n")
+	notDirs := t.TempDir()
+	writeFile(t, filepath.Join(notDirs, OneOffsEpic), "a file")
+	writeFile(t, filepath.Join(notDirs, ArchivedOneOffsEpic), "a file")
+
+	for name, dir := range map[string]string{
+		"no one-off directories": noOneOffs,
+		"files of those names":   notDirs,
+		"no project directory":   filepath.Join(t.TempDir(), "missing"),
+	} {
+		live, archived, err := LoadOneOffs(dir)
+		if err != nil || !reflect.DeepEqual(live, Epic{}) || !reflect.DeepEqual(archived, Epic{}) {
+			t.Errorf("%s: LoadOneOffs = %+v, %+v, %v; want two zero epics", name, live, archived, err)
+		}
+	}
+}
+
+func TestLoadOneOffs_AStatFailureIsAnError(t *testing.T) {
+	// A file in place of the project directory fails the stat with ENOTDIR.
+	project := filepath.Join(t.TempDir(), "proj")
+	writeFile(t, project, "a file")
+	if _, _, err := LoadOneOffs(project); err == nil {
+		t.Error("LoadOneOffs error = nil, want the stat failure")
 	}
 }
 

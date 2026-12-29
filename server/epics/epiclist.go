@@ -11,7 +11,7 @@ import (
 
 	"github.com/elentok/gx/server/epics/prstate"
 	"github.com/elentok/gx/server/epics/rebasecard"
-	"github.com/elentok/gx/server/epics/stoplist"
+	"github.com/elentok/gx/server/epics/removal"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
@@ -321,11 +321,9 @@ func (s *Epics) epicListRow(project string, e tickets.Epic, qidx queueIndex) wir
 	}
 	if !e.IsMap {
 		row.QueueSlot = qidx.slot(root.String())
-		// A stopping epic is never Ready to queue, also while its ticket launches.
-		if row.Stopping = stoplist.Tickets(s.Queue, s.Runs, root, e); len(row.Stopping) > 0 && row.State == wire.EpicListReady {
-			row.State = wire.EpicListRunning
-		}
-		decorateLoopCard(&row, row.QueueSlot, claimedPhase(e))
+		removed := removal.InfoOf(s.Queue, s.Runs, root, e)
+		removal.DecorateStopping(&row, removed)
+		decorateLoopCard(&row, row.QueueSlot, e)
 		row.Verdict, row.Reason = capLine(s.CapHeld, root, e, row.Queued)
 		for _, t := range e.Tickets {
 			if e.RenderedStatus(t) != tickets.StatusClaimed {
@@ -335,11 +333,10 @@ func (s *Epics) epicListRow(project string, e tickets.Epic, qidx queueIndex) wir
 				break
 			}
 		}
-		row.Removed = e.MergedAt.IsZero() && s.Queue.Removed(root)
 		if s.RebaseOffer != nil {
 			row.RebaseOffer = s.RebaseOffer(root, e)
 		}
-		if n, ok := s.loopNeedsYou(root, e, row.State, row.Removed); ok {
+		if n, ok := s.loopNeedsYou(root, e, row.State, removed); ok {
 			row.Verdict, row.LaunchStep = "", wire.LaunchStep{}
 			row.Section, row.StatePill, row.Reason, row.WaitingSince = wire.SectionNeedsYou, n.Pill, n.Reason, n.Since
 			row.Actions = append([]wire.CardAction{n.Action}, n.More...)
@@ -353,12 +350,7 @@ func (s *Epics) epicListRow(project string, e tickets.Epic, qidx queueIndex) wir
 			}
 			rebasecard.Decorate(&row, card)
 		}
-		if w := prstate.RemovedWords(row.Removed, row.State); w != "" {
-			row.StatusWords = w
-		}
-		if row.Removed && row.Queueable && !slices.ContainsFunc(row.Actions, func(a wire.CardAction) bool { return a.Kind == wire.CardActionQueue }) {
-			row.Actions = append(row.Actions, wire.CardAction{Kind: wire.CardActionQueue, Label: "Queue"})
-		}
+		removal.Decorate(&row, removed)
 		setCardTime(&row, cardTimeSources{startedAt: e.StartedAt, enqueuedAt: qidx.enqueuedAt(root.String())})
 	}
 	return row

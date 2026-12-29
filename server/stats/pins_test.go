@@ -88,7 +88,7 @@ func TestStatsPins_OrderRepeatsUnpinAndRestart(t *testing.T) {
 	p.want(t, "c", "b", "d")
 }
 
-// Large: a concurrent write could lose a pin, which needs real concurrent writes to one file.
+// Large: two web pin writes could lose one; a direct test of Pins would also see that, so this only adds the web route.
 func TestStatsPins_ConcurrentWritesBothStick(t *testing.T) {
 	t.Parallel()
 	p := startPins(t)

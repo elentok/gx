@@ -71,7 +71,8 @@ func TestConflictAgent_StartsAfterTheEpicIsRemoved(t *testing.T) {
 	}
 }
 
-// Large: the conflict agent's launch args only exist after a real merge conflict, where it must keep the parent run's model and effort, not the changed project default.
+// Large: the conflict agent could launch with the project's changed model and effort instead of the parent run's; only a
+// real merge conflict launches it with real args.
 func TestConflictAgent_InheritsTheParentRunsModelAndEffort(t *testing.T) {
 	t.Parallel()
 	iter, conflict := runToConflict(t, `,"agents":{"claude":{"model":"opus","effort":"high"}}`, func(_ *servertest.Harness, store, repo string) {

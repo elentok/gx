@@ -379,7 +379,7 @@ func TestTelegramTransport_SendSync_UnrelatedBadRequest_NoFallback(t *testing.T)
 // covers the ticket-05 end-to-end path: a successful fallback send logs a
 // distinct notification-degraded run-log line (not notification-sent) and
 // still reaches NotificationFailed for the TUI toast pipeline.
-// Large: a unit test cannot see the plain-text retry after a MarkdownV2 rejection waiting out the real backoff.
+// Large: a rejected MarkdownV2 message could be lost or logged as sent, which needs a real HTTP rejection and retry backoff.
 func TestTelegramEventSink_MarkdownParseRejection_LogsDegradedAndTogglesToast(t *testing.T) {
 	t.Parallel()
 	dir := fixture.EpicScratchDir(t, "epic")
@@ -442,7 +442,7 @@ func TestTelegramEventSink_LogsNotificationSentToRunLog(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see a failing server reaching the run log and the live toast only after the real retry backoff, with the caller never blocked.
+// Large: a failing server could block the caller or raise no log entry and toast, which needs a real socket and retry backoff.
 func TestTelegramEventSink_LogsNotificationFailedToRunLog(t *testing.T) {
 	t.Parallel()
 	dir := fixture.EpicScratchDir(t, "epic")
@@ -482,7 +482,7 @@ func TestTelegramEventSink_LogsNotificationFailedToRunLog(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see the real transport error, which embeds the token URL, reach the run log redacted.
+// Large: the HTTP client's error could leak the bot token into the run log, which needs a real failed request and retry.
 func TestTelegramEventSink_LogsNotificationFailedToRunLog_RedactsBotToken(t *testing.T) {
 	t.Parallel()
 	dir := fixture.EpicScratchDir(t, "epic")

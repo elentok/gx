@@ -7,7 +7,6 @@ import (
 
 	"github.com/elentok/gx/mockapprovals"
 	"github.com/elentok/gx/tickets"
-	"github.com/elentok/gx/tickets/mocklater"
 	"github.com/elentok/gx/tickets/mockmisses"
 	reviewdata "github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/mockrun"
@@ -21,10 +20,10 @@ func updateKept(
 	ctx context.Context, e tickets.Epic, data reviewdata.Data, ran map[reviewdata.Screen]bool,
 	o mockrun.Options, deps mockrun.Deps,
 ) error {
-	var states []mocklater.StateKey
-	measured := map[mocklater.StateKey][]reviewdata.Measurement{}
+	var states []mockmisses.StateKey
+	measured := map[mockmisses.StateKey][]reviewdata.Measurement{}
 	for _, m := range data.Measurements {
-		key := mocklater.StateKey{File: m.Screen.File, State: m.Screen.State}
+		key := mockmisses.StateKey{File: m.Screen.File, State: m.Screen.State}
 		if len(measured[key]) == 0 {
 			states = append(states, key)
 		}
@@ -36,7 +35,7 @@ func updateKept(
 			continue
 		}
 		options := mockrun.RepairOptions{Options: o, Mock: key.File, State: key.State}
-		if _, err := mockrun.Update(ctx, options, differences, deps); err != nil {
+		if err := mockrun.Update(ctx, options, differences, deps); err != nil {
 			return fmt.Errorf("update the mock state %q of %s: %w", key.State, filepath.Base(key.File), err)
 		}
 	}
@@ -50,7 +49,7 @@ func approveKeptAbsences(epicDir string, data *reviewdata.Data, ran map[reviewda
 	return reviewdata.Update(epicDir, func(d *reviewdata.Data) error {
 		for _, m := range d.Measurements {
 			for _, diff := range m.Differences {
-				if ran[m.Screen] && partAbsent(diff) && mockapprovals.Kept(*d, m.Screen, diff) {
+				if ran[m.Screen] && mockapprovals.PartAbsent(diff) && mockapprovals.Kept(*d, m.Screen, diff) {
 					d.Approve(reviewdata.Approval{
 						Screen: m.Screen, Part: diff.Part, Property: diff.Property,
 						MockValue: diff.MockValue, BuiltValue: diff.BuiltValue,

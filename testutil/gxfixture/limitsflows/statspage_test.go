@@ -21,9 +21,9 @@ func sum(v []int) (n int) {
 func TestStatsPageFixture_EveryCardHasData(t *testing.T) {
 	r := sharedStatsPage(t)
 	s := r.Stats(t, 30, "")
-	// The last 8 entries are 7 days ago to today; quiet is 4 days ago.
-	first := len(s.Days) - 8
-	quiet := len(s.Days) - 1 - 4
+	// first:end is the 8 days up to the seed day; quiet is 4 days before it.
+	seed := servedSeedDay(t, s.Days)
+	first, quiet, end := seed-7, seed-4, seed+1
 
 	tp := s.Throughput
 	for name, c := range map[string]struct {
@@ -42,21 +42,21 @@ func TestStatsPageFixture_EveryCardHasData(t *testing.T) {
 		"forks_verify":        {tp.ForksVerify, true},
 		"forks_other":         {tp.ForksOther, true},
 	} {
-		if sum(c.series[first:]) == 0 {
+		if sum(c.series[first:end]) == 0 {
 			t.Errorf("%s is all zero in the last 8 days", name)
 		}
 		if c.quiet && c.series[quiet] != 0 {
 			t.Errorf("%s = %d 4 days ago, want 0", name, c.series[quiet])
 		}
 	}
-	if added, removed := sum(tp.LinesAdded[first:]), sum(tp.LinesRemoved[first:]); added < 1000 || removed < 1000 {
+	if added, removed := sum(tp.LinesAdded[first:end]), sum(tp.LinesRemoved[first:end]); added < 1000 || removed < 1000 {
 		t.Errorf("lines added/removed = %d/%d, want 1000 or more each", added, removed)
 	}
-	if w := tp.WaitingForDesign[first:]; slices.Min(w) == slices.Max(w) {
+	if w := tp.WaitingForDesign[first:end]; slices.Min(w) == slices.Max(w) {
 		t.Errorf("waiting_for_design is flat: %v", w)
 	}
 
-	for i := first; i < len(s.Days); i++ {
+	for i := first; i < end; i++ {
 		want := "live"
 		if i < first+2 {
 			want = "rebuilt"
@@ -68,7 +68,7 @@ func TestStatsPageFixture_EveryCardHasData(t *testing.T) {
 	daySpend := make([]float64, len(s.Days))
 	withTokens := map[string]bool{}
 	for _, g := range s.Cost.Groups {
-		for i := first; i < len(s.Days); i++ {
+		for i := first; i < end; i++ {
 			daySpend[i] += g.Spend[i].Value
 			if g.Tokens[i].Value > 0 {
 				withTokens[g.Group] = true
@@ -89,14 +89,14 @@ func TestStatsPageFixture_EveryCardHasData(t *testing.T) {
 
 	lb := s.LimitBurn
 	for name, b := range map[string]statspage.StatsLimitBurn{"claude_5h": lb.Claude5h, "claude_weekly": lb.ClaudeWeekly} {
-		for _, d := range b.Days[first:] {
+		for _, d := range b.Days[first:end] {
 			if d.NoData {
 				t.Errorf("%s %s has no data", name, d.Date)
 			}
 		}
 	}
 	for name, b := range map[string]statspage.StatsLimitBurn{"codex_5h": lb.Codex5h, "codex_weekly": lb.CodexWeekly} {
-		for i := first; i < len(b.Days); i++ {
+		for i := first; i < end; i++ {
 			// Codex history starts 3 days ago.
 			if want := i <= quiet; b.Days[i].NoData != want {
 				t.Errorf("%s %s no_data = %v, want %v", name, b.Days[i].Date, b.Days[i].NoData, want)
@@ -105,8 +105,9 @@ func TestStatsPageFixture_EveryCardHasData(t *testing.T) {
 	}
 
 	for _, p := range []string{"demo", "docs-site"} {
-		merged := r.Stats(t, 30, p).Throughput.TicketsMerged
-		if sum(merged[len(merged)-8:]) == 0 {
+		ps := r.Stats(t, 30, p)
+		day := servedSeedDay(t, ps.Days)
+		if sum(ps.Throughput.TicketsMerged[day-7:day+1]) == 0 {
 			t.Errorf("project %s has no merged tickets in the last 8 days", p)
 		}
 	}
@@ -131,7 +132,7 @@ func total(v []statspage.StatsAmount) (n float64) {
 func TestStatsPageFixture_FrictionLaunchGrillingAndHealthHaveData(t *testing.T) {
 	r := sharedStatsPage(t)
 	s := r.Stats(t, 30, "")
-	quiet := len(s.Days) - 1 - 4
+	quiet := servedSeedDay(t, s.Days) - 4
 
 	g := s.Grilling
 	if words := total(g.Words); words <= 100_000 {
@@ -231,7 +232,7 @@ func (r *running) restartWeb(t *testing.T) {
 	})
 }
 
-// Large: stats data must survive a web restart; only a real restart shows a store that is dropped or reseeded.
+// Large: a web restart could drop or reseed the stored stats; only a real restart over the same files shows it.
 func TestStatsPageFixture_DataSurvivesWebRestart(t *testing.T) {
 	r := start(t, "stats-page")
 	defer r.Stop(t)

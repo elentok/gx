@@ -124,3 +124,29 @@ func TestDiskCleanAll_FailedCommandFailsTheRun(t *testing.T) {
 		t.Errorf("output = %q, want the failed command named", out)
 	}
 }
+
+func TestDiskCleanAll_FailedDiskDoesNotStopTheNextDisk(t *testing.T) {
+	t.Parallel()
+	clock := cleanupClock()
+	r := startCleanRig(t, map[string]string{"plain": "", "other": ""}, 0, 1*gb, withCleanupClock(clock))
+	r.disks.Put(r.repos["plain"], "d1", "Disk One", 50*gb)
+	r.disks.Put(r.repos["other"], "d2", "Disk Two", 50*gb)
+	servertest.Await(t, func() bool { return r.disks.Reads() >= 2 })
+	r.clean.mu.Lock()
+	r.clean.failDirs = map[string]bool{r.repos["plain"]: true}
+	r.clean.mu.Unlock()
+	key := startCleanupSchedule(t, r, clock)
+
+	out := runOutput(t, r, key, schedules.RunFailed)
+
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	// The rig's other paths share one more disk, so the lines are checked by prefix.
+	if len(lines) < 2 || !strings.HasPrefix(lines[0], `Disk One: failed, command "go clean -cache"`) || !strings.HasPrefix(lines[1], "Disk Two: freed ") {
+		t.Errorf("output = %q, want Disk One failed and then Disk Two cleaned", out)
+	}
+	for _, name := range []string{"plain", "other"} {
+		if !slices.Contains(r.clean.recorded(), "go clean -cache @ "+r.repos[name]) {
+			t.Errorf("calls = %v, want a clean of %s", r.clean.recorded(), name)
+		}
+	}
+}

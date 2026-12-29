@@ -1,9 +1,11 @@
 package chat
 
 import (
+	"bytes"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -98,10 +100,74 @@ func TestFailure_AQueueAgentGetsNoLoginFailure(t *testing.T) {
 }
 
 func claudeChat(src Source, config string) *Chat {
+	return claudeChatLogging(src, config, slog.DiscardHandler)
+}
+
+func claudeChatLogging(src Source, config string, h slog.Handler) *Chat {
 	return New(Deps{
 		Config: Config{Env: []string{"CLAUDE_CONFIG_DIR=" + config}},
-		Source: src, Log: slog.New(slog.DiscardHandler),
+		Source: src, Log: slog.New(h),
 	})
+}
+
+func writeTranscript(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestClaudeTranscript_ADeletedTranscriptReadsAsNoneAndLogsNothing(t *testing.T) {
+	t.Parallel()
+	config := t.TempDir()
+	cwd := "/work/proj"
+	path := filepath.Join(config, "projects", transcript.Slugify(cwd), "conv.jsonl")
+	writeTranscript(t, path, `{"type":"assistant","uuid":"e1","timestamp":"2026-01-01T10:00:00Z","message":{"model":"claude-replied","usage":{"input_tokens":7}}}`+"\n")
+	var logs bytes.Buffer
+	c := claudeChatLogging(newFakeSource(), config, slog.NewTextHandler(&logs, nil))
+	c.cfg.TranscriptMissTTL = time.Nanosecond
+	m := Meta{Harness: "claude", Dir: cwd, ConversationID: "conv", Model: "saved", Status: wire.SessionStatus{State: wire.SessionIdle}}
+	if model, tokens := c.ReportedModelAndContext(m); model != "claude-replied" || tokens != 7 {
+		t.Fatalf("ReportedModelAndContext = %q, %d, want claude-replied, 7", model, tokens)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if model, tokens := c.ReportedModelAndContext(m); model != "saved" || tokens != 0 {
+			t.Errorf("ReportedModelAndContext = %q, %d, want saved, 0", model, tokens)
+		}
+	}
+	if got, ok := c.ClaudeTranscript("s1", m); ok {
+		t.Errorf("ClaudeTranscript = %q, want none", got)
+	}
+	if strings.Contains(logs.String(), "read reported model") {
+		t.Errorf("logs = %s, want no read reported model", logs.String())
+	}
+}
+
+func TestClaudeTranscript_FindsATranscriptMovedToAnotherProjectDir(t *testing.T) {
+	t.Parallel()
+	config := t.TempDir()
+	cwd := "/work/proj"
+	old := filepath.Join(config, "projects", transcript.Slugify(cwd), "conv.jsonl")
+	writeTranscript(t, old, "{}\n")
+	c := claudeChat(newFakeSource(), config)
+	m := Meta{Dir: cwd, ConversationID: "conv"}
+	if got, ok := c.ClaudeTranscript("s1", m); !ok || got != old {
+		t.Fatalf("ClaudeTranscript = %q, %v, want %q", got, ok, old)
+	}
+	moved := filepath.Join(config, "projects", "-elsewhere", "conv.jsonl")
+	writeTranscript(t, moved, "{}\n")
+	if err := os.Remove(old); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := c.ClaudeTranscript("s1", m); !ok || got != moved {
+		t.Fatalf("after the move: ClaudeTranscript = %q, %v, want %q", got, ok, moved)
+	}
 }
 
 // A copy of the transcript under another project dir makes a glob ambiguous
@@ -142,6 +208,31 @@ func TestClaudeTranscript_ReadsTheConfigDirFromTheServerEnv(t *testing.T) {
 	got, ok := c.ClaudeTranscript("s1", Meta{Dir: cwd, ConversationID: "conv"})
 	if !ok || got != want {
 		t.Fatalf("ClaudeTranscript = %q, %v, want %q", got, ok, want)
+	}
+}
+
+func TestClaudeTranscript_KeepsAnExitedSessionsMissPastTheBaseTTL(t *testing.T) {
+	t.Parallel()
+	config := t.TempDir()
+	c := claudeChat(newFakeSource(), config)
+	c.cfg.TranscriptMissTTL = time.Nanosecond
+	m := Meta{Dir: "/work/proj", ConversationID: "conv", Status: wire.SessionStatus{State: wire.SessionExited}}
+	if got, ok := c.ClaudeTranscript("s1", m); ok {
+		t.Fatalf("ClaudeTranscript = %q before the transcript exists", got)
+	}
+	other := filepath.Join(config, "projects", "-elsewhere", "conv.jsonl")
+	if err := os.MkdirAll(filepath.Dir(other), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(other, []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := c.ClaudeTranscript("s1", m); ok {
+		t.Fatalf("ClaudeTranscript = %q, want the remembered miss", got)
+	}
+	c.ForgetMiss("conv")
+	if got, ok := c.ClaudeTranscript("s1", m); !ok || got != other {
+		t.Fatalf("after ForgetMiss: ClaudeTranscript = %q, %v, want %q", got, ok, other)
 	}
 }
 

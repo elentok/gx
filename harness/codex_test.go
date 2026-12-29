@@ -99,6 +99,26 @@ func TestFolderAccess_OtherLaunchesAnswerAsBefore(t *testing.T) {
 	}
 }
 
+func TestFolderAccess_BlockedOnlyForARestrictedLaunchShowingTheDialog(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name           string
+		openRestricted bool
+		scrolled, rows string
+		want           bool
+	}{
+		{"restricted launch at the dialog", true, "", folderAccessScreen, true},
+		{"other launch at the dialog", false, "", folderAccessScreen, false},
+		{"dialog only in the scrollback", true, folderAccessScreen, "› ready", false},
+		{"trust dialog with a restricted row", true, "", "Trust this folder?\n  2. Open restricted", false},
+	} {
+		f := harness.FolderAccess{OpenRestricted: tc.openRestricted}
+		if got := f.Blocked(strings.Split(tc.scrolled, "\n"), strings.Split(tc.rows, "\n")); got != tc.want {
+			t.Errorf("%s: Blocked = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestCodexSessionEnv(t *testing.T) {
 	t.Parallel()
 	got := harness.CodexSessionEnv("/a/dir")

@@ -41,7 +41,8 @@ not occur. A red run you could not produce is not proof by itself.
 4. Add the iteration summary (`Red-first`: `n/a: premise rejected`).
 5. Run `gx tickets set <addr> --iteration-status finished --commitless true --premise-rejected "<reason>"`.
    With unsettled mock states, gx then asks the Person in one question.
-   In that question's `gx-question` block, `unit: "<state> | <part>"` removes that unit. gx applies the
+   In that question's `gx-question` block, `unit: "<state> | <part>"` removes that unit. Each
+   question carries one top-level key, not each option. gx applies the
    answer with `gx tickets mock-approve <addr> --question N [--remove-unit]`.
 
 If the ticket bundles other work whose premise holds, build that, keep the bullet, and finish with a

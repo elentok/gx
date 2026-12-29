@@ -4,8 +4,11 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil/agentfake"
@@ -19,7 +22,7 @@ func (f fx) idle(t *testing.T) {
 
 func (f fx) nextIsHeld(t *testing.T) bool {
 	t.Helper()
-	next := f.storedNext(t)
+	next := f.StoredNext(t)
 	if next == nil {
 		t.Fatal("no Next prompt stored")
 	}
@@ -30,8 +33,8 @@ func (f fx) nextIsHeld(t *testing.T) bool {
 func TestNextLifecycle_InterruptHoldsTheNextPromptSoIdleSendsNothing(t *testing.T) {
 	t.Parallel()
 	f := start(t)
-	f.goWorking(t)
-	f.sendNext(t, "later")
+	f.GoWorking(t)
+	f.SendNext(t, "later")
 	if res, err := f.H.Client.Sessions.Interrupt(f.Ctx, f.ID); err != nil || res.Refused {
 		t.Fatalf("interrupt = %+v, %v", res, err)
 	}
@@ -53,9 +56,9 @@ func TestNextLifecycle_InterruptHoldsTheNextPromptSoIdleSendsNothing(t *testing.
 func TestNextLifecycle_RefusedInterruptLeavesTheNextPromptWaiting(t *testing.T) {
 	t.Parallel()
 	f := start(t)
-	f.goWorking(t)
-	f.sendNext(t, "later")
-	res := f.webPost(t, "/v1/sessions/interrupt", wire.SessionRequest{ID: f.ID, State: "stale"})
+	f.GoWorking(t)
+	f.SendNext(t, "later")
+	res := f.WebPost(t, "/v1/sessions/interrupt", wire.SessionRequest{ID: f.ID, State: "stale"})
 	if !res.Refused || res.Reason != wire.ReasonStale {
 		t.Fatalf("interrupt with a stale token = %+v", res)
 	}
@@ -64,11 +67,54 @@ func TestNextLifecycle_RefusedInterruptLeavesTheNextPromptWaiting(t *testing.T) 
 	}
 }
 
+func TestNextLifecycle_AFailedInterruptPublishesTheHeldNextPrompt(t *testing.T) {
+	t.Parallel()
+	f := start(t)
+	f.GoWorking(t)
+	// Hiding the socket fails the dial while the session stays Working; ending
+	// the holder would race the watcher that marks the session Exited.
+	sock := holder.SocketPath(filepath.Join(f.H.SessionsDir, f.ID))
+	if err := os.Rename(sock, sock+".hidden"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Rename(sock+".hidden", sock) })
+	interrupt := func() (published bool) {
+		t.Helper()
+		events := rigs.EventStream(t, f.H)
+		if res, err := f.H.Client.Sessions.Interrupt(f.Ctx, f.ID); err == nil {
+			t.Fatalf("interrupt with no holder = %+v, want an error", res)
+		}
+		quiet := time.After(300 * time.Millisecond)
+		for {
+			select {
+			case ev := <-events:
+				if ev.Type == wire.EventSessionChanged && ev.Address == f.ID {
+					return true
+				}
+			case <-quiet:
+				return false
+			}
+		}
+	}
+
+	if interrupt() {
+		t.Error("interrupt with no Next prompt published session-changed")
+	}
+	f.SendNext(t, "later")
+	if !interrupt() {
+		t.Error("no session-changed after the interrupt held the Next prompt")
+	}
+	servertest.WaitForSession(f.Ctx, t, f.H, f.Evs, f.ID, func(s wire.SessionInfo) bool { return s.Next != nil && s.Next.Held })
+	if interrupt() {
+		t.Error("interrupt with an already held Next prompt published session-changed")
+	}
+}
+
 func TestNextLifecycle_ATurnEndingByItselfSendsTheNextPromptOnce(t *testing.T) {
 	t.Parallel()
 	f := start(t)
-	f.goWorking(t)
-	f.sendNext(t, "later")
+	f.GoWorking(t)
+	f.SendNext(t, "later")
 	f.idle(t)
 	servertest.WaitForSubmitted(t, f.Conv, `"later"`+"\n")
 	if got := f.waitSent(t, 1); len(got) != 1 {
@@ -79,8 +125,8 @@ func TestNextLifecycle_ATurnEndingByItselfSendsTheNextPromptOnce(t *testing.T) {
 func TestNextLifecycle_ExitKeepsAndRestoreHoldsTheNextPrompt(t *testing.T) {
 	t.Parallel()
 	f := start(t)
-	f.goWorking(t)
-	f.sendNext(t, "later")
+	f.GoWorking(t)
+	f.SendNext(t, "later")
 	if res, err := f.H.Client.Sessions.Stop(f.Ctx, f.ID); err != nil || res.Refused {
 		t.Fatalf("stop = %+v, %v", res, err)
 	}
@@ -109,9 +155,9 @@ func TestNextLifecycle_ExitKeepsAndRestoreHoldsTheNextPrompt(t *testing.T) {
 func TestNextLifecycle_RemovingTheChatDeletesTheNextPromptAndItsImages(t *testing.T) {
 	t.Parallel()
 	f := start(t)
-	ids, paths := f.upload(t, 1)
-	f.goWorking(t)
-	f.sendNext(t, "later", ids...)
+	ids, paths := f.Upload(t, 1)
+	f.GoWorking(t)
+	f.SendNext(t, "later", ids...)
 	if res, err := f.H.Client.Sessions.Stop(f.Ctx, f.ID); err != nil || res.Refused {
 		t.Fatalf("stop = %+v, %v", res, err)
 	}

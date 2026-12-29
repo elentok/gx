@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"iter"
+	"maps"
 	"slices"
 	"time"
 )
@@ -36,7 +37,7 @@ func (m *MessageLines) Add(raw []byte) {
 	}
 	line.Timestamp = ts
 	if line.Type == "assistant" {
-		line.messageID = entry.Message.ID
+		line.messageID, line.requestID = entry.Message.ID, entry.RequestID
 	}
 	if line.messageID != "" {
 		m.drop(line.messageID)
@@ -61,6 +62,11 @@ func (m *MessageLines) drop(messageID string) {
 			m.last[id] = i
 		}
 	}
+}
+
+// Clone is a copy that later lines added to either do not change.
+func (m *MessageLines) Clone() MessageLines {
+	return MessageLines{lines: slices.Clone(m.lines), last: maps.Clone(m.last)}
 }
 
 // All yields the kept lines in the order they were added.

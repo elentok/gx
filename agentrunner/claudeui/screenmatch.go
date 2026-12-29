@@ -62,14 +62,21 @@ func isRule(row string) bool {
 	return strings.Contains(row, "───") && strings.Trim(row, "─") == ""
 }
 
-// trustAnchors both show on claude's "trust this folder?" dialog; requiring
-// both keeps a prompt that merely quotes one from passing for the dialog.
-var trustAnchors = []string{
-	"Quick safety check: Is this a project you created or one you trust?",
-	trustYes,
-}
+// trustAnchors and trustV2Anchors each name one variant of claude's trust
+// dialog (V2 is what claude 2.1.358 draws). Both anchors of a variant must show,
+// so a prompt that merely quotes one doesn't pass for the dialog.
+var (
+	trustAnchors = []string{
+		"Quick safety check: Is this a project you created or one you trust?",
+		trustYes,
+	}
+	trustV2Anchors = []string{trustV2Title, trustYes}
+)
 
-const trustYes = "Yes, I trust this folder"
+const (
+	trustYes     = "Yes, I trust this folder"
+	trustV2Title = "Trust this folder?"
+)
 
 // addDirAnchors both show on claude's "Adding a new directory" dialog, which
 // every launch with --add-dir raises for a directory the session hasn't
@@ -117,7 +124,7 @@ const (
 
 // ClassifyStartup reads a pre-session screen's normalized text.
 func ClassifyStartup(text string) Startup {
-	if matchesAll(text, trustAnchors) {
+	if matchesAll(text, trustAnchors) || matchesAll(text, trustV2Anchors) {
 		return StartupTrust
 	}
 	if matchesAll(text, addDirAnchors) {

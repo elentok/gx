@@ -1,9 +1,6 @@
 import { chakra, Text } from "@chakra-ui/react"
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { LuCheck, LuChevronLeft, LuChevronRight } from "react-icons/lu"
-import { useConfirmRequest } from "../../actions/confirmRequest"
-import { inScratchpad } from "../../scratchpad/mark"
-import { useIsTopLayer } from "../../ui/modal/layers"
 import { TextBox } from "../../ui/text-box/TextBox"
 import { useDevice } from "../../useWide"
 import { filterPickerList, type PickerList, type PickerRow } from "../../shell/modelPickerList"
@@ -17,34 +14,42 @@ export type TopRow = { label: string; dim?: string }
 /** `"top"` is the top row; otherwise the picked model. */
 export type PopoverPick = PickerRow | "top"
 
+export type PopoverEffort = {
+  /** The wanted effort. */
+  value: string
+  /** The effort a row runs with for the wanted effort (`effortFor` in modelPickerList). */
+  forRow: (row: PickerRow, wanted: string) => string
+  /** The stepper's pick. */
+  onChange?: (effort: string) => void
+  /** The model the top row stands for: the stepper steps its levels while the top row is the pick. */
+  topId?: string
+  /** The levels the stepper offers while no model is picked (the top row is the pick). */
+  noModelEfforts?: string[]
+  /** What an empty effort reads as; "Agent default" when absent. */
+  emptyLabel?: string
+}
+
+/** Rows right below the top row (New session's tiers); hidden while the filter has text. `on` checks the row and unchecks the top row. */
+export type PopoverTiers = {
+  rows: { id: string; label: string; on: boolean }[]
+  onPick: (id: string) => void
+}
+
 export type ModelPopoverProps = {
   list: PickerList
   /** The id of the current or picked model; `null` means the top row is the pick. */
   selectedId: string | null
-  effort: string
+  effort: PopoverEffort
   topRow?: TopRow
-  /** Rows right below the top row (New session's tiers); hidden while the filter has text. `on` checks the row and unchecks the top row. */
-  tierRows?: { id: string; label: string; on: boolean }[]
-  onTier?: (id: string) => void
-  /** The model the top row stands for: the effort stepper steps its levels while the top row is the pick. */
-  topId?: string
-  /** The effort a row runs with for the wanted effort (`effortFor` in modelPickerList). */
-  effortFor: (row: PickerRow, wanted: string) => string
+  tiers?: PopoverTiers
   onApply: (pick: PopoverPick, effort: string) => void
   /** The list is loading or failed: only the top row and the current model show. */
   unavailable?: boolean
   /** `false` where nothing is running (drafts, Settings): the pick shows its check only. */
   tagCurrent?: boolean
-  /** An empty `effort` means none is known: the stepper shows "Agent default". */
-  onEffort?: (effort: string) => void
   /** Drafts only: shows the Harness tabs for this harness. The component does not switch lists. */
   harness?: PopoverHarness
   onHarness?: (harness: PopoverHarness) => void
-  onClose?: () => void
-  /** The levels the stepper offers while no model is picked (the top row is the pick). */
-  noModelEfforts?: string[]
-  /** What an empty effort reads as; "Agent default" when absent. */
-  emptyEffortLabel?: string
   /** Where focus goes when the popover closes, when it names a target; else the button that opened the popover when absent. */
   applyFocus?: () => HTMLElement | null
   /** Focus the filter on a phone too; by default a phone focuses the body so the keyboard stays down. `false` keeps the body focused on desktop too. */
@@ -97,25 +102,35 @@ function RowCheck() {
   )
 }
 
+type RadioRow = {
+  id: string
+  on: boolean
+  onClick: () => void
+  children: ReactNode
+  dim?: boolean
+  mockPart?: string
+  highlight?: boolean
+}
+
 /** The shared model popover: filter, flat list with More/Fewer, top row and Up/Down/Enter. */
 export function ModelPopover({
   list,
   selectedId,
-  effort,
+  effort: {
+    value: effort,
+    forRow: effortFor,
+    onChange: onEffort,
+    topId,
+    noModelEfforts,
+    emptyLabel: emptyEffortLabel = "Agent default",
+  },
   topRow,
-  topId,
-  tierRows,
-  onTier,
-  effortFor,
+  tiers,
   onApply,
   unavailable,
   tagCurrent = true,
-  onEffort,
   harness,
   onHarness,
-  onClose,
-  noModelEfforts,
-  emptyEffortLabel = "Agent default",
   applyFocus,
   focusFilter,
   insideDialog,
@@ -125,15 +140,12 @@ export function ModelPopover({
   onUseText,
 }: ModelPopoverProps) {
   const [query, setQuery] = useState("")
-  // The Use-text confirm opens over the picker: its Escape and clicks must not close the picker.
-  const confirming = useConfirmRequest() !== null
   const typed = query.trim()
   const showUseText = !!onUseText && typed !== "" && !list.rows.some((r) => r.id === typed)
   const [expanded, setExpanded] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const filtering = query.trim() !== ""
   const phone = useDevice() === "phone"
-  const isTop = useIsTopLayer()
   const [opener] = useState(() => document.activeElement as HTMLElement | null)
   const back = useRef({ opener, applyFocus })
   back.current = { opener, applyFocus }
@@ -151,23 +163,6 @@ export function ModelPopover({
     },
     [],
   )
-
-  // The popover is not a modal, so Escape and clicks are watched on the document.
-  useEffect(() => {
-    if (!onClose || confirming) return
-    const key = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape" && isTop() && !inScratchpad(e.target)) onClose()
-    }
-    const down = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) onClose()
-    }
-    document.addEventListener("keydown", key)
-    document.addEventListener("mousedown", down)
-    return () => {
-      document.removeEventListener("keydown", key)
-      document.removeEventListener("mousedown", down)
-    }
-  }, [onClose, isTop, confirming])
 
   const picked = list.rows.find((r) => r.id === (selectedId ?? topId))
   const levels = picked ? picked.efforts : (noModelEfforts ?? [])
@@ -196,6 +191,7 @@ export function ModelPopover({
     return filterPickerList(base, query)
   }, [list, query, unavailable, selectedId])
   const rows = filtering || expanded ? [...shown.short, ...shown.hidden] : shown.short
+  const topOn = selectedId === null && !tiers?.rows.some((t) => t.on)
   const moreLabel = expanded ? "Fewer models" : `More models (${shown.hidden.length})`
   const showMore = !filtering && shown.hidden.length > 0
 
@@ -237,17 +233,9 @@ export function ModelPopover({
     }
   }
 
-  const radio = (
-    on: boolean,
-    onClick: () => void,
-    key: string,
-    children: ReactNode,
-    dim = false,
-    mockPart?: string,
-    highlight = false,
-  ) => (
+  const radio = ({ id, on, onClick, children, dim, mockPart, highlight }: RadioRow) => (
     <chakra.button
-      key={key}
+      key={id}
       type="button"
       data-mock-part={mockPart}
       role="radio"
@@ -294,37 +282,39 @@ export function ModelPopover({
       {banner}
       <chakra.div role="radiogroup" aria-label="Model" px="1.5" py="2" overflowY="auto" minH="0">
         {topRow &&
-          radio(
-            selectedId === null && !tierRows?.some((t) => t.on),
-            () => apply("top"),
-            "top",
-            <>
-              <chakra.span {...labelStyle}>
-                {topRow.label}
-                {topRow.dim && (
-                  <chakra.span fontSize="xs" color="text.faint">
-                    {topRow.dim}
-                  </chakra.span>
-                )}
-              </chakra.span>
-              {selectedId === null && !tierRows?.some((t) => t.on) && <RowCheck />}
-            </>,
-            false,
-            "latest-model",
-          )}
-        {!filtering &&
-          tierRows?.map((t) =>
-            radio(
-              t.on,
-              () => onTier?.(t.id),
-              `tier-${t.id}`,
+          radio({
+            id: "top",
+            on: topOn,
+            onClick: () => apply("top"),
+            mockPart: "latest-model",
+            children: (
               <>
-                <chakra.span {...labelStyle}>{t.label}</chakra.span>
-                {t.on && <RowCheck />}
-              </>,
-              false,
-              `tier-row-${t.id}`,
+                <chakra.span {...labelStyle}>
+                  {topRow.label}
+                  {topRow.dim && (
+                    <chakra.span fontSize="xs" color="text.faint">
+                      {topRow.dim}
+                    </chakra.span>
+                  )}
+                </chakra.span>
+                {topOn && <RowCheck />}
+              </>
             ),
+          })}
+        {!filtering &&
+          tiers?.rows.map((t) =>
+            radio({
+              id: `tier-${t.id}`,
+              on: t.on,
+              onClick: () => tiers.onPick(t.id),
+              mockPart: `tier-row-${t.id}`,
+              children: (
+                <>
+                  <chakra.span {...labelStyle}>{t.label}</chakra.span>
+                  {t.on && <RowCheck />}
+                </>
+              ),
+            }),
           )}
         {rows.length === 0 && filtering && !showUseText && (
           <Text px="2.5" py="2" fontSize="sm" color="text.dim">
@@ -333,36 +323,36 @@ export function ModelPopover({
         )}
         {rows.map((r) => {
           const on = r.id === selectedId
-          return radio(
+          return radio({
+            id: r.id,
             on,
-            () => apply(r),
-            r.id,
-            <>
-              <chakra.span {...labelStyle}>{r.label}</chakra.span>
-              {tagCurrent && r.current && (
-                <chakra.span fontSize="xs" color="text.faint">
-                  current
-                </chakra.span>
-              )}
-              {on && <RowCheck />}
-            </>,
-            r.outdated || (tagCurrent && r.current),
-            undefined,
-            on && !r.current,
-          )
+            onClick: () => apply(r),
+            dim: r.outdated || (tagCurrent && r.current),
+            highlight: on && !r.current,
+            children: (
+              <>
+                <chakra.span {...labelStyle}>{r.label}</chakra.span>
+                {tagCurrent && r.current && (
+                  <chakra.span fontSize="xs" color="text.faint">
+                    current
+                  </chakra.span>
+                )}
+                {on && <RowCheck />}
+              </>
+            ),
+          })
         })}
         {showUseText &&
-          radio(
-            false,
-            () => {
+          radio({
+            id: "use-text",
+            on: false,
+            onClick: () => {
               const filter = root.current?.querySelector<HTMLElement>("[name=model-filter]")
               if (filter) onUseText(typed, filter)
             },
-            "use-text",
-            <chakra.span {...labelStyle}>{`Use "${typed}"`}</chakra.span>,
-            false,
-            "use-text",
-          )}
+            mockPart: "use-text",
+            children: <chakra.span {...labelStyle}>{`Use "${typed}"`}</chakra.span>,
+          })}
         {showMore && (
           <chakra.button
             type="button"

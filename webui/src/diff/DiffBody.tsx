@@ -11,7 +11,7 @@ import {
   useRef,
 } from "react"
 import type { DiffBlobsBody } from "./api"
-import { cellSelector, cursorCss } from "./cursorCss"
+import { cellSelector, commentBarCss, cursorCss } from "./cursorCss"
 import type { Row } from "./rowModel"
 import { useCursorBinding } from "./useCursorBinding"
 
@@ -35,31 +35,6 @@ export type BodyAnnotation = {
   line: number
   from?: number
   render: () => ReactNode
-}
-
-// The saved-Comment bar uses the app's purple (the design kind's token), never a raw colour.
-const PURPLE = "var(--chakra-colors-kind-design-fg)"
-
-/** The selector of one line of one side, in either view; unified tells the two sides apart by line type. */
-function sideLine(side: BodyAnnotation["side"], n: number, view: DiffView): string {
-  if (view === "split")
-    return `${side === "deletions" ? "[data-deletions]" : "[data-additions]"} [data-line="${n}"]`
-  const deleted = `[data-unified] [data-line="${n}"][data-line-type="change-deletion"]`
-  return side === "deletions"
-    ? deleted
-    : `[data-unified] [data-line="${n}"]:not([data-line-type="change-deletion"])`
-}
-
-/** The purple bar on every line a saved Comment covers. */
-export function commentBarCss(annotations: readonly BodyAnnotation[], view: DiffView): string {
-  const out: string[] = []
-  for (const a of annotations) {
-    if (a.from === undefined) continue
-    for (let n = a.from; n <= a.line; n++) {
-      out.push(`${sideLine(a.side, n, view)} { box-shadow: inset 3px 0 0 ${PURPLE}; }`)
-    }
-  }
-  return out.join("\n")
 }
 
 const token = (name: string) => `var(--chakra-colors-${name})`
@@ -196,7 +171,7 @@ function reportExpand(e: MouseEvent<HTMLElement>, report: (click: GapExpandClick
 }
 
 /**
- * The only place that touches Pierre. Takes the patch, the view and the file path.
+ * The only place that touches Pierre. Takes the patch and the view.
  * `loadBlobs` reads both sides of the file at the resolved SHAs; Pierre calls it on the first click
  * on an expand row. A narrowed view has no loader, and a patch without one has no expand rows.
  * A large file is drawn in a virtualized 70vh box so the page never mounts thousands of rows.
@@ -218,8 +193,6 @@ export function DiffBody({
   patch: string
   view: DiffView
   wrap?: boolean
-  /** The file's path. The body no longer reads it; callers still pass it. */
-  path?: string
   large?: boolean
   narrowed?: boolean
   loadBlobs?: () => Promise<DiffBlobsBody>

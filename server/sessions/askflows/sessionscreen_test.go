@@ -14,7 +14,7 @@ import (
 	"github.com/elentok/gx/nativerunner/holder"
 )
 
-// Large: rows read from a live holder after typed keys need a real holder process.
+// Large: the screen of a live session could miss typed text or carry escape codes; only a real holder and pty show it.
 func TestSessionScreen_LiveReturnsHolderRows(t *testing.T) {
 	t.Parallel()
 	h, ctx, _, id, conv := startFakeSession(t, servertest.WithEnv(agentfake.ProgramStartDelayEnv+"=1s"))

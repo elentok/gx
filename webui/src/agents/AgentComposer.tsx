@@ -1,5 +1,5 @@
-import { Box, Flex, Spinner } from "@chakra-ui/react"
-import { useRef, useState, type ComponentProps, type ReactNode } from "react"
+import { Box, Spinner } from "@chakra-ui/react"
+import { useRef, useState, type ReactNode } from "react"
 import { LuArrowUp } from "react-icons/lu"
 import { ComposerMenu } from "../page/design/ComposerMenu"
 import { codexSkillHint } from "../design/chat"
@@ -9,11 +9,11 @@ import { ModeText } from "../ui/expandable-text/ModeText"
 import type { ViMode } from "../ui/expandable-text/types"
 import { ComposerImages, EditorBottomRow, useAttach } from "../page/design/ComposerImages"
 import { SendHint, sendPlain, sendSquare, STOP_PILL } from "../page/design/sendSlot"
-import { InterruptControl } from "../page/design/InterruptControl"
+import { StopControl } from "../page/design/StopControl"
 import { NextPromptStrip } from "../page/design/NextPromptStrip"
 import { MovedNote } from "../page/design/MovedNote"
 import { RefusalLine } from "../page/design/RefusalLine"
-import { WorkingCard } from "../page/design/WorkingCard"
+import { workingCardSlot, type WorkingCardSlot } from "../page/design/workingCardSlot"
 import { useNextPrompt } from "../design/useNextPrompt"
 import {
   postInterruptSession,
@@ -28,7 +28,7 @@ import { PromptBox } from "../ui/expandable-text/PromptBox"
 import type { PostPrompt } from "../design/prompt"
 import { usePromptSend } from "../design/usePromptSend"
 import { useComposerDraft } from "../drafts"
-import type { SessionChatResponse, SessionInfo } from "../generated/server"
+import type { SessionInfo } from "../generated/server"
 import { refusalText } from "../useWrite"
 import { useWide } from "../useWide"
 import { Button } from "../ui/button/Button"
@@ -51,19 +51,17 @@ export function AgentComposer({
   crashed = false,
   onInterruptConfirm,
   insetActions = false,
-  activity,
-  waiting,
+  workingCard = workingCardSlot(session.id),
   questions = false,
 }: {
   /** The Questions view shows the card and the queued strip only; the box stays mounted for its draft. */
   questions?: boolean
-  /** The card's waiting state, from `waitingOf`. */
-  waiting?: ComponentProps<typeof WorkingCard>["waiting"]
   /** Told while the Interrupt confirm is open. */
   onInterruptConfirm?: (open: boolean) => void
   /** The phone Chat toolbar goes inside the prompt box. */
   insetActions?: boolean
-  activity?: Pick<SessionChatResponse, "tasks" | "current" | "others">
+  /** The one working card, shared by the Chat and Questions views, from `workingCardSlot`. */
+  workingCard?: WorkingCardSlot
   session: SessionInfo
   lastMessage?: string
   connected: boolean
@@ -160,8 +158,8 @@ export function AgentComposer({
     setText(value)
   }
 
-  const interruptButton = (
-    <InterruptControl
+  const stopButton = (
+    <StopControl
       connected={connected}
       pending={pending}
       buttonProps={STOP_PILL}
@@ -260,25 +258,13 @@ export function AgentComposer({
   // A held Next prompt on a session that cannot take it yet: the session is coming back.
   const resuming = !!next?.held && session.status.state === "working" && !promptable(session)
 
-  // The one working card, shared by the Chat and Questions views.
-  const workingCard = (
-    <WorkingCard
-      sessionId={session.id}
-      working={working ? {} : undefined}
-      tasks={activity?.tasks}
-      current={activity?.current}
-      others={activity?.others}
-      action={working ? interruptButton : undefined}
-      waiting={waiting}
-    />
-  )
   return (
     <ComposerCard
       rootRef={box}
       mockPart="composer"
       hideBox={questions}
       above={
-        <Flex direction="column" gap="2" _empty={{ display: "none" }}>
+        <>
           {next && (
             <NextPromptStrip
               sessionId={session.id}
@@ -293,9 +279,9 @@ export function AgentComposer({
               Resuming. Send now returns when the session is ready.
             </Box>
           ) : (
-            workingCard
+            workingCard({ working, stop: stopButton })
           )}
-        </Flex>
+        </>
       }
     >
       {crashed ? (

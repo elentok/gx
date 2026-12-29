@@ -11,7 +11,7 @@ import (
 )
 
 // Start over stops a live holder and confirms it gone before resetting the ticket.
-// Large: Start over could reset the ticket while the old holder still runs, which needs a live holder process that can be found and stopped.
+// Large: Start over could reset the ticket while the old holder still runs, which only the real re-adopt pause followed by the real repair path shows.
 func TestHolderReadopt_StartOverStopsTheLiveHolder(t *testing.T) {
 	t.Parallel()
 	h, _, pty, path := startUnreachable(t)
@@ -33,7 +33,7 @@ func TestHolderReadopt_StartOverStopsTheLiveHolder(t *testing.T) {
 
 // Retry of a ticket paused at the re-adopt cap stops the silent holder, confirms
 // it gone and relaunches: one live agent is left, never two.
-// Large: Retry could leave two live agents on one ticket, which needs a live holder process that can be found and replaced.
+// Large: Retry could leave two live agents on one ticket, which only the real re-adopt pause followed by a real relaunch shows.
 func TestHolderReadopt_RetryStopsTheSilentHolderAndRelaunches(t *testing.T) {
 	t.Parallel()
 	h, _, pty, path := startUnreachable(t)

@@ -506,6 +506,37 @@ func TestMockRepair_RefusalLeavesTheMockUntouched(t *testing.T) {
 	}
 }
 
+func TestMockRepair_RefusesABadProofBeforeTheBuild(t *testing.T) {
+	f := newRepairFixture(t)
+	testutil.WriteFile(t, f.project, "themap/ticket.md", "---\nkind: map\nstatus: open\n---\n# map")
+	testutil.WriteFile(t, f.project, "themap/issues/06-open.md", "---\nid: \"06\"\nstatus: open\ntype: grilling\n---\n# Open\n")
+	testutil.WriteFile(t, f.project, "epic/issues/07-built.md", "---\nid: \"07\"\nstatus: done\ntype: implement\n---\n# Built\n")
+	testutil.WriteFile(t, f.wt, "docs/spec.md", "# Spec\n")
+	card := f.answeredCard(t)
+	block := []string{"repair refused:", "commit <sha>", "question <seq>", "a closed map ticket", "spec <path>#<heading>", "count as a question proof: " + card}
+
+	for _, c := range []struct{ name, proof, reason string }{
+		{"unknown form", "because I say so", "is not"},
+		{"ticket of no map", "ticket mine:epic/07", "not a map ticket"},
+		{"open ticket", "ticket mine:themap/06", "not closed"},
+		{"no such heading", "spec docs/spec.md#Nope", `no heading "Nope"`},
+		{"commit not on main", "commit " + f.offMain, "not on main"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f.refused(t, append([]string{c.reason}, block...), repairProofKey+"="+c.proof)
+		})
+	}
+	if f.builds != 0 {
+		t.Errorf("web builds = %d, want none", f.builds)
+	}
+
+	err := f.repair(t, repairProofKey+"=ticket mine:epic/07", "down | strip | color=ticket mine:epic/07")
+	if err == nil || strings.Count(err.Error(), "not a map ticket") != 1 {
+		t.Errorf("repair = %v, want the reason once", err)
+	}
+	f.refused(t, append([]string{"no proof for"}, block...))
+}
+
 // approve writes an approval line per property of the pill to a ticket.
 func (f *repairFixture) approve(t *testing.T, ticket string, properties ...string) {
 	t.Helper()

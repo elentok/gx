@@ -19,7 +19,7 @@ import (
 // While a Claude run holds for its rate limit, no new Claude ticket claims and
 // its verdict names the hold; a Codex ticket still claims; when the limit
 // lifts the waiting ticket claims.
-// Large: a unit test cannot see a rate limit on one harness stopping its claims while other harnesses keep running.
+// Large: a Claude rate limit could let new Claude tickets claim or stall Codex too, which needs the real run hold and claim loop working together.
 func TestRateLimitHold_StopsNewClaimsOfThatHarnessOnly(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)

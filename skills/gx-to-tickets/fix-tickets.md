@@ -65,6 +65,8 @@ fix-ticket writer reads this guide before it writes the first body.
   facts. A part or state that holds a `data-mock-sample` element says its text is a sample, not final, and must not be matched or
   asserted as the program's wording.
 - Fixture scenario: `<gxfixture scenario>`
+- One line per state: `page (<state>): <page name>`, the name taken from the scenario's `pages`. When
+  the state needs a click after the page opens, the line says which.
 
 List a state only when this ticket makes it reachable. A fix ticket for an unreachable state lists
 the state and holds the work that makes it reachable (fixture, seed or wiring), or is blocked by a
@@ -74,6 +76,16 @@ ticket that does.
 
 - [ ] Acceptance criterion (name the test or flow)
 ```
+
+### Mock ids and spec headings
+
+Copy every part id and state id from the mock file itself, never from the finding's wording or from
+memory: `rg -o 'data-mock-(state|part)="[^"]*"' <mock file> | sort -u`. The two are different
+namespaces: a state id (`data-mock-state`) is never a part id (`data-mock-part`), and a state name
+is not a part name. A name that appears only as a `data-mock-sample` marker is not a part.
+
+Copy a spec heading verbatim from `rg -n '^#+ ' <spec file>` output. Cite no heading that the spec
+lacks.
 
 ### Size and filing
 

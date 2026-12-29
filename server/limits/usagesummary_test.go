@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/limitburn"
 )
 
 func usageSummary(t *testing.T, h *servertest.Harness) wire.UsageSummary {
@@ -88,11 +89,11 @@ func TestUsageSummary_WeeklyCarriesChipAndForecast(t *testing.T) {
 	if five == nil || five.Chip != nil || five.Forecast != nil {
 		t.Errorf("5h = %+v, want a plain window", five)
 	}
-	if week == nil || week.Chip == nil || week.Chip.Yesterday != 10 || week.Chip.Today != 0 || week.Chip.Direction != wire.LimitChipDown {
+	if week == nil || week.Chip == nil || week.Chip.Yesterday != 10 || week.Chip.Today != 0 || week.Chip.Direction != limitburn.LimitChipDown {
 		t.Fatalf("weekly chip = %+v, want yesterday 10, today 0, down", week)
 	}
 	f := week.Forecast
-	if f == nil || f.Status != wire.LimitForecastProjected || f.Pace != 10 || f.AtReset != 80 || f.RunsOutAt != 0 {
+	if f == nil || f.Status != limitburn.LimitForecastProjected || f.Pace != 10 || f.AtReset != 80 || f.RunsOutAt != 0 {
 		t.Errorf("weekly forecast = %+v, want projected, pace 10, 80 at reset", f)
 	}
 	if u.Codex != nil {
@@ -104,7 +105,7 @@ func TestUsageSummary_NoChipWithoutAFullDay(t *testing.T) {
 	h := limitsHarness(t)
 	seedLimits(t, h, wire.LimitsReport{SevenDay: limitWin(50, time.Now().Add(72*time.Hour).Unix())})
 	week := usageSummary(t, h).Limits.SevenDay
-	if week == nil || week.Chip != nil || week.Forecast == nil || week.Forecast.Status != wire.LimitForecastNeedsData {
+	if week == nil || week.Chip != nil || week.Forecast == nil || week.Forecast.Status != limitburn.LimitForecastNeedsData {
 		t.Errorf("weekly = %+v, want no chip and a needs-data forecast", week)
 	}
 }

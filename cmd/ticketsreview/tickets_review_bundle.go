@@ -4,12 +4,12 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -75,10 +75,11 @@ func reviewArea(file string) string {
 
 // reviewFile is one changed file's place in the bundle.
 type reviewFile struct {
-	Name   string
-	Area   string
-	Reason string // set when excluded
-	Parts  []string
+	Name    string
+	Area    string
+	Reason  string // set when excluded
+	MovedTo string // set on a move's old path, whose diff is under the new one
+	Parts   []string
 }
 
 type diffChunk struct {
@@ -104,25 +105,30 @@ func reviewTrunk(root string) string {
 
 // reviewData is everything the bundle is built from, read from git and the epic.
 type reviewData struct {
-	address string
-	base    string
-	commits string
-	spec    string
-	skills  []string
-	epic    tickets.Epic
-	trailer map[string][]string // ticket id -> files of its trailer commits in the range
-	changed []string            // sorted
-	diffs   map[string]string   // changed name -> its diff
-	slice   sliceslist.Entry    // zero unless the epic is a Slice
+	root         string
+	env          []string
+	address      string
+	base         string
+	commits      string
+	spec         string
+	skills       []string
+	epic         tickets.Epic
+	rangeCommits []rangeCommit     // oldest first
+	committed    map[string]bool   // ticket ids a commit in the range names
+	changed      []string          // sorted; both paths of a move
+	moves        map[string]string // old path -> new path
+	diffs        map[string]string // changed name -> its diff; a move's is under the new path
+	slice        sliceslist.Entry  // zero unless the epic is a Slice
 }
 
 // reviewOutput describes the files the write step put in the bundle.
 type reviewOutput struct {
-	files   []reviewFile
-	written []string // "<diff file> (<n> bytes, <n> lines)"
-	digests []string // "<digest file>: <first> to <last>, <n> tickets"
-	ranges  []string // "range <n> (<digest file>): <diff files>"
-	tickets int      // code-changing tickets across the digests
+	files      []reviewFile
+	written    []string // "<diff file> (<n> bytes, <n> lines)"
+	digests    []string // "<digest file>: <first> to <last>, <n> tickets"
+	ranges     []string // "range <n> (<digest file>): <diff files>"
+	lineCounts []string // "<label>:\nwc -l <absolute diff files>"
+	tickets    int      // code-changing tickets across the digests
 }
 
 func runTicketsReviewBundle(d Deps, cwd, arg, outDir string, w io.Writer) error {
@@ -167,13 +173,10 @@ func loadReviewBundle(d Deps, cwd, arg string) (reviewData, error) {
 		return none, err
 	}
 	base = cmp.Or(point, base)
-	// --no-renames: a rename is reviewed as a delete and an add, each in its
-	// own area, and every diff header names one path twice.
-	names, _, err := git.RunRaw(root, env, "diff", "--name-only", "-z", "--no-renames", base+"...HEAD")
+	changed, moves, err := changedFiles(root, env, base+"...HEAD")
 	if err != nil {
 		return none, err
 	}
-	changed := strings.FieldsFunc(string(names), func(r rune) bool { return r == 0 })
 	if len(changed) == 0 {
 		return none, fmt.Errorf("empty diff: nothing changed since %s", base)
 	}
@@ -183,9 +186,7 @@ func loadReviewBundle(d Deps, cwd, arg string) (reviewData, error) {
 		return none, err
 	}
 
-	// The flags pin the output splitReviewDiff parses against user git config.
-	raw, _, err := git.RunRaw(root, env, "-c", "core.quotepath=off", "diff", "--no-renames", "--no-color",
-		"--no-ext-diff", "--submodule=short", "--src-prefix=a/", "--dst-prefix=b/", base+"...HEAD")
+	raw, _, err := git.RunRaw(root, env, append(patchArgs("diff"), base+"...HEAD")...)
 	if err != nil {
 		return none, err
 	}
@@ -194,7 +195,7 @@ func loadReviewBundle(d Deps, cwd, arg string) (reviewData, error) {
 		return none, err
 	}
 
-	trailer, err := rangeTrailerTickets(root, env, base, epics[i])
+	commitList, committed, err := rangeCommits(root, env, base, epics[i])
 	if err != nil {
 		return none, err
 	}
@@ -206,50 +207,21 @@ func loadReviewBundle(d Deps, cwd, arg string) (reviewData, error) {
 	}
 
 	return reviewData{
-		slice:   slice,
-		trailer: trailer,
-		address: project + ":" + name,
-		base:    base,
-		commits: strings.TrimSpace(commits),
-		spec:    reviewSpec(root, name, filepath.Join(projectDir, name)),
-		skills:  reviewSkillPaths(d, root),
-		epic:    epics[i],
-		changed: changed,
-		diffs:   diffs,
+		slice:        slice,
+		root:         root,
+		env:          env,
+		rangeCommits: commitList,
+		committed:    committed,
+		address:      project + ":" + name,
+		base:         base,
+		commits:      strings.TrimSpace(commits),
+		spec:         reviewSpec(root, name, filepath.Join(projectDir, name)),
+		skills:       reviewSkillPaths(d, root),
+		epic:         epics[i],
+		changed:      changed,
+		moves:        moves,
+		diffs:        diffs,
 	}, nil
-}
-
-// splitReviewDiff cuts one multi-file diff into the text of each listed name.
-// A name can own several parts (a file turned into a symlink).
-func splitReviewDiff(raw string, names []string) (map[string]string, error) {
-	const marker = "diff --git "
-	headers := make(map[string]string, len(names))
-	for _, n := range names {
-		headers["a/"+n+" b/"+n] = n
-	}
-	out := make(map[string]string, len(names))
-	for raw != "" {
-		part := raw
-		if i := strings.Index(raw, "\n"+marker); i >= 0 {
-			part = raw[:i+1]
-		}
-		raw = raw[len(part):]
-		header, _, _ := strings.Cut(part, "\n")
-		rest, ok := strings.CutPrefix(header, marker)
-		name, listed := headers[rest]
-		// Git C-quotes a path holding a quote, backslash or control character.
-		if quoted, err := strconv.QuotedPrefix(rest); err == nil {
-			if path, err := strconv.Unquote(quoted); err == nil {
-				path = strings.TrimPrefix(path, "a/")
-				name, listed = headers["a/"+path+" b/"+path]
-			}
-		}
-		if !ok || !listed {
-			return nil, fmt.Errorf("diff part %q matches no changed file", header)
-		}
-		out[name] += part
-	}
-	return out, nil
 }
 
 // writeReviewBundle writes the diff files, whole and per range, the ticket
@@ -262,17 +234,35 @@ func writeReviewBundle(outDir string, data reviewData) (reviewOutput, error) {
 	write := func(name, body string) error {
 		return os.WriteFile(filepath.Join(outDir, name), []byte(body), 0o644)
 	}
-	files, chunks := reviewDiffs("diff", data.spec, data.changed, data.diffs)
+	// The wc lines hold absolute paths, so they run from any directory.
+	absDir, err := filepath.Abs(outDir)
+	if err != nil {
+		return none, err
+	}
+	files := reviewFiles(data)
+	var reviewed []string
+	for _, f := range files {
+		if f.Reason == "" && f.MovedTo == "" {
+			reviewed = append(reviewed, f.Name)
+		}
+	}
+	chunks := reviewDiffs("diff", files, data.diffs)
 	out := reviewOutput{files: files}
+	var whole []string
 	for _, c := range chunks {
 		body := c.body.String()
 		if err := write(c.file(), body); err != nil {
 			return none, err
 		}
+		whole = append(whole, c.file())
 		out.written = append(out.written, fmt.Sprintf("%s (%d bytes, %d lines)", c.file(), len(body), strings.Count(body, "\n")))
 	}
-	digests := reviewDigests(data.address, data.epic, data.trailer)
-	ranges := rangeFiles(data.changed, digests, data.trailer)
+	out.lineCounts = appendLineCount(out.lineCounts, "whole diff", absDir, whole)
+	digests := reviewDigests(data.address, data.epic, data.committed)
+	ranges, err := rangeDiffs(data, reviewed, digests)
+	if err != nil {
+		return none, err
+	}
 	for i, d := range digests {
 		name := fmt.Sprintf("tickets-%d.md", i+1)
 		if err := write(name, d.body.String()); err != nil {
@@ -281,7 +271,11 @@ func writeReviewBundle(outDir string, data reviewData) (reviewOutput, error) {
 		out.digests = append(out.digests, fmt.Sprintf("- %s: %s to %s, %d tickets", name, d.first, d.last, len(d.ids)))
 		out.tickets += len(d.ids)
 
-		_, rangeChunks := reviewDiffs(fmt.Sprintf("range-%d", i+1), data.spec, ranges[i], data.diffs)
+		var inRange []reviewFile
+		for _, name := range slices.Sorted(maps.Keys(ranges[i])) {
+			inRange = append(inRange, reviewFile{Name: name, Area: reviewArea(name)})
+		}
+		rangeChunks := reviewDiffs(fmt.Sprintf("range-%d", i+1), inRange, ranges[i])
 		var parts []string
 		for _, c := range rangeChunks {
 			if err := write(c.file(), c.body.String()); err != nil {
@@ -290,6 +284,7 @@ func writeReviewBundle(outDir string, data reviewData) (reviewOutput, error) {
 			parts = append(parts, c.file())
 		}
 		out.ranges = append(out.ranges, fmt.Sprintf("- range %d (%s): %s", i+1, name, cmp.Or(strings.Join(parts, ", "), "no diff file")))
+		out.lineCounts = appendLineCount(out.lineCounts, fmt.Sprintf("range %d (%s)", i+1, name), absDir, parts)
 	}
 	if err := write("deviations.md", reviewDeviations(data.address, data.epic)); err != nil {
 		return none, err
@@ -301,6 +296,19 @@ func writeReviewBundle(outDir string, data reviewData) (reviewOutput, error) {
 		return none, err
 	}
 	return out, nil
+}
+
+// appendLineCount adds a `wc -l` command over files in dir, so a reader copies
+// real file names instead of shortening them to a range.
+func appendLineCount(counts []string, label, dir string, files []string) []string {
+	if len(files) == 0 {
+		return counts
+	}
+	cmd := "wc -l"
+	for _, f := range files {
+		cmd += " " + filepath.Join(dir, f)
+	}
+	return append(counts, label+":\n"+cmd)
 }
 
 // sliceStoriesSection tells a reviewer which part of the spec the Slice owns, so
@@ -324,18 +332,20 @@ func renderReviewBundle(outDir string, data reviewData, out reviewOutput, w io.W
 		data.address, data.base, data.spec, sliceStoriesSection(data.slice), data.commits, skills)
 	for _, f := range out.files {
 		switch {
+		case f.MovedTo != "":
+			fmt.Fprintf(&idx, "- %s: moved to %s\n", f.Name, f.MovedTo)
 		case f.Reason != "":
 			fmt.Fprintf(&idx, "- %s: excluded (%s)\n", f.Name, f.Reason)
 		default:
 			fmt.Fprintf(&idx, "- %s: %s, %s\n", f.Name, f.Area, strings.Join(f.Parts, ", "))
 		}
 	}
-	split := " none"
-	if lines := splitParentLines(data.address, data.epic, data.trailer); len(lines) > 0 {
-		split = "\n" + strings.Join(lines, "\n")
+	leftOut := " none"
+	if lines := leftOutLines(data.address, data.epic, data.committed); len(lines) > 0 {
+		leftOut = "\n" + strings.Join(lines, "\n")
 	}
-	fmt.Fprintf(&idx, "\n## Diff files\n\n%s\n\n## Range diff files\n\n%s\n\n## Ticket digests\n\nCode-changing tickets (M): %d\n%s\n\nSplit parents with no commit of their own:%s\n\nSpec deviations and tickets filed after the code-review ticket: deviations.md\nTickets filed after the code-review ticket, without deviations: late-tickets.md\n\n## Shared reviewer rules\n\nRead rules.md first and follow it.\n",
-		strings.Join(out.written, "\n"), cmp.Or(strings.Join(out.ranges, "\n"), "none"), out.tickets, strings.Join(out.digests, "\n"), split)
+	fmt.Fprintf(&idx, "\n## Diff files\n\n%s\n\n## Range diff files\n\n%s\n\n## Line counts\n\n%s\n\n## Ticket digests\n\nCode-changing tickets (M): %d\n%s\n\nTickets with no commit, left out of M:%s\n\nSpec deviations and tickets filed after the code-review ticket: deviations.md\nTickets filed after the code-review ticket, without deviations: late-tickets.md\n\n## Shared reviewer rules\n\nRead rules.md first and follow it.\n",
+		strings.Join(out.written, "\n"), cmp.Or(strings.Join(out.ranges, "\n"), "none"), cmp.Or(strings.Join(out.lineCounts, "\n\n"), "none"), out.tickets, strings.Join(out.digests, "\n"), leftOut)
 	if err := os.WriteFile(filepath.Join(outDir, "index.md"), []byte(idx.String()), 0o644); err != nil {
 		return err
 	}
@@ -349,11 +359,33 @@ func renderReviewBundle(outDir string, data reviewData, out reviewOutput, w io.W
 	return nil
 }
 
-// reviewDiffs packs each reviewed file's diff pieces into per-area chunks that
-// are each safe to read in one Read. prefix starts every chunk's file name.
-// A spec the epic adds as a new file is excluded: reviewers read it by path.
-func reviewDiffs(prefix, spec string, changed []string, diffs map[string]string) ([]reviewFile, []*diffChunk) {
+// reviewFiles places each changed path in the bundle. A move is excluded only
+// when both of its paths are, so no edit hides behind a move into a fixture
+// folder. A spec the epic adds as a new file is excluded too: reviewers read it
+// by path.
+func reviewFiles(data reviewData) []reviewFile {
+	movedFrom := map[string]string{}
+	for from, to := range data.moves {
+		movedFrom[to] = from
+	}
 	var files []reviewFile
+	for _, name := range data.changed {
+		f := reviewFile{Name: name, Area: reviewArea(name), Reason: reviewExcluded(name), MovedTo: data.moves[name]}
+		if from, moved := movedFrom[name]; moved && reviewExcluded(from) == "" {
+			f.Reason = ""
+		}
+		if f.Reason == "" && name == data.spec && strings.Contains(data.diffs[name], "\nnew file mode ") {
+			f.Reason = "spec"
+		}
+		files = append(files, f)
+	}
+	return files
+}
+
+// reviewDiffs packs each reviewed file's diff pieces into per-area chunks that
+// are each safe to read in one Read, and records them in the file's Parts.
+// prefix starts every chunk's file name.
+func reviewDiffs(prefix string, files []reviewFile, diffs map[string]string) []*diffChunk {
 	byArea := map[string][]*diffChunk{}
 	add := func(f *reviewFile, piece string) {
 		list := byArea[f.Area]
@@ -367,23 +399,19 @@ func reviewDiffs(prefix, spec string, changed []string, diffs map[string]string)
 			f.Parts = append(f.Parts, c.file())
 		}
 	}
-	for _, name := range changed {
-		f := reviewFile{Name: name, Area: reviewArea(name), Reason: reviewExcluded(name)}
-		if f.Reason == "" && name == spec && strings.Contains(diffs[name], "\nnew file mode ") {
-			f.Reason = "spec"
-		}
-		if f.Reason == "" {
-			for _, piece := range reviewPieces(diffs[name]) {
-				add(&f, piece)
+	for i := range files {
+		f := &files[i]
+		if f.Reason == "" && f.MovedTo == "" {
+			for _, piece := range reviewPieces(diffs[f.Name]) {
+				add(f, piece)
 			}
 		}
-		files = append(files, f)
 	}
 	var chunks []*diffChunk
 	for _, area := range reviewAreas {
 		chunks = append(chunks, byArea[area]...)
 	}
-	return files, chunks
+	return chunks
 }
 
 // fitsChunk reports whether texts together fit one diff chunk. Each text ends in

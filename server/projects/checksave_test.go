@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/server/servertest"
@@ -24,6 +25,24 @@ func saveChecks(t *testing.T, h interface {
 		t.Fatal(err)
 	}
 	return res
+}
+
+func TestSaveChecks_PublishesProjectsChanged(t *testing.T) {
+	t.Parallel()
+	h, _ := checksFixture(t, "")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	evs, err := h.Client.Events(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, target := range []string{wire.SaveTargetRepo, wire.SaveTargetProjectJSON} {
+		if res := saveChecks(t, h.Client.Admin, target, `{"lint":false}`); res.Refused {
+			t.Fatalf("save to %s refused: %s", target, res.Message)
+		}
+		servertest.WaitForEvent(ctx, t, evs, wire.EventProjectsChanged, "")
+	}
 }
 
 func TestSaveChecks_RepoMakesOneCommitOfTheFileAlone(t *testing.T) {

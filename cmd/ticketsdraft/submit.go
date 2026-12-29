@@ -73,6 +73,10 @@ func (d Deps) runSubmit(cwd, epicArg, manifest, slug string, w io.Writer) error 
 	if err != nil {
 		return err
 	}
+	rewritten, err := expandBodyFile(cwd, manifest, slug)
+	if err != nil {
+		return err
+	}
 	commands := d.commandChecker(cwd)
 	defer commands.Close()
 	checker, err := d.bodyChecker(cwd, epicArg, manifest, commands)
@@ -89,6 +93,9 @@ func (d Deps) runSubmit(cwd, epicArg, manifest, slug string, w io.Writer) error 
 	}
 	if err := ticketspec.WriteProgress(manifest, progress); err != nil {
 		return err
+	}
+	for _, path := range rewritten {
+		fmt.Fprintf(w, "rewrote %s to skills/%s\n", path, path)
 	}
 	for _, warning := range report.Warnings {
 		fmt.Fprintf(w, "warning: %s\n", warning)
@@ -129,10 +136,32 @@ func mergeParts(manifest, slug string, file ticketspec.WriterFile) (mockStates b
 	return len(t.MockStates) > 0, os.WriteFile(filepath.Join(filepath.Dir(manifest), t.BodyFileName()), []byte(body), 0o644)
 }
 
+// expandBodyFile writes the body of slug with its short skill paths expanded,
+// and returns those paths. A missing body is left for handIn to report.
+func expandBodyFile(cwd, manifest, slug string) ([]string, error) {
+	co, err := claimlint.CheckoutAt(cwd)
+	if err != nil {
+		return nil, err
+	}
+	path := filepath.Join(filepath.Dir(manifest), ticketspec.DraftBodyPrefix+slug+".md")
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	body, rewritten := ticketspec.ExpandSkillPaths(co.Root, string(data))
+	if len(rewritten) == 0 {
+		return nil, nil
+	}
+	return rewritten, os.WriteFile(path, []byte(body), 0o644)
+}
+
 // bodyChecker reads the manifest's bodies and what they are checked against.
 func (d Deps) bodyChecker(cwd, epicArg, manifest string, commands *claimlint.Commands) (ticketspec.BodyChecker, error) {
 	var none ticketspec.BodyChecker
-	projectDir, _, name, err := tickets.ResolveEpicTarget(d.Dirs(), cwd, epicArg)
+	checker, epicDir, err := d.mockChecker(cwd, epicArg)
 	if err != nil {
 		return none, err
 	}
@@ -144,6 +173,27 @@ func (d Deps) bodyChecker(cwd, epicArg, manifest string, commands *claimlint.Com
 	if err != nil {
 		return none, err
 	}
+	checker.Entries = entries
+	checker.Env = ticketspec.NewLintEnv(co.Root, commands.Check).WithArchive(checker.ProjectDir)
+	checker.Canon = func(addr string) string {
+		if a, _, err := ticketref.FindWriteTicket(d.Dirs(), cwd, addr); err == nil {
+			return a.String()
+		}
+		return addr
+	}
+	for _, t := range tickets.LoadEpicAt(epicDir).Tickets {
+		checker.Existing = append(checker.Existing, ticketspec.LintEntry{Name: t.DisplayNumber(), Type: t.Type, Body: t.Body, BlockedBy: t.BlockedBy})
+	}
+	return checker, nil
+}
+
+// mockChecker is the part of a BodyChecker that judges mock files, which draft
+// and hand-in must build alike. epicDir holds the already published tickets.
+func (d Deps) mockChecker(cwd, epicArg string) (c ticketspec.BodyChecker, epicDir string, err error) {
+	projectDir, _, name, err := tickets.ResolveEpicTarget(d.Dirs(), cwd, epicArg)
+	if err != nil {
+		return c, "", err
+	}
 	// A Design's tickets are published into its first Slice, whichever of the
 	// Design or Slice addresses was passed.
 	mapName, designPath := ticketspec.DesignDrafts(projectDir, name)
@@ -151,29 +201,17 @@ func (d Deps) bodyChecker(cwd, epicArg, manifest string, commands *claimlint.Com
 	if designPath != "" {
 		first, ok, err := slicelookup.FirstOf(projectDir, mapName)
 		if err != nil {
-			return none, err
+			return c, "", err
 		}
 		if ok {
 			existing = first
 		}
 	}
-	checker := ticketspec.BodyChecker{
-		Entries:    entries,
-		Env:        ticketspec.NewLintEnv(co.Root, commands.Check).WithArchive(projectDir),
-		ProjectDir: filepath.Clean(projectDir),
-		MapName:    mapName,
-		Removed:    mockapprovals.RemovedIn(filepath.Join(projectDir, existing)),
-		Canon: func(addr string) string {
-			if a, _, err := ticketref.FindWriteTicket(d.Dirs(), cwd, addr); err == nil {
-				return a.String()
-			}
-			return addr
-		},
-	}
-	for _, t := range tickets.LoadEpicAt(filepath.Join(projectDir, existing)).Tickets {
-		checker.Existing = append(checker.Existing, ticketspec.LintEntry{Name: t.DisplayNumber(), Type: t.Type, Body: t.Body, BlockedBy: t.BlockedBy})
-	}
-	return checker, nil
+	epicDir = filepath.Join(projectDir, existing)
+	c.ProjectDir = filepath.Clean(projectDir)
+	c.MapName = mapName
+	c.Removed = mockapprovals.RemovedIn(epicDir)
+	return c, epicDir, nil
 }
 
 // handIn checks the body of row and records the verdict in it. Text its writer

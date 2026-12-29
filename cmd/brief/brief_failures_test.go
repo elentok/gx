@@ -429,6 +429,73 @@ func TestBrief_FailuresRunsWithoutARecordCannotRun(t *testing.T) {
 	}
 }
 
+func TestBrief_FailuresCountsACheckLogAsGxCheckDoes(t *testing.T) {
+	t.Parallel()
+	const run = "FAIL go-test: 2 failed in 1s\nexample.com/m\n  TestA\n        a_test.go:1: boom\n  TestB\n        a_test.go:2: bang\n"
+	slow := func(name string) string {
+		return "slow test example.com/m." + name + " took 9.00s, over the 1s limit\n"
+	}
+	flaky := func(name string) string {
+		return "flaky test example.com/m." + name + " failed, then passed when re-run alone\n"
+	}
+	for _, tc := range []struct {
+		name, log string
+		code      int
+		want, not []string
+	}{
+		{"failed and slow once", run + slow("TestA"), 1,
+			[]string{"2 failed (check)\n", "bang", "slow test example.com/m.TestA took 9.00s"}, []string{"only over"}},
+		{"slow only", run + slow("TestS") + slow("TestS"), 1,
+			[]string{"3 failed (check): 1 only over the slow limit\n"}, nil},
+		{"flaky dropped", run + flaky("TestA"), 1, []string{"1 failed (check)\n", "TestB"}, []string{"TestA"}},
+		{"flaky and slow stays slow", run + flaky("TestA") + slow("TestA"), 1,
+			[]string{"2 failed (check): 1 only over the slow limit\n"}, []string{"boom"}},
+		{"all cleared", run + flaky("TestA") + flaky("TestB"), 0, []string{"no failures in "}, []string{"TestA"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			testutil.WriteFile(t, dir, "test.log", tc.log)
+			out, code := runBriefCmd(t, dir, "failures", filepath.Join(dir, "test.log"))
+			if code != tc.code {
+				t.Errorf("exit = %d, want %d:\n%s", code, tc.code, out)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(out, want) {
+					t.Errorf("output lacks %q:\n%s", want, out)
+				}
+			}
+			for _, not := range tc.not {
+				if strings.Contains(out, not) {
+					t.Errorf("output holds %q:\n%s", not, out)
+				}
+			}
+		})
+	}
+}
+
+func TestBrief_FailuresCountsEveryFailureOfTheBriefLogsACheckLogNames(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	var events strings.Builder
+	for i := range 30 {
+		for _, action := range []string{"run", "output", "fail"} {
+			fmt.Fprintf(&events, "{\"Action\":%q,\"Package\":\"example.com/m\",\"Test\":\"TestMany%02d\",\"Output\":\"boom\\n\"}\n", action, i)
+		}
+	}
+	events.WriteString("{\"Action\":\"fail\",\"Package\":\"example.com/m\"}\n")
+	many, gone := filepath.Join(dir, "1-go-test.log"), filepath.Join(dir, "2-go-test.log")
+	testutil.WriteFile(t, dir, "1-go-test.log", events.String())
+	testutil.WriteFile(t, dir, "test.log", "FAIL go-test: 30 failed in 1s\n30 tests failed with the same cause:\n  boom\n"+many+
+		"\nFAIL go-test: 1 failed in 1s\nexample.com/n\n  TestGone\n        b_test.go:1: x\n"+gone+"\n")
+
+	out, code := runBriefCmd(t, dir, "failures", filepath.Join(dir, "test.log"))
+
+	if code != 1 || !strings.Contains(out, "31 failed (check)\n") || !strings.Contains(out, "TestMany29") || !strings.Contains(out, "TestGone") {
+		t.Errorf("want 30 brief-log failures and the fallback one: exit = %d:\n%s", code, out)
+	}
+}
+
 func TestBrief_FailuresSaysSoWhenALogFailedButNothingParsed(t *testing.T) {
 	t.Parallel()
 	log, err := filepath.Abs("../../brief/testdata/check-failed-unparsed.log")

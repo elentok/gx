@@ -90,7 +90,7 @@ func squashEpic(repo git.Repo, epics []tickets.Epic, name, target string, lockDi
 			return err
 		}
 		// Read again: a pull request or a rebase may be stamped after epics were loaded.
-		if fresh := tickets.LoadEpicAt(epic.Path); fresh.PRNumber != 0 || fresh.RebaseState != "" {
+		if fresh := tickets.LoadEpicAt(epic.Path); fresh.PRNumber != 0 || fresh.IsRebasing() {
 			return nil
 		}
 	}

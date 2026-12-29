@@ -23,6 +23,9 @@ import (
 //go:embed look.js
 var lookScript string
 
+//go:embed fixedtimes.js
+var fixedTimesScript string
+
 // LookRequest selects which states and parts to compare. Rows prints every
 // row outside tolerance; without it each part shows its worst few.
 type LookRequest struct {
@@ -41,6 +44,9 @@ type lookJob struct {
 	Height  int               `json:"height"`
 	Section *int              `json:"section"`
 	Parts   []lookPart        `json:"parts"`
+	// Presence names parts to only look for on the built page. They are not in
+	// Parts, whose names change what the script reads of the parts around them.
+	Presence []string `json:"presence"`
 	// Highlight keeps hover, focus and active highlights on both sides.
 	Highlight bool `json:"highlight"`
 	// Measure also returns the box of every element and a picture of each side.
@@ -86,12 +92,13 @@ func moot(name string, a, b []string) bool {
 }
 
 // comparison is how two readings of one property compare. Inside sample content
-// the wording and the width say nothing, so ok false drops the row.
-func comparison(name string, equal func(string, string) bool, sample bool) (func(string, string) bool, bool) {
+// the wording and the width say nothing, so ok false drops the row. An element
+// whose wording differs only by age keeps its height alone too.
+func comparison(name string, equal func(string, string) bool, sample, aged bool) (func(string, string) bool, bool) {
 	switch {
 	case name == "text" && sample:
 		return nil, false
-	case name == "box" && sample:
+	case name == "box" && (sample || aged):
 		return func(a, b string) bool {
 			_, a, _ = strings.Cut(a, " ")
 			_, b, _ = strings.Cut(b, " ")
@@ -116,6 +123,10 @@ type lookBox struct {
 
 type lookResult struct {
 	Parts map[string]lookPair `json:"parts"`
+	// Absent are the Presence parts that the built page does not show.
+	Absent []string `json:"absent"`
+	// Repeated are the names that two or more shown parts of the built page share.
+	Repeated []string `json:"repeated"`
 	// Unmatched are the stored boxes the built page has no box for.
 	Unmatched []lookBox `json:"unmatched"`
 	// The pictures are set only for a job that measures.
@@ -157,6 +168,8 @@ func refuseTouch(dir string, states []State, allowTouch bool) error {
 
 // Look compares a mock with the built page in an open browser session.
 // It writes look.tsv even when parts of the mock are missing, hidden or duplicated.
+// The file keeps what earlier runs into req.Out wrote for states and parts that
+// this run did not compare.
 // State coverage rows have an empty first field, followed by "state", the state
 // name, and its coverage. Comparison rows start with the state name.
 func Look(b Browser, req LookRequest, w io.Writer) error {
@@ -181,16 +194,25 @@ func Look(b Browser, req LookRequest, w io.Writer) error {
 		return err
 	}
 	report := lookReport{counts: make(map[string]int)}
-	report.rows.WriteString("# gx-mock-look 2\n")
+	report.rows.WriteString(lookHeader)
 	coverage := "complete"
 	if len(req.Parts) > 0 {
 		coverage = "filtered"
 	}
 	var problems []error
+	replaced := make(map[string][]string)
 	for _, state := range states {
-		fmt.Fprintf(&report.rows, "\tstate\t%s\t%s\n", lookEscape.Replace(state.Name), coverage)
+		name := lookEscape.Replace(state.Name)
+		fmt.Fprintf(&report.rows, "\tstate\t%s\t%s\n", name, coverage)
+		wanted := wantedParts(state, req.ShootRequest, states)
+		replaced[name] = nil
+		if len(req.Parts) > 0 {
+			for _, part := range wanted {
+				replaced[name] = append(replaced[name], lookEscape.Replace(part))
+			}
+		}
 		read := func(parts []lookPart) (lookResult, error) { return readLookParts(b, req.File, state, parts) }
-		bad, err := lookState(req, state, wantedParts(state, req.ShootRequest, states), &report, read)
+		bad, err := lookState(req, state, wanted, &report, read)
 		if err != nil {
 			return fmt.Errorf("state %q: %w", state.Name, err)
 		}
@@ -200,7 +222,11 @@ func Look(b Browser, req LookRequest, w io.Writer) error {
 		return err
 	}
 	path := filepath.Join(req.Out, "look.tsv")
-	if err := os.WriteFile(path, []byte(report.rows.String()), 0o644); err != nil {
+	merged, err := mergeLookFile(path, report.rows.String(), replaced)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(path, []byte(merged), 0o644); err != nil {
 		return err
 	}
 	_, err = io.WriteString(w, report.output(path, req.Rows))
@@ -346,7 +372,8 @@ func (job lookJob) script() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return strings.NewReplacer("__JOB__", string(data), "__SETTLE__", stopChangingScript).Replace(lookScript), nil
+	return strings.NewReplacer("__JOB__", string(data), "__SETTLE__", stopChangingScript,
+		"__FIXED_TIMES__", fixedTimesScript).Replace(lookScript), nil
 }
 
 func (r *lookReport) compare(state, part string, pair lookPair) error {
@@ -361,6 +388,7 @@ func (r *lookReport) compare(state, part string, pair lookPair) error {
 	case "present":
 		r.matched++
 		sample := pair.Mock.Sample || pair.Built.Sample
+		aged := onlyAgeDiffers(partWords(pair.Mock), partWords(pair.Built))
 		for _, property := range lookProperties {
 			expected, mockOK := pair.Mock.Values[property.name]
 			actual, builtOK := pair.Built.Values[property.name]
@@ -369,7 +397,7 @@ func (r *lookReport) compare(state, part string, pair lookPair) error {
 			if (!mockOK || !builtOK) && slices.Contains([]string{"opacity", "box", "box-x", "box-y"}, property.name) {
 				return fmt.Errorf("browser omitted %q for part %q", property.name, part)
 			}
-			equal, counts := comparison(property.name, property.equal, sample)
+			equal, counts := comparison(property.name, property.equal, sample, aged)
 			if !mockOK || !builtOK || !counts || moot(property.name, pair.Mock.Moot, pair.Built.Moot) {
 				continue
 			}
@@ -404,10 +432,12 @@ func (r *lookReport) compareNodes(state, part, prefix string, mock, built []look
 		default:
 			sample := pair.mock.Sample || pair.built.Sample
 			at := lookAt{pair.mock.Rect, pair.built.Rect}
+			aged := onlyAgeDiffers(pair.mock.Words, pair.built.Words) ||
+				onlyAgeDiffers(pair.mock.Values["text"], pair.built.Values["text"])
 			for _, property := range lookProperties {
 				expected, mockOK := pair.mock.Values[property.name]
 				actual, builtOK := pair.built.Values[property.name]
-				equal, counts := comparison(property.name, property.equal, sample)
+				equal, counts := comparison(property.name, property.equal, sample, aged)
 				if mockOK && builtOK && counts && !moot(property.name, pair.mock.Moot, pair.built.Moot) && !equal(expected, actual) {
 					r.add(state, part, path+" "+property.name, expected, actual, "diff", at)
 				}
@@ -468,7 +498,7 @@ func pairNodes(mock, built []lookNode) []nodePair {
 		if m.Sample || b.Sample {
 			text, other = "", ""
 		}
-		return text == other && (m.Tag == b.Tag || text != "" || sameLook(m, b))
+		return sameButAge(text, other) && (m.Tag == b.Tag || text != "" || sameLook(m, b))
 	}
 	lcs := make([][]int, len(mock)+1)
 	for i := range lcs {
@@ -660,7 +690,7 @@ var lookProperties = []struct {
 	{"padding", lookLengths(1)},
 	{"gap", lookLengths(1)},
 	{"radius", lookLengths(1)},
-	{"text", lookNormalized(lookSpace)},
+	{"text", lookNormalized(func(value string) string { return maskAges(lookSpace(value)) })},
 }
 
 func lookNormalized(normalize func(string) string) func(string, string) bool {
@@ -722,15 +752,19 @@ func isPosition(property string) bool {
 }
 
 // SameDifference says whether a and b are one difference: the same part and
-// property with the same values, where a position may be 1px off. Approvals and
-// the review's kept answers share it.
+// property with the same values, where a position may be 1px off and a text or
+// element value may read another age. Approvals and the review's kept answers
+// share it.
 func SameDifference(a, b mockreview.Difference) bool {
 	if a.Part != b.Part || a.Property != b.Property {
 		return false
 	}
 	equal := func(x, y string) bool { return x == y }
-	if isPosition(a.Property) {
+	switch kind := a.Property[strings.LastIndexByte(a.Property, ' ')+1:]; {
+	case isPosition(a.Property):
 		equal = SamePosition
+	case kind == "text" || kind == "element":
+		equal = sameButAge
 	}
 	return equal(a.MockValue, b.MockValue) && equal(a.BuiltValue, b.BuiltValue)
 }

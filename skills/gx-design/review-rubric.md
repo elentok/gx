@@ -28,6 +28,9 @@ Review the spec against the map it came from and its own template, not in the ab
   not list it as new, is a finding too.
 - When the spec adds a view or hides a part of a page, does it settle Escape, focus, shared counts
   (one existing rule such as `isAnswered`) and why a button is disabled? Each missing one is a finding.
+- When the spec adds or replaces a control: if it replaces a control, is the old control's behaviour
+  listed as kept, changed or dropped? Are these settled: where focus returns, the disabled reason,
+  keys and what they clash with, empty, unknown and default states? Each missing one is a finding.
 - Does each stored mock follow `MOCK.md` (real tokens and fonts, no invented values), and does the
   ticket's Resolution hold the comparison pairs (or the source-only note) and a clean helper result?
   A mock that does not is a finding. Check the Resolution and the helper result, not the design session.

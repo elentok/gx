@@ -93,7 +93,7 @@ func TestServerSpawnEnv(t *testing.T) {
 				t.Fatalf("err = %v, want one naming %s and %s", err, ServerEnvFileVar, path)
 			}
 			spawn, _ := serverSpawn(dirs, filepath.Join(dir, "state"))
-			if err := spawn(); err == nil {
+			if _, err := spawn(); err == nil {
 				t.Fatal("spawn succeeded, want the env file error")
 			}
 			if _, err := os.Stat(filepath.Join(dir, "state")); err == nil {

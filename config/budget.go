@@ -47,17 +47,23 @@ func DefaultBudgetConfig() BudgetConfig {
 	}
 }
 
-// rawLimit returns the number in raw, or 0 when raw holds anything else
-// (clampBudget turns 0 into the key's default). An absent key keeps current.
-func rawLimit(raw json.RawMessage, current float64) float64 {
-	if len(raw) == 0 {
-		return current
+// resolveCostLimits returns the header cost limits for the two raw config
+// values. A value that is absent, not a number, or not positive gives its key's
+// default. An orange limit at or above the red one drops both to the defaults.
+func resolveCostLimits(rawOrange, rawRed json.RawMessage) (orange, red float64) {
+	limit := func(raw json.RawMessage, def float64) float64 {
+		var v float64
+		if json.Unmarshal(raw, &v) != nil || v <= 0 {
+			return def
+		}
+		return v
 	}
-	var v float64
-	if json.Unmarshal(raw, &v) != nil {
-		return 0
+	orange = limit(rawOrange, defaultCostOrangeLimit)
+	red = limit(rawRed, defaultCostRedLimit)
+	if orange >= red {
+		return defaultCostOrangeLimit, defaultCostRedLimit
 	}
-	return v
+	return orange, red
 }
 
 // clampBudget sorts/dedupes thresholds and, when both limits are nonzero,
@@ -67,15 +73,6 @@ func rawLimit(raw json.RawMessage, current float64) float64 {
 func clampBudget(cfg BudgetConfig) BudgetConfig {
 	cfg.LongTicketTurns = max(cfg.LongTicketTurns, 0)
 	cfg.ClaudeSpendWarnBelow = max(cfg.ClaudeSpendWarnBelow, 0)
-	if cfg.CostOrangeLimit <= 0 {
-		cfg.CostOrangeLimit = defaultCostOrangeLimit
-	}
-	if cfg.CostRedLimit <= 0 {
-		cfg.CostRedLimit = defaultCostRedLimit
-	}
-	if cfg.CostOrangeLimit >= cfg.CostRedLimit {
-		cfg.CostOrangeLimit, cfg.CostRedLimit = defaultCostOrangeLimit, defaultCostRedLimit
-	}
 	cfg.NotificationThresholds = sortDedupeFloats(cfg.NotificationThresholds)
 	if cfg.SoftLimit != 0 && cfg.HardLimit != 0 && cfg.HardLimit <= cfg.SoftLimit {
 		cfg.HardLimit = cfg.SoftLimit

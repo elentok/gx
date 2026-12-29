@@ -1,16 +1,14 @@
 package prompt
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"path/filepath"
 	"strings"
 
 	"github.com/elentok/gx/nativerunner/holder"
-	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/sessions/sessionroute"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/prompttext"
 )
@@ -38,20 +36,6 @@ func (p namer) setName(dir string, meta *sessions.Meta, name string) (changed bo
 	}
 	p.events.Publish(wire.EventSessionChanged, meta.ID)
 	return true, nil
-}
-
-func (p namer) renameHandler(w http.ResponseWriter, r *http.Request) {
-	var req wire.SessionRenameRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	res, err := p.renameSession(req)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	wire.WriteJSON(w, res)
 }
 
 // errRenameSkip ends a rename send that must type nothing: the chat is not
@@ -184,8 +168,8 @@ func (p namer) releaseHeldRename(dir, id string) bool {
 // the agent its own /rename when the chat is Working or Idle. A Blocked chat's
 // command is held in the chat's pending slot.
 func (p namer) renameSession(req wire.SessionRenameRequest) (wire.SessionResult, error) {
-	if strings.HasPrefix(req.ID, queue.AgentIDPrefix) {
-		return sessions.Refusal(wire.ReasonSessionQueue, fmt.Sprintf("session %s is a Queue agent", req.ID)), nil
+	if res, refused := sessionroute.RefuseQueue(req.ID); refused {
+		return res, nil
 	}
 	p.sessions.Watches.MetaMu.Lock()
 	defer p.sessions.Watches.MetaMu.Unlock()
@@ -193,8 +177,8 @@ func (p namer) renameSession(req wire.SessionRenameRequest) (wire.SessionResult,
 	if res.Refused || err != nil {
 		return res, err
 	}
-	if meta.Flow != "" || meta.Ticket != "" || meta.FixOf != "" {
-		return sessions.Refusal(wire.ReasonSessionNotPlain, fmt.Sprintf("session %s is not a plain chat", req.ID)), nil
+	if res, refused := sessionroute.RefuseNotPlain(req.ID, meta); refused {
+		return res, nil
 	}
 	if len(req.Name) > prompttext.MaxSessionPromptBytes {
 		return sessions.Refusal(wire.ReasonPromptTextTooLong, fmt.Sprintf("name is over %d bytes", prompttext.MaxSessionPromptBytes)), nil

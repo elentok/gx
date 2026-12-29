@@ -1,4 +1,5 @@
 import type { Window } from "../generated/server"
+import type { Split } from "../generated/statsspend"
 import { GROUP_COLORS, orderedGroups } from "./costCards"
 import { CHART_COLORS, type ChartColor } from "../ui/day-chart/DayChart"
 import { ms } from "./spendWindow"
@@ -44,11 +45,27 @@ export function barSlots(w: Window): BarSlot[] {
   })
 }
 
-/** What bars and legend are keyed by: the Agent group (default) or the step. */
-export type SplitBy = "group" | "step"
+/** What the page's cards are filtered and keyed by. An empty `group` or `stepName` is no filter. */
+export type SpendView = {
+  group: string
+  stepName: string
+  split: Split
+  /** Entry key to server label, for the step split. */
+  labels: Record<string, string>
+}
+
+/** The filter as words, and one "Showing X only." line per filter set. */
+export function describeFilter({ group, stepName }: SpendView) {
+  const shown = (name: string, kind: "group" | "step") =>
+    name ? [{ kind, line: `Showing ${name} only.` }] : []
+  return {
+    words: [group, stepName].filter(Boolean).join(" "),
+    notes: [...shown(group, "group"), ...shown(stepName, "step")],
+  }
+}
 
 /** Dollars per entry over the whole window, in stacking order (by key under the step split). */
-export function groupTotals(w: Window, split: SplitBy = "group"): [string, number][] {
+export function groupTotals(w: Window, split: Split = "group"): [string, number][] {
   const sums: Record<string, number> = {}
   for (const b of w.bars ?? []) {
     for (const [g, d] of Object.entries(b.groups ?? {})) sums[g] = (sums[g] ?? 0) + d
@@ -74,12 +91,12 @@ export function stepColor(key: string): ChartColor {
   return CHART_COLORS[h % CHART_COLORS.length]
 }
 
-export const entryColor = (split: SplitBy, key: string): ChartColor =>
+export const entryColor = (split: Split, key: string): ChartColor =>
   split === "step" ? stepColor(key) : groupColor(key)
 
 /** The legend and tooltip name of an entry: a step's server label, else the group name. */
 export const entryLabel = (
-  split: SplitBy,
+  split: Split,
   harness: string,
   key: string,
   labels: Record<string, string> = {},

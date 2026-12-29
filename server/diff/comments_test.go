@@ -130,7 +130,7 @@ func TestComments_SurviveRestartAndStayInTheirProject(t *testing.T) {
 	if len(got.Comments) != 1 || got.Comments[0].Text != "note" || got.Comments[0].Commit != "abc1234" || got.Comments[0].Ticket != "proj:epic/01" {
 		t.Fatalf("comments = %+v", got.Comments)
 	}
-	if got.Label != "main..feat" {
+	if got.Label != "main...feat" {
 		t.Errorf("label = %q, want the refs as typed, not the client's", got.Label)
 	}
 	if other := r.list(t, refsQuery("other")); len(other.Comments) != 0 {

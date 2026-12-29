@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/elentok/gx/tokenledger"
 	_ "modernc.org/sqlite" // pure-Go driver, registers "sqlite"
 )
 
@@ -486,7 +487,11 @@ func (s *Store) UntimedDays() ([]string, error) {
 // records changed. A second identical call returns 0. Only an Other group has
 // a reason, so a record moved to another group loses it.
 func (s *Store) RewriteGroup(root, group string) (int64, error) {
-	res, err := s.db.Exec(`UPDATE record SET grp = ?, reason = CASE WHEN ? = 'Other' THEN reason ELSE '' END WHERE root = ? AND grp <> ?`, group, group, root, group)
+	query := `UPDATE record SET grp = ?, reason = '' WHERE root = ? AND grp <> ?`
+	if group == tokenledger.GroupOther {
+		query = `UPDATE record SET grp = ? WHERE root = ? AND grp <> ?`
+	}
+	res, err := s.db.Exec(query, group, root, group)
 	if err != nil {
 		return 0, err
 	}

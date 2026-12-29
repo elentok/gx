@@ -553,9 +553,10 @@ Dependencies:
 - The transcript background-task probe moves to the runner-neutral package with the rate-limit
   helpers (story 130). Prune handles every agent directory by its own `Meta.Runner`, whatever
   runner is configured. [P2-review]
-- Screen rules: trust is required (anchors "Quick safety check: Is this a project you created or
-  one you trust?" / "Yes, I trust this folder"). A startup timeout with no pid file fails `Start`
-  with the screen in the reason. Optional rules may sharpen a blocked reason (plan vs permission,
+- Screen rules: trust is required, in either variant of the dialog (anchors "Quick safety check: Is
+  this a project you created or one you trust?" / "Yes, I trust this folder", or, from claude
+  2.1.358, "Trust this folder?" / "Yes, I trust this folder"). A startup timeout with no pid file
+  fails `Start` with the screen in the reason. Optional rules may sharpen a blocked reason (plan vs permission,
   `AskUserQuestion` vs elicitation) but never drive state. [P2-T01]
 - Screen text: emulator scrollback tail plus screen, rows joined with `" "`, `\s+` collapsed,
   gutter glyphs stripped, matched against short normalized anchors. `raw.log` is for `--raw` and

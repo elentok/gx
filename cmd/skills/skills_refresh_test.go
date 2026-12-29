@@ -53,6 +53,18 @@ func TestRefreshSkills_NoManifestInstallsManagedCopies(t *testing.T) {
 	}
 }
 
+func TestRefreshSkills_FreshInstallNamesNoBackups(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	d := fakeSkillsDeps(t, &out)
+
+	skillscmd.Refresh(d, &out)
+
+	if strings.Contains(out.String(), "skills backups:") {
+		t.Errorf("output = %q, want no backups line", out.String())
+	}
+}
+
 func TestRefreshSkills_UpToDateSaysSo(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer

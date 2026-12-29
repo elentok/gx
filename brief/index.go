@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/elentok/gx/brief/filelock"
 )
 
 // The index has one file per UTC day under brief/index/, so old lines go away
@@ -25,7 +27,7 @@ const (
 
 // lockIndex takes the lock appenders share, so two long lines never mix.
 func lockIndex(logDir string) (unlock func(), err error) {
-	return LockFile(filepath.Join(logDir, "index.lock"))
+	return filelock.Lock(filepath.Join(logDir, "index.lock"))
 }
 
 // dayFiles are the paths of the day files, oldest first.

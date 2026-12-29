@@ -66,6 +66,15 @@ func TestExtractClaims_Spans(t *testing.T) {
 		}},
 		{"heading with five marks is no claim", "`docs/a.md` `##### Name`", []Claim{{Kind: ClaimPath, Text: "docs/a.md", File: "docs/a.md"}}},
 		{"heading in a fence skipped", "```\n`docs/a.md` `### Name`\n```", nil},
+		{"placeholder path", "`server/<name>` `webui/src/use<Hook>.ts`", nil},
+		{"package placeholder", "`tickets/<pkg>`", nil},
+		{"bare suffix", "`_test.go` `.test.ts` `.e2e.ts`", nil},
+		{"file with a stem", "`foo_test.go`", []Claim{{Kind: ClaimBareFile, Text: "foo_test.go", File: "foo_test.go"}}},
+		{"generated directory", "`webui/src/generated/api.ts` `webui/src/generated/api.ts:Ticket`", nil},
+		{"ticket-store file names", "`ticket.md` `project.json` `ticket.md` `## Goal`", nil},
+		{"other-repo line", "in the gx repo: `server/server.go` `gx tickets nosuch` `docs/a.md` `### Name`", nil},
+		{"line below an other-repo line", "in the gx repo:\n`server/server.go`", []Claim{{Kind: ClaimPath, Text: "server/server.go", File: "server/server.go"}}},
+		{"same repo is this checkout", "in the same repo: `server/server.go`", []Claim{{Kind: ClaimPath, Text: "server/server.go", File: "server/server.go"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -43,6 +43,8 @@ type outcome struct {
 	mergeDeferred bool
 	// holder names who made it wait, when known.
 	holder string
+	// dirty says which uncommitted changes made it wait, "" for any other cause.
+	dirty string
 }
 
 // mergeDeferRetryInterval is how long the worker waits before retrying a merge
@@ -52,11 +54,14 @@ var mergeDeferRetryInterval = 2 * time.Second
 // errMergeDeferred means a merge must wait: a human's conflict is pending.
 var errMergeDeferred = errors.New("merge deferred")
 
-// mergeDeferredError is errMergeDeferred that names the ticket whose resolver
-// owns the feature worktree.
-type mergeDeferredError struct{ holder string }
+// mergeDeferredError is errMergeDeferred that says why: the ticket whose
+// resolver owns the feature worktree, or its uncommitted changes.
+type mergeDeferredError struct{ holder, dirty string }
 
 func (e *mergeDeferredError) Error() string {
+	if e.dirty != "" {
+		return "merge deferred: " + e.dirty
+	}
 	return "merge deferred: the conflict resolver of ticket " + e.holder + " owns the cherry-pick"
 }
 
@@ -72,6 +77,22 @@ func mergeLockHolder(d deps.Deps, p iterationParams) string {
 		return owner.Describe()
 	}
 	return ""
+}
+
+// pendingMergeConflict describes the person's conflicted merge that holds the
+// feature worktree, "" when there is no readable marker.
+func pendingMergeConflict(scratchDir, lockDir string) string {
+	if lockDir == "" {
+		return ""
+	}
+	m, err := merge.ReadMergeMarker(lockDir)
+	if err != nil || m == nil {
+		return ""
+	}
+	addr := tickets.Address{Project: tickets.ProjectName(scratchDir), Epic: m.Epic, ID: m.Ticket}.String()
+	return fmt.Sprintf("a person's pending merge conflict on %s (merge marker in %s) holds the feature worktree."+
+		"\nFinish it with `gx server tickets merge %s --continue` or drop it with `gx server tickets merge %s --abort`",
+		addr, lockDir, addr, addr)
 }
 
 // loginHeldMergeLocks holds the merge lock dirs whose holder is in a Login
@@ -146,7 +167,7 @@ type mergeQueueParams struct {
 	FeatureBranch   string
 	Agent           agent.AgentKind
 	// Model and Effort are the resolved per-agent config a merged
-	// conflict-resolution agent starts under (see agent.ResolveTier); empty
+	// conflict-resolution agent starts under (see agenttier.ResolveTier); empty
 	// omits that one flag from the launch argv.
 	Model      string
 	Effort     string
@@ -190,10 +211,12 @@ func (lp mergeQueueParams) iterationParamsFor(job mergeJob) iterationParams {
 }
 
 // logMergeDeferred records why a merge is waiting, naming the lock's owner when
-// there is one.
-func logMergeDeferred(d deps.Deps, p iterationParams) {
+// there is one. A non-empty dirty is the reason itself.
+func logMergeDeferred(d deps.Deps, p iterationParams, dirty string) {
 	reason := "merge lock held or conflict pending"
-	if owner := mergeLockHolder(d, p); owner != "" {
+	if dirty != "" {
+		reason = dirty
+	} else if owner := mergeLockHolder(d, p); owner != "" {
 		reason = "merge lock held by " + owner
 	}
 	p.logTicketEventReason(string(events.MergeDeferred), "", "", "", reason)
@@ -239,7 +262,7 @@ func mergeOne(d deps.Deps, lp mergeQueueParams, job mergeJob) outcome {
 		if errors.Is(err, errMergeDeferred) {
 			o := outcome{ticket: job.ticket, mergeDeferred: true}
 			if de, ok := errors.AsType[*mergeDeferredError](err); ok {
-				o.holder = de.holder
+				o.holder, o.dirty = de.holder, de.dirty
 			}
 			return o
 		}

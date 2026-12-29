@@ -6,6 +6,17 @@ import (
 	"github.com/elentok/gx/server/diffcomments"
 )
 
+func TestParseCommentTarget_RefsLabelHasThreeDots(t *testing.T) {
+	t.Parallel()
+	got, ok := parseCommentTarget("proj", "refs", "main", "feature")
+	if !ok || got.id != "main...feature" {
+		t.Errorf("refs id = %q, want %q", got.id, "main...feature")
+	}
+	if want := diffcomments.RefsKey("proj", "main", "feature"); got.key != want {
+		t.Errorf("refs key = %q, want %q", got.key, want)
+	}
+}
+
 func TestParseCommentTarget_QueueChatUsesItsTicketKey(t *testing.T) {
 	t.Parallel()
 	d := New(Deps{Session: func(id string) (SessionRef, bool) {

@@ -87,6 +87,7 @@ func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Reco
 		rounds, words int
 		closeRounds   int // part of rounds; the many-rounds flag leaves them out
 		huh           []conversations.HuhItem
+		sessions      []string // records the rounds and Huh? answers were counted from
 	}
 	perTicket := map[string]*stats{}
 	statsOf := func(id string) *stats {
@@ -120,6 +121,10 @@ func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Reco
 			}
 		}
 		s.huh = append(s.huh, r.Huh...)
+		// A fork that only repeats another record's items has none taken.
+		if len(taken) > 0 || len(r.Huh) > 0 {
+			s.sessions = append(s.sessions, r.ID)
+		}
 	}
 
 	huhTotal := 0
@@ -143,6 +148,11 @@ func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Reco
 		}
 		if isSpecRound(tk) {
 			if id := askingSession(candidates, tk.CreatedAt); id != "" && !slices.Contains(row.Sessions, id) {
+				row.Sessions = append(row.Sessions, id)
+			}
+		}
+		for _, id := range s.sessions {
+			if !slices.Contains(row.Sessions, id) {
 				row.Sessions = append(row.Sessions, id)
 			}
 		}

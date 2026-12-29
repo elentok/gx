@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/limitburn"
 	"github.com/elentok/gx/server/wire/statspage"
 )
 
@@ -69,7 +70,7 @@ func TestStatsLimitBurn_WeeklyCarriesSeriesHeadlineAndForecast(t *testing.T) {
 		if !w.Days[0].NoData {
 			t.Errorf("range %d: first day no_data = false", n)
 		}
-		if w.Forecast == nil || w.Forecast.Status != wire.LimitForecastProjected || w.Forecast.Pace != 10 {
+		if w.Forecast == nil || w.Forecast.Status != limitburn.LimitForecastProjected || w.Forecast.Pace != 10 {
 			t.Errorf("range %d: forecast = %+v, want projected with pace 10", n, w.Forecast)
 		}
 		if lb.Claude5h.Forecast != nil || lb.Codex5h.Forecast != nil {

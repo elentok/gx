@@ -105,7 +105,7 @@ func assertNoRecord(t *testing.T, path string) {
 	}
 }
 
-// Large: a leftover build group from a dead server survives only as real processes, and the new server must stop it before it answers.
+// Large: a new server could answer before it stopped a dead server's build group, which needs real processes and a server.
 func TestLeftover_IsStoppedBeforeTheServerAnswers(t *testing.T) {
 	t.Parallel()
 	left := startLeftover(t)
@@ -193,7 +193,7 @@ func TestRecord_LastsAsLongAsMake(t *testing.T) {
 	assertNoRecord(t, path)
 }
 
-// Large: the pid record of a running build must be removed by a real server stop, or the next server would signal a stale group.
+// Large: a server stop could keep the pid record, so the next server signals a stale group; needs a real server and build.
 func TestRecord_IsGoneAfterAServerStopDuringABuild(t *testing.T) {
 	t.Parallel()
 	fake := newFakeMake(t, withChildren(""))

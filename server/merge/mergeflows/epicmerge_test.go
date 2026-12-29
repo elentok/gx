@@ -15,7 +15,7 @@ import (
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
-	"github.com/elentok/gx/server/merge"
+	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
@@ -142,7 +142,7 @@ func TestEpicMerge_RefusalsWriteNothing(t *testing.T) {
 		}
 	}
 	// A rebase would move the branch the pending merge ticket is about to land.
-	res, err := merge.RebaseOnMain(f.H.Server.Merger(), wire.QueueRequest{Address: "proj:pending"})
+	res, err := server.RebaserOf(f.H.Server).OnMain(wire.QueueRequest{Address: "proj:pending"})
 	if err != nil || !res.Refused || res.Reason != wire.ReasonEpicNotOpen {
 		t.Errorf("rebase proj:pending = %+v, %v, want refusal %s", res, err, wire.ReasonEpicNotOpen)
 	}
@@ -254,7 +254,7 @@ func TestEpicMerge_KeepsAnotherEpicsIterationWorktree(t *testing.T) {
 }
 
 // Large: the stamped range and line counts could be off from the real trunk tips and diff, which needs a real merge into a real trunk.
-func TestEpicMerge_StampsRangeFromTrunkTipBeforeToAfter(t *testing.T) {
+func TestEpicMerge_StampsMergedAtRangeFromTrunkTipsRangeKeysAndLineCounts(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(_ *schedFixture, p *servertest.Turn, _ string) {
 		// README.md is one line on trunk: this adds three and removes one.
@@ -304,7 +304,7 @@ func stampTicket(t *testing.T, f *schedFixture, mutate func(*schema.Ticket)) {
 }
 
 // Large: the epic's stamped totals could miss a ticket's tokens, cost or friction (a cancelled one included), which needs real ticket files and a real merge.
-func TestEpicMerge_FrictionIncludesACancelledTicket(t *testing.T) {
+func TestEpicMerge_StampsFrictionWithACancelledTicketAndTokensCostAndCodex(t *testing.T) {
 	t.Parallel()
 	f := newFFFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -628,7 +628,7 @@ func (f *schedFixture) assertManualTicket(t *testing.T, res wire.QueueResult, wa
 	}
 }
 
-// Large: the manual merge ticket's finish could fail to merge the epic or leave a stored block on it, which needs a real trunk that moved and a real rebase and merge.
+// Large: forking the manual merge ticket could leave the stored block on the epic, or its finish could fail to merge the epic, which needs a real trunk that moved and a real rebase and merge.
 func TestEpicMerge_NonFFForksAManualTicketWhoseFinishMergesTheEpic(t *testing.T) {
 	t.Parallel()
 	f := newForkFixture(t, func(f *forkFixture, _ int) {

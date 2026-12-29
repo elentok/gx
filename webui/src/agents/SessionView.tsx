@@ -9,6 +9,7 @@ import {
 } from "../connection"
 import { StarMark } from "../ui/Star"
 import { hasChat, useSessionChat, waitingOf, type FetchChat } from "../design/chat"
+import { workingCardSlot } from "../page/design/workingCardSlot"
 import { FailureBanner, needsTranscript, visibleFailure } from "../page/design/FailureBanner"
 import { NoChatNotice } from "../page/design/NoChatNotice"
 import type { FetchScreen } from "../design/screen"
@@ -328,13 +329,14 @@ export function SessionView({
               session={historyCleared ? { ...session, usage: undefined } : session}
               insetActions={insetActions}
               questions={chatView.view === "questions"}
-              activity={shown ?? undefined}
-              // The Questions view already shows the question, so the card does not say it again.
-              waiting={
-                chatView.view === "chat"
-                  ? waitingOf(shown, () => chatView.onView("questions"))
-                  : undefined
-              }
+              workingCard={workingCardSlot(session.id, {
+                activity: shown ?? undefined,
+                // The Questions view already shows the question, so the card does not say it again.
+                waiting:
+                  chatView.view === "chat"
+                    ? waitingOf(shown, () => chatView.onView("questions"))
+                    : undefined,
+              })}
               onInterruptConfirm={chatView.onInterruptConfirm}
               connected={connected && chatty && !locked && !session.login_hold}
               lastMessage={chat?.messages.at(-1)?.id}

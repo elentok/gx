@@ -63,14 +63,16 @@ func importSpend(e Env) ([]tickets.MigrationChange, error) {
 	if err := spend.RenameGroup(legacyInteractiveGroup, tokenledger.GroupChat); err != nil {
 		return nil, err
 	}
-	filled, err := fillClaude(e, home, spend)
+	// Both fills share it, so the backfill reads the ticket stores once.
+	run := newEvidenceRun(nil)
+	filled, err := fillClaude(e, home, spend, run)
 	if err != nil {
 		return nil, err
 	}
 	if err := markUnobservedPartial(spend, unobserved); err != nil {
 		return nil, err
 	}
-	if err := fillCodex(e, spend); err != nil {
+	if err := fillCodex(e, spend, run); err != nil {
 		return nil, err
 	}
 	if err := os.WriteFile(marker, []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0o644); err != nil {
@@ -205,8 +207,8 @@ func claudeSpendID(id string) string {
 // fillClaude stores the responses of every transcript of the last
 // spendBackfillDays days, one file
 // at a time with its checkpoint, so a crash keeps the finished files.
-func fillClaude(e Env, home string, spend *spendstore.Store) (int, error) {
-	c := ClaudeCollect{Dirs: e.Dirs, Roots: spendRoots(e), StateDir: e.StateDir, Now: time.Now(), attrs: &attributionCache{}, slices: &sliceCache{}}
+func fillClaude(e Env, home string, spend *spendstore.Store, run *evidenceRun) (int, error) {
+	c := ClaudeCollect{Dirs: e.Dirs, Roots: spendRoots(e), StateDir: e.StateDir, Now: time.Now(), run: run}
 	c.Since = c.Now.AddDate(0, 0, -spendBackfillDays)
 	files, err := changedClaudeFiles(c, home, spend)
 	if err != nil {
@@ -235,8 +237,8 @@ func fillClaude(e Env, home string, spend *spendstore.Store) (int, error) {
 
 // fillCodex stores every Codex rollout with the groups the data of the
 // projects names. FillCodex also sets the Codex day coverage.
-func fillCodex(e Env, spend *spendstore.Store) error {
-	groups, projects := CodexSpendEvidence(e.Dirs, spendRoots(e))
+func fillCodex(e Env, spend *spendstore.Store, run *evidenceRun) error {
+	groups, projects := codexSpendEvidence(e.Dirs, spendRoots(e), run)
 	return fillCodexRollouts(e.Dirs.CodexHome(), spend, time.Local, groups, projects)
 }
 

@@ -45,8 +45,6 @@ func (s *fakeSink) none(t *testing.T) {
 	}
 }
 
-func withLog(log *slog.Logger) SniffOption { return func(l *sniffListener) { l.log = log } }
-
 func TestSniffListener_ClassifiesRefusals(t *testing.T) {
 	tls12 := &tls.Config{MaxVersion: tls.VersionTLS12}
 	classical := &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519}}
@@ -69,7 +67,7 @@ func TestSniffListener_ClassifiesRefusals(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			sink := newFakeSink()
-			addr, strict, _ := strictFixture(t, WithFailureSink(sink))
+			addr, strict, _ := strictFixture(t, nil, WithFailureSink(sink))
 			strict.Store(tc.strict)
 			cfg := tc.cfg.Clone()
 			var err error
@@ -97,7 +95,7 @@ func TestSniffListener_ClassifiesRefusals(t *testing.T) {
 
 func TestSniffListener_StrictOffNeverAOrB(t *testing.T) {
 	sink := newFakeSink()
-	addr, strict, _ := strictFixture(t, WithFailureSink(sink))
+	addr, strict, _ := strictFixture(t, nil, WithFailureSink(sink))
 	strict.Store(false)
 	for _, cfg := range []*tls.Config{{MaxVersion: tls.VersionTLS12}, {CurvePreferences: []tls.CurveID{tls.X25519}}} {
 		c, err := dialTLS(addr, cfg)
@@ -120,7 +118,7 @@ func TestSniffListener_StrictOffNeverAOrB(t *testing.T) {
 
 func TestSniffListener_IgnoresDisconnects(t *testing.T) {
 	sink := newFakeSink()
-	addr, _, l := strictFixture(t, WithFailureSink(sink))
+	addr, _, l := strictFixture(t, nil, WithFailureSink(sink))
 	l.handshakeTimeout = 200 * time.Millisecond
 	c, err := net.Dial("tcp", addr)
 	if err != nil {
@@ -190,7 +188,7 @@ func TestSniffListener_LogLine(t *testing.T) {
 	} {
 		buf := &lockedBuffer{written: make(chan struct{})}
 		sink := newFakeSink()
-		addr, strict, _ := strictFixture(t, WithFailureSink(sink), withLog(slog.New(slog.NewTextHandler(buf, nil))))
+		addr, strict, _ := strictFixture(t, slog.New(slog.NewTextHandler(buf, nil)), WithFailureSink(sink))
 		strict.Store(true)
 		if tc.verify {
 			_, _ = tls.Dial("tcp", addr, tc.cfg.Clone())

@@ -521,8 +521,6 @@ type SessionSpec struct {
 	FinishAfterSeed bool
 	// Steps are "/" commands sent once the session is idle, in order.
 	Steps []CommandStep
-	// Images appends the saved-image messages of agentsImagesScenario to the chat.
-	Images bool
 	// ImageSet appends the saved-image messages of the named imageseed.Sets entry.
 	ImageSet string
 	// Interrupted appends one interrupted turn to the chat (see standalone.InterruptedScenario).

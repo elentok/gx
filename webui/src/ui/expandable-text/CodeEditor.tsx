@@ -20,7 +20,7 @@ import { textBoxLook } from "../text-box/look"
 import type { CodeEditorHandle, Selection, ViMode } from "./types"
 
 /**
- * The editor's host carries its vi mode here while vi is on. InterruptControl reads it by this name from the
+ * The editor's host carries its vi mode here while vi is on. StopControl reads it by this name from the
  * DOM, which keeps it free of CodeMirror and lets it judge an Esc before vim handles it.
  */
 const VI_MODE_ATTR = "data-vi-mode"

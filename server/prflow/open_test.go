@@ -1,17 +1,20 @@
 package prflow_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/git/pr"
 	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/ghfake"
 	"github.com/elentok/gx/tickets"
 )
@@ -344,4 +347,90 @@ func TestOpen_SkipsThePushWhileRebasePushIsSet(t *testing.T) {
 	if n := len(f.Origin.Pushes()); n == 0 {
 		t.Error("no push after rebase_push cleared")
 	}
+}
+
+// heldPush makes the origin's update hook hold every push. The returned paths
+// are the hook and the marker it writes once a push is held.
+func heldPush(t *testing.T, f *rigs.PRFlow) (hook, marker string) {
+	t.Helper()
+	dir := t.TempDir()
+	hold, marker := filepath.Join(dir, "hold"), filepath.Join(dir, "held")
+	if err := os.WriteFile(hold, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The loop is bounded so a failed test leaves no hook behind for good.
+	script := "#!/bin/sh\n: > '" + marker + "'\ni=0\nwhile [ -e '" + hold + "' ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done\n"
+	hook = filepath.Join(f.Origin.Bare, "hooks", "update")
+	if err := os.WriteFile(hook, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Runs before the server's own stop, so a server that waits for the push can.
+	t.Cleanup(func() { _ = os.Remove(hold) })
+	return hook, marker
+}
+
+// stopWhileHeld waits for the push to be held, then requires the server to stop
+// with the hold still in place.
+func stopWhileHeld(t *testing.T, f *rigs.PRFlow, marker string) {
+	t.Helper()
+	testutil.WaitFor(t, 10*time.Second, "the push to be held", func() bool {
+		_, err := os.Stat(marker)
+		return err == nil
+	})
+	stopped := make(chan error, 1)
+	stop := f.H.Stop
+	go func() { stopped <- stop() }()
+	testutil.WaitFor(t, 10*time.Second, "the server to stop while the push is held", func() bool {
+		select {
+		case err := <-stopped:
+			if err != nil {
+				t.Errorf("stop: %v", err)
+			}
+			return true
+		default:
+			return false
+		}
+	})
+}
+
+func TestOpen_ShutdownStopsAHeldPush(t *testing.T) {
+	f := openRig(t, goodText)
+	hook, marker := heldPush(t, f)
+	f.H.Server.PR.Watcher().Kick()
+
+	stopWhileHeld(t, f, marker)
+
+	if r := f.H.Server.PR.PROpenBlock(epicRoot); r != "" {
+		t.Errorf("reason = %q, want none for a push stopped by shutdown", r)
+	}
+	if n := creates(f); n != 0 {
+		t.Errorf("pr create calls = %d, want none before the restart", n)
+	}
+	if err := os.Remove(hook); err != nil {
+		t.Fatal(err)
+	}
+	f.H.Restart(t)
+	f.Tick(t)
+	if n := creates(f); n != 1 {
+		t.Errorf("pr create calls = %d, want the restarted server to open the draft", n)
+	}
+	if r := f.H.Server.PR.PROpenBlock(epicRoot); r != "" {
+		t.Errorf("reason after restart = %q", r)
+	}
+}
+
+func TestOpen_ShutdownStopsAHeldCreatePRPush(t *testing.T) {
+	f := openRig(t, goodText)
+	client := f.H.Client
+	done := make(chan struct{})
+	// Registered before the hold so it runs after the hold is gone.
+	t.Cleanup(func() { <-done })
+	_, marker := heldPush(t, f)
+	// The stop may fail the request, so its result is not asserted.
+	go func() {
+		defer close(done)
+		_, _ = client.Tickets.EpicCreatePR(context.Background(), "proj:epic-a")
+	}()
+
+	stopWhileHeld(t, f, marker)
 }

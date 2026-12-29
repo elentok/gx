@@ -29,6 +29,10 @@ With no map, write no notes. A continued subagent follows the same rules.
 
 In a Design, only a choice on the [asking list](../gx-design/asking.md#when-to-ask) is a design question. That includes a scope exclusion the spec would add that no map decision or closed ticket made, when it leaves out a part of the request, and a new command or setting. List an extra or a harmless rare case under "Left out" and return no question for it ([the value test](../gx-design/asking.md#the-value-test)). Test tooling (a proof script, a test helper, a fixture) is not a question. For design questions, write no spec: return each as a question with a suggested answer, so the review never runs on work the Person may drop. Return all your questions in one reply: check the whole draft for questions before you return. Decide every other choice yourself, from the first draft, and list it under `## Self-decided design questions` in the spec: the question, the choice and the reason.
 
+## Layout, spacing and focus are checked against the mock
+
+In a Design, a choice that changes layout, spacing, placement, Tab order or focus is not yours or the implementer's to settle unseen. First read the stored mock state that shows the part (when the map has a stored mock) and the renderer code that draws it, and record the choice in Code areas as a claim with file and function. If the mock cannot hold it or the renderer disagrees with the mock, write no spec and return it as a design question with a suggested answer. If the mock shows it and the renderer matches, cite the mock state and do not ask.
+
 ## Process
 
 1. Explore the repo to understand the current state of the codebase, if you haven't already. Use the project's domain glossary vocabulary throughout the spec, and respect any ADRs in the area you're touching.
@@ -194,6 +198,21 @@ The **Mock states** list: one line per approved state in each stored mock. Each 
 - the part names in that state
 - how to reach the state: the clicks, and what the fixture must add (for example holding an action
   while it runs)
+
+`gx tickets verify-plan` reads the list in this form only:
+
+- It opens with a line inside `## Verification` that starts, at column 0, with the literal text
+  `**Mock states**` (text may follow on that line). A `### Mock states` heading does not count.
+- Each state is a bullet starting `- ` at column 0. Indented continuation lines belong to it.
+- The state name is its own field of the bullet. Fields split on commas or middle dots, and
+  backticks around the name are ignored.
+
+```markdown
+**Mock states**
+
+- `<state name>`, <mock path>, <width>, <scenario>, <part names>,
+  <how to reach the state>
+```
 
 Story entries refer to a Mock states line by its state name. They do not repeat the look check. If a
 line's fixture scenario does not exist yet, also list it under the new flows or scenarios to write.

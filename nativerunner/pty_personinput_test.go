@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -174,22 +175,21 @@ func TestOwner_PtyNudgeStepsAreBatchesAndWaitsHoldNothing(t *testing.T) {
 	if err := p.Prompt(s, "do it"); !errors.Is(err, agentrunner.ErrNotDelivered) {
 		t.Fatalf("Prompt = %v; want ErrNotDelivered", err)
 	}
-	// The attach starts as the owner; every step then reports gx, then back.
+	// Batches with no wait between them can arrive as one repeated report.
 	var got []holder.AttachOwner
-	for len(owners) > 0 {
-		got = append(got, <-owners)
-	}
-	if len(got) < 5 || !got[0].Self {
-		t.Fatalf("owner reports = %+v; want the initial owner then gx/self pairs", got)
-	}
-	// 2 nudge Enters, a clear and a retype give several steps beyond the first.
-	for i, o := range got[1:] {
-		if want := i%2 == 0; o.GX != want || o.Self == want {
-			t.Fatalf("owner report %d = %+v; want strictly alternating gx and self", i+1, o)
+	if !testutil.Poll(10*time.Second, 10*time.Millisecond, func() bool {
+		for len(owners) > 0 {
+			got = slices.Compact(append(got, <-owners))
 		}
+		return len(got) >= 5 && got[len(got)-1].Self
+	}) {
+		t.Fatalf("owner changes = %+v; want gx/self pairs that end back with the attach", got)
 	}
-	if len(got)%2 != 1 {
-		t.Errorf("owner reports = %+v; want every batch to end back with the attach", got)
+	bad := func(o holder.AttachOwner) bool {
+		return o != holder.AttachOwner{Self: true} && o != holder.AttachOwner{GX: true, Held: true}
+	}
+	if !got[0].Self || slices.ContainsFunc(got, bad) {
+		t.Fatalf("owner changes = %+v; want the attach first, then only it or gx holding", got)
 	}
 }
 

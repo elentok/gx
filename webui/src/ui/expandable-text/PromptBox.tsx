@@ -1,5 +1,13 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type MouseEventHandler,
+  type ReactNode,
+} from "react"
 import { useCompletion, type CompletionConfig } from "../../commands/useCompletion"
 import type { CodeEditorHandle, Selection, ViMode } from "./types"
 import { useBigPrompt } from "./bigPromptStore"
@@ -11,9 +19,16 @@ import { ModeText } from "./ModeText"
 import { TextBox, TextBoxEndSlot } from "../text-box/TextBox"
 
 /** A card's header band: model, usage and the right-hand icons, over a divider. */
-export function HeaderBand({ children }: { children: ReactNode }) {
+export function HeaderBand({
+  children,
+  onMouseDown,
+}: {
+  children: ReactNode
+  onMouseDown?: MouseEventHandler
+}) {
   return (
     <Box
+      onMouseDown={onMouseDown}
       data-composer-band=""
       data-mock-part="session-header"
       minH="45px"
@@ -45,7 +60,42 @@ const growCss = {
     paddingBottom: "10px",
     lineHeight: "24px",
   },
-  [`${growArea}:focus, ${growArea}:not(:placeholder-shown)`]: { height: "112px" },
+  [`${growArea}:focus, ${growArea}:not(:placeholder-shown), ${growArea}[data-held]`]: {
+    height: "112px",
+  },
+}
+
+/**
+ * A press outside a focused growing box blurs it. Shrinking then moves whatever sits above (a notice's button)
+ * before the release, so the press loses its click. The box stays tall until the press ends.
+ */
+function useHeldWhilePressed(on: boolean | undefined) {
+  useEffect(() => {
+    if (!on) return
+    const press = () => {
+      const box = document.activeElement
+      if (!(box instanceof HTMLTextAreaElement) || !box.hasAttribute(PROMPT_BOX_ATTR)) return
+      box.dataset.held = ""
+      const release = new AbortController()
+      // After the click, which follows the release in the same task.
+      const drop = () => {
+        release.abort()
+        setTimeout(() => delete box.dataset.held)
+      }
+      for (const type of ["pointerup", "pointercancel"])
+        window.addEventListener(type, drop, { capture: true, signal: release.signal })
+    }
+    document.addEventListener("pointerdown", press, true)
+    return () => document.removeEventListener("pointerdown", press, true)
+  }, [on])
+}
+
+/**
+ * A blur shrinks a growing box, which moves its band's buttons away before the release. Portaled
+ * popovers bubble their presses here too, and need the default to focus and select text.
+ */
+function keepTextFocus(e: MouseEvent) {
+  if (e.currentTarget.contains(e.target as Node)) e.preventDefault()
 }
 
 /** Runs `submit` on Cmd/Ctrl+Enter; plain Enter stays a newline. */
@@ -200,6 +250,7 @@ function Field({
   const effectiveRows = big ? (rows ?? 2) * 2 : (rows ?? 2)
   const area = useRef<HTMLTextAreaElement>(null)
   const [selection, setSelection] = useState<Selection | null>(null)
+  useHeldWhilePressed(grow)
 
   const { wantEditor, Editor, showEditor } = useInlineEditor()
   // Kept across blur and focus. The editor resets it itself when the parent empties the text.
@@ -308,7 +359,11 @@ function Field({
             }
       }
     >
-      {header && <HeaderBand>{header(expandButton)}</HeaderBand>}
+      {header && (
+        <HeaderBand onMouseDown={grow ? keepTextFocus : undefined}>
+          {header(expandButton)}
+        </HeaderBand>
+      )}
       {showEditor && Editor ? (
         <>
           {/* Focus inside `wrap` is carried to the textarea on a swap, so the button stays out. */}

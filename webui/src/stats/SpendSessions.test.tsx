@@ -162,6 +162,16 @@ test.each(["✕", "scrim", "Esc"])(
   },
 )
 
+test("a click that moves no focus still gets focus back to the bar on close", async () => {
+  const { bar } = await show(withBar())
+  fireEvent.click(bar)
+  const dialog = await screen.findByRole("dialog")
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }))
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  // By identity: a failed element comparison crashes the runner's diff printer.
+  expect(document.activeElement === bar).toBe(true)
+})
+
 test("the dialog never refreshes while open, even when the page re-renders", async () => {
   const { bar, fetchSessions } = await show(withBar())
   fireEvent.click(bar)

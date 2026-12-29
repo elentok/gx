@@ -512,15 +512,14 @@ func TestExecute_TicketsReviewBundle_RenameListsBothPaths(t *testing.T) {
 		}
 	}
 	index, diffs := reviewBundleOutput(t, repo)
-	for _, want := range []string{"- base.txt: other, diff-other-1.diff", "- pkg.go: go, diff-go-1.diff"} {
+	for _, want := range []string{"- base.txt: moved to pkg.go\n", "- pkg.go: go, diff-go-1.diff\n"} {
 		if !strings.Contains(index, want) {
 			t.Errorf("index.md missing %q:\n%s", want, index)
 		}
 	}
-	for _, want := range []string{"diff --git a/base.txt b/base.txt\ndeleted file", "diff --git a/pkg.go b/pkg.go\nnew file"} {
-		if !strings.Contains(diffs, want) {
-			t.Errorf("diffs missing %q:\n%s", want, diffs)
-		}
+	want := "diff --git a/base.txt b/pkg.go\nsimilarity index 100%\nrename from base.txt\nrename to pkg.go\n"
+	if diffs != want {
+		t.Errorf("diffs = %q, want %q", diffs, want)
 	}
 }
 
@@ -574,6 +573,22 @@ func TestSplitReviewDiff_UnlistedPartIsAnError(t *testing.T) {
 	_, err := splitReviewDiff("diff --git a/x.go b/x.go\n+x\n", []string{"y.go"})
 	if err == nil || !strings.Contains(err.Error(), "x.go") {
 		t.Fatalf("err = %v, want an error naming the unlisted part", err)
+	}
+}
+
+func TestReviewBundleRulesDefineTheFindingsLine(t *testing.T) {
+	t.Parallel()
+	repo, _ := reviewBundleRepo(t, map[string]string{"pkg/a.go": "package pkg\n"})
+	out := filepath.Join(t.TempDir(), "bundle")
+	if _, err := runIn(t, repo, "tickets", "review-bundle", "proj:epic", "--out", out); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "rules.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "`Findings: <n>`") {
+		t.Errorf("rules.md does not define the `Findings: <n>` reply line")
 	}
 }
 
@@ -796,107 +811,6 @@ func TestExecute_TicketsReviewBundle_EmptyDiffFailsEarly(t *testing.T) {
 	}
 	if _, statErr := os.Stat(out); statErr == nil {
 		t.Errorf("bundle dir was created for an empty diff")
-	}
-}
-
-func TestExecute_TicketsReviewBundle_ListsCommitlessSplitParents(t *testing.T) {
-	t.Parallel()
-	repo, store := reviewBundleRepo(t, map[string]string{"pkg/a.go": "package pkg\n"})
-	scratch := filepath.Join(store, "proj")
-	ticket := func(id, status, typ, parent string, commitless bool) {
-		fm := "---\nid: \"" + id + "\"\nstatus: " + status + "\ntype: " + typ + "\n"
-		if parent != "" {
-			fm += "parent: \"" + parent + "\"\n"
-		}
-		if commitless {
-			fm += "commitless: true\n"
-		}
-		cmdtest.WriteEpicTicket(t, scratch, "epic", id+"-t.md", fm+"---\n\n# Title "+id+"\n")
-	}
-	ticket("10", "done", "implement", "", true) // listed with 11 and 12
-	ticket("11", "done", "implement", "10", false)
-	ticket("12", "done", "implement", "10", false)
-	ticket("20", "done", "implement", "", false) // has commits of its own
-	ticket("21", "done", "implement", "20", false)
-	ticket("30", "done", "implement", "", true) // trailer commit, bare
-	ticket("31", "done", "implement", "30", false)
-	ticket("40", "done", "implement", "", true) // trailer commit, project-qualified
-	ticket("41", "done", "implement", "40", false)
-	ticket("50", "done", "implement", "", true) // only child is cancelled
-	ticket("51", "cancelled", "implement", "50", false)
-	ticket("60", "done", "implement", "", true) // nested split
-	ticket("61", "done", "implement", "60", true)
-	ticket("62", "done", "implement", "61", false)
-	ticket("70", "open", "implement", "02", false) // fix child of the code-review ticket
-	cmdtest.WriteEpicTicket(t, scratch, "epic", "10-t.md",
-		"---\nid: \"10\"\nstatus: done\ntype: implement\ncommitless: true\n---\n\n# Title 10\n\n## Spec deviations\n\n- parent deviation\n")
-	env := cmdtest.EnvFor(t)
-	for _, id := range []string{"epic/30", "proj:epic/40"} {
-		if _, stderr, err := git.Run(repo, env, "commit", "--allow-empty", "-m", "work\n\nRalph-Loop-Ticket: "+id); err != nil {
-			t.Fatalf("git commit: %v\n%s", err, stderr)
-		}
-	}
-
-	out := filepath.Join(t.TempDir(), "bundle")
-	if _, err := runIn(t, repo, "tickets", "review-bundle", "proj:epic", "--out", out); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(filepath.Join(out, "index.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, section, _ := strings.Cut(string(data), "Split parents with no commit of their own:")
-	section, _, _ = strings.Cut(section, "\n\n")
-	want := "\n- proj:epic/10: proj:epic/11, proj:epic/12\n- proj:epic/60: proj:epic/61\n- proj:epic/61: proj:epic/62"
-	if section != want {
-		t.Errorf("split parent list = %q, want %q", section, want)
-	}
-
-	// Parents with no commit have no digest entry; the others keep theirs.
-	var digests strings.Builder
-	files, err := filepath.Glob(filepath.Join(out, "tickets-*.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range files {
-		text, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		digests.Write(text)
-	}
-	all := digests.String()
-	for _, id := range []string{"10", "60", "61"} {
-		if strings.Contains(all, "## proj:epic/"+id+" ") {
-			t.Errorf("digests have an entry for split parent %s", id)
-		}
-	}
-	for _, id := range []string{"11", "20", "30", "40", "62"} {
-		if !strings.Contains(all, "## proj:epic/"+id+" ") {
-			t.Errorf("digests lack an entry for ticket %s", id)
-		}
-	}
-	if want := fmt.Sprintf("Code-changing tickets (M): %d\n", strings.Count(all, "## proj:epic/")); !strings.Contains(string(data), want) {
-		t.Errorf("index.md missing %q:\n%s", want, data)
-	}
-	if !strings.Contains(all, "proj:epic/10: - parent deviation\n") {
-		t.Errorf("last digest lost the split parent's deviation line:\n%s", all)
-	}
-}
-
-func TestExecute_TicketsReviewBundle_NoSplitParentsReadsNone(t *testing.T) {
-	t.Parallel()
-	repo, _ := reviewBundleRepo(t, map[string]string{"pkg/a.go": "package pkg\n"})
-	out := filepath.Join(t.TempDir(), "bundle")
-	if _, err := runIn(t, repo, "tickets", "review-bundle", "proj:epic", "--out", out); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(filepath.Join(out, "index.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := "Split parents with no commit of their own: none\n"; !strings.Contains(string(data), want) {
-		t.Errorf("index.md missing %q:\n%s", want, data)
 	}
 }
 

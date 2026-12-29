@@ -10,7 +10,7 @@ import (
 	"github.com/elentok/gx/config"
 )
 
-// Large: a unit test cannot see the stamp a real full run writes while another process holds the lock.
+// Large: the lock stamp could stay "waiting" or lose the waited time, which needs a real held lock and clock.
 func TestCheckLockStamp_EndsAsHeldWithTheWaitedTime(t *testing.T) {
 	repo, _ := registeredCheckRepo(t, `{"test":{"full":"true"}}`)
 	stateDir, err := config.DirsFrom(cmdtest.EnvFor(t)).StateDir()

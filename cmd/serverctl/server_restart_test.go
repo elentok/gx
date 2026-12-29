@@ -77,9 +77,9 @@ func TestServerRestart_ContinueRefreshesSkillBundleBeforeStart(t *testing.T) {
 	// The fake start fails so the command does not wait for a server to answer.
 	errStart := errors.New("fake start")
 	var manifestErr error
-	d := Deps{Env: env, Skills: skillsDeps, spawn: func() error {
+	d := Deps{Env: env, Skills: skillsDeps, spawn: func() (<-chan struct{}, error) {
 		_, manifestErr = skills.Load(manifestPath)
-		return errStart
+		return nil, errStart
 	}}
 
 	err = cmdtest.Run(t, env, []string{"server", "restart", "--continue"}, New(d))

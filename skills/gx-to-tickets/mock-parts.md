@@ -12,6 +12,8 @@ Read this before you plan a ticket that has a `## Mock check`. It adds to the "M
   every ticket that checks the state, and name the clicks there. That ticket sets the click list with
   `gx tickets mock clicks <addr> --mock <file> --state <s> --clicks '<json list>'` before the check.
 - Tickets that edit one shared component are chained with `blocked_by`, not fanned out.
+- Copy part ids, state ids and spec headings from the sources:
+  [Mock ids and spec headings](fix-tickets.md#mock-ids-and-spec-headings).
 - The writer fills `### Styling facts` with numbers read from the mock's CSS ([writer.md](writer.md)).
 
 ## The prototype and the stored mock

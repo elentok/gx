@@ -83,11 +83,13 @@ type Line struct {
 // Window is one limit window: Claude 5-hour or weekly, Codex weekly or 5-hour.
 // A window that is not open has no bars and no limit line.
 type Window struct {
-	Harness string    `json:"harness"`
-	LimitID string    `json:"limit_id"`
-	Start   time.Time `json:"start"`
-	End     time.Time `json:"end"`
-	Open    bool      `json:"open"`
+	// Harness is the display name. HarnessKey is what Line.Harness carries.
+	Harness    string    `json:"harness"`
+	HarnessKey string    `json:"harness_key"`
+	LimitID    string    `json:"limit_id"`
+	Start      time.Time `json:"start"`
+	End        time.Time `json:"end"`
+	Open       bool      `json:"open"`
 	// Percent is the latest limit reading.
 	Percent float64 `json:"percent"`
 	// Total is the filtered spend inside the window.

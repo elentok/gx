@@ -112,7 +112,7 @@ func (s Settings) AgentConfig(agentKind agent.AgentKind) config.AgentConfig {
 
 // ResolvedAgents returns s.Agents with each agent kind's AgentConfig run
 // through AgentConfig's zero-value fallback — the shape ralph-loop's
-// agents config expects (see agent.ResolveTier, which applies
+// agents config expects (see agenttier.ResolveTier, which applies
 // no fallback of its own).
 func (s Settings) ResolvedAgents() config.AgentsConfig {
 	return config.AgentsConfig{

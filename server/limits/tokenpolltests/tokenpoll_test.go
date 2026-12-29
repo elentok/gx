@@ -150,7 +150,8 @@ func wantRow(t *testing.T, rows []tokenledger.Row, group, harness string, tokens
 	}
 }
 
-// Large: a poll could write a row for a session's first-seen total, or book a delta to the wrong day, which only a live server with real transcripts shows.
+// Large: a poll could write a row for a session's first-seen total, or book a delta to the wrong day, which only the live
+// server's sessions and its ledger on disk show.
 func TestTokenPoll_DeltaGoesToTheDayOfThePoll(t *testing.T) {
 	t.Parallel()
 	f := newTokenFixture(t, "epic-a")
@@ -467,7 +468,8 @@ func spendStore(t *testing.T, stateDir string) *spendstore.Store {
 	return st
 }
 
-// Large: a codex rollout outside gx could be grouped wrongly or counted twice, which needs real rollout files.
+// Large: the server's poll could miss a rollout no gx session owns, group it as gx work or count it again on a later poll;
+// only the live poll over files under HOME shows it.
 func TestTokenPoll_CodexRolloutOutsideGxIsOtherAndCountedOnce(t *testing.T) {
 	t.Parallel()
 	f := newTokenFixture(t, "epic-a")

@@ -31,7 +31,7 @@ func (r *running) addReading(t *testing.T, id string, extra wire.LimitSample) {
 	r.restartWeb(t)
 }
 
-// Large: a not-open window must reopen when a new reading arrives; needs the live poll after the seed.
+// Large: a 0% reading could open a window, or a later reading could leave it closed; only the live poll after the seed shows it.
 func TestSpendPageEdge_NotOpenWindowsAndTheNewReading(t *testing.T) {
 	r := startWith(t, "spend-page", nil, "--shape", "not-open")
 	defer r.Stop(t)
@@ -62,7 +62,7 @@ func TestSpendPageEdge_NotOpenWindowsAndTheNewReading(t *testing.T) {
 	})
 }
 
-// Large: Codex partial/zero days and a no-data window only show once the live Codex fill has run.
+// Large: Codex partial, zero and no-data days could be mixed up; only the live Codex fill over real rollouts marks them.
 func TestSpendPageEdge_GapsDayStates(t *testing.T) {
 	r := startWith(t, "spend-page", nil, "--shape", "gaps")
 	defer r.Stop(t)

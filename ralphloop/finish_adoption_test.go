@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/tickets/forkprogress"
+	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -89,7 +90,7 @@ func TestFinishIteration_AskingReport_PausesWithoutCherryPickEvenWithCommits(t *
 
 func TestFinishIteration_OpenDifferencesFollowOnWithNoCommits(t *testing.T) {
 	t.Parallel()
-	inherited := forkprogress.Marker{Inherited: []string{"a.html|x"}}
+	inherited := forkprogress.Marker{Inherited: []mockmisses.StateKey{{File: "a.html", State: "x"}}}
 	followOn := inherited
 	followOn.OpenDifferences = true
 	for name, c := range map[string]struct {

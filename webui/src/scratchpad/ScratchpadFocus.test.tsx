@@ -128,6 +128,7 @@ describe("Escape", () => {
         settings={{ harness: "claude", model: "", effort: "" }}
         tree={undefined}
         defaults={{ model: "", effort: "" }}
+        mode={{ kind: "chat" }}
         onChange={() => {}}
         fetchModels={async () => null}
       />,

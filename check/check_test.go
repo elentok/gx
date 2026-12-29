@@ -294,6 +294,32 @@ func TestRepoChecksWebTypes(t *testing.T) {
 	if full := cfg["guards"].Full; !strings.Contains(full, script) {
 		t.Errorf("guards full command = %q, want it to run %s", full, script)
 	}
+
+	const rules = "gx brief go-test -run '^(TestGeneratedStringTypesAreAllowlisted|TestGeneratedTypesAreUnique|" +
+		"TestTygoCoversWireTypes|TestTygoAgentUnionsMatchGoConsts)$' ./server/wire"
+	always := cfg["guards"].Always
+	at := slices.IndexFunc(always, func(e AlwaysEntry) bool { return e.Command == rules })
+	if at < 0 {
+		t.Fatalf("guards always has no %q", rules)
+	}
+	if typesAt := slices.IndexFunc(always, func(e AlwaysEntry) bool { return strings.Contains(e.Command, script) }); at < typesAt {
+		t.Errorf("wire type rules are entry %d, want after the web types check at %d", at, typesAt)
+	}
+	for file, want := range map[string]bool{
+		"server/wire/types.go":       true,
+		"server/wire/ops/ops.go":     true,
+		"tygo.yaml":                  true,
+		"webui/src/generated/ops.ts": true,
+		"ralphloop/agent/agent.go":   true,
+		"README.md":                  false,
+	} {
+		if got := always[at].appliesTo([]string{file}); got != want {
+			t.Errorf("%s: guards run the wire type rules = %v, want %v", file, got, want)
+		}
+	}
+	if full := cfg["guards"].Full; !strings.Contains(full, script+" && "+rules) {
+		t.Errorf("guards full command = %q, want %q after %s", full, rules, script)
+	}
 }
 
 func TestRepoChecksSetup(t *testing.T) {
@@ -424,17 +450,24 @@ func TestRunGuardsFirst(t *testing.T) {
 		since       string
 		kinds       []string
 		guardsFail  bool
+		lintFail    bool
 		testsOnRed  bool
-		wantSkipped bool
+		wantSkipped string // the skip reason of test; empty means test runs
 	}{
 		{name: "changed, guards fail, tests on red guards", mode: ModeChanged, guardsFail: true, testsOnRed: true},
-		{name: "changed, guards fail", mode: ModeChanged, guardsFail: true, wantSkipped: true},
-		{name: "since, guards fail", mode: ModeSince, since: "HEAD~1", guardsFail: true, wantSkipped: true},
+		{name: "changed, guards fail", mode: ModeChanged, guardsFail: true, wantSkipped: SkipGuardsFailed},
+		{name: "since, guards fail", mode: ModeSince, since: "HEAD~1", guardsFail: true, wantSkipped: SkipGuardsFailed},
 		{name: "changed, guards pass", mode: ModeChanged},
 		{name: "since, guards pass", mode: ModeSince, since: "HEAD~1"},
 		{name: "staged, guards fail", mode: ModeStaged, guardsFail: true},
 		{name: "full, guards fail", mode: ModeFull, guardsFail: true},
 		{name: "kind test only", mode: ModeChanged, kinds: []string{"test"}, guardsFail: true},
+		{name: "changed, lint fails", mode: ModeChanged, lintFail: true, wantSkipped: SkipLintFailed},
+		{name: "since, lint fails", mode: ModeSince, since: "HEAD~1", lintFail: true, wantSkipped: SkipLintFailed},
+		{name: "changed, lint and guards fail", mode: ModeChanged, lintFail: true, guardsFail: true, wantSkipped: SkipGuardsFailed},
+		{name: "changed, lint fails, tests on red guards", mode: ModeChanged, lintFail: true, testsOnRed: true},
+		{name: "staged, lint fails", mode: ModeStaged, lintFail: true},
+		{name: "full, lint fails", mode: ModeFull, lintFail: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -444,9 +477,13 @@ func TestRunGuardsFirst(t *testing.T) {
 			if tc.guardsFail {
 				guards += "; exit 1"
 			}
+			lint := "touch " + mark("lint")
+			if tc.lintFail {
+				lint += "; exit 1"
+			}
 			checks, err := json.Marshal(map[string]any{
 				"format": false,
-				"lint":   "touch " + mark("lint"),
+				"lint":   lint,
 				"guards": guards,
 				// Records whether guards had ended when the test command started.
 				"test":      "if [ -e " + mark("guards") + " ]; then touch " + mark("after-guards") + "; fi; touch " + mark("test"),
@@ -471,21 +508,24 @@ func TestRunGuardsFirst(t *testing.T) {
 				t.Fatalf("records = %+v, err %v", recs, err)
 			}
 			for _, k := range recs[0].Kinds {
-				if k.Kind == "test" && (k.SkipReason == SkipGuardsFailed) != tc.wantSkipped {
-					t.Errorf("record skip reason = %q, want skipped for guards: %v", k.SkipReason, tc.wantSkipped)
+				if k.Kind == "test" && k.SkipReason != tc.wantSkipped {
+					t.Errorf("record skip reason = %q, want %q", k.SkipReason, tc.wantSkipped)
 				}
+			}
+			if tc.kinds == nil && (tc.guardsFail || tc.lintFail) && res.Exit != ExitFail {
+				t.Errorf("exit = %d, want %d", res.Exit, ExitFail)
 			}
 			ran := func(name string) bool {
 				_, err := os.Stat(filepath.Join(marks, name))
 				return err == nil
 			}
 			test := res.Kinds[len(res.Kinds)-1]
-			if tc.wantSkipped {
-				if ran("test") || test.Status != StatusSkip || test.Reason != "guards failed" {
-					t.Errorf("test ran = %v, result = %+v, want a skip for failed guards", ran("test"), test)
+			if tc.wantSkipped != "" {
+				if ran("test") || test.Status != StatusSkip || test.Reason != tc.wantSkipped {
+					t.Errorf("test ran = %v, result = %+v, want a skip for %q", ran("test"), test, tc.wantSkipped)
 				}
-				if res.Exit != ExitFail || !strings.Contains(res.Render(), "guards failed") {
-					t.Errorf("exit = %d, summary:\n%s", res.Exit, res.Render())
+				if !strings.Contains(res.Render(), tc.wantSkipped) {
+					t.Errorf("summary lacks %q:\n%s", tc.wantSkipped, res.Render())
 				}
 				wantCmd := "gx check --tests-on-red-guards"
 				if tc.since != "" {
@@ -497,7 +537,7 @@ func TestRunGuardsFirst(t *testing.T) {
 			} else if !ran("test") || test.Status != StatusPass {
 				t.Errorf("test ran = %v, result = %+v, want a pass", ran("test"), test)
 			}
-			if !tc.wantSkipped && strings.Contains(res.Render(), "--tests-on-red-guards") {
+			if tc.wantSkipped == "" && strings.Contains(res.Render(), "--tests-on-red-guards") {
 				t.Errorf("summary names --tests-on-red-guards without a skip:\n%s", res.Render())
 			}
 			if tc.kinds != nil {
@@ -506,7 +546,7 @@ func TestRunGuardsFirst(t *testing.T) {
 			if !ran("lint") || !ran("typecheck") {
 				t.Errorf("lint ran = %v, typecheck ran = %v, want both", ran("lint"), ran("typecheck"))
 			}
-			if (tc.mode == ModeChanged || tc.mode == ModeSince) && !tc.guardsFail && !ran("after-guards") {
+			if (tc.mode == ModeChanged || tc.mode == ModeSince) && !tc.guardsFail && tc.wantSkipped == "" && !ran("after-guards") {
 				t.Error("test started before guards ended")
 			}
 		})

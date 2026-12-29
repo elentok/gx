@@ -170,6 +170,33 @@ func TestMockReview_OpenPrintsTheDifferencesWithTheirIDs(t *testing.T) {
 	}
 }
 
+func TestMockReview_ListsTheRecordedGroupsBeforeTheyAreShown(t *testing.T) {
+	repo, epic := newGroupsFixture(t)
+	measure(t, epic)
+	if _, err := recordGroups(t, repo, epic, groupsInput("Pill colour", "keep", gxmockreview.DifferenceID(pillColor))); err != nil {
+		t.Fatal(err)
+	}
+	data, err := mockreview.Load(epic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := servertest.StartWithStore(t, filepath.Dir(filepath.Dir(epic)))
+	var out bytes.Buffer
+	env := mockEnv(t, repo, &out)
+	env.NewClient = func() (*apiclient.Client, error) { return h.Client, nil }
+
+	if err := runTickets(t, env, "mock", "review", "mine:epic"); err != nil {
+		t.Fatal(err)
+	}
+
+	want := "round recorded, not shown yet: the review shows it once gx pauses the mock review ticket for the Person, after that ticket reports finished\n" +
+		data.Rounds[0].Groups[0].ID + "  Pill colour (1 screens)\n" +
+		"0 mock updates\n"
+	if got := out.String(); got != want {
+		t.Errorf("review = %q, want %q", got, want)
+	}
+}
+
 func TestMockGroups_AcceptsNoGroups(t *testing.T) {
 	repo, epic := newGroupsFixture(t)
 

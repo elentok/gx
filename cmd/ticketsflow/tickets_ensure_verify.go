@@ -1,6 +1,7 @@
 package ticketsflow
 
 import (
+	"fmt"
 	"io"
 
 	"github.com/elentok/gx/tickets"
@@ -14,11 +15,13 @@ const verifyContextWindow = 70000
 // runTicketsEnsureVerify is runTicketsEnsureCodeReview for the epic's `type:
 // verify` ticket: a no-op when one exists, else it stamps out an open stub.
 func runTicketsEnsureVerify(epicPath string, w io.Writer) error {
+	specLine := typedticket.SpecLine(epicPath)
 	return typedticket.Ensure(epicPath, w, typedticket.Spec{
 		Type:          schema.TypeVerify,
 		Name:          "verify",
 		ContextWindow: func(tickets.Epic) int { return verifyContextWindow },
-		BodyArgs:      []any{typedticket.SpecLine(epicPath)},
-		BodyFormat:    "\n# %s — Verify: %s\n\n## What to verify\n\n%s\n## Test seams\n\nnone — verify ticket, opens child tickets (`parent:` pointing back here) if it finds anything.\n\n## Acceptance criteria\n\n- [ ] The finished epic checked in a running gx\n- [ ] Any findings opened as child tickets\n",
+		Body: func(id, epicName string) string {
+			return fmt.Sprintf("\n# %s — Verify: %s\n\n## What to verify\n\n%s\n## Test seams\n\nnone — verify ticket, opens child tickets (`parent:` pointing back here) if it finds anything.\n\n## Acceptance criteria\n\n- [ ] The finished epic checked in a running gx\n- [ ] Any findings opened as child tickets\n", id, epicName, specLine)
+		},
 	})
 }

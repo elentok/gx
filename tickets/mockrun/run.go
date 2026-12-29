@@ -109,8 +109,22 @@ func Run(ctx context.Context, o Options, d Deps) error {
 	if err != nil {
 		return err
 	}
+	// The update of a mock after its review keeps every marked part, listed or not,
+	// so only the review's check looks for the unlisted ones.
+	ticket, err := schema.ParseTicket(o.TicketPath)
+	if err != nil {
+		return err
+	}
+	review := ticket.Type == schema.TypeMockReview
+	var removals mockapprovals.Removals
+	if review {
+		if removals, err = mockapprovals.RemovalsFor(o.TicketPath); err != nil {
+			return err
+		}
+	}
 	errs := []error{unbuiltErr}
 	failed, ran := 0, 0
+	flagged := false
 	var broken []error
 	for _, u := range units {
 		if ctx.Err() != nil {
@@ -126,13 +140,13 @@ func Run(ctx context.Context, o Options, d Deps) error {
 			o.Report.Skipped = append(o.Report.Skipped, u)
 			continue
 		}
-		leftOut := later[mocklater.StateKey{File: u.File, State: u.State}]
+		leftOut := later[u.Key()]
 		if mockmisses.Unreachable(u.File, u.State, leftOut) {
 			fmt.Fprintf(o.Out, "%s: skipped: only the later part(s) %s can reach this state\n", name, strings.Join(leftOut, ", "))
 			o.Report.Skipped = append(o.Report.Skipped, u)
 			continue
 		}
-		got, stopErr, checkErr := o.check(ctx, d, u, leftOut)
+		got, stopErr, checkErr := o.check(ctx, d, u, leftOut, review)
 		errs = append(errs, stopErr)
 		// A cancelled state says nothing about the build.
 		if ctx.Err() != nil {
@@ -142,7 +156,12 @@ func Run(ctx context.Context, o Options, d Deps) error {
 		if errors.As(checkErr, new(compareError)) {
 			broken = append(broken, checkErr)
 		}
-		line, measured, err := o.record(u, got, checkErr)
+		// An unlisted part that a Person's answer removes is expected to be absent.
+		screen := mockreview.Screen{File: u.File, State: u.State, Width: u.Width}
+		got.Parts = slices.DeleteFunc(got.Parts, func(p mockcapture.ComparedPart) bool {
+			return p.Unlisted && removals.Part(screen, p.Name) && !removals.NotYetInMock(screen, p.Name)
+		})
+		line, details, measured, err := o.record(u, got, checkErr, review)
 		if err != nil {
 			return errors.Join(append(errs, fmt.Errorf("%s: %w", name, err))...)
 		}
@@ -159,10 +178,16 @@ func Run(ctx context.Context, o Options, d Deps) error {
 			if o.Report.Unshowable == nil {
 				o.Report.Unshowable = map[mockreview.Screen][]string{}
 			}
-			screen := mockreview.Screen{File: u.File, State: u.State, Width: u.Width}
 			o.Report.Unshowable[screen] = append(o.Report.Unshowable[screen], p.Name)
 		}
 		fmt.Fprintf(o.Out, "%s: %s\n", name, line)
+		for _, detail := range details {
+			fmt.Fprintf(o.Out, "  %s\n", detail)
+		}
+		flagged = flagged || !measured || len(details) > 0
+	}
+	if flagged {
+		fmt.Fprintln(o.Out, "Read the pictures of each state listed above. The results are recorded in the ticket's ## "+mockresults.Heading+".")
 	}
 	o.Report.Complete = ctx.Err() == nil
 	if ran > 0 && len(broken) == ran {
@@ -200,7 +225,7 @@ func (o Options) ownUnits() (units []mockmisses.Unit, unbuiltErr, err error) {
 		return nil, nil, err
 	}
 	units = slices.DeleteFunc(units, func(u mockmisses.Unit) bool {
-		if !handed[u.File+"|"+u.State] {
+		if !handed[u.Key()] {
 			return false
 		}
 		fmt.Fprintf(o.Out, "%s: skipped: handed to the mock review\n", unitName(u))
@@ -246,7 +271,7 @@ func (o Options) recordedAsTerminal(u mockmisses.Unit) (bool, error) {
 
 // check measures one state on its own fixture. stopErr is a fixture that did not
 // stop cleanly, which does not spoil what was measured.
-func (o Options) check(ctx context.Context, d Deps, u mockmisses.Unit, leftOut []string) (got mockcapture.Compared, stopErr, err error) {
+func (o Options) check(ctx context.Context, d Deps, u mockmisses.Unit, leftOut []string, review bool) (got mockcapture.Compared, stopErr, err error) {
 	state, err := storedState(u, leftOut)
 	if err != nil {
 		return got, nil, err
@@ -266,7 +291,7 @@ func (o Options) check(ctx context.Context, d Deps, u mockmisses.Unit, leftOut [
 		return got, nil, err
 	}
 	got, err = d.Compare(ctx, o.Browser, mockcapture.CompareRequest{
-		File: u.File, State: state, Parts: u.Parts, URL: address, SignIn: signIn,
+		File: u.File, State: state, Parts: u.Parts, Unlisted: review, URL: address, SignIn: signIn,
 	})
 	if failure := (*mockcapture.StateFailure)(nil); err != nil && !errors.As(err, &failure) {
 		err = compareError{err}
@@ -311,10 +336,10 @@ func storedState(u mockmisses.Unit, leftOut []string) (mockcapture.State, error)
 	return state, nil
 }
 
-// record stores one state's outcome. line is what to print; measured is false
-// when the state could not be checked. A part the mock cannot show does not
-// count against it.
-func (o Options) record(u mockmisses.Unit, got mockcapture.Compared, checkErr error) (line string, measured bool, err error) {
+// record stores one state's outcome. line is what to print and details are the
+// lines under it; measured is false when the state could not be checked. A part
+// the mock cannot show does not count against it.
+func (o Options) record(u mockmisses.Unit, got mockcapture.Compared, checkErr error, review bool) (line string, details []string, measured bool, err error) {
 	var results []mockresults.Measured
 	var differences []mockreview.Difference
 	unchecked := 0
@@ -331,10 +356,12 @@ func (o Options) record(u mockmisses.Unit, got mockcapture.Compared, checkErr er
 		case part.InvalidMock != "":
 			m.Verdict, m.Reason = "unchecked", mockresults.InvalidMockReason+part.InvalidMock
 			unchecked++
+			details = append(details, part.Name+": "+m.Reason)
 		case len(part.Differences) > 0:
 			m.Verdict = "fail"
 			for _, d := range part.Differences {
 				m.Differences = append(m.Differences, mockresults.Difference{Part: d.Part, Property: d.Property})
+				details = append(details, fmt.Sprintf("%s %s: mock %s, built %s", d.Part, d.Property, shortValue(d.MockValue), shortValue(d.BuiltValue)))
 			}
 			differences = append(differences, part.Differences...)
 		}
@@ -349,21 +376,35 @@ func (o Options) record(u mockmisses.Unit, got mockcapture.Compared, checkErr er
 			line += fmt.Sprintf(", %d part(s) unchecked in the mock", unchecked)
 		}
 	}
-	if err := o.storeReview(u, got, differences); err != nil {
-		return line, measured, err
+	pictures, err := o.storeReview(u, got, differences)
+	if err != nil {
+		return line, details, measured, err
 	}
+	details = append(details, pictures...)
 	measured = checkErr == nil
-	return line, measured, mockresults.AddMeasured(mockresults.MeasuredOptions{
+	options := mockresults.MeasuredOptions{
 		TicketPath: o.TicketPath, WorktreeDir: o.Browser.Dir, ProjectDir: o.ProjectDir,
 		Mock: u.File, State: u.State, Width: u.Width, Results: results, Approved: o.Approved,
-	})
+	}
+	// An unlisted part has a line only while it is absent. A state that did not
+	// open says nothing about one.
+	if review && measured {
+		options.Listed = u.Parts
+	}
+	return line, details, measured, mockresults.AddMeasured(options)
+}
+
+// shortValue keeps a compared value on one line of the output.
+func shortValue(v string) string {
+	return ansi.Truncate(strings.Join(strings.Fields(v), " "), 80, "…")
 }
 
 // storeReview replaces the screen's pictures and measurement, and removes them
 // when nothing differs and the mock can show every part. A screen that did not
 // open keeps its mock picture, or all of both while the unfinished review round
-// holds it, so that the Person's answers on it stay.
-func (o Options) storeReview(u mockmisses.Unit, got mockcapture.Compared, differences []mockreview.Difference) error {
+// holds it, so that the Person's answers on it stay. saved names the pictures
+// this call wrote, one output line each.
+func (o Options) storeReview(u mockmisses.Unit, got mockcapture.Compared, differences []mockreview.Difference) (saved []string, err error) {
 	unit := mockresults.PictureUnit{TicketPath: o.TicketPath, File: u.File, State: u.State, Width: u.Width}
 	epic := filepath.Dir(filepath.Dir(o.TicketPath))
 	screen := mockreview.Screen{File: u.File, State: u.State, Width: u.Width}
@@ -371,7 +412,7 @@ func (o Options) storeReview(u mockmisses.Unit, got mockcapture.Compared, differ
 	if got.Parts == nil {
 		data, err := mockreview.Load(epic)
 		if err != nil || data.Holds(screen) {
-			return err
+			return nil, err
 		}
 	}
 	var unshown []mockreview.UnshownPart
@@ -380,24 +421,25 @@ func (o Options) storeReview(u mockmisses.Unit, got mockcapture.Compared, differ
 			unshown = append(unshown, mockreview.UnshownPart{Part: part.Name, Why: part.InvalidMock})
 		}
 	}
-	var err error
+	mock, build := unit.Names()
+	dir := mockreview.PicturesDir(epic)
+	mockLine, buildLine := "mock: "+filepath.Join(dir, mock), "built: "+filepath.Join(dir, build)
 	switch {
 	// Only a state that did not open has a mock picture and no parts.
 	case got.Parts == nil && got.Mock.PNG != nil:
-		err = mockresults.SaveMockPicture(unit, got.Mock.PNG)
+		saved, err = []string{mockLine}, mockresults.SaveMockPicture(unit, got.Mock.PNG)
 	case len(differences) == 0 && len(unshown) == 0:
 		err = mockresults.RemovePictures(unit)
 	default:
-		err = mockresults.SavePictures(unit, mockresults.Pictures{Mock: got.Mock.PNG, Build: got.Build.PNG})
-		mock, build := unit.Names()
+		saved, err = []string{mockLine, buildLine}, mockresults.SavePictures(unit, mockresults.Pictures{Mock: got.Mock.PNG, Build: got.Build.PNG})
 		for i := range differences {
 			differences[i].MockPicture, differences[i].BuiltPicture = mock, build
 		}
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return mockreview.Update(epic, func(data *mockreview.Data) error {
+	return saved, mockreview.Update(epic, func(data *mockreview.Data) error {
 		data.SetMeasurement(mockreview.Measurement{
 			GroupScreen: mockreview.GroupScreen{Screen: screen, Differences: differences, Unshown: unshown},
 			MockSize:    got.Mock.Size, BuiltSize: got.Build.Size,

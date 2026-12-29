@@ -23,17 +23,20 @@ const (
 	middleware = "rate-limit-middleware"
 )
 
+func stampAt(now time.Time, offset time.Duration) string {
+	return now.Add(offset).UTC().Format(time.RFC3339)
+}
+
 // Scenario builds the marketing seed relative to the fixture's clock.
 func Scenario(now time.Time) spec.Scenario {
-	stamp := func(offset time.Duration) string { return now.Add(offset).UTC().Format(time.RFC3339) }
 	sc := spec.Scenario{
 		Epics: []spec.Epic{
 			{Project: web, Name: oauth, Tickets: []spec.Ticket{
 				{ID: "01", Slug: "create-the-oauth-client-config", Opts: servertest.TicketOpts{
 					Title:     "Create the OAuth client config",
 					Status:    "done",
-					ClaimedAt: stamp(-90 * time.Minute),
-					DoneAt:    stamp(-30 * time.Minute),
+					ClaimedAt: stampAt(now, -90*time.Minute),
+					DoneAt:    stampAt(now, -30*time.Minute),
 				}},
 				{ID: "02", Slug: "add-google-sign-in-button", Opts: servertest.TicketOpts{Title: "Add Google sign-in button"}},
 				{ID: "03", Slug: "store-refresh-tokens", Opts: servertest.TicketOpts{Title: "Store refresh tokens"}},
@@ -63,16 +66,17 @@ func Scenario(now time.Time) spec.Scenario {
 			}},
 		},
 		EpicMeta: map[string]string{
-			web + ":" + oauth:      "status: open\nstarted_at: " + stamp(-40*time.Minute) + "\n",
-			mobile + ":" + push:    "status: open\nstarted_at: " + stamp(-15*time.Minute) + "\n",
+			web + ":" + oauth:      "status: open\nstarted_at: " + stampAt(now, -40*time.Minute) + "\n",
+			mobile + ":" + push:    "status: open\nstarted_at: " + stampAt(now, -15*time.Minute) + "\n",
 			api + ":" + policy:     "status: open\n",
-			api + ":" + middleware: "status: open\nblocked_by: [" + policy + "]\ncreated_at: " + stamp(-2*time.Hour) + "\n",
+			api + ":" + middleware: "status: open\nblocked_by: [" + policy + "]\ncreated_at: " + stampAt(now, -2*time.Hour) + "\n",
 		},
 		EpicBody: map[string]string{
 			api + ":" + policy:     "# Define API request limits by plan\n",
 			api + ":" + middleware: "# Apply rate limits to API requests\n",
 		},
-		Queue: []string{web + ":" + oauth, web + ":" + billing, mobile + ":" + push, mobile + ":" + offline},
+		DesignSteps: map[string]string{},
+		Queue:       []string{web + ":" + oauth, web + ":" + billing, mobile + ":" + push, mobile + ":" + offline},
 		ProjectExtra: map[string]string{
 			web:    `,"max-agents":2`,
 			mobile: `,"max-agents":1`,

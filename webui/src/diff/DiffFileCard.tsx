@@ -15,6 +15,7 @@ import { useKeyedFetch } from "../useKeyedFetch"
 import type { DiffBlobsBody, FetchDiffBlob, FetchDiffCommitPatches, FetchDiffPatch } from "./api"
 import { type BodyAnnotation, DiffBody, type DiffView, type GapExpandClick } from "./DiffBody"
 import { type PageCursor, partCursor, usePartRows } from "./useCursorBinding"
+import { useElementHeight } from "./useElementHeight"
 import { BinaryBody, isBinaryFile } from "./ImageDiff"
 
 export type PatchRange = {
@@ -32,28 +33,10 @@ export type PatchPart = { label?: string; sha?: string; text: string; uncommitte
 export type PartAnnotation = BodyAnnotation & { part: number }
 
 /** Sticks to the top of the diff pane; the tree row carries the status and counts. */
-function PathLine({ file }: { file: DiffFile }) {
+function PathLine({ file, onHeight }: { file: DiffFile; onHeight?: (height: number) => void }) {
   const renamed = !!file.old_path && file.old_path !== file.path
   const ref = useRef<HTMLDivElement>(null)
-  // A row scrolled to the top must not sit under this header, so the pane pads its scroll by the
-  // header's height (which changes when a long path wraps).
-  useEffect(() => {
-    const el = ref.current
-    const pane = el?.closest<HTMLElement>('[data-testid="diff-pane"]')
-    if (!el || !pane) return
-    const set = () => {
-      pane.style.scrollPaddingTop = `${el.offsetHeight}px`
-    }
-    set()
-    if (typeof ResizeObserver === "undefined")
-      return () => pane.style.removeProperty("scroll-padding-top")
-    const ro = new ResizeObserver(set)
-    ro.observe(el)
-    return () => {
-      ro.disconnect()
-      pane.style.removeProperty("scroll-padding-top")
-    }
-  }, [])
+  useElementHeight(ref, onHeight)
   return (
     <Box
       ref={ref}
@@ -167,7 +150,6 @@ function Body({
             patch={part.text}
             view={view}
             wrap={wrap}
-            path={file.path}
             large={!!file.large}
             narrowed={narrowed}
             loadBlobs={loadBlobs}
@@ -226,6 +208,11 @@ export function DiffFileCard(props: {
   expandRef?: MutableRefObject<(() => void) | null>
   /** Drawn at the foot, inside the card's border. */
   footer?: ReactNode
+  /**
+   * The sticky path line's height, so the scrolling owner can keep rows out from under it. It
+   * changes when a long path wraps, and is 0 once the card is gone.
+   */
+  onHeaderHeight?: (height: number) => void
 }) {
   const { file, range, fetchBlob, commits } = props
   const narrowed = props.narrowed || !!commits
@@ -270,7 +257,7 @@ export function DiffFileCard(props: {
       borderRadius="box"
       bg="surface"
     >
-      <PathLine file={file} />
+      <PathLine file={file} onHeight={props.onHeaderHeight} />
       {body}
       {props.footer}
     </Box>

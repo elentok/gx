@@ -26,12 +26,9 @@ func TestPRFlowRetiredKeyScenario_KeyIsListedAndRemovable(t *testing.T) {
 	if err := os.WriteFile(projectFile, []byte(`{"name":"demo"`+sc.ProjectExtra[project]+`}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// The registry entry wins over the retired list, so read with the entry gone.
 	retired := registry.Key("skills", "pr-text")
 	w := &settingsapi.Writer{
-		Registry: registry.New(slices.DeleteFunc(registry.Default().All(), func(e registry.Entry) bool {
-			return e.Key.Equal(retired)
-		})...),
+		Registry:   registry.Default(),
 		GlobalPath: filepath.Join(dir, "config.json"),
 		ProjectDir: func(string) (string, error) { return dir, nil },
 	}

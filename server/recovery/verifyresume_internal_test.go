@@ -89,6 +89,55 @@ func TestVerifyResumeNote_NoVerifiedSectionDropsEarlierVerdictsSentence(t *testi
 	}
 }
 
+func TestVerifyResumeNote_VerifiedAddListLeavesOutMockStates(t *testing.T) {
+	t.Parallel()
+	body := schema.SetSection("", schema.StoriesHeading, schema.StoriesSection([]string{"Story 1", "Story 2", "Mock states: empty"}))
+	got := verifyNote(t, body, "head1")
+	if !strings.Contains(got, "exactly as in ## Stories: Story 1; Story 2\n") {
+		t.Errorf("the verified add list must hold only the stories:\n%s", got)
+	}
+	for _, want := range []string{"Record Mock states: empty part by part with `gx tickets mock check ", "- Mock states: empty"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("note lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestVerifyResumeNote_OnlyMockStatesHasNoVerifiedAdd(t *testing.T) {
+	t.Parallel()
+	body := schema.SetSection("", schema.StoriesHeading, schema.StoriesSection([]string{"Mock states: empty"}))
+	got := verifyNote(t, body, "head1")
+	if strings.Contains(got, "gx tickets verified add") {
+		t.Errorf("no story to record, yet the note names verified add:\n%s", got)
+	}
+	if !strings.Contains(got, "gx tickets mock add ") {
+		t.Errorf("note lacks the mock add line:\n%s", got)
+	}
+}
+
+func TestVerifyResumeNote_EveryUnitCheckedAsksOnlyForTheFinish(t *testing.T) {
+	t.Parallel()
+	body := schema.SetSection("", schema.StoriesHeading, schema.StoriesSection([]string{"Story 1", "Story 2", "Mock states: empty"}))
+	body = schema.AppendVerified(body, schema.VerifiedEntry{Story: "Story 1", Verdict: "pass", Commit: "head1"})
+	body = schema.AppendVerified(body, schema.VerifiedEntry{Story: "Story 2", Verdict: "fail", Commit: "head1"})
+	body = schema.AppendVerified(body, schema.VerifiedEntry{Story: "Mock states: empty", Verdict: "pass", Commit: "head1"})
+	got := verifyNote(t, body, "head1")
+
+	for _, absent := range []string{VerifyEveryStory, "gx tickets verified add", "gx tickets mock"} {
+		if strings.Contains(got, absent) {
+			t.Errorf("a fully checked note must not say %q:\n%s", absent, got)
+		}
+	}
+	for _, want := range []string{
+		"Every story already has a verdict at HEAD head1", "Check no story again", "steps 5 to 7", "report `finished`",
+		"- Story 1 (pass @ head1)", "- Story 2 (fail @ head1)", "- Mock states: empty (pass @ head1)",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("note lacks %q:\n%s", want, got)
+		}
+	}
+}
+
 func TestVerifyResumeNote_NoStoriesSectionKeepsVerifiedSource(t *testing.T) {
 	t.Parallel()
 	body := schema.AppendVerified("", schema.VerifiedEntry{Story: "43", Verdict: "pass", Commit: "head1"})

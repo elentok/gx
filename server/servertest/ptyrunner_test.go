@@ -49,7 +49,7 @@ func ptyOf(t *testing.T, h *Harness, project string) *nativerunner.Pty {
 	return p.Pty
 }
 
-// Large: the commit or merge could be missed, which needs a real pty run, worktree and merge.
+// Large: OnTurn could get the wrong worktree or run too late for its commit to merge; only a real pty run and merge show it.
 func TestPty_OnTurnCommitsInTheWorktreeAndTheTicketMerges(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)
@@ -305,7 +305,7 @@ func TestPty_FailNextStartPausesTheTicketAndFailsOnlyOneStart(t *testing.T) {
 	}
 }
 
-// Large: a block could miscount stops, which needs a real pty run.
+// Large: a blocked stop could still kill the agent or be counted twice; only a real pty run has a process to kill.
 func TestPty_BlockStopsCountsAStopAndHoldsItUntilReleased(t *testing.T) {
 	t.Parallel()
 	h := startPty(t, t.TempDir(), testutil.TempRepo(t))
@@ -343,7 +343,7 @@ func TestPty_BlockStopsCountsAStopAndHoldsItUntilReleased(t *testing.T) {
 	}
 }
 
-// Large: the server could read the wrong transcript, which needs a real pty run.
+// Large: Turn.Transcript could write where the server never looks for this session; only a real pty run and recovery match show it.
 func TestPty_TranscriptIsWhatTheServerReadsForTheSession(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)
@@ -455,7 +455,7 @@ func TestPty_LeavePtyRunDeadReclaimsAsDead(t *testing.T) {
 	}
 }
 
-// Large: a restart could lose the live run, which needs a real restart with a pty run.
+// Large: Restart could keep the old runner or lose the live run; only a real restart around a live pty agent shows it.
 func TestPty_RestartBuildsFreshRunnersAndReclaimsTheLiveRun(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)

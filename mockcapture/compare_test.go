@@ -88,6 +88,53 @@ func TestCompareState_DifferencesBoxesAndPictures(t *testing.T) {
 	}
 }
 
+func TestCompareState_UnlistedPartsAreJudgedByPresenceOnly(t *testing.T) {
+	// "twice" and "veiled" are marks the mock cannot compare.
+	req := compareRequest(t, `<div data-mock-part="card">A</div><div data-mock-part="gone">B</div><div data-mock-part="here">C</div>`+
+		`<div data-mock-part="twice">D</div><div data-mock-part="twice">E</div><div data-mock-part="veiled" hidden>F</div>`, "card")
+	req.Unlisted = true
+	f := newFakeCLI()
+	f.reply = fmt.Sprintf(`{"value":{"parts":{"card":{"mock":%s,"built":%s}},"absent":["gone"],"mock_png":%q,"built_png":%q}}`,
+		presentReading("red", 1), presentReading("red", 1), pngBase64(t, 4, 5), pngBase64(t, 6, 7))
+
+	got, err := CompareState(context.Background(), Browser{Run: f.run}, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ComparedPart{
+		{Name: "card"},
+		{Name: "gone", Unlisted: true, Differences: []mockreview.Difference{{Part: "gone", Property: "part", MockValue: "present", BuiltValue: "absent"}}},
+	}
+	if !reflect.DeepEqual(got.Parts, want) {
+		t.Errorf("parts = %+v, want %+v", got.Parts, want)
+	}
+	if asked := `"presence":["gone","here","twice","veiled"]`; !strings.Contains(f.script, asked) {
+		t.Errorf("script lacks %s", asked)
+	}
+}
+
+func TestCompareState_UnlistedPartsLeaveTheWrongPageVerdict(t *testing.T) {
+	req := compareRequest(t, `<div data-mock-part="card">A</div><div data-mock-part="other">B</div>`, "card")
+	req.Unlisted = true
+	first, second := newFakeCLI(), newFakeCLI()
+	first.reply = fmt.Sprintf(`{"value":{"parts":{"card":{"mock":%s,"built":{"status":"missing"}}},"mock_png":%q,"built_png":%q}}`,
+		presentReading("red", 1), pngBase64(t, 1, 1), pngBase64(t, 1, 1))
+	second.reply = fmt.Sprintf(`{"value":{"mock_png":%q}}`, pngBase64(t, 4, 5))
+	current := first
+	run := func(dir string, args ...string) ([]byte, []byte, error) {
+		f := current
+		if slices.Contains(args, "close") {
+			current = second
+		}
+		return f.run(dir, args...)
+	}
+	_, err := CompareState(context.Background(), Browser{Run: run}, req)
+	var failure *StateFailure
+	if want := `state "a": wrong page: none of the listed parts is on the built page: card`; !errors.As(err, &failure) || failure.Message != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+}
+
 func TestCompareState_Failures(t *testing.T) {
 	const closed = `{"failure":{"kind":"click","click":"#built","message":"gone"}}`
 	for _, tc := range []struct{ name, part, reply, kind, message string }{
@@ -96,6 +143,9 @@ func TestCompareState_Failures(t *testing.T) {
 		{"wrong page", "card", fmt.Sprintf(`{"value":{"parts":{"card":{"mock":%s,"built":{"status":"missing"}}},"mock_png":%q,"built_png":%q}}`,
 			presentReading("red", 1), pngBase64(t, 1, 1), pngBase64(t, 1, 1)),
 			"open", `state "a": wrong page: none of the listed parts is on the built page: card`},
+		{"repeated built names", "card", fmt.Sprintf(`{"value":{"parts":{"card":{"mock":%s,"built":%s}},"repeated":["row","tab"],"mock_png":%q,"built_png":%q}}`,
+			presentReading("red", 1), presentReading("red", 1), pngBase64(t, 4, 5), pngBase64(t, 1, 1)),
+			"names", `two rendered parts are named "row"; two rendered parts are named "tab"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := compareRequest(t, `<div data-mock-part="card">A</div>`, tc.part)

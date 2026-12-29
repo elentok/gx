@@ -40,6 +40,35 @@ function strip() {
   return screen.getByRole("form", { name: "Composer" }).parentElement as HTMLElement
 }
 
+const columnOverCard = () =>
+  screen.getByRole("form", { name: "Composer" }).previousElementSibling as HTMLElement
+
+test.each([
+  ["no above", undefined],
+  [
+    "only false values above",
+    <>
+      {false}
+      {null}
+    </>,
+  ],
+])("the column over the card is hidden with %s and shown with a child", (_, above) => {
+  renderThemed(
+    <ComposerCard rootRef={() => {}} above={above}>
+      x
+    </ComposerCard>,
+  )
+  expect(columnOverCard()).not.toBeNull()
+  expect(getComputedStyle(columnOverCard()).display).toBe("none")
+  cleanup()
+  renderThemed(
+    <ComposerCard rootRef={() => {}} above={<span>strip</span>}>
+      x
+    </ComposerCard>,
+  )
+  expect(getComputedStyle(columnOverCard()).display).toBe("flex")
+})
+
 test("on a phone the strip follows its container with no window resize", () => {
   renderThemed(
     <WideContext.Provider value={false}>

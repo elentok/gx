@@ -19,7 +19,7 @@ func switchModel(t *testing.T, f *rigs.GrillingFixture, model string) wire.Sessi
 	return res
 }
 
-// Large: only a live server shows an accepted switch stopping a running countdown with exactly one notice.
+// Large: an accepted model switch could leave the countdown running, so Continue is sent mid-switch; needs the live server and its real timer.
 func TestSwitch_AnAcceptedSwitchStopsTheAutoAdvanceCountdownWithOneNotice(t *testing.T) {
 	t.Parallel()
 	f := startCountdown(t)
@@ -40,7 +40,7 @@ func TestSwitch_AnAcceptedSwitchStopsTheAutoAdvanceCountdownWithOneNotice(t *tes
 	}
 }
 
-// Large: only a live server shows an accepted switch stopping the auto-queue countdown.
+// Large: an accepted model switch could leave the auto-queue countdown running and queue the epic; needs the live server and its real timer.
 func TestSwitch_AnAcceptedSwitchStopsTheAutoQueueCountdown(t *testing.T) {
 	t.Parallel()
 	f, _ := startReadyMap(t, mapCase{step: "branch", implStatus: "open", base: "other"})

@@ -36,12 +36,13 @@ type Props = {
   fetchBlob?: FetchDiffBlob
   narrowed?: boolean
   expandRef?: MutableRefObject<(() => void) | null>
+  onHeaderHeight?: (height: number) => void
 }
 const cursor = { rows: [], head: -1, anchor: null, select: vi.fn() }
 function show(file: DiffFile, props: Props = {}) {
   const fetchPatch = props.fetchPatch ?? vi.fn(async () => "PATCH")
   const fetchBlob = props.fetchBlob ?? vi.fn(async () => blobs())
-  renderThemed(
+  const { unmount } = renderThemed(
     <DiffFileCard
       key={file.path}
       file={file}
@@ -52,9 +53,10 @@ function show(file: DiffFile, props: Props = {}) {
       narrowed={props.narrowed}
       cursor={props.expandRef ? cursor : undefined}
       expandRef={props.expandRef}
+      onHeaderHeight={props.onHeaderHeight}
     />,
   )
-  return { fetchPatch, fetchBlob }
+  return { fetchPatch, fetchBlob, unmount }
 }
 
 type Options = { loadDiffFiles?: (m: unknown) => Promise<unknown>; hunkSeparators?: string }
@@ -66,6 +68,49 @@ beforeEach(() => {
   URL.revokeObjectURL = vi.fn()
 })
 afterEach(cleanup)
+
+const stubHeight = (height: () => number) =>
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(height)
+
+test("reports the path line's height, again on a resize, and 0 on unmount", () => {
+  let height = 30
+  let resize = () => {}
+  const disconnect = vi.fn()
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(cb: () => void) {
+        resize = cb
+      }
+      observe() {}
+      disconnect = disconnect
+    },
+  )
+  const spy = stubHeight(() => height)
+  const onHeaderHeight = vi.fn()
+  const { unmount } = show(base, { onHeaderHeight })
+  expect(onHeaderHeight.mock.calls).toEqual([[30]])
+  height = 48
+  act(() => resize())
+  expect(onHeaderHeight).toHaveBeenLastCalledWith(48)
+  unmount()
+  expect(disconnect).toHaveBeenCalled()
+  expect(onHeaderHeight).toHaveBeenLastCalledWith(0)
+  spy.mockRestore()
+  vi.unstubAllGlobals()
+})
+
+test("without ResizeObserver the height is reported once, and 0 on unmount", () => {
+  vi.stubGlobal("ResizeObserver", undefined)
+  const spy = stubHeight(() => 30)
+  const onHeaderHeight = vi.fn()
+  const { unmount } = show(base, { onHeaderHeight })
+  expect(onHeaderHeight.mock.calls).toEqual([[30]])
+  unmount()
+  expect(onHeaderHeight.mock.calls).toEqual([[30], [0]])
+  spy.mockRestore()
+  vi.unstubAllGlobals()
+})
 
 test("a large file is collapsed and fetches nothing until Load diff", async () => {
   const { fetchPatch } = show({ ...base, large: true, added: 4000, deleted: 1000 })

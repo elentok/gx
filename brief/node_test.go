@@ -3,6 +3,10 @@ package brief
 import (
 	"os"
 	"path/filepath"
+	"reflect"
+	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -92,6 +96,56 @@ TypeError: shell?.closeSliding is not a function
 	report(Vitest{}, Options{Out: &b}, got, []byte(out), indexEntry{Exit: 1, Log: "/log"})
 	if s := b.String(); !strings.HasPrefix(s, "FAIL vitest: tests passed, 7 unhandled errors") || strings.Contains(s, "numTotalTests") {
 		t.Errorf("report = %q", s)
+	}
+}
+
+func TestVitestParse_ConsoleOutputBecomesLogs(t *testing.T) {
+	t.Parallel()
+	out := `{"numTotalTestSuites":1,"numTotalTests":1,"testResults":[{"name":"/w/a.test.ts","status":"passed","assertionResults":[{"fullName":"s loud","status":"passed"}]}]}
+gx-brief-console:[{"file":"/w/a.test.ts","name":"s loud","lines":["\u001b[31mDBG one\u001b[0m","oops","oops"]}]
+`
+	got := Vitest{}.Parse([]byte(out), 0)
+	stripANSI(&got)
+	want := []Unit{{Location: "/w/a.test.ts", Name: "s loud", Text: "DBG one\noops (x2)"}}
+	if !reflect.DeepEqual(got.Logs, want) {
+		t.Errorf("logs = %+v, want %+v", got.Logs, want)
+	}
+}
+
+func TestVitestPlan_VerboseAddsConsoleReporter(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "node_modules", ".bin")
+	// The bin lookup stops at the git root.
+	for _, d := range []string{bin, filepath.Join(dir, ".git")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(bin, "vitest"), nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	argv := func(args ...string) []string {
+		p, err := Vitest{}.Plan(nil, dir, args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Argv
+	}
+	workers := "--maxWorkers=" + strconv.Itoa(VitestMaxWorkers(runtime.NumCPU()))
+	quiet := []string{"run", "--reporter=json", workers, "a.test.ts"}
+	if got := argv("a.test.ts"); !slices.Equal(got, quiet) {
+		t.Errorf("argv = %v, want %v", got, quiet)
+	}
+	got := argv("-v", "a.test.ts")
+	reporter := slices.IndexFunc(got, func(a string) bool {
+		return strings.HasPrefix(a, "--reporter=") && strings.HasSuffix(a, ".mjs")
+	})
+	if reporter < 0 || slices.Contains(got, "-v") {
+		t.Fatalf("argv = %v, want a console reporter and no -v", got)
+	}
+	if rest := slices.Delete(slices.Clone(got), reporter, reporter+1); !slices.Equal(rest, quiet) {
+		t.Errorf("argv without the reporter = %v, want %v", rest, quiet)
 	}
 }
 

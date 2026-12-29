@@ -503,7 +503,8 @@ func TestCheck_LegacyNestedTicketBranchDefaultsToSinceEpicBase(t *testing.T) {
 func TestCheck_FailureShowsSummaryLogAndLast20Lines(t *testing.T) {
 	repo := checkRepo(t, `{"test":"seq 1 30; exit 1","lint":"no-such-tool-xyz"}`)
 	testutil.WriteFile(t, repo, "a.txt", "a\n")
-	out, code := runCheckCmd(t, repo)
+	// The red lint would otherwise skip the test whose tail this reads.
+	out, code := runCheckCmd(t, repo, "--tests-on-red-guards")
 	if code != 1 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}

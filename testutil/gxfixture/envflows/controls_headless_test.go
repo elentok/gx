@@ -49,7 +49,7 @@ func TestEnvVars_RestartedServerRunsHeadlessWithTheOverride(t *testing.T) {
 	}
 	shell(t, server, "start")
 	testutil.WaitFor(t, 15*time.Second, "the restarted server answers", func() bool {
-		_, err := r.TryGx(t, "server", "snapshot", "--json")
+		_, err := r.TrySnapshot()
 		return err == nil
 	})
 	r.Gx(t, "server", "queue", "add", "web-app:build-claude")

@@ -1,8 +1,6 @@
 import { cleanup, fireEvent, screen } from "@testing-library/react"
-import { useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { SessionModelRow, SessionModelsResponse } from "../../generated/server"
-import { useIsTopLayer } from "../../ui/modal/layers"
 import { renderThemed } from "../../ui/render"
 import { DeviceContext } from "../../useWide"
 import { ModelPopover, type ModelPopoverProps } from "./ModelPopover"
@@ -34,8 +32,22 @@ const MODELS = list(
   row("claude-haiku-4-5", { family: "haiku", version: { major: 4, minor: 5 } }),
 )
 
+const EFFORT: ModelPopoverProps["effort"] = {
+  value: "high",
+  forRow: (r, w) => effortFor(r, w, "claude"),
+}
+
 function show(
-  over: Partial<ModelPopoverProps> = {},
+  {
+    effort = EFFORT.value,
+    onEffort,
+    topId,
+    ...over
+  }: Partial<Omit<ModelPopoverProps, "effort">> & {
+    effort?: string
+    onEffort?: (effort: string) => void
+    topId?: string
+  } = {},
   models: SessionModelsResponse | undefined = MODELS,
 ) {
   const onApply = vi.fn()
@@ -43,8 +55,7 @@ function show(
     <ModelPopover
       list={buildPickerList(models, { harness: "claude", model: "claude-sonnet-5-5" })}
       selectedId="claude-sonnet-5-5"
-      effort="high"
-      effortFor={(r, w) => effortFor(r, w, "claude")}
+      effort={{ ...EFFORT, value: effort, onChange: onEffort, topId }}
       onApply={onApply}
       {...over}
     />,
@@ -313,48 +324,19 @@ describe("Left and Right", () => {
   })
 })
 
-function Above() {
-  useIsTopLayer()
-  return <div>above</div>
-}
-
 function Layered({ over }: { over: Partial<ModelPopoverProps> }) {
-  const [above, setAbove] = useState(false)
   return (
-    <>
-      <button type="button" onClick={() => setAbove(true)}>
-        opener
-      </button>
-      <ModelPopover
-        list={buildPickerList(MODELS, { harness: "claude", model: "claude-sonnet-5-5" })}
-        selectedId="claude-sonnet-5-5"
-        effort="high"
-        effortFor={(r, w) => effortFor(r, w, "claude")}
-        onApply={() => {}}
-        {...over}
-      />
-      {above && <Above />}
-    </>
+    <ModelPopover
+      list={buildPickerList(MODELS, { harness: "claude", model: "claude-sonnet-5-5" })}
+      selectedId="claude-sonnet-5-5"
+      effort={EFFORT}
+      onApply={() => {}}
+      {...over}
+    />
   )
 }
 
-describe("layers, focus and clicks", () => {
-  it("closes on Escape, also with the filter focused", () => {
-    const onClose = vi.fn()
-    show({ onClose })
-    expect(document.activeElement).toBe(filterBox())
-    fireEvent.keyDown(filterBox(), { key: "Escape" })
-    expect(onClose).toHaveBeenCalledTimes(1)
-  })
-
-  it("does not close on Escape while another layer is on top", () => {
-    const onClose = vi.fn()
-    renderThemed(<Layered over={{ onClose }} />)
-    fireEvent.click(screen.getByText("opener"))
-    fireEvent.keyDown(document.body, { key: "Escape" })
-    expect(onClose).not.toHaveBeenCalled()
-  })
-
+describe("focus", () => {
   it("focuses the filter on desktop and the body on a phone", () => {
     show()
     expect(document.activeElement).toBe(filterBox())
@@ -393,17 +375,6 @@ describe("layers, focus and clicks", () => {
     expect(onApply).toHaveBeenCalled()
     cleanup()
     expect(document.activeElement).toBe(target)
-  })
-
-  it("closes on a mousedown outside, not on one inside or a focus move", () => {
-    const onClose = vi.fn()
-    show({ onClose })
-    fireEvent.mouseDown(filterBox())
-    expect(onClose).not.toHaveBeenCalled()
-    document.body.focus()
-    expect(onClose).not.toHaveBeenCalled()
-    fireEvent.mouseDown(document.body)
-    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -36,6 +36,8 @@ func (mg *Manager) InterruptSession(req wire.SessionRequest) (wire.SessionResult
 		if err := WriteMeta(dir, meta); err != nil {
 			return wire.SessionResult{}, fmt.Errorf("hold next prompt of session %s: %w", req.ID, err)
 		}
+		// Published here, not after the interrupt: a failed interrupt keeps the hold.
+		mg.events.Publish(wire.EventSessionChanged, req.ID)
 	}
 	if meta.CodexAppServer {
 		unlock()

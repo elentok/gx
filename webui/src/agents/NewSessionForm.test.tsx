@@ -266,6 +266,25 @@ test("on a phone nothing in the form has focus", async () => {
   ).toBe(false)
 })
 
+test("on a phone the Composer menu opens without starting a chat", async () => {
+  const { posts, onCreated, onClose } = mount({ device: "phone" })
+  await ready()
+  await click(screen.getByRole("button", { name: "Composer menu" }))
+  expect(await screen.findByRole("menuitem", { name: "Cancel" })).toBeTruthy()
+  expect(posts).toEqual([])
+  expect(onCreated).not.toHaveBeenCalled()
+  expect(onClose).not.toHaveBeenCalled()
+})
+
+test("on a phone Cancel in the Composer menu closes the dialog and posts nothing", async () => {
+  const { posts, onCreated, onClose } = mount({ device: "phone" })
+  await ready()
+  await cancel()
+  expect(onClose).toHaveBeenCalledTimes(1)
+  expect(posts).toEqual([])
+  expect(onCreated).not.toHaveBeenCalled()
+})
+
 test("the picker lists the root and worktrees, filters, and offers the create row", async () => {
   mount()
   const wt = await ready()

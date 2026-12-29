@@ -39,7 +39,7 @@ func TestAutoAdvance_RunEndSendsContinueAfterTheCountdown(t *testing.T) {
 	}
 }
 
-// Large: only a live session with a background task shows continue still being sent after the countdown.
+// Large: a run ending with a background task still running could never send Continue; needs the fake agent's live status reports and a real countdown.
 func TestAutoAdvance_RunEndWithBackgroundTaskSendsContinue(t *testing.T) {
 	t.Parallel()
 	f := startAdvancing(t, storeWithMapStep(t, "spec"))
@@ -56,7 +56,7 @@ func TestAutoAdvance_RunEndWithBackgroundTaskSendsContinue(t *testing.T) {
 	waitForSent(t, f, "/clear", "/gx-design proj:map")
 }
 
-// Large: only live runs ending in grilling, a branch or no run-end show none of them starting a countdown.
+// Large: a waiting question, a Branch or done design or an unfinished turn could still send /clear; needs live run ends and a real countdown window.
 func TestAutoAdvance_EndingsThatNeverAdvance(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
@@ -104,7 +104,7 @@ func TestAutoAdvance_EndingsThatNeverAdvance(t *testing.T) {
 	}
 }
 
-// Large: only live run ends with the switch off or the design held show no countdown starting.
+// Large: a run ending with the switch off or the design held could still send /clear; needs a live run end and a real countdown window.
 func TestAutoAdvance_SwitchOffOrHeldDesignStartsNoCountdown(t *testing.T) {
 	t.Parallel()
 	for name, prevent := range map[string]func(t *testing.T, f *grillingFixture){
@@ -168,7 +168,7 @@ func wantStopped(t *testing.T, f *grillingFixture) {
 	}
 }
 
-// Large: only a live session shows pane input, cancel and a page note each stopping a running countdown.
+// Large: pane input, Cancel, a note, Continue or Run could leave the countdown running, so a second send lands later; needs a real pty and a real timer.
 func TestAutoAdvance_StopsTheCountdown(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -214,7 +214,7 @@ func TestAutoAdvance_StopsTheCountdown(t *testing.T) {
 	}
 }
 
-// Large: only a live session shows the switch going off mid-countdown stopping the send.
+// Large: switching off mid-countdown could still type /clear into the session; needs the live timer and a fake agent to receive it.
 func TestAutoAdvance_SwitchOffDuringTheCountdownStopsTheSend(t *testing.T) {
 	t.Parallel()
 	f := startCountdown(t)
@@ -224,7 +224,7 @@ func TestAutoAdvance_SwitchOffDuringTheCountdownStopsTheSend(t *testing.T) {
 	wantStopped(t, f)
 }
 
-// Large: only a live session shows a run end with the switch off playing exactly one banner.
+// Large: a run end with the switch off could banner twice; the second would come from the live server on a real clock.
 func TestAutoAdvance_RunEndingWithTheSwitchOffPlaysOneBanner(t *testing.T) {
 	t.Parallel()
 	f := startAdvancing(t, storeWithMapStep(t, "spec"))
@@ -241,7 +241,7 @@ func TestAutoAdvance_RunEndingWithTheSwitchOffPlaysOneBanner(t *testing.T) {
 	}
 }
 
-// Large: only a live session shows a turn first seen mid-flight starting no countdown.
+// Large: a turn already running when the server restarts could count as a new run end and send /clear; needs a real restart under a live agent.
 func TestAutoAdvance_TurnSeenOnlyMidFlightStartsNoCountdown(t *testing.T) {
 	t.Parallel()
 	f := startAdvancing(t, storeWithMapStep(t, "spec"))
@@ -264,7 +264,7 @@ func TestAutoAdvance_TurnSeenOnlyMidFlightStartsNoCountdown(t *testing.T) {
 	}
 }
 
-// Large: only a real server restart shows the countdown dropped and none started on boot.
+// Large: a restart could revive the countdown and send /clear, or lose the raised Continue; needs a real server restart.
 func TestAutoAdvance_RestartDropsTheCountdownAndNeverStartsOne(t *testing.T) {
 	t.Parallel()
 	f := startAdvancing(t, storeWithMapStep(t, "spec"))

@@ -1,9 +1,16 @@
 import { readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
-import type { Page } from "@playwright/test"
+import type { Locator, Page } from "@playwright/test"
 import type { SessionInfo } from "../src/generated/server"
 import { expect, nav, test, type Fixture } from "./fixture"
-import { go, moreActions, pickView, sessions } from "./agentsKit"
+import {
+  closeComposerMenu,
+  go,
+  moreActions,
+  openComposerMenu,
+  pickView,
+  sessions,
+} from "./agentsKit"
 
 const LEADER = "ControlOrMeta+e"
 const TOKEN_COST_WARNING =
@@ -97,6 +104,30 @@ test("205. Model switch", async ({ page, start }) => {
   await expect(page.getByRole("dialog", nav("Choose model"))).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(page.getByRole("dialog", nav("Choose model"))).toHaveCount(0)
+  // The same for the other band buttons. A lost click shows nothing: the box shrinks and moves the button.
+  const bandClick = async (
+    button: string,
+    opened: Locator,
+    close = () => page.keyboard.press("Escape"),
+  ) => {
+    await composerBox.focus()
+    await expect(composerBox).toBeFocused()
+    await page.getByRole("button", nav(button)).click()
+    await expect(opened).toBeVisible()
+    // The layer takes focus a frame after it shows; an earlier Escape is lost.
+    await expect.poll(() => opened.evaluate((el) => el.contains(document.activeElement))).toBe(true)
+    await close()
+    await expect(opened).toHaveCount(0)
+  }
+  await bandClick("Context", page.getByRole("dialog", nav("Context usage")))
+  await bandClick("Cost details", page.getByRole("dialog", nav("Cost details")))
+  await bandClick("Composer menu", page.getByRole("menu"))
+  // A composer's large editor closes on Done only.
+  await bandClick(
+    "Open the note in a large editor",
+    page.getByRole("dialog").filter({ has: page.getByRole("textbox") }),
+    () => page.getByRole("button", nav("Done")).click(),
+  )
   let dialog = await openPicker(page, codex)
   const switchButton = dialog.getByRole("button", nav("Switch"))
   const disabledReason = dialog.getByText("Pick another model or effort")
@@ -425,12 +456,9 @@ test("205. Model switch", async ({ page, start }) => {
 
   // The same with the auto-queue countdown: the session is on the newest model now, so no
   // footer popover or chord offers a switch, and the route does it.
-  await page.getByRole("button", nav("Composer menu")).click()
-  await page
-    .getByRole("menu")
-    .getByRole("menuitemcheckbox", { name: /^Auto-queue/, checked: false })
-    .click()
-  await page.keyboard.press("Escape")
+  const menu = await openComposerMenu(page)
+  await menu.getByRole("menuitemcheckbox", { name: /^Auto-queue/, checked: false }).click()
+  await closeComposerMenu(page)
   await fixture.cli("tickets", "set", "demo:switch-design", "--design-step", "branch")
   const queuing = page.getByText(/Queuing switch-design in \d+s/)
   await expect(queuing).toBeVisible()

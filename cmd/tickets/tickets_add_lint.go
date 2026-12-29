@@ -1,6 +1,7 @@
 package tickets
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -12,8 +13,26 @@ import (
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketmove"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
+
+// withFileOverlaps adds the file overlaps of a ticket the claim lint refused to
+// lintErr, so one run reports both. CreateTicket's check under the epic lock
+// stays the one that decides.
+func withFileOverlaps(lintErr error, epicPath, parent, slug, text string, fm addFrontmatter) error {
+	epic := tickets.LoadEpicAt(filepath.Clean(epicPath))
+	id, err := ticketmove.NextTicketID(epic, parent)
+	if err != nil {
+		return lintErr
+	}
+	added := ticketspec.NewTicket{
+		Name: slug, ID: id, Type: cmp.Or(fm.Type, string(schema.TypeImplement)), Body: text,
+		Parent: parent, BlockedBy: parseCSVIDs(strings.Join(fm.BlockedBy, ",")),
+	}
+	overlaps := ticketspec.NewTicketOverlaps(epicPath, epic.Tickets, added)
+	return errors.Join(append([]error{lintErr}, overlaps...)...)
+}
 
 // AllowClaimMissesFlag is add's override of the claim lint, named as on publish.
 const AllowClaimMissesFlag = "allow-claim-misses"

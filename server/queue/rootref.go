@@ -39,6 +39,12 @@ func (q *Queue) RemoveRoot(root RootRef) (bool, error) {
 	return q.removeRootIf(root, func() bool { return true })
 }
 
+// RemoveRootIf is RemoveRoot gated by drop, which runs under the queue lock. A
+// function, as Queue is at its method limit.
+func RemoveRootIf(q *Queue, root RootRef, drop func() bool) (bool, error) {
+	return q.removeRootIf(root, drop)
+}
+
 // RootQueued reports whether any ticket of root is queued.
 func (q *Queue) RootQueued(root RootRef) bool {
 	for _, it := range q.List() {

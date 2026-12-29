@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -58,6 +59,37 @@ func TestRebaseOnMain_ConflictAndChainShapesHaveTheirBranchState(t *testing.T) {
 		if merged, err := git.IsAncestor(r.Repo(), c[0], c[1]); err != nil || !merged {
 			t.Errorf("%s is not cut from %s (ancestor=%v, err=%v)", c[1], c[0], merged, err)
 		}
+	}
+}
+
+// An empty commondir is what the post-start steps of this scenario read while
+// the server is still writing a worktree entry.
+func TestFixtureGit_WaitsOutAHalfWrittenWorktreeEntry(t *testing.T) {
+	t.Parallel()
+	repo, dir := testutil.TempRepo(t), t.TempDir()
+	f := &fixture{env: os.Environ()}
+	if err := f.git(repo, "worktree", "add", "-q", "-b", "other", filepath.Join(dir, "other")); err != nil {
+		t.Fatal(err)
+	}
+	commondir := filepath.Join(repo, ".git", "worktrees", "other", "commondir")
+	full, err := os.ReadFile(commondir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(commondir, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	finished := make(chan error, 1)
+	// The writer finishes its entry after the add has started.
+	time.AfterFunc(200*time.Millisecond, func() { finished <- os.WriteFile(commondir, full, 0o644) })
+
+	err = f.git(repo, "worktree", "add", "-q", "-b", "second", filepath.Join(dir, "second"))
+
+	if werr := <-finished; werr != nil {
+		t.Fatal(werr)
+	}
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

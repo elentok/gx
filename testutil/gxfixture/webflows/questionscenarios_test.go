@@ -32,7 +32,7 @@ func TestQuestionScenarios_OneOffQuestionIsPausedAgentAsk(t *testing.T) {
 	}
 }
 
-// Large: the agent-not-ready refusal needs a real blocked agent behind the answer route.
+// Large: an answer could reach an agent blocked on a permission prompt; only a real blocked agent makes the route refuse.
 func TestQuestionScenarios_PermissionBlocksAnAskedAgent(t *testing.T) {
 	t.Parallel()
 	r := start(t, "permission")
@@ -64,7 +64,8 @@ func (r *running) waitOneChat(t *testing.T, id, what string, ok func(wire.Sessio
 	return got
 }
 
-// Large: only a real agent session's chat shows the hook card's preview and Other options per question, and no flow uses this shape.
+// Large: the hook card could mix up previews and Other options across questions;
+// only a real agent's chat shows it, and no flow uses this shape.
 func TestQuestionScenarios_OptionPreviewMultiShapeMixesPreviewAndPlainQuestions(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "option-preview", nil, "--shape", "multi")

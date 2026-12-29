@@ -31,6 +31,10 @@ type MeasuredOptions struct {
 	State       string
 	Width       string
 	Results     []Measured
+	// Listed, when set, are the screen's listed parts: the line of any other part
+	// is dropped unless Results holds it again. A stale one would count the part
+	// as checked and could block `gx tickets mock repair`.
+	Listed []string
 	// Approved is as AddOptions.Approved.
 	Approved ApprovedFunc
 }
@@ -51,12 +55,12 @@ func AddMeasured(o MeasuredOptions) error {
 	if ids.Web == "" {
 		return errors.New("the worktree has no webui/src to bind the result to")
 	}
-	file := resolve(o.ProjectDir, o.Mock)
+	file := Resolve(o.ProjectDir, o.Mock)
 	later, err := mocklater.ForPath(o.TicketPath)
 	if err != nil {
 		return err
 	}
-	hash := Hashes{}.Of(file, o.State, false, later[mocklater.StateKey{File: file, State: o.State}])
+	hash := Hashes{}.Of(file, o.State, false, later[mockmisses.StateKey{File: file, State: o.State}])
 	var results []Result
 	for _, m := range o.Results {
 		note, err := m.note()
@@ -87,6 +91,9 @@ func AddMeasured(o MeasuredOptions) error {
 			}
 		}
 		section := schema.Section(*body, Heading)
+		if o.Listed != nil {
+			section = dropUnlisted(section, results[0], o.Listed)
+		}
 		for _, r := range results {
 			section = replaceLine(section, r)
 		}
@@ -102,6 +109,22 @@ func AddMeasured(o MeasuredOptions) error {
 		return err
 	}
 	return werr
+}
+
+// dropUnlisted returns section without the web lines of screen's file, state and
+// width whose part is not listed.
+func dropUnlisted(section string, screen Result, listed []string) string {
+	var out []string
+	for line := range strings.Lines(section) {
+		line = strings.TrimRight(line, "\n")
+		old, ok := ParseLine(line)
+		if ok && !old.Terminal() && old.File == screen.File && old.State == screen.State &&
+			old.Width == screen.Width && !slices.Contains(listed, old.Part) {
+			continue
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n")
 }
 
 // note is what m's result line says after the hash.
@@ -188,10 +211,10 @@ func VerifyUnits(ticketPath, projectDir string) ([]mockmisses.Unit, error) {
 	return MergeUnits(units), nil
 }
 
-// ReviewHandedForVerify is the set of "<file>|<state>" keys that the screen check
-// of a verify ticket leaves to the mock review. It is empty for any other ticket:
-// the mock review runs those states.
-func ReviewHandedForVerify(ticketPath string) (map[string]bool, error) {
+// ReviewHandedForVerify is the set of states that the screen check of a verify
+// ticket leaves to the mock review. It is empty for any other ticket: the mock
+// review runs those states.
+func ReviewHandedForVerify(ticketPath string) (map[mockmisses.StateKey]bool, error) {
 	raw, err := os.ReadFile(ticketPath)
 	if err != nil {
 		return nil, err
@@ -204,7 +227,7 @@ func ReviewHandedForVerify(ticketPath string) (map[string]bool, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]bool{}
+	out := map[mockmisses.StateKey]bool{}
 	for _, body := range bodies {
 		maps.Copy(out, HandedToReview(body))
 	}

@@ -15,6 +15,14 @@ type Item struct{ Location, Name, Qualified string }
 // headingSuffixRE is the ` (xN)` and ` file:line` a check log heading may carry.
 var headingSuffixRE = regexp.MustCompile(`^(.*?)(?: \(x\d+\))?(?: \S+\.\w+:\d+)?$`)
 
+// Names reports whether failure is the test a `gx check` line calls name. A
+// failure is `location.name`, then ` file:line` when the log has it; the line
+// names a vitest or playwright test without its directory, so a suffix match
+// covers them too.
+func Names(failure, name string) bool {
+	return failure == name || strings.HasPrefix(failure, name+" ") || strings.HasSuffix(failure, name)
+}
+
 // Select returns the indexes of the items a name selects. The name may carry the
 // heading's suffix. The qualified name wins; else the short name, in every
 // package that has it; else a parent name, whose failures are the ones under

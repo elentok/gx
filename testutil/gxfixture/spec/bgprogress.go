@@ -16,6 +16,12 @@ var BgProgressShapes = []string{
 	"subagent-with-inner-task", "many", "timed-out-shell", "growing-output",
 }
 
+// Keys of the codex shape's sessions, in list order.
+const (
+	BgKeyCodexItems = "codex-items"
+	BgKeyCodexCells = "codex-cells"
+)
+
 // Keys of the exited shape's sessions in Output.Transcripts.
 const (
 	BgKeyExitedClaude = "exited-claude"
@@ -72,10 +78,11 @@ func bgVersion(v string) func(*bgtx.Seed) { return func(s *bgtx.Seed) { s.Versio
 // bgMulti maps a shape of a Codex session, or of more than one, to its sessions.
 var bgMulti = map[string]func(mapAddr string) []SessionSpec{
 	"codex": func(string) []SessionSpec {
-		return []SessionSpec{
-			bgCodexSession("codex-items", 3, bgtx.Codex(true, "00000000-0000-4000-8000-0000000000c2"), nil),
-			bgCodexSession("codex-cells", 3, bgtx.Codex(false, "00000000-0000-4000-8000-0000000000c3"), bgVersion(bgtx.CodexCellVersion)),
-		}
+		items := bgCodexSession(BgKeyCodexItems, 3, bgtx.Codex(true, "00000000-0000-4000-8000-0000000000c2"), nil)
+		cells := bgCodexSession(BgKeyCodexCells, 3, bgtx.Codex(false, "00000000-0000-4000-8000-0000000000c3"), bgVersion(bgtx.CodexCellVersion))
+		// The list is read items first, so the two do not settle in parallel.
+		cells.SettleAfter = BgKeyCodexItems
+		return []SessionSpec{items, cells}
 	},
 	"old-codex": func(string) []SessionSpec {
 		return []SessionSpec{bgCodexSession("old-codex", 0, bgtx.OldCodex, func(s *bgtx.Seed) { s.Version, s.Working = bgtx.CodexOldVersion, true })}

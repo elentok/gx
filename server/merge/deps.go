@@ -70,6 +70,12 @@ type Deps struct {
 	SavedLoginHold func(addr tickets.Address) bool
 	// StopForRebase stops one run for a rebase (runs.Stopper.StopForRebase).
 	StopForRebase func(runs.TrackedRun) error
+	// RecoverRebase settles a rebase a restart cut short and reports whether the
+	// epic was rebasing. Nil skips it.
+	RecoverRebase func(projectDir, epicPath string) (bool, error)
+	// KickPRWatch wakes the PR watcher, so a finished PR text opens its draft
+	// without waiting for the next poll. Nil skips it.
+	KickPRWatch func()
 }
 
 // New builds the wired Reconciler, Landing and Merger.

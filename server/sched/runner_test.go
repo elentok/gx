@@ -83,7 +83,7 @@ func TestRunner_RefusesAClaimWhenTheFileChangedUnderTheIndexThenClaimsOnTheNextP
 	})
 }
 
-// Large: a unit test cannot see the next queued root being claimed when a running root frees its slot.
+// Large: a freed slot could leave the next queued root unclaimed, which only the running scheduler loop over a real run and merge shows.
 func TestRunner_BackfillsTheNextQueuedRootWhenASlotFrees(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)
@@ -136,7 +136,7 @@ func TestRunner_BackfillsTheNextQueuedRootWhenASlotFrees(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see the per-root cap being enforced across real claims and slot frees.
+// Large: the running scheduler could start a second agent on a root already at its cap, which only its real claim passes over the live registry show.
 func TestRunner_ClaimsAnotherTicketOfARootOnlyBelowThePerRootCap(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -225,7 +225,7 @@ func TestRunner_SkipsAFrontierTicketThatIsAlreadyTracked(t *testing.T) {
 // Seam A: a project's max-agents holds it to that many live agents while
 // another project uses the free slots; editing the cap applies at the next
 // decision, with no restart.
-// Large: a unit test cannot see a project cap holding only its project and a live edit applying without restart.
+// Large: a full project could block other projects, or a cap edit could need a restart, which only the running scheduler re-reading project.json shows.
 func TestRunner_ProjectCapHoldsItsProjectAndAnEditAppliesLive(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)
@@ -278,7 +278,7 @@ func TestRunner_ProjectCapHoldsItsProjectAndAnEditAppliesLive(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see the cap explanation and its single change event as a slot frees.
+// Large: a freed slot could send no verdict-change event, leaving clients showing the cap, which needs a real run ending and the server's event stream.
 func TestExplain_QueuedTicketBehindAFullLimitExplainsTheCapThenOneChangeStreamsWhenTheSlotFrees(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)
@@ -498,7 +498,7 @@ func TestRunner_RestartPausesAHandleWhoseWorktreeIsGone(t *testing.T) {
 	})
 }
 
-// Large: a unit test cannot see one pause sending a single chat message however many clients watch.
+// Large: one pause could post to chat once per watching client, which needs a real pause with two live event streams and a chat webhook.
 func TestRunner_APauseSendsOnePrefixedChatMessageNoMatterHowManyClientsWatch(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)

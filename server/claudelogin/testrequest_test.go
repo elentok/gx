@@ -68,7 +68,7 @@ func checkAgain(t *testing.T, login *claudelogin.Login) claudelogin.Outcome {
 	return got
 }
 
-// Large: a unit test cannot see each logout signal being declared at once instead of after the unclear window.
+// Large: a clear logout signal could be read as unclear and wait out the window, which needs the real test process output.
 func TestClaudeLoginDeclaresALogoutAtOnce(t *testing.T) {
 	tests := map[string]string{
 		"no status":                claudefake.APILoggedOut,
@@ -108,7 +108,7 @@ func TestClaudeLoginTestRequestCommand(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see an unclear or hung result wrongly declaring a logout after the real wait.
+// Large: an unreachable, limited or hung test request could declare a logout, which needs a real process and time limit.
 func TestClaudeLoginUnclearResultsDeclareNothing(t *testing.T) {
 	for _, api := range []string{claudefake.APIUnreach, claudefake.APIRateLimit, claudefake.APIEdge403, claudefake.APIHang} {
 		t.Run(api, func(t *testing.T) {
@@ -127,7 +127,7 @@ func TestClaudeLoginUnclearResultsDeclareNothing(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see a hung login test process being killed when the real time limit passes.
+// Large: a hung test process could outlive the time limit, or each trigger could start its own, which needs a real process.
 func TestClaudeLoginKillsAHungTestAtTheLimit(t *testing.T) {
 	fake := claudefake.New(t)
 	// Long intervals: nothing but the three triggers asks for a test.
@@ -154,7 +154,7 @@ func TestClaudeLoginKillsAHungTestAtTheLimit(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see an unclear state turning into a declared logout once the real window passes.
+// Large: a restart or a second unclear result could move the window start and delay the logout, which needs real restarts.
 func TestClaudeLoginUnclearStateDeclaresAfterTheWindow(t *testing.T) {
 	fake := claudefake.New(t)
 	opt, advance := specSchedule(t)
@@ -248,7 +248,7 @@ func TestClaudeLoginSuccessEndsTheUnclearState(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see a changed expiry starting exactly one test through the live loop.
+// Large: a changed expiry could start no test or several, which needs the live loop and real processes.
 func TestClaudeLoginAChangedExpiryStartsOneTest(t *testing.T) {
 	fake := claudefake.New(t)
 	first := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -265,7 +265,7 @@ func TestClaudeLoginAChangedExpiryStartsOneTest(t *testing.T) {
 	assertTests(t, fake, 1)
 }
 
-// Large: a unit test cannot see a held lock skipping the test and dropping it instead of queueing a retry.
+// Large: a locked keychain could queue a retry or let a late success unblock, which needs a real running test process.
 func TestClaudeLoginALockSkipsAndDropsTheTest(t *testing.T) {
 	fake := claudefake.New(t)
 	fake.Update(func(s *claudefake.State) { s.KeychainExit = 36 })

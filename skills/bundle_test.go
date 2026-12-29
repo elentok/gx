@@ -310,9 +310,11 @@ func parseFrontmatter(t *testing.T, raw string) skillFrontmatter {
 
 // wantInvocationPolicy is each skill's expected disable-model-invocation
 // value, per gx.md's "Invocation policy" section: gx-implement is
-// explicit-invoke only; gx-to-tickets, gx-tdd, gx-resolving-merge-conflicts,
-// gx-investigate, gx-changelog, and gx-follow-up are left model-invocable
-// (gx-bump invokes gx-changelog as a sub-agent; other skills call gx-follow-up).
+// explicit-invoke only (claiming/implementing a ticket should never trigger
+// on the model's own reading of a conversation); gx-to-tickets, gx-tdd,
+// gx-resolving-merge-conflicts, gx-investigate, gx-changelog, and gx-follow-up
+// are left model-invocable (gx-bump invokes gx-changelog as a sub-agent;
+// other skills call gx-follow-up).
 var wantInvocationPolicy = map[string]bool{
 	"gx-to-tickets":                false,
 	"gx-tdd":                       false,
@@ -797,23 +799,6 @@ func TestFollowUpTriggersAndNeverAsksUnattended(t *testing.T) {
 	}
 	if !strings.Contains(raw, "Unattended, it never asks.") {
 		t.Error("skill must state it never asks when unattended")
-	}
-}
-
-// TestFollowUpFilesRegressionAfterArchiveDate pins that a repeating flake is
-// not dropped for matching an archived duplicate or obsolete ticket.
-func TestFollowUpFilesRegressionAfterArchiveDate(t *testing.T) {
-	raw := normalizeSpace(readFile(t, "gx-follow-up/SKILL.md"))
-	for _, phrase := range []string{
-		"An archived `duplicate` or `obsolete` ticket",
-		"dated after the archive date",
-		"file a regression",
-		"cites no date → drop it",
-		"`--query",
-	} {
-		if !strings.Contains(raw, normalizeSpace(phrase)) {
-			t.Errorf("gx-follow-up must contain %q", phrase)
-		}
 	}
 }
 

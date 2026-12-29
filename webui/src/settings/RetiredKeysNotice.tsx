@@ -4,28 +4,16 @@ import { useWrite } from "../useWrite"
 import { removeChange } from "./settingsApi"
 import type { WriteSetting } from "./SettingsRow"
 
-const FOCUSABLE = "a[href], button, input, select, textarea, [tabindex]"
-
-/** Focuses the first settings row's control, so the removed button does not drop the keyboard to the page start. */
-function focusFirstRow() {
-  const page = document.querySelector('[data-mock-part="page"]')
-  const rows = page?.querySelectorAll<HTMLElement>("[data-setting-control]") ?? []
-  for (const row of rows) {
-    const control = row.matches(FOCUSABLE) ? row : row.querySelector<HTMLElement>(FOCUSABLE)
-    if (control) return control.focus()
-  }
-  // Checks, Models and read-only pages have no marked row; skip the back arrow.
-  page?.querySelector<HTMLElement>(`:is(${FOCUSABLE}):not([aria-label^="Back to"])`)?.focus()
-}
-
 function RetiredKeyLine({
   name,
   href,
   onWrite,
+  onRemoved,
 }: {
   name: string
   href: string
   onWrite: WriteSetting
+  onRemoved: () => void
 }) {
   const write = useWrite()
   return (
@@ -55,9 +43,7 @@ function RetiredKeyLine({
         emphasis="secondary"
         tone="muted"
         disabled={write.pending}
-        onClick={() =>
-          void write.run(() => onWrite([removeChange(name)]), { onDone: focusFirstRow })
-        }
+        onClick={() => void write.run(() => onWrite([removeChange(name)]), { onDone: onRemoved })}
       >
         Remove the old setting
       </Button>
@@ -70,11 +56,16 @@ export function RetiredKeysNotice({
   keys,
   href,
   onWrite,
+  onRemoved,
 }: {
   keys: string[]
   /** The project's Pull requests section, where the replacement lives. */
   href: string
   onWrite: WriteSetting
+  /** Runs once a key is gone; the caller moves focus, as the pressed button is gone too. */
+  onRemoved: () => void
 }) {
-  return keys.map((name) => <RetiredKeyLine key={name} name={name} href={href} onWrite={onWrite} />)
+  return keys.map((name) => (
+    <RetiredKeyLine key={name} name={name} href={href} onWrite={onWrite} onRemoved={onRemoved} />
+  ))
 }

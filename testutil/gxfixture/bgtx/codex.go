@@ -145,10 +145,11 @@ func NoEndClaude(b *Lines) {
 	b.use(25*minute, "toolu_fg", "Bash", map[string]any{"command": "make verify"})
 	b.add(15*minute, map[string]any{"type": "system", "subtype": "turn_duration"})
 	b.shell(8*minute, "toolu_trail", "btrail001", "make flaky", "flaky line\n[exited with code 3]\n", 2*minute)
-	b.monitor(5*sec, "toolu_mon", "bmon00001", NoEndMonitorTimeout.Milliseconds())
+	// Half the timeout is already over, so a flow waits 10 s for the expiry.
+	b.monitor(10*sec, "toolu_mon", "bmon00001", NoEndMonitorTimeout.Milliseconds())
 	b.notify(3*sec, "<task-id>bmon00001</task-id>\n<summary>Monitor event: hi</summary>\n<event>hi</event>")
 	// The expiry notice lands after the timeout.
-	b.notify(-16*sec, "<task-id>bmon00001</task-id>\n<summary>Monitor expired</summary>\n<event>[Monitor expired after 1m with 1 event delivered. Re-arm it if you still need the watch.]</event>")
+	b.notify(-11*sec, "<task-id>bmon00001</task-id>\n<summary>Monitor expired</summary>\n<event>[Monitor expired after 1m with 1 event delivered. Re-arm it if you still need the watch.]</event>")
 	b.file(File{Path: b.outputPath("bmon00001"), Content: "hi\n\n[killed]\n", Mtime: b.when(3 * sec)})
 }
 

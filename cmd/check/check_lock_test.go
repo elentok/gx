@@ -10,7 +10,7 @@ import (
 	"github.com/elentok/gx/config"
 )
 
-// Large: a unit test cannot see a real full run block on the lock another process holds and continue when it is released.
+// Large: a full run could ignore a held lock, never wake on release, or count the wait in its limit; needs a real lock and clock.
 func TestCheck_FullTestRunWaitsForTheLock(t *testing.T) {
 	repo, data := registeredCheckRepo(t, `{"lint":"true","test":{"full":"true","limits":{"suite":"300ms"}}}`)
 	stateDir, err := config.DirsFrom(cmdtest.EnvFor(t)).StateDir()

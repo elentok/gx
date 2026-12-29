@@ -16,7 +16,6 @@ const (
 
 type (
 	headlessFake = servertest.HeadlessFake
-	renamedFake  = servertest.RenamedFake
 	ptyNamed     = servertest.PtyNamed
 	turnRunner   = servertest.TurnRunner
 	answerEnv    = rigs.AnswerEnv
@@ -40,12 +39,10 @@ var (
 	waitStatus              = servertest.WaitStatus
 	startWaitingRestartFake = servertest.StartWaitingRestartFake
 	pauseWithQuestion       = servertest.PauseWithQuestion
-	newRenamedFake          = servertest.NewRenamedFake
 	waitFor                 = servertest.Await
 	startAnswerEnv          = rigs.StartAnswerEnv
 	mustFind                = rigs.MustFind
 	answerEvents            = rigs.AnswerEvents
-	liveUnder               = rigs.LiveUnder
 	liveUnderOther          = rigs.LiveUnderOther
 	pausedIteration         = servertest.PausedIteration
 	stateOf                 = rigs.StateOf

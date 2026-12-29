@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test"
-import { PNG, sessions } from "./agentsKit"
+import { closeComposerMenu, composerMenuButton, openComposerMenu, PNG, sessions } from "./agentsKit"
 import { draftPage } from "./draftKit"
 import { expect, nav, swipe, test } from "./fixture"
 
@@ -58,6 +58,7 @@ test.describe("53. Phone, epic page", () => {
       "demo:mixed-epic",
       "--slug",
       "long-title",
+      "--allow-claim-misses",
       "--body",
       `# ${long}\n\n## What to build\n\nx`,
     )
@@ -451,13 +452,13 @@ test("24. Phone, Design page", async ({ page, start }) => {
 
   // The Add a note row has text; the composer menu button is an icon. Add image shows only with the box open.
   await expect(page.getByRole("button", nav("Add a note"))).toHaveText("Add a note")
-  await expect(page.getByRole("button", nav("Composer menu"))).toHaveText("")
+  await expect(composerMenuButton(page)).toHaveText("")
   await expect(page.getByRole("button", nav("Add image"))).toHaveCount(0)
 
   // The footer is one row at 390px: the Add a note row and Send, with a 44px row and Send. The menu is a 32px icon in the band above.
   await page.setViewportSize({ width: 390, height: 844 })
   const note = page.getByRole("button", nav("Add a note"))
-  const auto = page.getByRole("button", nav("Composer menu"))
+  const auto = composerMenuButton(page)
   const send = page.getByRole("button", nav("Send answers"))
   const buttons = [note, send]
   for (const b of [...buttons, auto]) await expect(b).toBeVisible()
@@ -547,12 +548,11 @@ test("24. Phone, Design page", async ({ page, start }) => {
   await expect(view).toBeVisible()
 
   // Auto-queue: the menu shows "Queue" and flips; the countdown strip sits above the footer with a 36px+ Cancel.
-  await auto.click()
-  const menu = page.getByRole("menu")
+  const menu = await openComposerMenu(page)
   const queue = menu.getByRole("menuitemcheckbox", { name: /^Auto-queue/, checked: false })
   await expect(queue).toBeEnabled()
   await queue.click()
-  await page.keyboard.press("Escape")
+  await closeComposerMenu(page)
   await fixture.cli("tickets", "set", "demo:design-epic", "--design-step", "branch")
   const strip = page.locator('[data-part="countdown-strip"]')
   await expect(strip).toContainText(/Queuing design-epic in \ds/)

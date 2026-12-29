@@ -64,11 +64,13 @@ type Stage struct {
 // RemovedWords are the status words of a removed epic that finished with no PR:
 // not queued, ready for the Person's own Merge or Create PR. "" for any other.
 func RemovedWords(removed bool, state wire.EpicListState) string {
-	switch {
-	case !removed:
-	case state == wire.EpicListAwaitingMerge:
+	if !removed {
+		return ""
+	}
+	switch state {
+	case wire.EpicListAwaitingMerge:
 		return "Not queued · ready to merge"
-	case state == wire.EpicListAwaitingPR:
+	case wire.EpicListAwaitingPR:
 		return "Not queued · ready for a PR"
 	}
 	return ""

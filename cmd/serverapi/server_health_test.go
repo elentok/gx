@@ -19,7 +19,7 @@ import (
 	"github.com/elentok/gx/testutil"
 )
 
-// Large: a unit test cannot see the real command print host, CPU, memory and disks from a running server.
+// Large: a field lost between route and command could drop host, CPU, memory or a disk; needs a running server.
 func TestServerHealth_TextNamesHostCPUMemoryAndEachDisk(t *testing.T) {
 	h := startDiskStatusServer(t, config.DiskSpaceConfig{WarnBelow: 20 * diskGB, CleanBelow: 10 * diskGB})
 	host, _ := os.Hostname()
@@ -36,7 +36,7 @@ func TestServerHealth_TextNamesHostCPUMemoryAndEachDisk(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see the real command print JSON equal to the route's body from a running server.
+// Large: --json could drop or zero fields of the route's report, which needs a running server.
 func TestServerHealth_JSONMatchesTheRoute(t *testing.T) {
 	h := startDiskStatusServer(t, config.DiskSpaceConfig{WarnBelow: 20 * diskGB, CleanBelow: 10 * diskGB})
 	waitHealthKnown(t, h)
@@ -57,7 +57,7 @@ func TestServerHealth_JSONMatchesTheRoute(t *testing.T) {
 
 // Seam: the verb calls the route with `wait`, so a quiet server answers with the
 // full CPU list, not the reading marker (story 55).
-// Large: a unit test cannot see the real command wait on a running server and print both lists.
+// Large: the command could skip `wait` and print "reading" for the top lists, which needs a running server.
 func TestServerHealth_UsesWaitAndPrintsBothLists(t *testing.T) {
 	h := startDiskStatusServer(t, config.DiskSpaceConfig{WarnBelow: 20 * diskGB, CleanBelow: 10 * diskGB})
 	h.Processes.Set(

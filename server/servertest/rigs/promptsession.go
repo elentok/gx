@@ -172,6 +172,81 @@ func (f PromptFixture) Permission(t *testing.T, decision, requestID string) wire
 	return f.Keys(t, wire.SessionKeysRequest{Permission: decision, RequestID: requestID})
 }
 
+// WebPost posts body to the web mux route and returns the session result.
+func (f PromptFixture) WebPost(t *testing.T, route string, body any) wire.SessionResult {
+	t.Helper()
+	b, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, out := servertest.WebPostJSON(t, f.Base+route, string(b), f.Ck, "", servertest.JSONPost(f.Base))
+	var res wire.SessionResult
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("%s = %s: %v", route, out, err)
+	}
+	return res
+}
+
+// SendNext sends text as the session's Next prompt.
+func (f PromptFixture) SendNext(t *testing.T, text string, ids ...string) wire.SessionResult {
+	t.Helper()
+	return f.WebPost(t, "/v1/sessions/prompt", wire.SessionPromptRequest{ID: f.ID, Text: text, Images: ids, SendNext: true})
+}
+
+// GoWorking has the fake start a turn and waits for the session to report it.
+func (f PromptFixture) GoWorking(t *testing.T) {
+	t.Helper()
+	servertest.Report(t, f.Conv, agentfake.Control{State: "working"})
+	servertest.WaitForSession(f.Ctx, t, f.H, f.Evs, f.ID, func(s wire.SessionInfo) bool {
+		return s.Status.State == wire.SessionWorking && !s.Status.Background
+	})
+}
+
+// StoredNext is the Next prompt in the session's meta, nil when there is none.
+func (f PromptFixture) StoredNext(t *testing.T) map[string]any {
+	t.Helper()
+	next, _ := servertest.ReadMeta(t, f.H, f.ID)["next_prompt"].(map[string]any)
+	return next
+}
+
+// HoldNext marks the stored Next prompt held.
+func (f PromptFixture) HoldNext(t *testing.T) {
+	t.Helper()
+	servertest.EditMeta(t, f.H, f.ID, func(meta map[string]any) {
+		next, ok := meta["next_prompt"].(map[string]any)
+		if !ok {
+			t.Fatal("no Next prompt to hold")
+		}
+		next["held"] = true
+	})
+}
+
+// Upload saves n images to the session and returns their ids and paths.
+func (f PromptFixture) Upload(t *testing.T, n int) (ids, paths []string) {
+	t.Helper()
+	png := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 8)...)
+	for range n {
+		res, err := f.H.Client.Sessions.AddImage(f.Ctx, f.ID, png)
+		if err != nil || res.Refused {
+			t.Fatalf("upload = %+v, %v", res, err)
+		}
+		ids = append(ids, res.ID)
+		paths = append(paths, filepath.Join(f.H.SessionsDir, f.ID, "images", res.Name))
+	}
+	return ids, paths
+}
+
+// PastedEntry is the submitted-log line of a prompt with images: each path
+// pasted, a space, the text.
+func PastedEntry(text string, paths ...string) string {
+	var sb strings.Builder
+	for _, p := range paths {
+		sb.WriteString("\x1b[200~" + p + "\x1b[201~")
+	}
+	sb.WriteString(" " + text)
+	return strconv.Quote(sb.String()) + "\n"
+}
+
 // NothingSent closes the dialog from the fake's side and sends a Tab: any key
 // the refused answer sent would be logged ahead of it.
 func (f PromptFixture) NothingSent(t *testing.T) {

@@ -316,3 +316,19 @@ func TestGxDesignAskingRules(t *testing.T) {
 		}
 	})
 }
+
+func TestGxDesignChoiceCheckBeforeHandOff(t *testing.T) {
+	requirePhrases(t, "asking.md When to ask",
+		sectionAfter(t, collapseSpace(readFile(t, "gx-design/asking.md")), "## When to ask", "## The value test"),
+		"the words of a new button, title or message",
+		"whether an action that deletes data has a confirm")
+
+	const handOff = "hand the spec to the person"
+	spec := designStep(t, "spec.md", "4")
+	check := sectionAfter(t, spec, "**Choice check.**", handOff)
+	requirePhrases(t, "gx-design Choice check", check,
+		"(asking.md#when-to-ask)", "`spec-round-`", "`## Self-decided design questions`")
+	if strings.Index(spec, "**Choice check.**") > strings.Index(spec, handOff) {
+		t.Errorf("the Choice check must come before %q", handOff)
+	}
+}

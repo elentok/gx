@@ -21,8 +21,8 @@ Person answers each group on the review page.
    with an id.
 3. The notes of the epic's ticket Agents, one call each:
    `gx tickets show <epic> --section "Notes for the mock review"` and
-   `gx tickets show <epic> --section "Spec deviations"`. A call prints nothing when no ticket has the
-   section. Do not open the review data file: step 2 gives the open differences.
+   `gx tickets show <epic> --section "Spec deviations"`. A call prints only a note on stderr when no
+   ticket has the section. Do not open the review data file: step 2 gives the open differences.
 4. Look only at the screens whose result changed.
 
 ## Correct a click list
@@ -39,8 +39,8 @@ differences. So this covers screens with differences too, not only screens that 
 
 `gx tickets mock repair <addr> --mock <file> --state <s> --proof '<state> | <part> | <property>=<proof>'`
 replaces a stored state with the built page. Run it only when every difference on the state has a
-proof. A citation on an approval (a done ticket, a spec heading, an answered question) serves as
-proof. Never repair a state whose parts belong to a later open ticket.
+proof. A citation on an approval (a closed map ticket, a spec heading, an answered question) serves
+as proof; a done ticket outside a map does not. Never repair a state whose parts belong to a later open ticket.
 
 When every difference on a state has a proof, repair the state before you write the groups, also
 when it has parts no ticket lists. Write no group for those differences. Run the repair with a

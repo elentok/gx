@@ -3,9 +3,9 @@
 Layout rule: a flow entry is a short title line (number and title) followed by wrapped sub-bullets, one per step or
 clause. No line is longer than 120 characters; `playwrightguard` checks it.
 
-Run the suite with `make web-e2e`. Run single flows with `gx brief -C webui playwright <file> <flow numbers>` (or
-`make web-e2e ARGS='<file> <flow numbers>'`). `pnpm run e2e -- <filter>` is unreliable: the filter can be dropped and
-every flow runs. Each flow starts its own fixture server (`testutil/gxfixture`), opens the `web_url` once, already
+Run the suite with `make web-e2e`. Run single flows with `gx brief -C webui playwright <file> <flow numbers>`.
+`pnpm run e2e -- <filter>` is unreliable: the filter can be dropped and every flow runs.
+Each flow starts its own fixture server (`testutil/gxfixture`), opens the `web_url` once, already
 signed in: the fixture finishes the web setup and `fixture.ts` adds the `cookie_name` cookie to the browser. The
 `web-setup`, `web-login` and `web-logins` scenarios start signed out or with extra web logins. `nextTotpCode()` returns
 a code for a new TOTP step, and `start(scenario, { config: { "server.web.totp": "false" } })` runs without TOTP. It
@@ -323,7 +323,7 @@ and after `gx agents resume <id>` a launch appended to one runs while the old ta
 session with a yielded cell and a Claude session whose group holds: a 3 h old shell (past the 2 h age-out: finished, no
 outcome, no duration), a running shell 90 min old that keeps the group open, a `make verify` call with no result
 (finished at its turn end), a shell whose output ends `[exited with code 3]` (finished, exit 3, at the file's mtime) and
-a Monitor launched 5 s ago with a 20 s timeout and one event, which turns finished with no outcome once the timeout
+a Monitor launched 10 s ago with a 20 s timeout and one event, which turns finished with no outcome once the timeout
 passes. The Claude session is created a few hours back (the other sessions an hour) so no seeded task reads as one of an
 earlier run. Data: `testutil/gxfixture/spec/bgprogress.go`, `bgcodex.go` and `bglines.go`; the seeder is
 `bgprogress.go`. The `subagents` scenario seeds one Working Claude Design session of the map `design-epic` whose
@@ -592,8 +592,8 @@ worker outcome maps to ticket status, why fixture CLI writes land late, how to s
 and "read `test-results/**/error-context.md` first on a locator failure".
 
 The suite is capped by `maxFlows` in `playwrightguard/budget_test.go`, which equals the number of
-`test(` calls in `*.e2e.ts` (139). Before you add a flow, add a step to a flow on the same scenario
-(see `gx-only-e2es`) and keep this file and `maxFlows` in step with the code.
+`test(` calls in `*.e2e.ts`. Before you add a flow, add a step to a flow on the same scenario (see
+`gx-only-e2es`) and keep this file and `maxFlows` in step with the code.
 
 A flow's title starts with its plan number. A flow that absorbed others lists their numbers in its
 title (for example `"16. Needs you (+63, 28, 29, 30)"`). Flows with no number are named by what
@@ -622,14 +622,12 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     and opens "How gx builds an epic"; `l`, `h` and the arrows move the counter and `?n=`, which a reload keeps;
   - the full slide keeps its text above the footer, with smaller content than other slides and the same title size;
   - full screen hides its buttons when idle, and Escape leaves it;
-  - then (scenario `one-offs-page`, declares one reload): from the Epics menu, the six statuses, second lines, day
-    labels, a "scheduled" row, an indented child and the header total; "Show 50 more" then matches `gx server one-offs`;
-  - a `gx server one-off` adds a row while the extra rows stay, and the Running duration moves;
-  - a different-case search for a Result word finds an aged-out one-off, whose ticket page has its Runs and no write
-    action; Back keeps the search;
-  - two picks per filter (a child without its parent is a normal row), kept over a reload; "No one-offs match." and
-    "Clear filters"; at 390px no sideways scroll, search on its own line and meta under the title; shape `empty` shows
-    "No one-offs yet.".
+  - then (scenario `one-offs-page`): after the aging sweep, the Epics menu item "One-offs" opens the page, with its
+    heading and a seeded row; "Show 50 more" loads as many rows as the total `gx server one-offs` reports;
+  - a `gx server one-off` adds a row while the extra rows stay;
+  - a different-case search for a Result word finds one aged-out one-off, whose ticket page shows the Result and its
+    Runs, has no action card, no Screen or Goto agent button, and only "Copy ID" in its menu; Back keeps the search;
+  - at 390px there is no sideways scroll, the search is on its own line and the row's meta is under the title.
 
 ### `map.e2e.ts`
 
@@ -651,14 +649,15 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - the epic card's ⋯ menu (Move to workspace, Hold, Archive, Copy ID; Hold and Archive share Copy ID's neutral color)
     and a ticket card's ⋯ that holds Copy ID only and copies the ticket address;
   - the page shows one list with the done and cancelled tickets in place and no done divider;
-  - one "Not started" line sits below the done and cancelled tickets and above the first open one;
+  - one "Not started" line sits below the done and cancelled tickets and above the first open one.
+- **284. Rebase on main: menus, running and outcome screens:**
   - on `rebase-on-main`, "Rebase on main" sits under Hold on `gx:slow-tests`, is greyed with a reason on
     `demo:merging` and `demo:stacked`, and is absent on `demo:no-branch`.
   - its confirm, cancelled with `n`, counts agents and ticket branches on the `demo` shapes, `gx:slow-tests`
     and `gx-idle:slow-tests`, and warns of a force-push only where origin has the branch.
   - confirmed on `demo:running` and `demo:conflict-feature` (held conflict agents), the status line and the steps
     panel stay at step 3 and step 2.
-- **2. Epic PWA: Force refresh and cold open:**
+- **283. Epic PWA: Force refresh and cold open:**
   - a fresh `mixed` fixture (declares `reloads: 1`): the manifest link, fields and icons;
   - the worker activates and an outside ticket still reaches the page through the event stream;
   - Force refresh (the planted shell-cache entry gone, one reload; the toast goes with the reload and
@@ -766,7 +765,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 
 - **273. Judge board: sidebar, Epics and One-offs**
   - shape `board` (5 waiting follow-ups in `gx`, two of them with queued judges; urgent marks on rows in
-    each open group). The sidebar judge rows carry no urgent mark;
+    each open group, and on the `dotfiles` follow-up so its Judge holds a slot). The sidebar judge rows carry no
+    urgent mark;
   - Follow-ups page: the header line has no urgent mark, urgent rows show "Urgent" before the project and lead
     Waiting (the `gx:web-perf` one first, still waiting), Results rows have no tag, Judging and Results details
     no button;
@@ -793,7 +793,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     the page, Open session stands in place of the button and leads to it. `gx agents stop` brings the button back with
     no reload.
 - **251. Slices on the wire and the web:**
-  - scenario `initiative-two-slice`: a cancelled second-Slice ticket changes that Design row's count with no reload;
+  - scenario `initiative-two-slice`: the Design page's Slices rows show once the Slices segment is picked, and a
+    cancelled second-Slice ticket changes that row's count with no reload;
   - a second `start("slice-pages", { shape: "list" })`: six rows, no sideways scroll at 1440px and 390px;
     `gx server queue remove` turns the third row from queued to waiting with no reload; the page of `big-impl-4` then
     has a greyed Queue and a line naming `big-impl-3`, and `gx server queue add demo:big-impl-3` makes Queue live with
@@ -838,8 +839,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
       "Limit at N% · resets in … per limit point"; the one-line "Codex has no 5-hour limit" note;
     - legend groups (Design and Judge, no Triage or "Interactive", "Outside gx" on Codex); limit line, gap mark,
       "Reset early", "No limit reading", bar tooltip;
-    - bar dialog: click the spike bar under `?group=Design`, filter chip, spike chip, a row with dollars, Escape closes
-      and focus returns to the bar;
+    - bar dialog: open the spike bar with the keyboard (focus + Enter, the no-data overlay can block a click) under
+      `?group=Design`, filter chip, spike chip, a row with dollars, Escape closes and focus returns to the bar;
     - picker: "All", one "Judge", `?group=Judge`, Design (URL, "No Design spend in this window"), kept by reload,
       "Judge", "All";
     - 390 px: subtitle, "Reset early", "No reading", picker on one line, no sideways scroll, also with the
@@ -978,7 +979,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     project, line 2 holds the status alone (judge rows included, under their project's header) and an On hold row has
     no header and reads status and project. Grouped by status, a header names each status, line 2 holds the project
     alone, a chat with no project reads
-    its title alone, and judge rows have no header and read status, a dot and project. No grouping restores status, dot
+    its title alone, and judge rows sit under Follow-ups and read status, a dot and project. No grouping restores
+    status, dot
     and project. Every two-line row is 46px in both sorts, and nested agent rows stay 36px (1280px) and 40px
     (390px);
   - the same `project-names` server then checks the jump list (Cmd/Ctrl+K), at 1280px and 390px, moved here from
@@ -1392,8 +1394,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - the Settings row for `server.web.dev-frontend` (Web UI, Display and development) turns it on with no confirm dialog;
   - PWA step (declares three reloads): Dev mode on leaves no registration and no `gx-shell-` cache, off lets a fresh
     worker activate.
-- **`settings.e2e.ts`:** **106. Sign out another device (+107, +111)** (the merged 107 and 111 steps run in the same
-  flow); **110. Web reset from the CLI.**
+- **`settings.e2e.ts`:** **106. Sign out another device (+107, +110, +111)** (the merged 107, 110 and 111 steps run
+  in the same flow; 110 is the CLI web reset moving a signed-in page to setup).
 - **`settings-page.e2e.ts`**
   - (scenario `settings`; the herdr step uses scenario `herdr-config`, whose config says `agent-runner: herdr`, so the
     Agent runner control, started first, shows `auto` pressed with the removal notice under it and its options are
@@ -1827,7 +1829,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     `fixture.modelFakes`: `fake_config` (rewrite it to set a model's `behaviour`, e.g. `hold`, or `modelsFail`) and the
     launch log dirs `claude_dir` and `codex_dir`). The picker's rows, filter, keys and Esc are in
     `ModelPickerHost.test.tsx`. On the Codex chat with the outdated model, one click on the footer model button
-    opens the picker while the message box has focus. Then `{leader} m` opens it;
+    opens the picker while the message box has focus, and one click opens Context, Cost details, the Composer menu
+    and the large editor. Then `{leader} m` opens it;
   - Enter on a changed choice logs the relaunch (the held launch keeps the chat Working);
   - the picker then shows the busy note with the filter, models and Switch disabled and the switch route answers a 4xx;
   - after `gx agents stop` the note reads "Resume the session to switch." Switch feedback and
@@ -1843,30 +1846,22 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     with the fixture started at `autoAdvanceDelay: "1h"`: answering the two questions ends a run and starts "Continuing
     in …";
   - a switch with a stale state token is refused and the countdown stays;
-  - the footer's "Switch to Claude Fable 5.2" popover button switches and the countdown goes;
+  - a switch from the picker on the footer model button stops the countdown;
   - with auto-queue on and the map at `branch` (the scenario's `switch-design-impl` epic), "Queuing
     switch-design in …"
-    shows and a switch through the route (no popover or chord on a session already on the newest model) removes it. The
+    shows and a switch through the route removes it. The
     page's notice is the "Switched to" line; the "Countdown stopped" text is an OS banner. After the switch the
-    session info and the header model name show the switched model. Footer and popover (stories 17, 18, 25 to 31,
-    41, 44, 45; the fixture sets the global tiers `agents.claude.model=fable` and `agents.codex.model=gpt-5.4-codex`,
-    which the server matches against): the fresh Claude chat on the lagging `fable` alias shows the footer name red
-    (`outdated-model`) and its picker has no token warning;
-  - after a switch to Fable 5.2 and then to the unparseable `mystery-model` the name is plain (`model-name-button`), and
-    a click on it opens the picker. On the Codex chat the red name opens the popover, whose "Choose another model" opens
-    the picker;
-  - the picker and the popover show the same token warning;
-  - on a stopped session the popover note reads "Resume the session to switch." with the button disabled;
-  - on the fixture's Working Claude chat (outdated, a slow turn) the note reads "The agent is working. Wait until it is
-    idle to switch." with the button disabled;
-  - after a resume the note reads "Keeps effort medium. Only this session changes." (the scenario has no session whose
-    switch changes the effort, so the "Changes effort to …" text has no flow step) and the button switches (the footer
-    shows the target and the fake logs it). On the design session the popover names the tier, has no "Choose another
-    model" and says the switch does not change Settings;
-  - "Open Models settings" opens `#/settings/s/models`, whose `alias-note` reads "fable resolves to claude-fable-5-1"
-    and which has no note for a Codex model;
-  - after the design switch `gx config get agents.claude.model` still prints `fable`, and the design session's footer
-    name, now on the newest model, is plain text: a click on it opens no picker. Not covered: the "Uses the model's
+    session info and the header model name show the switched model. Footer model button (the fixture sets the global
+    tiers `agents.claude.model=fable` and `agents.codex.model=gpt-5.4-codex`, which the server matches against): on
+    the fresh Claude chat, after a switch to Fable 5.2 and then to the unparseable `mystery-model` (no confirm, no
+    history) the name is still the `model-name-button`, and a click opens the picker;
+  - on the fixture's Working Claude chat (a slow turn) the note reads "The agent is working. Wait until it is
+    idle to switch." with Switch disabled;
+  - on the design session the picker names the tiers that Settings use, and "Open Models settings" opens
+    `#/settings/s/models`, whose `alias-note` reads "fable resolves to claude-fable-5-1" and which has no note for a
+    Codex model;
+  - after the design switch `gx config get agents.claude.model` still prints `fable`, and the design session, now on
+    the newest model, still has the footer button, which opens the picker. Not covered: the "Uses the model's
     default effort." note (no fixture state), an empty model list (server rule). With the model query failing, the
     server keeps its last good list: the picker still lists all six Claude models and tags `mystery-model` (the fresh
     Claude chat's model) as current. The Agents list and epics page open no picker: that step is in **Chords**
@@ -2005,7 +2000,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - Design session (History is a row of the composer's ⋯ menu, no History button,
     the "Design · history-sent-slug" pill);
   - Epics page, Queue agent and Fix agent (no button, no `h` row, `h` opens nothing);
-  - phone at 390 px (icon-only buttons, a 44 x 44 px button in the Design composer, the sheet at x 0, top 90 and 390
+  - phone at 390 px (icon-only buttons, a 32 x 32 px button in the Design composer, the sheet at x 0, top 90 and 390
     wide on a 750 px tall viewport, a tap marks without restoring, Close, Restore).
 
 - **262. Environment variables reach agents** (`env-vars-agents.e2e.ts`; scenario `env-vars`)

@@ -86,7 +86,7 @@ func TestJudgePace_CountsEveryProjectAndHoldsOnlyJudges(t *testing.T) {
 	wantPaced(t, h, ctx, second, paceStart.Add(time.Hour))
 }
 
-// Large: a unit test cannot see a pace record surviving a restart and adoption not counting as a start.
+// Large: a restart could forget the paced starts or count an adopted judge as a new one, which only two real server restarts over the saved record show.
 func TestJudgePace_RecordSurvivesARestartAndAdoptionIsNoStart(t *testing.T) {
 	t.Parallel()
 	clock := servertest.NewRestClock(paceStart)

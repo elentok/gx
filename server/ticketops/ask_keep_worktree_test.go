@@ -27,7 +27,8 @@ func (headlessRunner) Name() string { return "headless" }
 // A non-keeping runner (a Codex agent off the PTY runner) drops its agent session on an
 // ask but keeps the iteration worktree, so the relaunch finds the agent's
 // uncommitted work. The pause holds no permit: a second ticket claims.
-// Large: only a real git worktree and a second ticket show that an ask drops the agent session but keeps the uncommitted work and frees the permit.
+// Large: an ask could delete the uncommitted work with the dropped session, or keep the permit; only a real git worktree and
+// a second ticket waiting on the one permit show it.
 func TestAsk_NonKeepingRunnerKeepsTheWorktreeForTheRelaunch(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)

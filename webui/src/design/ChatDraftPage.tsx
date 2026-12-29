@@ -298,6 +298,7 @@ function ChatDraftForm({
           imgs={imgs}
           settings={
             <DraftModelPicker
+              mode={{ kind: "chat" }}
               settings={settings}
               tree={trees.find((p) => p.project === settings.project)}
               defaults={defaults}

@@ -1,8 +1,6 @@
 package nextflows_test
 
 import (
-	"encoding/json"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -25,29 +23,16 @@ func (f fx) typed(t *testing.T, text string) bool {
 // raiseAction writes an Actionable card into the meta of a Working session.
 func (f fx) raiseAction(t *testing.T, steps ...string) {
 	t.Helper()
-	path := filepath.Join(f.H.SessionsDir, f.ID, "meta.json")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var meta map[string]any
-	if err := json.Unmarshal(data, &meta); err != nil {
-		t.Fatal(err)
-	}
-	meta["actionable"] = wire.SessionActionable{Reason: "Do the action", Action: steps}
-	if data, err = json.Marshal(meta); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	servertest.EditMeta(t, f.H, f.ID, func(meta map[string]any) {
+		meta["actionable"] = wire.SessionActionable{Reason: "Do the action", Action: steps}
+	})
 }
 
 func TestNextOthers_NextGoesBeforeTheActionAndTheCardStays(t *testing.T) {
 	t.Parallel()
 	f := start(t)
-	f.goWorking(t)
-	f.sendNext(t, "later")
+	f.GoWorking(t)
+	f.SendNext(t, "later")
 	f.raiseAction(t, "the-action")
 	f.idle(t)
 	servertest.WaitForSubmitted(t, f.Conv, strconv.Quote("later")+"\n")
@@ -63,15 +48,15 @@ func TestNextOthers_NextGoesBeforeTheActionAndTheCardStays(t *testing.T) {
 func TestNextOthers_TextToTypeSendsAtOnceAndTheNextPromptWaits(t *testing.T) {
 	t.Parallel()
 	f := start(t)
-	f.goWorking(t)
-	f.sendNext(t, "later")
+	f.GoWorking(t)
+	f.SendNext(t, "later")
 	for _, req := range []wire.SessionKeysRequest{{ID: f.ID, Text: "typed"}, {ID: f.ID, Key: "enter"}} {
 		if res, err := f.H.Client.Sessions.Keys(f.Ctx, req); err != nil || res.Refused {
 			t.Fatalf("keys %+v = %+v, %v", req, res, err)
 		}
 	}
 	servertest.WaitForSubmitted(t, f.Conv, strconv.Quote("typed")+"\n")
-	if next := f.storedNext(t); next == nil || next["text"] != "later" || f.typed(t, "later") {
+	if next := f.StoredNext(t); next == nil || next["text"] != "later" || f.typed(t, "later") {
 		t.Errorf("next = %v, typed later %v, want it waiting and untyped", next, f.typed(t, "later"))
 	}
 }
@@ -91,8 +76,8 @@ func TestNextOthers_RenameTypesAtOnceAndBothSendsComeOutWhole(t *testing.T) {
 			p.ID = res.Session.ID
 			p.Conv, _ = servertest.ReadMeta(t, f.H, p.ID)["conversation_id"].(string)
 			servertest.WaitForHolder(t, filepath.Join(f.H.SessionsDir, p.ID))
-			p.goWorking(t)
-			p.sendNext(t, "/cost")
+			p.GoWorking(t)
+			p.SendNext(t, "/cost")
 			if state == "idle" {
 				p.idle(t)
 			}
@@ -127,10 +112,10 @@ func advancingWithNext(t *testing.T, hold bool) (fx, string) {
 	}
 	f := fx{rigs.PromptFixture{DesignsFixture: rigs.DesignsFixture{H: h, Ctx: ctx, Evs: evs, Base: hs.WebURL, Ck: servertest.Login(t, h.StateDir, hs.WebURL)}, ID: id, Conv: conv}}
 	servertest.WaitForHolder(t, filepath.Join(h.SessionsDir, id))
-	f.goWorking(t)
-	f.sendNext(t, "later")
+	f.GoWorking(t)
+	f.SendNext(t, "later")
 	if hold {
-		f.holdNext(t)
+		f.HoldNext(t)
 	}
 	rigs.WriteAssistantMessage(t, path, rigs.RunEndText)
 	return f, path

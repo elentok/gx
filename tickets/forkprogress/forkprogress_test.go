@@ -1,21 +1,28 @@
 package forkprogress
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elentok/gx/tickets/mockmisses"
 )
 
-const (
-	cardFailed = "card.html|card-failed"
-	plan       = "# fork\n\n## Recovery plan\n\nThe parent ran flows only; the child records the pass first.\n"
+const plan = "# fork\n\n## Recovery plan\n\nThe parent ran flows only; the child records the pass first.\n"
+
+var (
+	cardFailed = mockmisses.StateKey{File: "card.html", State: "card-failed"}
+	other      = mockmisses.StateKey{File: "a.html", State: "x"}
 )
+
+type keys = []mockmisses.StateKey
 
 var linked = time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
 
 // inheriting is a parent that got cardFailed from its own parent.
 func inheriting() Marker {
-	return Marker{Inherited: []string{cardFailed}, Linked: linked}
+	return Marker{Inherited: keys{cardFailed}, Linked: linked}
 }
 
 func mustRefuse(t *testing.T, in Input, want string) {
@@ -36,7 +43,7 @@ func mustAccept(t *testing.T, in Input) Marker {
 }
 
 func TestProgress_FirstLinkForksWithNoPlan(t *testing.T) {
-	m := mustAccept(t, Input{Unsettled: []string{cardFailed}, Body: "# fork\n"})
+	m := mustAccept(t, Input{Unsettled: keys{cardFailed}, Body: "# fork\n"})
 	if m.NoProgress != 0 {
 		t.Fatalf("NoProgress = %d, want 0", m.NoProgress)
 	}
@@ -44,7 +51,7 @@ func TestProgress_FirstLinkForksWithNoPlan(t *testing.T) {
 
 func TestProgress_DefectPair(t *testing.T) {
 	// 02a recorded no mock result, so card-failed is still unsettled.
-	defective := Input{Parent: inheriting(), Unsettled: []string{cardFailed}, Body: "# 02a1\n"}
+	defective := Input{Parent: inheriting(), Unsettled: keys{cardFailed}, Body: "# 02a1\n"}
 	mustRefuse(t, defective, "## Recovery plan")
 	defective.Body = "# 02a1\n\n## Recovery plan\n\n  \n"
 	mustRefuse(t, defective, "## Recovery plan")
@@ -60,10 +67,10 @@ func TestProgress_DefectPair(t *testing.T) {
 }
 
 func TestProgress_ThreeLinkChain(t *testing.T) {
-	in := Input{Parent: inheriting(), Unsettled: []string{cardFailed}, Body: plan}
+	in := Input{Parent: inheriting(), Unsettled: keys{cardFailed}, Body: plan}
 	second := mustAccept(t, in) // link 1: no progress, plan allows it once
-	second.Inherited, second.Linked = []string{cardFailed}, linked
-	in2 := Input{Parent: second, Unsettled: []string{cardFailed}, Body: plan}
+	second.Inherited, second.Linked = keys{cardFailed}, linked
+	in2 := Input{Parent: second, Unsettled: keys{cardFailed}, Body: plan}
 	// link 2: no progress again
 	in2.Addr = "p:e/02a1"
 	mustRefuse(t, in2, `gx tickets mock hand-over p:e/02a1 mock-review --note "<text>"`)
@@ -82,13 +89,13 @@ func TestMayHandToReview(t *testing.T) {
 	stuckOnce.NoProgress = 1
 	for name, tc := range map[string]struct {
 		marker    Marker
-		unsettled []string
+		unsettled keys
 		want      bool
 	}{
-		"no progress and every inherited state unsettled": {stuckOnce, []string{cardFailed, "a.html|x"}, true},
-		"no marker":                     {Marker{}, []string{cardFailed}, false},
-		"the last link made progress":   {inheriting(), []string{cardFailed}, false},
-		"an inherited state is settled": {stuckOnce, []string{"a.html|x"}, false},
+		"no progress and every inherited state unsettled": {stuckOnce, keys{cardFailed, other}, true},
+		"no marker":                     {Marker{}, keys{cardFailed}, false},
+		"the last link made progress":   {inheriting(), keys{cardFailed}, false},
+		"an inherited state is settled": {stuckOnce, keys{other}, false},
 	} {
 		if got := tc.marker.MayHandToReview(tc.unsettled); got != tc.want {
 			t.Errorf("%s: MayHandToReview = %v, want %v", name, got, tc.want)
@@ -100,13 +107,16 @@ func TestMayHandToReview(t *testing.T) {
 }
 
 func TestProgress_MarkerRoundTrip(t *testing.T) {
-	m := Marker{Inherited: []string{cardFailed, "a.html|x"}, NoProgress: 2, Linked: linked, OpenDifferences: true}
+	m := Marker{Inherited: keys{cardFailed, other}, NoProgress: 2, Linked: linked, OpenDifferences: true}
+	if !strings.Contains(Section(m), "- inherited: a.html|x\n") {
+		t.Errorf("section does not write the stored inherited line:\n%s", Section(m))
+	}
 	if strings.Contains(Section(m), "answer") {
 		t.Errorf("section still writes an answer line:\n%s", Section(m))
 	}
 	// A marker written before the chain question was removed has an answer line.
 	got := Parse("# t\n\n## Fork progress\n\n" + Section(m) + "- answer: 5\n")
-	if strings.Join(got.Inherited, ",") != strings.Join(m.Inherited, ",") || got.NoProgress != 2 || !got.Linked.Equal(linked) || !got.OpenDifferences {
+	if !slices.Equal(got.Inherited, m.Inherited) || got.NoProgress != 2 || !got.Linked.Equal(linked) || !got.OpenDifferences {
 		t.Fatalf("got %+v, want %+v", got, m)
 	}
 }

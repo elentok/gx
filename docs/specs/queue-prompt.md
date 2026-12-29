@@ -45,7 +45,7 @@ The look is the stored mock (see Verification, Mock states).
 29. As a person, I want a Next prompt that starts with `/` to be accepted when none is waiting or held, so that I can line up a slash command.
 30. As a person, I want a Next prompt to keep its images, and the strip to show them as a thumbnail row, so that I can attach them ahead of time and see what will be sent.
 31. As a person, I want the Next prompt kept when the session Exits, so that a crash does not lose my text.
-32. As a person, I want the strip to show while the session is Exited, with Edit and Cancel and the held label "waiting, not sent", so that I can still reach the text and I am not told it will send.
+32. As a person, I want the strip to show while a chat is Exited, with Edit and Cancel and the held label "waiting, not sent", so that I can still reach the text and I am not told it will send.
 33. As a person, I want a Restored session to hold the Next prompt and not send it by itself, so that an old text never goes out unasked.
 34. As a person, I want Send now to show once the session is Restored and Idle, so that I can release the held text.
 35. As a person, I want removing a chat to delete its Next prompt, so that no text lingers.
@@ -127,7 +127,7 @@ A turn stopped some other way (Esc in Screen view "Text to type" or in the termi
 
 ### Exit, Restore, removal
 
-Exit (crash, stop, close) keeps the Next prompt in metadata. This is a deliberate rule in the exit path, not a carry-over: `recordSessionExit` clears the first prompt right after `markExited` (`server/sessions/sessionwatch.go:438-439`), so it must leave the Next prompt alone. The strip stays above the box while the session is Exited, with the held label "waiting, not sent" and Edit and Cancel, never "sends when the agent is idle". After Restore it is held. Send now shows once the session is Restored and Idle. Removing the chat deletes the Next prompt with the chat's metadata, with no confirm. A New session never inherits it.
+Exit (crash, stop, close) keeps the Next prompt in metadata. This is a deliberate rule in the exit path, not a carry-over: `recordSessionExit` clears the first prompt right after `markExited` (`server/sessions/sessionwatch.go:438-439`), so it must leave the Next prompt alone. A chat's strip stays above the box while the session is Exited, with the held label "waiting, not sent" and Edit and Cancel, never "sends when the agent is idle". A Design differs: its failure banner replaces the box and the strip while the Design is Exited, so the Design shows no strip then. Its Next prompt is kept and shows as held ("waiting, not sent") after Restore. After Restore the Next prompt is held. Send now shows once the session is Restored and Idle. Removing the chat deletes the Next prompt with the chat's metadata, with no confirm. A New session never inherits it.
 
 ### Other pending sends
 
@@ -234,7 +234,7 @@ States, stale check, slash text (stories 25 to 29)
 Images, Exit, Restore, removal (stories 30 to 36)
 - Flows: the new flow covers one Exit and Restore step.
 - CLI and server checks (Go tests on seam 1): a crash Exit through `recordSessionExit` keeps the Next prompt; after Restore it is held and nothing sends at Idle; removing the chat deletes the text; a New session shows none.
-- New steps (browser checks, not Go tests): one Exit and Restore step in the new flow; after Exit the strip shows with the held label "waiting, not sent", Edit and Cancel and no Send now (Mock state `chat-exited`); Edit moves the images back into the box with the text (box attachments live in the browser, `webui/src/drafts.ts`); the strip shows a thumbnail row when the Next prompt has images (Mock state `chat-images`).
+- New steps (browser checks, not Go tests): one Exit and Restore step in the new flow, on the chat (an Exited Design shows no strip); after the chat's Exit the strip shows with the held label "waiting, not sent", Edit and Cancel and no Send now (Mock state `chat-exited`); Edit moves the images back into the box with the text (box attachments live in the browser, `webui/src/drafts.ts`); the strip shows a thumbnail row when the Next prompt has images (Mock state `chat-images`).
 
 Other sends and Auto-advance (stories 37 to 42)
 - Flows: none new (Go tests on seam 1).

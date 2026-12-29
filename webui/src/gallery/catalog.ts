@@ -203,7 +203,7 @@ export const sharedParts: CatalogRow[] = [
   row("GxStopped", "page/design/FailureBanner.tsx", "Why gx could not finish a step."),
   row("FooterLine", "page/design/FooterLine.tsx", "The model and usage line in a composer."),
   row("ImageViewer", "page/design/ImageViewer.tsx", "A full-screen image viewer."),
-  row("InterruptControl", "page/design/InterruptControl.tsx", "The Stop button and its confirm."),
+  row("StopControl", "page/design/StopControl.tsx", "The Stop button and its confirm."),
   row("MovedNote", "page/design/MovedNote.tsx", "Says the next prompt moved back into the box."),
   row("NextPromptStrip", "page/design/NextPromptStrip.tsx", "The queued next prompt."),
   row("NoChatNotice", "page/design/NoChatNotice.tsx", "What a session with no chat shows."),

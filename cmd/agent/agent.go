@@ -44,16 +44,16 @@ func DefaultDeps(dirs config.Dirs, roots sessionlookup.Roots) Deps {
 			return transcript.LastAssistantOccupancyIn(roots.Home, cwd, sessionID)
 		},
 		VerifyCodexSession: func(cwd, sessionID string) (bool, error) {
-			return codexsession.VerifyChatIdentityIn(roots.CodexHome, cwd, sessionID)
+			return codexsession.VerifyIdentityIn(roots.CodexHome, cwd, sessionID, codexsession.OrAnyFolder())
 		},
 		ReadCodexContext: func(cwd, sessionID string) (int, bool, error) {
-			return codexsession.ChatContextTokensIn(roots.CodexHome, cwd, sessionID)
+			return codexsession.LastContextTokensIn(roots.CodexHome, cwd, sessionID, codexsession.OrAnyFolder())
 		},
 		ReadFirstContext: func(agent, cwd, sessionID string) (int, bool, error) {
 			if agent == agentsession.Claude {
 				return transcript.FirstCallOccupancyIn(roots.Home, cwd, sessionID)
 			}
-			stats, ok, err := codexsession.ReadChatStatsIn(roots.CodexHome, cwd, sessionID)
+			stats, ok, err := codexsession.ReadStatsIn(roots.CodexHome, cwd, sessionID, codexsession.OrAnyFolder())
 			return stats.FirstContext, ok && stats.FirstContext > 0, err
 		},
 		ReadAutoAdvance:    func(sessionID string) (bool, error) { return readServerAutoAdvance(dirs, sessionID) },
@@ -123,7 +123,7 @@ func newAgentContextWindowCmd(d Deps) *cobra.Command {
 	cmd.Flags().StringVar(&agent, "agent", "", `override auto-detection: "claude" or "codex"`)
 	cmd.Flags().StringVar(&session, "session", "", "override the session id (requires --agent; skips env-var detection)")
 	cmd.Flags().StringVar(&cwd, "cwd", "", "override the working directory used for identity matching")
-	cmd.Flags().StringVar(&fits, "fits", "", "design step to chain into (or spec-redraft): exit 0 and print fits if the context has room for it, exit 1 and print stop if not")
+	cmd.Flags().StringVar(&fits, "fits", "", "design step to chain into (or spec-redraft or claim-check): exit 0 and print fits if the context has room for it, exit 1 and print stop if not")
 	return cmd
 }
 

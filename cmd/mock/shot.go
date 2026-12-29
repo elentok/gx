@@ -15,8 +15,9 @@ func newShot(d Deps) *cobra.Command {
 		Long: `Screenshot the states and parts of a stored mock into <dir>, one image pixel per
 CSS pixel, and print each image written: <state>-mock.png and <state>-<part>-mock.png.
 
-It drives an already open playwright-cli session and needs no HTTP server. With no
---state it shoots every state, and with --part alone every state that holds the part.
+It drives an already open playwright-cli session and needs no HTTP server. It shoots
+in a new tab and leaves the open page as it was. With no --state it shoots every
+state, and with --part alone every state that holds the part.
 A missing, hidden or duplicated part exits non-zero after the other images.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {

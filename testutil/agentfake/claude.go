@@ -83,7 +83,7 @@ const (
 	ActionToolUse = "tooluse"
 	// ActionBackgroundAgent makes the TUI fake run a background agent. The next
 	// Ctrl+C stops it and shows claude's exit warning for a while, and another
-	// one inside that window quits.
+	// one inside that window quits. WarnAfter paints the warning that much later.
 	ActionBackgroundAgent = "backgroundagent"
 	// ActionAskQuestion makes the TUI fake run the settings' PreToolUse hook
 	// for AskUserQuestion with Ask as its call, busy while the hook holds.
@@ -160,6 +160,8 @@ type Control struct {
 	Model string `json:"model,omitempty"`
 	// Tokens is the context count an ActionUsage reports.
 	Tokens int `json:"tokens,omitempty"`
+	// WarnAfter delays the exit warning of an ActionBackgroundAgent.
+	WarnAfter time.Duration `json:"warn_after,omitempty"`
 	// Tool and Command describe an ActionToolCall or ActionPermission of the
 	// Codex fake.
 	Tool    string `json:"tool,omitempty"`

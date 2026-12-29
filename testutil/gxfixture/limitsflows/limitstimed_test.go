@@ -140,7 +140,7 @@ func wantRows(t *testing.T, sum wire.UsageSummary, claude, codex string) {
 	}
 }
 
-// Large: each shape must seed the summary rows its name promises; only a started server renders them.
+// Large: a shape could seed rows unlike its name, or read at start; only a started server with its fake reads shows it.
 func TestLimitsTimed_ShapesSeedTheSummary(t *testing.T) {
 	const claude, codex = "34/81", "20/40"
 	for _, tc := range []struct {
@@ -212,7 +212,7 @@ func TestLimitsTimed_ShapesSeedTheSummary(t *testing.T) {
 	}
 }
 
-// Large: a hung read must end at the fixture's short timeout and leave no fake process; only a real server shows it.
+// Large: a hung read could outlast the fixture's short timeout or leave a fake process; only a real child process shows it.
 func TestLimitsTimed_HangEndsAtTheShortTimeout(t *testing.T) {
 	f := startTimed(t, "--shape", "hang")
 	began := time.Now()
@@ -236,7 +236,7 @@ func TestLimitsTimed_HangEndsAtTheShortTimeout(t *testing.T) {
 	}
 }
 
-// Large: the refresh verb's exit code and "skipped" output come from the real CLI against a failing read.
+// Large: the refresh verb could exit 0 on a failed read or omit "skipped"; only the real CLI against a server shows it.
 func TestLimitsTimed_RefreshVerbExitCodes(t *testing.T) {
 	both := startTimed(t, "--shape", "fail-both")
 	if _, code := both.refresh(t); code != 1 {

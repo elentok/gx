@@ -1,15 +1,13 @@
 package progress
 
 import (
-	"encoding/json"
 	"fmt"
-	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/elentok/gx/agentrunner"
-	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/sessions/sessionroute"
 	"github.com/elentok/gx/server/wire"
 	wireprogress "github.com/elentok/gx/server/wire/progress"
 )
@@ -22,42 +20,21 @@ type Reporter struct {
 // Routes lists the Progress list routes. The getter is called per request.
 func Routes(get func() *Reporter) []wire.Route {
 	return []wire.Route{
-		{Pattern: "POST /v1/sessions/progress/start", Handler: func(w http.ResponseWriter, r *http.Request) {
-			serve(w, r, get().Start)
-		}},
-		{Pattern: "POST /v1/sessions/progress/step", Handler: func(w http.ResponseWriter, r *http.Request) {
-			serve(w, r, get().Step)
-		}},
-		{Pattern: "POST /v1/sessions/progress/skip", Handler: func(w http.ResponseWriter, r *http.Request) {
-			serve(w, r, get().Skip)
-		}},
-		{Pattern: "POST /v1/sessions/progress/stop", Handler: func(w http.ResponseWriter, r *http.Request) {
-			serve(w, r, get().Stop)
-		}},
-		{Pattern: "POST /v1/sessions/progress/finish", Handler: func(w http.ResponseWriter, r *http.Request) {
-			serve(w, r, get().Finish)
-		}},
-		{Pattern: "POST /v1/sessions/progress/session-start", Handler: func(w http.ResponseWriter, r *http.Request) {
-			serve(w, r, get().SessionStart)
-		}},
-		{Pattern: "POST /v1/sessions/progress/remove", Web: wire.WebWrite, Handler: func(w http.ResponseWriter, r *http.Request) {
-			serve(w, r, get().Remove)
-		}},
+		{Pattern: "POST /v1/sessions/progress/start", Handler: sessionroute.Decode(
+			func(r wireprogress.ProgressStartRequest) (wire.SessionResult, error) { return get().Start(r) })},
+		{Pattern: "POST /v1/sessions/progress/step", Handler: sessionroute.Decode(
+			func(r wireprogress.ProgressStepRequest) (wire.SessionResult, error) { return get().Step(r) })},
+		{Pattern: "POST /v1/sessions/progress/skip", Handler: sessionroute.Decode(
+			func(r wireprogress.ProgressSkipRequest) (wire.SessionResult, error) { return get().Skip(r) })},
+		{Pattern: "POST /v1/sessions/progress/stop", Handler: sessionroute.Decode(
+			func(r wireprogress.ProgressStopRequest) (wire.SessionResult, error) { return get().Stop(r) })},
+		{Pattern: "POST /v1/sessions/progress/finish", Handler: sessionroute.Decode(
+			func(r wire.SessionRequest) (wire.SessionResult, error) { return get().Finish(r) })},
+		{Pattern: "POST /v1/sessions/progress/session-start", Handler: sessionroute.Decode(
+			func(r wireprogress.SessionStartRequest) (wire.SessionResult, error) { return get().SessionStart(r) })},
+		{Pattern: "POST /v1/sessions/progress/remove", Web: wire.WebWrite, Handler: sessionroute.Decode(
+			func(r wire.SessionRequest) (wire.SessionResult, error) { return get().Remove(r) })},
 	}
-}
-
-func serve[Req any](w http.ResponseWriter, r *http.Request, write func(Req) (wire.SessionResult, error)) {
-	var req Req
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	res, err := write(req)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	wire.WriteJSON(w, res)
 }
 
 // Start declares a chat's list, every step to do.
@@ -124,7 +101,9 @@ func (rp *Reporter) Finish(req wire.SessionRequest) (wire.SessionResult, error) 
 	})
 }
 
-// SessionStart applies the harness's reason for starting a conversation.
+// SessionStart applies the harness's reason for starting a conversation. Like
+// Remove, it does not ask for a plain chat: a chat linked to a ticket after it
+// declared a list still loses that out-of-date list.
 func (rp *Reporter) SessionStart(req wireprogress.SessionStartRequest) (wire.SessionResult, error) {
 	return rp.write(req.ID, func(m *sessions.Meta) wire.SessionResult {
 		if m.Progress != nil && ClearedBy(*m.Progress, agentrunner.Kind(m.Harness), req.Source, req.ConversationID) {
@@ -162,10 +141,10 @@ func (rp *Reporter) updateList(id string, change func(wireprogress.ProgressList)
 // update is write for a report, which only a live plain chat makes.
 func (rp *Reporter) update(id string, change func(*sessions.Meta) wire.SessionResult) (wire.SessionResult, error) {
 	return rp.write(id, func(m *sessions.Meta) wire.SessionResult {
-		switch {
-		case !m.IsPlainChat():
-			return sessions.Refusal(wire.ReasonSessionNotPlain, fmt.Sprintf("session %s is not a plain chat", id))
-		case m.Status.State == wire.SessionExited:
+		if res, refused := sessionroute.RefuseNotPlain(id, *m); refused {
+			return res
+		}
+		if m.Status.State == wire.SessionExited {
 			return sessions.Refusal(wire.ReasonSessionNotLive, fmt.Sprintf("session %s has exited", id))
 		}
 		return change(m)
@@ -175,8 +154,8 @@ func (rp *Reporter) update(id string, change func(*sessions.Meta) wire.SessionRe
 // write runs change on the newest saved record of the session id, so writes
 // made at once apply one after the other. A change that refuses saves nothing.
 func (rp *Reporter) write(id string, change func(*sessions.Meta) wire.SessionResult) (wire.SessionResult, error) {
-	if strings.HasPrefix(id, queue.AgentIDPrefix) {
-		return sessions.Refusal(wire.ReasonSessionQueue, fmt.Sprintf("session %s is a Queue agent", id)), nil
+	if res, refused := sessionroute.RefuseQueue(id); refused {
+		return res, nil
 	}
 	dir, _, res, err := rp.Sessions.SessionDir(id)
 	if res.Refused || err != nil {

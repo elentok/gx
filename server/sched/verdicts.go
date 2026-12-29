@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/schedule"
 	"github.com/elentok/gx/server/disk"
@@ -30,7 +31,7 @@ func (x *Explainer) verdictOf(e tickets.Epic, t tickets.Ticket, addr tickets.Add
 	}
 	// A live agent waiting for its answer outranks the stored status.
 	if v, ok := x.waitingVerdict(addr); ok {
-		return wire.Explanation{Address: addr.String(), Verdict: v}
+		return wire.Explanation{Address: addr.String(), Verdict: v, Reason: x.pauseReason(t, addr)}
 	}
 	d := schedule.TicketVerdict(e, schedule.WholeEpicScope(), t, claimed, false)
 	switch d.Decision {
@@ -79,6 +80,29 @@ func (x *Explainer) waitingVerdict(addr tickets.Address) (string, bool) {
 		return wire.VerdictWaitingReleaseCapd, true
 	}
 	return wire.VerdictWaitingOnAnswer, true
+}
+
+// pauseReason names the pause a waiting ticket sits in: its kind, then the text
+// of the latest logged pause of that kind.
+func (x *Explainer) pauseReason(t tickets.Ticket, addr tickets.Address) string {
+	kind := string(t.PauseReason)
+	if kind == "" {
+		return ""
+	}
+	dir, err := x.Projects.Dir(addr.Project)
+	if err != nil {
+		return kind
+	}
+	logged, _, err := runlog.ReadEvents(dir, addr.Epic)
+	if err != nil {
+		return kind
+	}
+	for _, ev := range slices.Backward(logged) {
+		if ev.Ticket == t.Identifier && ev.Type == string(events.Paused) && ev.Kind == kind && ev.Reason != "" {
+			return kind + ": " + ev.Reason
+		}
+	}
+	return kind
 }
 
 // scheduleVerdict explains an unclaimed ticket that nothing in the store blocks:

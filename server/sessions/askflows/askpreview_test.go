@@ -49,7 +49,7 @@ func decodeHook(t *testing.T, path string) hookOutput {
 	return got
 }
 
-// Large: the previews a real held hook prints back to Claude, which no handler-level test sees.
+// Large: Claude could get altered previews or lose the note; only the output of a real held hook process shows it.
 func TestAskAnswer_ReturnsPreviewsUnchangedWithNotes(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil)

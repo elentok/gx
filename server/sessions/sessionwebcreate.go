@@ -39,7 +39,8 @@ type WebCreateSessionRequest struct {
 	MadeWorktree bool     `json:"-"`
 }
 
-// SessionCreateWeb is sessionCreateWrite for the web mux; unknown body fields are refused.
+// SessionCreateWeb is sessionCreateWrite for the web mux. A body with any
+// other field is refused, not dropped.
 func (mg *Manager) SessionCreateWeb(w http.ResponseWriter, r *http.Request) {
 	var req WebCreateSessionRequest
 	dec := json.NewDecoder(r.Body)
@@ -57,7 +58,8 @@ func (mg *Manager) SessionCreateWeb(w http.ResponseWriter, r *http.Request) {
 	wire.WriteJSON(w, res)
 }
 
-// CheckProjectDir refuses an unconfigured project or a dir that is not its root or a worktree; nil means ok.
+// CheckProjectDir returns a refusal when project is not configured or a
+// non-empty dir is neither its root nor one of its worktrees; nil means ok.
 func (mg *Manager) CheckProjectDir(project, dir string) (*wire.SessionResult, error) {
 	list, err := mg.projects.ListWorktrees()
 	if err != nil {

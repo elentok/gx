@@ -56,8 +56,16 @@ func Exclusions() []Exclusion {
 	} {
 		out = append(out, Exclusion{Key: k, Reason: reasonInert})
 	}
-	for _, k := range []KeyPath{Key("budget", "cost-orange-limit"), Key("budget", "cost-red-limit")} {
-		out = append(out, Exclusion{Key: k, Reason: "colour limits for the header cost, set in the file only; no Settings page entry"})
+	for _, c := range []struct{ key, colour string }{{"cost-orange-limit", "orange"}, {"cost-red-limit", "red"}} {
+		out = append(out, Exclusion{
+			Key:    Key("budget", c.key),
+			Reason: "colour limits for the header cost, set in the file only; no Settings page entry",
+			Schema: &SchemaHint{
+				Description: "The header cost turns " + c.colour + " above this amount in dollars. " +
+					"If the orange limit is at or above the red limit, gx uses both defaults.",
+				JSONType: "number",
+			},
+		})
 	}
 	for _, k := range []KeyPath{
 		Key("use-nerdfont-icons"), Key("image-diffs"), Key("stage-diff-context-lines"),

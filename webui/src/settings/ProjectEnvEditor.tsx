@@ -2,7 +2,7 @@ import { Box, chakra, Text } from "@chakra-ui/react"
 import { Fragment, useEffect } from "react"
 import { Button } from "../ui/button/Button"
 import { Chip } from "../ui/chip/Chip"
-import { EnvRowText, NEW, RestartNote, rowStyle, splitEntry } from "./EnvEditor"
+import { EnvRowText, NEW, partNamer, RestartNote, rowStyle, splitEntry } from "./EnvEditor"
 import { EnvEntryForm, useEnvDraft } from "./EnvEntryForm"
 import type { ControlProps } from "./controls"
 
@@ -117,6 +117,7 @@ export function ProjectEnvEditor({
     entry.global_skip_reasons,
     entry.set ? entry.skip_reasons : undefined,
   )
+  const partName = partNamer()
   const draft = useEnvDraft(clearError)
   const { open, close, openRow: openAt } = draft
   const isNew = open === NEW
@@ -217,12 +218,12 @@ export function ProjectEnvEditor({
             return <Fragment key={row.key}>{editor(row)}</Fragment>
           }
           const dim = row.kind === "global"
-          const part = row.skip ? `skipped-${row.kind}` : dim ? "inherited" : undefined
+          const state = row.skip ? `skipped-${row.kind}` : dim ? "inherited" : undefined
           return (
             <chakra.button
               key={row.key}
               type="button"
-              data-mock-part={part}
+              data-mock-part={state && partName(state)}
               {...rowStyle}
               onClick={() => openAt(row.key, row.name, row.value)}
             >

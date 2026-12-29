@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"io"
+	"log/slog"
 	"math/big"
 	"net"
 	"net/http"
@@ -40,7 +41,7 @@ func testCert(t *testing.T) *tls.Certificate {
 }
 
 // strictFixture serves a sniff listener over loopback TCP. Flip strict.Store.
-func strictFixture(t *testing.T, opts ...SniffOption) (addr string, strict *atomic.Bool, l *sniffListener) {
+func strictFixture(t *testing.T, log *slog.Logger, opts ...SniffOption) (addr string, strict *atomic.Bool, l *sniffListener) {
 	t.Helper()
 	cert := testCert(t)
 	getCert := func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return cert, nil }
@@ -49,7 +50,7 @@ func strictFixture(t *testing.T, opts ...SniffOption) (addr string, strict *atom
 		t.Fatal(err)
 	}
 	strict = &atomic.Bool{}
-	l = NewSniffListener(rawLn, DefaultConfig(getCert), StrictConfig(getCert), strict.Load, nil, opts...)
+	l = NewSniffListener(rawLn, DefaultConfig(getCert), StrictConfig(getCert), strict.Load, log, opts...)
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, "ok")
 	})}
@@ -85,7 +86,7 @@ func TestStrictRefuses(t *testing.T) {
 }
 
 func TestSniffListener_StrictRefusesOldClients(t *testing.T) {
-	addr, strict, _ := strictFixture(t)
+	addr, strict, _ := strictFixture(t, nil)
 	clients := map[string]*tls.Config{
 		"tls12-only":     {MaxVersion: tls.VersionTLS12},
 		"classical-only": {CurvePreferences: []tls.CurveID{tls.X25519}},
@@ -107,7 +108,7 @@ func TestSniffListener_StrictRefusesOldClients(t *testing.T) {
 }
 
 func TestSniffListener_StrictAlerts(t *testing.T) {
-	addr, strict, _ := strictFixture(t)
+	addr, strict, _ := strictFixture(t, nil)
 	strict.Store(true)
 	_, err := dialTLS(addr, &tls.Config{MaxVersion: tls.VersionTLS12})
 	if err == nil || !strings.Contains(err.Error(), "protocol version") {
@@ -120,7 +121,7 @@ func TestSniffListener_StrictAlerts(t *testing.T) {
 }
 
 func TestSniffListener_StrictNegotiatesHybrid(t *testing.T) {
-	addr, strict, _ := strictFixture(t)
+	addr, strict, _ := strictFixture(t, nil)
 	strict.Store(true)
 	c, err := dialTLS(addr, &tls.Config{})
 	if err != nil {
@@ -137,7 +138,7 @@ func TestSniffListener_StrictNegotiatesHybrid(t *testing.T) {
 }
 
 func TestSniffListener_StrictHelloRetryRequest(t *testing.T) {
-	addr, strict, _ := strictFixture(t)
+	addr, strict, _ := strictFixture(t, nil)
 	strict.Store(true)
 	c, err := dialTLS(addr, &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519, tls.X25519MLKEM768}})
 	if err != nil {
@@ -165,7 +166,7 @@ func get(t *testing.T, c *tls.Conn, br *bufio.Reader) string {
 }
 
 func TestSniffListener_LiveFlip(t *testing.T) {
-	addr, strict, _ := strictFixture(t)
+	addr, strict, _ := strictFixture(t, nil)
 	classical := func() *tls.Config { return &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519}} }
 
 	open, err := dialTLS(addr, classical())
@@ -193,7 +194,7 @@ func TestSniffListener_LiveFlip(t *testing.T) {
 }
 
 func TestSniffListener_StalledHandshakeIsClosed(t *testing.T) {
-	_, _, l := strictFixture(t)
+	_, _, l := strictFixture(t, nil)
 	l.handshakeTimeout = 100 * time.Millisecond
 	c, err := net.Dial("tcp", l.Addr().String())
 	if err != nil {
@@ -211,7 +212,7 @@ func TestSniffListener_StalledHandshakeIsClosed(t *testing.T) {
 }
 
 func TestSniffListener_PlainHTTPStillServed(t *testing.T) {
-	addr, strict, _ := strictFixture(t)
+	addr, strict, _ := strictFixture(t, nil)
 	strict.Store(true)
 	resp, err := http.Get("http://" + addr + "/")
 	if err != nil {

@@ -1,6 +1,7 @@
 package designflows
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -67,6 +68,21 @@ func TestCodexV1Scenario_SeedsDesignsThatTheV1ModelRefuses(t *testing.T) {
 	wantRefusal("resume of the exited Design", res, err)
 	res, err = cl.Sessions.OpenDesign(t.Context(), wire.DesignOpenRequest{Epic: codexv1seed.ReadyMap})
 	wantRefusal("start of the ready map", res, err)
+
+	models, err := cl.Sessions.Models(t.Context(), exited.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, m := range models.Models {
+		ids = append(ids, m.ID)
+	}
+	// The stored picker mock lists exactly this set of Codex models.
+	for id, want := range map[string]bool{"gpt-5.5-codex": true, "gpt-5.4-codex": true, "gpt-6-mini": false, "gpt-5.6-codex": false} {
+		if slices.Contains(ids, id) != want {
+			t.Errorf("models of the exited Design = %v; want %s listed: %v", ids, id, want)
+		}
+	}
 
 	r.Stop(t)
 }

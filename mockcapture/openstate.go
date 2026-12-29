@@ -49,7 +49,7 @@ type StateOpen struct {
 
 // StateFailure is why a state did not open.
 type StateFailure struct {
-	// Kind is "sign-in", "open", "click", "settle" or "step".
+	// Kind is "sign-in", "open", "click", "settle", "step" or "names".
 	Kind string `json:"kind"`
 	// Click is the selector of a failed click.
 	Click   string `json:"click"`
@@ -64,6 +64,8 @@ func (f *StateFailure) Error() string {
 		return fmt.Sprintf("click %q failed: %s", f.Click, f.Message)
 	case "settle":
 		return "the page did not settle: " + f.Message
+	case "names":
+		return f.Message
 	}
 	return f.Kind + " failed: " + f.Message
 }

@@ -15,12 +15,14 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // SeedLeftoverRuns claims each LeftoverRun's ticket and writes its worktree and
 // runs.json entry, so the server's start-up recovery finds a run whose runner it
 // cannot build. It runs after the fixture wrote the store and the repo.
-func SeedLeftoverRuns(stateDir, storeDir, root string, git spec.Git, sc spec.Scenario) error {
+// claimed_at is stamped with now, like every other seeded time.
+func SeedLeftoverRuns(stateDir, storeDir, root string, git spec.Git, sc spec.Scenario, now time.Time) error {
 	var queue []map[string]string
 	for _, lr := range sc.LeftoverRuns {
 		tg, err := leftoverTarget(lr.Address)
@@ -40,11 +42,15 @@ func SeedLeftoverRuns(stateDir, storeDir, root string, git spec.Git, sc spec.Sce
 			}
 		}
 		runner := lr.Runner
-		_, _, err = servertest.StageLeftover(stateDir, storeDir, filepath.Join(root, "repo"), tg, work, func(servertest.Run) map[string]any {
+		_, ticketPath, err := servertest.StageLeftover(stateDir, storeDir, filepath.Join(root, "repo"), tg, work, func(servertest.Run) map[string]any {
 			return map[string]any{"runner": runner}
 		})
 		if err != nil {
 			return fmt.Errorf("stage leftover run %s: %w", lr.Address, err)
+		}
+		// StageLeftover claims through the real claim, which reads the wall clock.
+		if err := schema.UpdateTicket(ticketPath, func(t *schema.Ticket) { t.ClaimedAt = now.UTC() }); err != nil {
+			return fmt.Errorf("stamp leftover run %s: %w", lr.Address, err)
 		}
 		queue = append(queue, map[string]string{"address": tg.Project + ":" + tg.Epic, "agent": "claude"})
 	}

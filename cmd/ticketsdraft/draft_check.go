@@ -13,20 +13,21 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"github.com/elentok/gx/tickets/ticketspec"
 )
 
 const (
 	maxCallerLines = 12
-	// A slow gopls falls back to rg rather than stalling the draft.
-	goplsTimeout = 8 * time.Second
-	// `draft context` gives gopls more room: its first call loads the
-	// workspace (a failed daemon dial and an in-process start took about 6s on
-	// gx), and later calls take about 2s each. The first call may use
-	// contextGoplsFirst, and the whole run contextGoplsTotal.
-	contextGoplsFirst = 30 * time.Second
-	contextGoplsTotal = 45 * time.Second
+	// A slow gopls falls back to rg rather than stalling the draft. The first
+	// call starts the server and loads the workspace, so it may use
+	// goplsFirstTimeout; the whole run is bounded by goplsTotalTimeout.
+	goplsFirstTimeout = 30 * time.Second
+	goplsTotalTimeout = 45 * time.Second
+	// goplsShutdownTimeout is how long a server may take to end before it is
+	// killed.
+	goplsShutdownTimeout = time.Second
 )
 
 // claimMisses runs the claim lint on each ticket's rendered body, keyed by
@@ -99,12 +100,14 @@ type callerFinder struct {
 	root, commit string
 	env          []string
 	gopls        bool
+	// server is the run's gopls, started at the first call and ended by close.
+	server *lspClient
 	// goplsDeadline is one time budget for every gopls call of the run, set
 	// at the first call. refs caches output by definition, so symbols that
-	// share a declaration cost one process.
+	// share a declaration cost one call.
 	goplsDeadline time.Time
-	// goplsFirst and goplsTotal override goplsTimeout, for the first call and
-	// for the run; zero means goplsTimeout. firstDeadline bounds the first call
+	// goplsFirst and goplsTotal override goplsFirstTimeout and
+	// goplsTotalTimeout; zero keeps them. firstDeadline bounds the first call
 	// until it returns.
 	goplsFirst, goplsTotal time.Duration
 	firstDeadline          time.Time
@@ -268,14 +271,16 @@ func (f *callerFinder) rgCallers(name string) (string, bool) {
 	return "rg result, not verified: " + f.summarize(lines) + checkWith(name), true
 }
 
-// goplsReferences runs gopls in-process. `gopls -remote=auto` never started a
-// daemon on the machines measured: the dial failed after about 4s, so it is not
-// tried. Every call is logged to lsp-calls.jsonl.
+// goplsReferences asks the run's gopls for the references of pos, starting it
+// at the first call, so the workspace loads once. It returns one
+// path:line:col-col line per reference, as `gopls references` prints them; on a
+// failure, what a dead server wrote to stderr. Every call is logged to
+// lsp-calls.jsonl.
 func (f *callerFinder) goplsReferences(pos position) (string, error) {
 	if f.goplsDeadline.IsZero() {
-		total := cmp.Or(f.goplsTotal, goplsTimeout)
+		total := cmp.Or(f.goplsTotal, goplsTotalTimeout)
 		f.goplsDeadline = time.Now().Add(total)
-		f.firstDeadline = time.Now().Add(min(cmp.Or(f.goplsFirst, total), total))
+		f.firstDeadline = time.Now().Add(min(cmp.Or(f.goplsFirst, goplsFirstTimeout), total))
 	}
 	defer func() { f.firstDone = true }()
 	deadline := f.goplsDeadline
@@ -285,19 +290,83 @@ func (f *callerFinder) goplsReferences(pos position) (string, error) {
 	ctx, cancel := context.WithDeadline(context.Background(), deadline)
 	defer cancel()
 	start := time.Now()
-	out, err := f.command(ctx, "gopls", "references", pos.String()).CombinedOutput()
+	out, err := f.askGopls(ctx, pos)
 	if ctx.Err() != nil {
 		err = ctx.Err()
 	}
 	logged := err
-	if err == nil && len(refLines(string(out))) == 0 {
+	if err == nil && out == "" {
 		logged = errEmptyResult
 	}
 	f.logGoplsCall("references", pos.String(), start, logged)
-	return string(out), err
+	return out, err
 }
 
-// cachedReferences runs gopls once per declaration.
+func (f *callerFinder) askGopls(ctx context.Context, pos position) (string, error) {
+	if f.server == nil {
+		c, err := startLSP(ctx, "gopls", nil, f.root, f.env)
+		f.server = c
+		if err != nil {
+			return f.dropGopls(err), err
+		}
+	}
+	path := pos.file
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(f.root, path)
+	}
+	// An unreadable file is left to gopls to report.
+	text, _ := os.ReadFile(path)
+	locs, err := f.server.locations(ctx, path, "go", string(text), pos.line, utf16Column(text, pos.line, pos.col))
+	if err != nil {
+		return f.dropGopls(err), err
+	}
+	lines := make([]string, 0, len(locs))
+	for _, l := range locs {
+		lines = append(lines, fmt.Sprintf("%s:%d:%d-%d", l.path(), l.Range.Start.Line+1, l.Range.Start.Character+1, l.Range.End.Character+1))
+	}
+	// The order of `gopls references`: by the text of the line.
+	slices.Sort(lines)
+	return strings.Join(lines, "\n"), nil
+}
+
+// dropGopls kills the server after a failed call and returns its stderr, unless
+// the failure is its own answer or the deadline, which say more.
+func (f *callerFinder) dropGopls(err error) string {
+	if f.server == nil {
+		return ""
+	}
+	f.server.Close()
+	said := string(f.server.stderr.b)
+	f.server = nil
+	var answer lspAnswerError
+	if errors.As(err, &answer) || errors.Is(err, context.DeadlineExceeded) {
+		return ""
+	}
+	return said
+}
+
+// close ends the run's gopls. It is safe to call twice.
+func (f *callerFinder) close() {
+	if f.server == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), goplsShutdownTimeout)
+	defer cancel()
+	f.server.shutdown(ctx)
+	f.server = nil
+}
+
+// utf16Column turns the 1-based byte column of a line of text into the 1-based
+// UTF-16 column LSP counts in. A line it cannot find keeps col.
+func utf16Column(text []byte, line, col int) int {
+	lines := strings.Split(string(text), "\n")
+	if line < 1 || line > len(lines) || col < 1 || col-1 > len(lines[line-1]) {
+		return col
+	}
+	return len(utf16.Encode([]rune(lines[line-1][:col-1]))) + 1
+}
+
+// cachedReferences asks gopls once per declaration.
 func (f *callerFinder) cachedReferences(pos position) (string, error) {
 	if out, ok := f.refs[pos]; ok {
 		return out, nil

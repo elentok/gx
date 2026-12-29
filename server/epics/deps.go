@@ -61,6 +61,8 @@ type Pauses interface {
 // Sessions lists the live sessions.
 type Sessions interface {
 	ListSessions() ([]wire.SessionInfo, error)
+	// DesignSessions is ListSessions for one map's Design sessions only.
+	DesignSessions(address string) ([]wire.SessionInfo, error)
 }
 
 // Workspaces answers the workspace and hold of a Design or epic key.
@@ -111,14 +113,10 @@ type Deps struct {
 	AutoFFMerge func(project string, e tickets.Epic) bool
 	// Delivery is the project's delivery ("merge" or "pr"), read live.
 	Delivery func(project string) string
-	// RebaseProgress is the live progress of root's rebase onto main; false when none runs.
-	RebaseProgress func(root queue.RootRef) (rebaseprogress.RebaseProgress, bool)
 	// RebasePanel is the steps panel of e's running or last rebase. Nil shows none.
 	RebasePanel func(root queue.RootRef, e tickets.Epic) *rebaseprogress.RebasePanel
 	// RebaseOffer is the "Rebase on main" action of root's epic e. Nil offers none.
 	RebaseOffer func(root queue.RootRef, e tickets.Epic) *rebaseprogress.RebaseOffer
-	// OldBaseTickets lists the ids of e's tickets left on the old base by a rebase.
-	OldBaseTickets func(root queue.RootRef, e tickets.Epic) []string
 	// RepoOf is the project's repo path, "" for none. Nil means no project has
 	// a repo, so no Slice has a branch.
 	RepoOf func(project string) string

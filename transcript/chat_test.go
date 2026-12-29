@@ -92,6 +92,61 @@ func TestReadChat_CommandOutput(t *testing.T) {
 	}
 }
 
+func TestReadChat_PastedContent(t *testing.T) {
+	const open, shut = `<pasted_content id="3a6c">`, `</pasted_content id="3a6c">`
+	block := func(body string) string { return open + "\n" + body + "\n" + shut }
+	bare := "<pasted_content>\nthe prompt\n</pasted_content>"
+	image := []map[string]any{{"type": "text", "text": "[Image #1] " + block("look")}, {"type": "image"}}
+
+	for _, tt := range []struct {
+		name    string
+		role    string
+		content any
+		// want is the entry's text; "" means the recorded content, unchanged.
+		want string
+	}{
+		{name: "id form", role: "user", content: block("the prompt"), want: "the prompt"},
+		{name: "bare form", role: "user", content: bare, want: "the prompt"},
+		{name: "newlines around and inside", role: "user", content: "\n\n" + block("\nline one\n\nline two\n") + "\n\n", want: "line one\n\nline two"},
+		{name: "prompt that names the tag", role: "user", content: block("why <pasted_content> shows"), want: "why <pasted_content> shows"},
+		{name: "slash command stays a prompt", role: "user", content: block("/gx-implement gx:epic/20"), want: "/gx-implement gx:epic/20"},
+		{name: "image prompt", role: "user", content: image, want: "look"},
+		{name: "text before", role: "user", content: "see " + block("x")},
+		{name: "text after", role: "user", content: block("x") + " see"},
+		{name: "mismatched ids", role: "user", content: open + "\nx\n</pasted_content id=\"9999\">"},
+		{name: "two blocks", role: "user", content: block("x") + "\n" + block("y")},
+		{name: "two bare blocks", role: "user", content: bare + "\n" + bare},
+		{name: "agent text", role: "assistant", content: []map[string]any{{"type": "text", "text": block("x")}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			line, err := json.Marshal(map[string]any{"type": tt.role, "uuid": "u", "message": map[string]any{"content": tt.content}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			msgs, err := ReadChatFrom(strings.NewReader(string(line)+"\n"), "")
+			if err != nil || len(msgs) != 1 {
+				t.Fatalf("ReadChatFrom = %+v, %v; want one entry", msgs, err)
+			}
+
+			want, pasted, kind := tt.want, tt.want != "", ChatKindPrompt
+			if want == "" {
+				switch c := tt.content.(type) {
+				case string:
+					want = c
+				case []map[string]any:
+					want, _ = c[0]["text"].(string)
+				}
+			}
+			if tt.role == "assistant" {
+				kind = ChatKindText
+			}
+			if got := msgs[0]; got.Text != want || got.Pasted != pasted || got.Kind != kind {
+				t.Errorf("got %q pasted=%v kind=%s, want %q pasted=%v kind=%s", got.Text, got.Pasted, got.Kind, want, pasted, kind)
+			}
+		})
+	}
+}
+
 func TestReadChat_InterruptMarker(t *testing.T) {
 	line := func(typ, id, text string) string {
 		b, _ := json.Marshal(map[string]any{"type": typ, "uuid": id, "timestamp": "2026-01-01T10:00:00Z", "message": map[string]any{"content": []map[string]any{{"type": "text", "text": text}}}})
@@ -133,6 +188,27 @@ func TestForEachLine_NoLineCapAndUnterminatedLast(t *testing.T) {
 	}
 	if want := []string{big + "\n", "last"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %d lines, lens %d/%d", len(got), len(got[0]), len(got[len(got)-1]))
+	}
+}
+
+// Not parallel: AllocsPerRun counts every goroutine's allocations.
+func TestForEachLine_OneBufferForManyLines(t *testing.T) {
+	long := strings.Repeat("y", 100<<10) + "\n"
+	input := strings.Repeat("short\n", 1000) + long + "after\n" + long + "end"
+	var got strings.Builder
+	got.Grow(len(input))
+	allocs := testing.AllocsPerRun(1, func() {
+		got.Reset()
+		got.Grow(len(input))
+		if err := ForEachLine(strings.NewReader(input), func(l []byte) { got.Write(l) }); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if got.String() != input {
+		t.Errorf("lines joined differ from the input: %d bytes, want %d", got.Len(), len(input))
+	}
+	if allocs > 20 {
+		t.Errorf("allocations = %.0f for 1003 lines, want no more than 20", allocs)
 	}
 }
 

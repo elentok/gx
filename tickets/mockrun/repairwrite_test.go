@@ -74,8 +74,7 @@ func TestRepairAndUpdate_KeepAWriteMadeWhileTheyRun(t *testing.T) {
 			return mockrun.Repair(ctx, o, d)
 		},
 		"update": func(ctx context.Context, o mockrun.RepairOptions, d mockrun.Deps) error {
-			_, err := mockrun.Update(ctx, o, differences, d)
-			return err
+			return mockrun.Update(ctx, o, differences, d)
 		},
 	}
 	for name, write := range writers {

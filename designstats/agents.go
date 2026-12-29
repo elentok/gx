@@ -1,7 +1,6 @@
 package designstats
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -11,9 +10,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/elentok/gx/ralphloop/metrics"
-	"github.com/elentok/gx/transcript"
 )
 
 type agentKind int
@@ -91,7 +87,10 @@ type response struct {
 	at time.Time
 	// id marks a response that another transcript can repeat, "" for one that
 	// cannot be repeated.
-	id     string
+	id string
+	// record is the id the Spend store holds the response under, "" when the
+	// line lacks a part of it.
+	record string
 	cost   float64
 	model  string
 	tokens int
@@ -155,7 +154,7 @@ func (a agent) step(windows []window) stepName {
 
 // readAgents reads each main transcript and its subagents', leaving out the
 // ones that are missing or have no dated lines.
-func readAgents(mains []string) ([]agent, error) {
+func (c *Cache) readAgents(mains []string) ([]agent, error) {
 	var agents []agent
 	for _, main := range slices.Sorted(slices.Values(mains)) {
 		subs, err := filepath.Glob(filepath.Join(strings.TrimSuffix(main, ".jsonl"), "subagents", "*.jsonl"))
@@ -172,7 +171,7 @@ func readAgents(mains []string) ([]agent, error) {
 				kind, label = subagentKind(desc), desc
 				id = strings.TrimPrefix(strings.TrimSuffix(filepath.Base(path), ".jsonl"), "agent-")
 			}
-			a, err := readAgent(path)
+			a, err := c.agent(path)
 			if err != nil {
 				return nil, err
 			}
@@ -199,83 +198,4 @@ func description(metaPath string) (string, error) {
 	}
 	err = json.Unmarshal(raw, &meta)
 	return meta.Description, err
-}
-
-func readAgent(path string) (agent, error) {
-	a := agent{results: map[string]toolResult{}}
-	all, ok, err := transcript.ReadAll(path)
-	if err != nil || !ok {
-		return a, err
-	}
-	for _, l := range all {
-		if l.Type == "assistant" {
-			a.responses = append(a.responses, response{
-				at:      l.Timestamp,
-				id:      l.MessageID(),
-				cost:    metrics.TurnCost(l.Usage),
-				model:   l.Usage.Model,
-				tokens:  l.Usage.Occupancy() + l.Usage.OutputTokens,
-				context: l.Usage.Occupancy(),
-			})
-		}
-	}
-
-	// ReadAll drops the content blocks, and all but one line of a response.
-	f, err := os.Open(path)
-	if err != nil {
-		return a, err
-	}
-	defer f.Close()
-	// asks holds the calls whose result is the person's answer.
-	asks := map[string]bool{}
-	err = transcript.ForEachLine(f, func(raw []byte) {
-		var entry struct {
-			Type      string `json:"type"`
-			Timestamp string `json:"timestamp"`
-			Message   struct {
-				Content json.RawMessage `json:"content"`
-			} `json:"message"`
-		}
-		if json.Unmarshal(bytes.TrimSpace(raw), &entry) != nil || entry.Type != "user" && entry.Type != "assistant" {
-			return
-		}
-		at, err := time.Parse(time.RFC3339Nano, entry.Timestamp)
-		if err != nil {
-			return
-		}
-		var blocks []struct {
-			Type      string          `json:"type"`
-			ID        string          `json:"id"`
-			Name      string          `json:"name"`
-			Input     json.RawMessage `json:"input"`
-			ToolUseID string          `json:"tool_use_id"`
-			IsError   bool            `json:"is_error"`
-		}
-		// A typed prompt's content is a string, which holds no blocks.
-		_ = json.Unmarshal(entry.Message.Content, &blocks)
-		results, answered := 0, false
-		for _, b := range blocks {
-			switch b.Type {
-			case "tool_use":
-				call := toolCall{at: at, name: b.Name, id: b.ID}
-				// An input of another shape has none of the fields read here.
-				_ = json.Unmarshal(b.Input, &call.input)
-				a.calls = append(a.calls, call)
-				a.toolIDs = append(a.toolIDs, b.ID)
-				if b.Name == "SendMessage" {
-					a.sent = append(a.sent, sentMessage{at: at, id: b.ID, to: call.input.To})
-				}
-				if b.Name == "AskUserQuestion" || b.Name == "ExitPlanMode" {
-					asks[b.ID] = true
-				}
-			case "tool_result":
-				results++
-				answered = answered || asks[b.ToolUseID]
-				a.results[b.ToolUseID] = toolResult{at: at, failed: b.IsError}
-			}
-		}
-		a.lines = append(a.lines, activity{at: at, afterWait: entry.Type == "user" && (results == 0 || answered)})
-	})
-	slices.SortStableFunc(a.lines, func(x, y activity) int { return x.at.Compare(y.at) })
-	return a, err
 }

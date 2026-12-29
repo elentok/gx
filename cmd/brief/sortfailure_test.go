@@ -11,10 +11,46 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/testutil"
 )
+
+func TestClassifyZeroRun(t *testing.T) {
+	t.Parallel()
+	buildFailed := brief.Outcome{Failures: []brief.Unit{{Kind: brief.KindBuildFailed}}}
+	parentOnly := brief.Outcome{Tests: []string{"example.com/s.TestStable"}}
+	for _, tc := range []struct {
+		name, log, test string
+		outcome         brief.Outcome
+		want            zeroRun
+	}{
+		{name: "directory not found", log: "stat x: directory not found", want: zeroNoPackage},
+		{name: "matched no packages", log: `"./x/..." matched no packages`, want: zeroNoPackage},
+		{name: "no Go files", log: "no Go files in /x", want: zeroNoPackage},
+		{name: "no test files", log: "? p [no test files]", want: zeroNoPackage},
+		{name: "cannot find package", log: `cannot find package "p"`, want: zeroNoPackage},
+		{name: "no required module", log: "no required module provides package p", want: zeroNoPackage},
+		{name: "missing package that did not build", log: "stat x: directory not found", outcome: buildFailed, want: zeroNoPackage},
+		{name: "did not build", outcome: buildFailed, want: zeroNotBuilt},
+		{name: "skipped", log: "no tests to run", outcome: brief.Outcome{Skipped: 1}, want: zeroSkipped},
+		{name: "no tests to run", log: "testing: warning: no tests to run", want: zeroNoMatch},
+		{name: "subtest whose parent ran", test: "TestStable/none", outcome: parentOnly, want: zeroNoMatch},
+		{name: "unknown", log: "exit status 1", want: zeroUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			test := tc.test
+			if test == "" {
+				test = "TestStable"
+			}
+			if got := classifyZeroRun(tc.log, tc.outcome, test); got != tc.want {
+				t.Errorf("classifyZeroRun = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
 
 // oddRunsFail is a TestStable that fails on its first run and every second run
 // after it, counted in the file at counter.
@@ -49,7 +85,7 @@ func sortRepo(t *testing.T, baseTest, branchTest string) string {
 	return repo
 }
 
-// Large: a unit test cannot see the real base checkout runs that decide each verdict.
+// Large: a failure could get the wrong verdict (flake, branch only, base too), which needs real runs in two git checkouts.
 func TestBrief_SortFailureVerdicts(t *testing.T) {
 	t.Parallel()
 	// The subtests share the env of this test, so it must outlive each of them.
@@ -114,7 +150,7 @@ func TestStable(t *testing.T) {
 `, counter, failFirst)
 }
 
-// Large: a unit test cannot see the real runs whose elapsed time decides the slow verdict.
+// Large: a test over its limit could be called a flake, which needs real go test timings.
 func TestBrief_SortFailureSlowVerdict(t *testing.T) {
 	t.Parallel()
 	cmdtest.EnvFor(t)
@@ -151,7 +187,7 @@ func TestBrief_SortFailureSlowVerdict(t *testing.T) {
 
 func fixed(src string) func(string) string { return func(string) string { return src } }
 
-// Large: a unit test cannot see a real sort run with no base verdict exit as no verdict.
+// Large: a sort that ran nothing could give a verdict or wrong exit code or leave a worktree; needs real git and go test.
 func TestBrief_SortFailureWithoutAVerdict(t *testing.T) {
 	t.Parallel()
 	// The subtests share the env of this test, so it must outlive each of them.
@@ -163,6 +199,7 @@ func TestBrief_SortFailureWithoutAVerdict(t *testing.T) {
 		want string
 	}{
 		{"new directory", []string{"-C", "new", "sort-failure", "TestStable"}, 0, "not on base: TestStable (branch 0/3 passed)\n"},
+		{"nested package under -C", []string{"-C", "parent", "sort-failure", "TestNested", "./sub"}, 0, "flake: TestNested (branch 3/3 passed)"},
 		// The commit before main's tip has no sub/ at all.
 		{"base flag", []string{"sort-failure", "--base", "main~1", "TestStable", "./sub"}, 0, "not on base: "},
 		{"no such test", []string{"sort-failure", "TestNope", "./sub"}, 1, "brief: TestNope: zero tests ran on the branch: no test matched the name \"TestNope\"; use a test or subtest name such as TestX or TestX/sub, without a package prefix\n"},
@@ -179,6 +216,7 @@ func TestBrief_SortFailureWithoutAVerdict(t *testing.T) {
 			repo := sortRepo(t, stableTest, failingTest)
 			// The package is new on the branch.
 			testutil.WriteFile(t, repo, "new/n_test.go", failingTest)
+			testutil.WriteFile(t, repo, "parent/sub/n_test.go", "package sub\n\nimport \"testing\"\n\nfunc TestNested(t *testing.T) {}\n")
 			testutil.WriteFile(t, repo, "skip/s_test.go", "package skip\n\nimport \"testing\"\n\nfunc TestSkips(t *testing.T) { t.Skip(\"no\") }\n")
 			testutil.WriteFile(t, repo, "broken/b_test.go", "package broken\n\nimport \"testing\"\n\nfunc TestStable(t *testing.T) { var x int = \"s\"; _ = x }\n")
 
@@ -191,7 +229,7 @@ func TestBrief_SortFailureWithoutAVerdict(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see the open follow-ups printed after a real sort run.
+// Large: a sort that ends in an error could hide the known follow-up, which needs a real git repo and ticket store.
 func TestBrief_SortFailurePrintsOpenFollowUps(t *testing.T) {
 	t.Parallel()
 	repo := sortRepo(t, stableTest, stableTest)
@@ -222,13 +260,16 @@ func TestBrief_SortFailurePrintsOpenTestHealthTickets(t *testing.T) {
 	testutil.WriteFile(t, project, "test-health/issues/61-b.md", ticket("61", "done", "TestStable old"))
 	testutil.WriteFile(t, project, "test-health/issues/62-c.md", ticket("62", "open", "Other thing"))
 	testutil.WriteFile(t, project, "follow-ups/issues/07-x.md", ticket("07", "draft", "TestStable also"))
+	testutil.WriteFile(t, project, "follow-ups/issues/08-y.md",
+		ticket("08", "draft", "Listed in evidence")+"\n## Evidence\n\n- TestStable failed\n")
 
 	out, code := runBriefCmd(t, repo, "sort-failure", "TestStable/sub", "./sub")
 
 	const want = "known follow-up: mine:follow-ups/07  TestStable also\n" +
+		"known follow-up: mine:follow-ups/08  Listed in evidence\n" +
 		"known follow-up: mine:test-health/60  TestStable flakes\n" +
 		"brief: TestStable/sub: zero tests ran"
-	if code != 1 || !strings.HasPrefix(out, want) || strings.Count(out, "known follow-up:") != 2 {
+	if code != 1 || !strings.HasPrefix(out, want) || strings.Count(out, "known follow-up:") != 3 {
 		t.Errorf("exit = %d, want 1 and %q first, out:\n%s", code, want, out)
 	}
 }

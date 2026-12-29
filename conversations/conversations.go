@@ -189,16 +189,22 @@ func Started(root string) (time.Time, bool, error) {
 // Save writes r, keeping the RecordedAt and Totals of an earlier save of the
 // same conversation, so a re-link moves it to the new ticket. It writes nothing
 // when another chat used the conversation after r.LastUsedAt: a late Remove must
-// not take it back.
+// not take it back. When r takes a conversation with close details from another
+// chat, they first move to that chat's newest other record; a failure there is
+// returned, but r is still written.
 func Save(root string, r Record) error {
 	path, err := recordPath(root, r.ID)
 	if err != nil {
 		return err
 	}
+	var keepErr error
 	if prev, err := read(path); err == nil {
 		sameChat := r.ChatID == "" || prev.ChatID == "" || r.ChatID == prev.ChatID
 		if !sameChat && prev.LastUsedAt.After(r.LastUsedAt) {
 			return nil
+		}
+		if !sameChat && prev.Closed != nil {
+			keepErr = keepClosed(root, prev)
 		}
 		r.ChatID = cmp.Or(r.ChatID, prev.ChatID)
 		if r.LastUsedAt.IsZero() {
@@ -220,7 +226,29 @@ func Save(root string, r Record) error {
 		}
 		r.Design = r.Design || prev.Design
 	}
-	return write(path, r)
+	return errors.Join(keepErr, write(path, r))
+}
+
+// keepClosed copies the close details of taken, a record another chat is taking,
+// to the newest other record of its chat. Without them that chat would drop out
+// of the closed chats while it still has a conversation.
+func keepClosed(root string, taken Record) error {
+	records, listErr := ListReadable(root)
+	var newest Record
+	for _, r := range records {
+		if r.ChatID == taken.ChatID && r.ID != taken.ID && (newest.ID == "" || r.LastUsedAt.After(newest.LastUsedAt)) {
+			newest = r
+		}
+	}
+	if newest.ID == "" || newest.Closed != nil && !newest.Closed.At.Before(taken.Closed.At) {
+		return listErr
+	}
+	newest.Closed = taken.Closed
+	path, err := recordPath(root, newest.ID)
+	if err == nil {
+		err = write(path, newest)
+	}
+	return errors.Join(listErr, err)
 }
 
 // AppendHuh adds items to the Huh list of conversation id. A conversation with

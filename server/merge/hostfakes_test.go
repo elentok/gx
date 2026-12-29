@@ -45,6 +45,23 @@ func TestLandingPRTextModeIsCommitlessInTheFeatureWorktree(t *testing.T) {
 	}
 }
 
+func TestLandingPRTextModeKicksThePRWatchOnceDone(t *testing.T) {
+	reg := projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: t.TempDir()} }, nil, nil, nil, nil, nil, nil)
+	addr := tickets.Address{Project: "p", Epic: "e", ID: "02"}
+	kicks := 0
+	l := &Landing{projects: reg, kickPRWatch: func() { kicks++ }}
+	m := l.IterationModeFor(addr, tickets.Ticket{Type: "pr-text"})
+	if m.AfterDone == nil {
+		t.Fatal("no after-done hook")
+	}
+	m.AfterDone()
+	if kicks != 1 {
+		t.Errorf("kicks = %d, want 1", kicks)
+	}
+	// A Landing built without the kick still runs its hook.
+	(&Landing{projects: reg}).IterationModeFor(addr, tickets.Ticket{Type: "pr-text"}).AfterDone()
+}
+
 type fakeMergerHost struct {
 	Host
 	base, target string

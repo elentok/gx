@@ -5,11 +5,13 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/codexsession"
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/sessions/modelrows"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -58,7 +60,11 @@ func (mg *Manager) SessionInfo(m Meta) wire.SessionInfo {
 	if f, ok := mg.switches.Failure(m.ID); ok {
 		info.SwitchFailedModel, info.SwitchFailedOld = f.Attempted, f.Old
 	}
-	mg.setLatestModel(&info, m.Harness)
+	var agentsOf func(string) config.AgentsConfig
+	if mg.projects != nil {
+		agentsOf = mg.projects.AgentsConfig
+	}
+	modelrows.SetLatest(&info, m.Harness, mg.Models, agentsOf)
 	info.ModelSwitched = m.SwitchedByHand || chat.ModelSwitched(m.Model, info.Model)
 	if at := mg.prompter.AutoAdvanceDeadline(m.ID); !at.IsZero() {
 		info.AutoAdvanceAt = &at

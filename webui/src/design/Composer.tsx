@@ -1,18 +1,11 @@
-import { Box, Flex, Spinner, Text } from "@chakra-ui/react"
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type FocusEvent,
-  type ReactNode,
-} from "react"
+import { Box, Spinner, Text } from "@chakra-ui/react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useCloseEmptyOnBlur } from "./useCloseEmptyOnBlur"
 import { ClaudeGateNote } from "../page/claude/ClaudeGateNote"
 import { useClaudeGate } from "../claude/useClaudeGate"
 import { useComposerDraft } from "../drafts"
 import {
   CardSourceRound,
-  type SessionChatResponse,
   type SessionInfo,
   type SessionNext,
   type SessionRoundCard,
@@ -44,9 +37,8 @@ import { RefusalLine } from "../page/design/RefusalLine"
 import { refusalText } from "../useWrite"
 import { FooterLine } from "../page/design/FooterLine"
 import { SendHint, sendPill, sendPlain, sendSquare, STOP_PILL } from "../page/design/sendSlot"
-import { InterruptControl } from "../page/design/InterruptControl"
-import { WorkingCard } from "../page/design/WorkingCard"
-import type { WorkingStep } from "../page/design/WorkingRow"
+import { StopControl } from "../page/design/StopControl"
+import { workingCardSlot, type WorkingCardSlot } from "../page/design/workingCardSlot"
 import { useComposerImages } from "./useComposerImages"
 import { PromptBox } from "../ui/expandable-text/PromptBox"
 import { postAnswer, type PostAnswer, type PostPrompt } from "./prompt"
@@ -86,9 +78,7 @@ export function Composer({
   onReview,
   autoSwitches: isDesign,
   nextCall = postNextPrompt,
-  step,
-  activity,
-  waiting,
+  workingCard = workingCardSlot(session.id),
 }: {
   /** Tests inject a fake for the Next prompt's Edit, Cancel and Send now. */
   nextCall?: NextPromptCall
@@ -120,12 +110,8 @@ export function Composer({
   onReview?: (index: number) => void
   /** A Design page: the composer menu lists the Auto switches and the countdown shows. */
   autoSwitches?: boolean
-  /** The step the card names while Working. */
-  step?: WorkingStep
-  /** The card's tasks; left out where the page already reports them. */
-  activity?: Pick<SessionChatResponse, "tasks" | "current" | "others">
-  /** The card's waiting state, from `waitingOf`. */
-  waiting?: ComponentProps<typeof WorkingCard>["waiting"]
+  /** The one working card of the Design page, from `workingCardSlot`. */
+  workingCard?: WorkingCardSlot
 }) {
   const wide = useWide()
   const [gapsOpen, setGapsOpen] = useState(false)
@@ -353,27 +339,12 @@ export function Composer({
     />
   )
 
-  // The one working card of the Design page, with Stop while the turn runs.
-  const workingCard = (
-    <WorkingCard
-      sessionId={session.id}
-      working={working ? (step ?? {}) : undefined}
-      tasks={activity?.tasks}
-      current={activity?.current}
-      others={activity?.others}
-      waiting={waiting}
-      action={
-        working && (
-          <InterruptControl
-            connected={connected}
-            pending={pending}
-            buttonProps={STOP_PILL}
-            onInterrupt={() =>
-              write(() => interrupt({ id: session.id, state: stateToken(session) }))
-            }
-          />
-        )
-      }
+  const stop = (
+    <StopControl
+      connected={connected}
+      pending={pending}
+      buttonProps={STOP_PILL}
+      onInterrupt={() => write(() => interrupt({ id: session.id, state: stateToken(session) }))}
     />
   )
 
@@ -388,19 +359,12 @@ export function Composer({
     />
   )
 
-  // The Design row closes again when the empty box loses focus to something outside the composer
-  // (focus moving into its own buttons, the large editor or a menu keeps it open).
-  const closeEmptyOnBlur = (e: FocusEvent<HTMLElement>) => {
-    const to = e.relatedTarget as HTMLElement | null
-    if (hasContent || working || inRound) return
-    if (
-      to &&
-      (root.current?.contains(to) || to.closest('[role="dialog"],[role="menu"],[role="listbox"]'))
-    )
-      return
-    if (e.currentTarget.contains(to)) return
-    setOpen(false)
-  }
+  const closeEmptyOnBlur = useCloseEmptyOnBlur({
+    hasContent,
+    busy: working || inRound,
+    root,
+    setOpen,
+  })
 
   const hint = codexSkillHint(session.harness, text)
   const band = (expand?: ReactNode) => (
@@ -420,7 +384,7 @@ export function Composer({
       rootRef={root}
       mockPart="composer"
       above={
-        <Flex direction="column" gap="2" _empty={{ display: "none" }}>
+        <>
           {isDesign && (
             <AutoCountdown
               session={session}
@@ -431,8 +395,8 @@ export function Composer({
             />
           )}
           {strip}
-          {workingCard}
-        </Flex>
+          {workingCard({ working, stop })}
+        </>
       }
     >
       <ComposerImages

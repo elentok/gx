@@ -34,6 +34,7 @@ const (
 	ReasonReasonRequired   = "reason_required"
 	ReasonWrongRepo        = "wrong_repo"
 	ReasonNotRecoverable   = "not_recoverable"
+	ReasonEmptyRange       = "empty_range"
 	// ReasonError is the fallback for a failure that carries no specific code.
 	ReasonError = "error"
 )

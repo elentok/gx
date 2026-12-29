@@ -71,7 +71,7 @@ func countContaining(posts []string, sub string) int {
 	return n
 }
 
-// Large: only a live session shows one question typed per round with the right epic, step and link.
+// Large: a round could post no Question, a duplicate, or the wrong epic, step, round or link; needs the live server, a chat hook and its real flush timer.
 func TestDesignQuestion_OnePerRoundWithEpicStepRoundQuestionAndLink(t *testing.T) {
 	t.Parallel()
 	r := startQuestionRig(t, false)
@@ -94,7 +94,7 @@ func TestDesignQuestion_OnePerRoundWithEpicStepRoundQuestionAndLink(t *testing.T
 	}
 }
 
-// Large: only a live session shows AFK mode sending the question text in place of the alert.
+// Large: AFK mode could post the 🔔 alert as well as the Question; needs the live server's alert delay and chat flush on a real clock.
 func TestDesignQuestion_AFKSendsTheQuestionInsteadOfTheAlert(t *testing.T) {
 	t.Parallel()
 	r := startQuestionRig(t, true)
@@ -105,7 +105,7 @@ func TestDesignQuestion_AFKSendsTheQuestionInsteadOfTheAlert(t *testing.T) {
 	}
 }
 
-// Large: only a live session with a TUI client attached shows the question held back while open on screen.
+// Large: a session on screen could still post its Question with AFK off, or hold it back with AFK on; needs the live server's focus reports and real flush timer.
 func TestDesignQuestion_NotSentWhileOpenOnScreen(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -129,7 +129,7 @@ func TestDesignQuestion_NotSentWhileOpenOnScreen(t *testing.T) {
 	}
 }
 
-// Large: only a live session shows closing it stopping any later question send.
+// Large: a Question held back for an on-screen session could be posted once focus leaves it; needs the live server's focus reports and real flush timer.
 func TestDesignQuestion_ClosingTheSessionAfterwardsSendsNothing(t *testing.T) {
 	t.Parallel()
 	r := startQuestionRig(t, false)
@@ -144,7 +144,7 @@ func TestDesignQuestion_ClosingTheSessionAfterwardsSendsNothing(t *testing.T) {
 	}
 }
 
-// Large: only a live session across a restart shows a marked round never being sent twice.
+// Large: a round already marked on disk (as after a restart) could be posted again; the send path reads the mark only in the live server, on a real flush timer.
 func TestDesignQuestion_AMarkedRoundIsNeverResent(t *testing.T) {
 	t.Parallel()
 	r := startQuestionRig(t, false)
@@ -160,7 +160,7 @@ func TestDesignQuestion_AMarkedRoundIsNeverResent(t *testing.T) {
 
 // A handoff starts a new conversation under the same session id, so its round
 // numbers restart: round 1 of the new conversation is not the old round 1.
-// Large: only a live session with two conversations shows a reused round number still being sent.
+// Large: the mark could ignore the conversation id, so round 1 after a handoff is never posted; checked through the live server's send path and real flush timer.
 func TestDesignQuestion_ARoundNumberUsedByAnEarlierConversationIsStillSent(t *testing.T) {
 	t.Parallel()
 	r := startQuestionRig(t, false)
@@ -174,7 +174,7 @@ func TestDesignQuestion_ARoundNumberUsedByAnEarlierConversationIsStillSent(t *te
 	}
 }
 
-// Large: only a live blocked session shows AFK mode still raising the alert.
+// Large: AFK mode could swallow a Blocked alert or post it as a Question; needs a fake agent reporting Blocked to the live server and a real flush timer.
 func TestDesignQuestion_ABlockedSessionInAFKStillGetsItsAlert(t *testing.T) {
 	t.Parallel()
 	r := startQuestionRig(t, true)

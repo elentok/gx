@@ -42,7 +42,7 @@ func runConcurrently(t *testing.T, repos []string, binDir string) {
 	wg.Wait()
 }
 
-// Large: a unit test cannot see two real installs for one key being serialised across real process runs.
+// Large: two installs for one key could run at once, which only overlapping real processes show.
 func TestInstall_SameKey_RunsOneAfterTheOther(t *testing.T) {
 	t.Parallel()
 	logPath := filepath.Join(t.TempDir(), "log")

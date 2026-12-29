@@ -487,18 +487,6 @@ func TestDraftSubmit_RequiresStylingFacts(t *testing.T) {
 		"title: Alpha thing\n    mock_states: [\"$(gx tickets root)/demo/mocks/01.html, calm, 1100px, parts: top-bar\"]\n", 1)
 	d, planPath, manifest := draftSetup(t, plan)
 	d.CommandTree = func() *cobra.Command { return &cobra.Command{Use: "gx"} }
-	cwd, _ := d.Getwd()
-	projectDir, _, _, err := tickets.ResolveEpicTarget(d.Dirs(), cwd, "mine:demo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	mocks := filepath.Join(projectDir, "demo", "mocks")
-	if err := os.MkdirAll(mocks, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(mocks, "01.html"), []byte(`<div data-mock-state="calm"><p data-mock-part="top-bar">mock</p></div>`), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	runDraftCmd(t, d, planPath, manifest)
 	editBody(t, manifest, "alpha", "<!-- TODO -->", "Build the alpha.")
 	editBody(t, manifest, "alpha", "## Acceptance criteria\n\n<!-- TODO -->", "## Acceptance criteria\n\n- [ ] The alpha works.")
@@ -566,6 +554,56 @@ func requireContains(t *testing.T, text string, wants ...string) {
 			t.Errorf("lacks %q:\n%s", want, text)
 		}
 	}
+}
+
+// writerFileNaming is writerFile with lines added under Where to look, where
+// claim lint checks every name.
+func writerFileNaming(lines string) string {
+	return strings.Replace(writerFile, "- Start at `cmd/sym.go`.", lines, 1)
+}
+
+func TestDraftSubmit_ExpandsShortSkillPaths(t *testing.T) {
+	d, plan, manifest := submitSetup(t)
+	writeRepoFiles(t, d, map[string]string{
+		"skills/gx-design/spec.md": "# Spec\n",
+		"skills/gx-design/run.go":  "package design\n\nfunc Run() {}\n",
+		"skills/gx-root/a.md":      "# A\n",
+		"gx-root/a.md":             "# A\n",
+		"skills/gx-web/b.md":       "# B\n",
+		"webui/gx-web/b.md":        "# B\n",
+	})
+	fence := "```sh\ncat `gx-design/spec.md`\nSpec: gx-design/spec.md\n```"
+	writeParts(t, manifest, "alpha", writerFileNaming(
+		"- Read `gx-design/spec.md` and `gx-design/run.go:Run`.\n- Keep `gx-root/a.md` and `gx-web/b.md`.\n\nSpec: gx-design/spec.md\n\n"+fence))
+
+	out, _, err := submitOut(t, d, manifest, "alpha")
+	if err != nil {
+		t.Fatalf("submit: %v\n%s", err, out)
+	}
+	requireContains(t, out, "alpha: written",
+		"rewrote gx-design/spec.md to skills/gx-design/spec.md\n",
+		"rewrote gx-design/run.go to skills/gx-design/run.go\n")
+	if got := strings.Count(out, "rewrote "); got != 2 {
+		t.Errorf("rewrite lines = %d, want 2:\n%s", got, out)
+	}
+	body := draftBody(t, manifest, "alpha")
+	requireContains(t, body,
+		"- Read `skills/gx-design/spec.md` and `skills/gx-design/run.go:Run`.",
+		"- Keep `gx-root/a.md` and `gx-web/b.md`.",
+		"\nSpec: skills/gx-design/spec.md\n", fence)
+
+	runDraftCmd(t, d, plan, manifest)
+	if got := draftBody(t, manifest, "alpha"); got != body {
+		t.Errorf("draft changed the body:\n%s\nwas:\n%s", got, body)
+	}
+	requireState(t, manifest, "alpha", "written")
+
+	// A path that exists under neither place stays a miss.
+	writeParts(t, manifest, "beta", writerFileNaming("- Read `gx-design/nope.md`."))
+	out, _, err = submitOut(t, d, manifest, "beta")
+	requireExit1(t, err, out)
+	requireContains(t, out, "gx-design/nope.md: no such file")
+	requireContains(t, draftBody(t, manifest, "beta"), "`gx-design/nope.md`")
 }
 
 func TestDraftSubmit_MergesTheWriterFile(t *testing.T) {

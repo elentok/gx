@@ -301,6 +301,11 @@ func TestExecute_TicketsSet_FinishGuard(t *testing.T) {
 			}
 			f.assertUnwritten(t)
 		}
+		skipped.SkipReason = check.SkipLintFailed
+		f.recordKinds(t, tree, check.ExitFail, "", guards, skipped)
+		if err := f.finish(t); err == nil || !strings.Contains(err.Error(), "because lint failed") || !strings.Contains(err.Error(), "--tests-on-red-guards") {
+			t.Fatalf("err = %v, want a refusal naming the lint skip and the flag", err)
+		}
 		f.recordKinds(t, tree, check.ExitFail, "", guards, check.KindRecord{Kind: "test", Status: check.StatusPass})
 		if err := f.finish(t); err != nil {
 			t.Fatalf("after a run with tests: %v", err)
@@ -352,8 +357,8 @@ func TestExecute_TicketsSet_FinishGuard(t *testing.T) {
 		cmdtest.CommitFile(t, f.wt, "a.txt", "a")
 		f.record(t, check.ExitFail, "", "TestA", "TestB")
 		err := f.finish(t, "--check-failures=02")
-		if err == nil || !strings.Contains(err.Error(), "--known-failures") {
-			t.Fatalf("want a refusal naming --known-failures, got %v", err)
+		if msg := fmt.Sprint(err); !strings.Contains(msg, "--known-failures") || strings.Index(msg, "--known-failures") > strings.Index(msg, "--check-failures") {
+			t.Fatalf("want a refusal naming --known-failures first, got %v", err)
 		}
 		f.record(t, check.ExitFail, "", "TestA")
 		if err := f.finish(t); err == nil || strings.Contains(err.Error(), "--known-failures") {

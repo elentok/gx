@@ -36,7 +36,8 @@ func count(ks []prflow.Kind, k prflow.Kind) int {
 	return n
 }
 
-// Large: a unit test cannot see the real fetch and fast-forward of local main happening before the stamp.
+// Large: a merged PR could be stamped while local main was never fetched or fast-forwarded to it; only the watcher over a
+// real origin shows it.
 func TestMerged_SquashMergeFastForwardsTrunkThenStamps(t *testing.T) {
 	f, sha := mergedRig(t)
 	f.Tick(t)
@@ -89,7 +90,7 @@ func wantRange(t *testing.T, f *rigs.PRFlow, base, tip string) {
 	}
 }
 
-// Large: a unit test cannot see a real merge commit giving its first parent as the range base.
+// Large: a merge commit could give the wrong parent as the range base; only a real two-parent commit fetched from origin shows it.
 func TestMerged_MergeCommitStampsItsFirstParentAndItself(t *testing.T) {
 	f, fork := twoCommitRig(t)
 	m := f.Origin.SimulateMergeCommit("epic-a")
@@ -97,7 +98,8 @@ func TestMerged_MergeCommitStampsItsFirstParentAndItself(t *testing.T) {
 	wantRange(t, f, fork, m)
 }
 
-// Large: a unit test cannot see a real squash commit giving its parent as the range base.
+// Large: a squash merge could get no range or the branch's fork as base by mistake; only the watcher reading a real squash
+// commit shows it.
 func TestMerged_SquashStampsItsParentAndItself(t *testing.T) {
 	f, fork := twoCommitRig(t)
 	m := f.Origin.SimulateSquashMerge("epic-a")
@@ -105,7 +107,7 @@ func TestMerged_SquashStampsItsParentAndItself(t *testing.T) {
 	wantRange(t, f, fork, m)
 }
 
-// Large: a unit test cannot see a real squash commit without the PR mark wrongly getting a range.
+// Large: a squash commit without the PR mark could wrongly get a range; only the watcher reading a real git squash shows it.
 func TestMerged_SquashWithoutTheMarkStampsNoRange(t *testing.T) {
 	f, _ := twoCommitRig(t)
 	f.Origin.SimulateUnmarkedSquashMerge("epic-a")
@@ -113,7 +115,8 @@ func TestMerged_SquashWithoutTheMarkStampsNoRange(t *testing.T) {
 	wantRange(t, f, "", "")
 }
 
-// Large: a unit test cannot see real rebased commits giving the right base and tip in a real repo.
+// Large: a rebase merge could be stamped with only its last commit, or the wrong base; only commits git really rebased, found
+// by walking trunk, show it.
 func TestMerged_RebaseStampsTheCommitBeforeTheRunAndItsLast(t *testing.T) {
 	f, fork := twoCommitRig(t)
 	last := f.Origin.SimulateRebaseMerge("epic-a", false)
@@ -121,7 +124,7 @@ func TestMerged_RebaseStampsTheCommitBeforeTheRunAndItsLast(t *testing.T) {
 	wantRange(t, f, fork, last)
 }
 
-// Large: a unit test cannot see reworded headlines in a real rebase wrongly producing a range.
+// Large: a rebase with reworded headlines could wrongly get a range; only commits that git really rebased show the mismatch.
 func TestMerged_RebaseWithRewordedHeadlinesStampsNoRange(t *testing.T) {
 	f, _ := twoCommitRig(t)
 	f.Origin.SimulateRebaseMerge("epic-a", true)
@@ -129,7 +132,8 @@ func TestMerged_RebaseWithRewordedHeadlinesStampsNoRange(t *testing.T) {
 	wantRange(t, f, "", "")
 }
 
-// Large: a unit test cannot see the merge commit being remembered across a blocked trunk update and its retry.
+// Large: the retry of a blocked trunk update could lose the merge commit and stamp no range; only a real block, then a tick
+// after GitHub stops reporting it, shows it.
 func TestMerged_MergeCommitSurvivesABlockedTrunkUpdateAndItsRetry(t *testing.T) {
 	f, fork := twoCommitRig(t)
 	clash := filepath.Join(f.Origin.Local, "second.txt")
@@ -150,7 +154,7 @@ func TestMerged_MergeCommitSurvivesABlockedTrunkUpdateAndItsRetry(t *testing.T) 
 	wantRange(t, f, fork, m)
 }
 
-// Large: a unit test cannot see repeated ticks on a real dirty trunk writing duplicate activity entries.
+// Large: each retry on a dirty trunk could write another activity entry; only repeated watcher ticks over real git show it.
 func TestMerged_DirtyTrunkBlocksRetriesAndWritesOneEntry(t *testing.T) {
 	f, _ := mergedRig(t)
 	clash := filepath.Join(f.Origin.Local, "epic-a.txt")
@@ -178,7 +182,8 @@ func TestMerged_DirtyTrunkBlocksRetriesAndWritesOneEntry(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see a real diverged local trunk being stored as a trunk-update block.
+// Large: a diverged local trunk could be stamped merged or stored with no reason; only real git refusing the fast-forward
+// shows which block the watcher stores.
 func TestMerged_DivergedTrunkStoresTrunkUpdateBlock(t *testing.T) {
 	f, _ := mergedRig(t)
 	servertest.RunGitIn(t, f.Origin.Local, "commit", "-q", "--allow-empty", "-m", "local only")
@@ -189,7 +194,8 @@ func TestMerged_DivergedTrunkStoresTrunkUpdateBlock(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see a restart after the entry was written retrying the update without a second entry.
+// Large: a crash after the "PR merged" entry could leave trunk never updated, or log the merge twice; only the watcher's tick
+// over that log and a real origin shows it.
 func TestMerged_RestartAfterTheEntryRetriesWithoutASecondEntry(t *testing.T) {
 	f, sha := mergedRig(t)
 	if err := prflow.Append(f.EpicDir(), prflow.Entry{Kind: prflow.KindPRMerged}); err != nil {
@@ -205,7 +211,8 @@ func TestMerged_RestartAfterTheEntryRetriesWithoutASecondEntry(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see a real merge cancelling unfinished ci-fix tickets and clearing the ci-failing block.
+// Large: a merge could leave a ci-fix ticket alive to be claimed, or keep the ci-failing block on a merged epic; only the
+// watcher acting on the ticket store shows it.
 func TestMerged_CancelsUnfinishedCIFixAndClearsCIFailing(t *testing.T) {
 	f, _ := mergedRig(t)
 	servertest.WriteTicketWith(t, f.Store, "proj", "epic-a", "02", "fix", servertest.TicketOpts{Type: "ci-fix"})

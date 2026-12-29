@@ -2,6 +2,7 @@ package fixturetest
 
 import (
 	"errors"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"sync"
@@ -10,8 +11,14 @@ import (
 )
 
 func TestView_HasReadMethodsOnly(t *testing.T) {
-	allowed := []string{"StateDir", "TicketStatus", "WaitStatus", "Detail", "History", "Explain",
-		"Snapshot", "WaitPermission", "WaitPermissionBlock", "Stats", "WaitMigrated"}
+	allowed := []string{"Root", "Repo", "TicketStatus", "WaitStatus", "Detail", "History", "Explain",
+		"Snapshot", "WaitPermission", "WaitPermissionBlock", "Stats", "WaitMigrated",
+		"Pages", "Sessions", "Chat", "ImageFiles", "SeededAt"}
+	for _, name := range allowed {
+		if _, ok := reflect.TypeFor[*View]().MethodByName(name); !ok {
+			t.Errorf("*View lacks the read method %s", name)
+		}
+	}
 	banned := []string{"Stop", "Kill", "Gx", "TryGx", "Client", "Web", "Post", "Running", "Env"}
 	for _, typ := range []reflect.Type{reflect.TypeFor[View](), reflect.TypeFor[*View]()} {
 		for m := range typ.Methods() {
@@ -36,7 +43,8 @@ func TestSharedRegistry_StartsOncePerKeyAndStopsOnce(t *testing.T) {
 	var starts atomic.Int32
 	start := func() (*Running, error) {
 		starts.Add(1)
-		return &Running{StateDir: t.TempDir()}, nil
+		// Nested, because Root is two levels above the state dir.
+		return &Running{StateDir: filepath.Join(t.TempDir(), "state", "x")}, nil
 	}
 	var wg sync.WaitGroup
 	views := make([]*View, 8)
@@ -59,7 +67,7 @@ func TestSharedRegistry_StartsOncePerKeyAndStopsOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if other.StateDir() == views[0].StateDir() {
+	if other.Root() == views[0].Root() {
 		t.Error("different keys share a fixture")
 	}
 	if got := starts.Load(); got != 2 {
@@ -73,6 +81,17 @@ func TestSharedRegistry_StartsOncePerKeyAndStopsOnce(t *testing.T) {
 	g.stopAll(func(*Running) { stops++ })
 	if stops != 2 {
 		t.Errorf("second stopAll stopped again: %d", stops)
+	}
+}
+
+func TestView_RootAndRepoDeriveFromTheStateDir(t *testing.T) {
+	d := t.TempDir()
+	v := &View{r: &Running{StateDir: filepath.Join(d, "state", "x")}}
+	if got := v.Root(); got != d {
+		t.Errorf("Root = %q, want %q", got, d)
+	}
+	if got, want := v.Repo(), filepath.Join(d, "repo"); got != want {
+		t.Errorf("Repo = %q, want %q", got, want)
 	}
 }
 

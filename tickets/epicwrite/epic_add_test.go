@@ -150,6 +150,19 @@ func TestCreateEpic_FirstSliceAppendsEntryAndStampsOnce(t *testing.T) {
 	}
 }
 
+func TestEpicAdd_CorruptMapManifest(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "m", "ticket.md"), "---\nkind: map\n---\n")
+	manifest := filepath.Join(root, "m", "drafts", "manifest.yaml")
+	writeFile(t, manifest, "slices: [\n")
+
+	_, err := CreateEpic(t.TempDir(), root, "m-impl", EpicFields{Kind: tickets.KindLoop}, "")
+
+	if err == nil || !strings.Contains(err.Error(), manifest) {
+		t.Errorf("err = %v, want the parse error of %s", err, manifest)
+	}
+}
+
 func TestCreateEpic_SplitFirstSlice(t *testing.T) {
 	conv := t.TempDir()
 	setup := func(frontmatter, manifest string) string {

@@ -5,13 +5,12 @@
 package startdesign
 
 import (
-	"encoding/json"
 	"fmt"
-	"net/http"
 	"strings"
 
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/server/sessions/sessionroute"
 	"github.com/elentok/gx/server/wire"
 	startwire "github.com/elentok/gx/server/wire/startdesign"
 	"github.com/elentok/gx/tickets"
@@ -137,29 +136,13 @@ func (s *StartDesign) FinishMove(req startwire.FinishMoveRequest) (startwire.Fin
 	return startwire.FinishMoveResult{Address: req.Project + ":" + name}, nil
 }
 
-func decode[Req, Res any](call func(Req) (Res, error)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		var req Req
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		res, err := call(req)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		wire.WriteJSON(w, res)
-	}
-}
-
 // Routes lists the endpoints. sd is called per request, so the routes can be
 // listed before StartDesign is built.
 func Routes(sd func() *StartDesign) []wire.Route {
 	return []wire.Route{
 		{Pattern: "POST /v1/backlog/start-design", Web: wire.WebWrite,
-			Handler: decode(func(r startwire.StartDesignRequest) (wire.SessionResult, error) { return sd().Start(r) })},
+			Handler: sessionroute.Decode(func(r startwire.StartDesignRequest) (wire.SessionResult, error) { return sd().Start(r) })},
 		{Pattern: "POST /v1/backlog/finish-move", Web: wire.WebWrite,
-			Handler: decode(func(r startwire.FinishMoveRequest) (startwire.FinishMoveResult, error) { return sd().FinishMove(r) })},
+			Handler: sessionroute.Decode(func(r startwire.FinishMoveRequest) (startwire.FinishMoveResult, error) { return sd().FinishMove(r) })},
 	}
 }

@@ -122,7 +122,8 @@ The Codex rules cover chats with the App Server pilot on as well as off.
 
 - A new hook command, `gx agent session-start`, reads the hook payload from standard input and reports
   it to the server. It prints nothing and always exits 0, because a harness may add a hook's output to
-  the conversation. It does nothing outside a Chat session.
+  the conversation. It does nothing outside a Chat session, except that it still removes the list of a
+  chat that got a Session ticket after it declared one.
 - It takes the conversation id from the payload. A Codex hook's environment has no
   `CODEX_THREAD_ID`.
 - It returns after the server applied the event. The harness waits for the hook, so a removal lands

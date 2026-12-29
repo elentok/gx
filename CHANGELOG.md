@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- A changed-file or `--since` `gx check` now skips the tests when lint fails, and a ticket cannot finish on such a run; `--tests-on-red-guards` runs them anyway.
+- The spec writer now checks layout, spacing and focus choices against the mock and asks you when the mock cannot show them.
+
+### Fixes
+
+- `gx tickets section --help` now shows that flags go before the address.
+
 ## v0.64.2 - 2026-12-29
 
 ### Features

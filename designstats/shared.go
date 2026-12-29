@@ -15,6 +15,9 @@ type Span struct{ From, To time.Time }
 type DesignSteps struct {
 	// ClaimAgents are the ids of the claim-check subagents.
 	ClaimAgents []string
+	// ClaimResponses holds the Spend record ids of the Claude claim-check
+	// agents' responses.
+	ClaimResponses map[string]bool
 	// SpecGrills are the spans where the Person answered the spec writer, clipped
 	// to the spec step.
 	SpecGrills []Span
@@ -29,7 +32,12 @@ func (d DesignSteps) GrillAt(t time.Time) bool {
 // the Claim check agents and Spec grilling windows they show. The Spend
 // collector knows no map name, so only marks that agents alone show are used.
 func SessionSteps(main string) (DesignSteps, error) {
-	agents, err := readAgents([]string{main})
+	return (*Cache)(nil).SessionSteps(main)
+}
+
+// SessionSteps is the package's SessionSteps reading through the cache.
+func (c *Cache) SessionSteps(main string) (DesignSteps, error) {
+	agents, err := c.readAgents([]string{main})
 	if err != nil {
 		return DesignSteps{}, err
 	}
@@ -50,6 +58,15 @@ func DetectSteps(agents []agent, m marks) DesignSteps {
 	for _, a := range agents {
 		if a.kind == claimAgent {
 			out.ClaimAgents = append(out.ClaimAgents, a.id)
+			for _, r := range a.responses {
+				if r.record == "" {
+					continue
+				}
+				if out.ClaimResponses == nil {
+					out.ClaimResponses = map[string]bool{}
+				}
+				out.ClaimResponses[r.record] = true
+			}
 		}
 	}
 	if m.spec.IsZero() {

@@ -45,14 +45,16 @@ func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 		return CantRun(w, err.Error())
 	}
 	var outcome Outcome
+	cleared := false
 	if IsCheckLog(out) {
-		outcome, toolName = Outcome{Failures: ParseCheckLog(out)}, "check"
+		outcome.Failures, cleared = CheckFailures(out)
+		toolName = "check"
 	} else {
 		outcome = tool.Parse(out, ExitFail)
 	}
 	stripANSI(&outcome)
 	failures := outcome.Failures
-	if len(failures) == 0 && SaysFailed(out) {
+	if len(failures) == 0 && !cleared && SaysFailed(out) {
 		fmt.Fprintf(w, "failed but no parsed failures in %s\n", logPath)
 		for _, l := range tailOf(ansiEscape.ReplaceAll(out, nil), 20) {
 			fmt.Fprintln(w, l)
@@ -85,9 +87,6 @@ func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 			return code
 		}
 		failures = found
-		if toolName == "check" {
-			failures = withFullText(failures)
-		}
 	}
 	if byFile {
 		for _, f := range countByFile(toolName, failures) {
@@ -96,7 +95,11 @@ func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 		fmt.Fprintln(w, logPath)
 		return ExitFail
 	}
-	fmt.Fprintf(w, "%d failed (%s)\n", len(failures), toolName)
+	slowOnly := ""
+	if n := len(slices.DeleteFunc(slices.Clone(failures), func(u Unit) bool { return u.Location != slowLocation })); n > 0 {
+		slowOnly = fmt.Sprintf(": %d only over the slow limit", n)
+	}
+	fmt.Fprintf(w, "%d failed (%s)%s\n", len(failures), toolName, slowOnly)
 	renderUnitsText(w, failures, renderOpts{maxFull: len(failures), text: fullText})
 	if test != "" {
 		rerun := failures
@@ -111,28 +114,6 @@ func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 	}
 	fmt.Fprintln(w, logPath)
 	return ExitFail
-}
-
-// withFullText takes each failure's untrimmed text from its per-tool brief log, if it still exists.
-func withFullText(failures []Unit) []Unit {
-	out := slices.Clone(failures)
-	for i, u := range out {
-		tool, ok := ToolByName(u.Tool)
-		data, err := os.ReadFile(u.LogPath)
-		if !ok || err != nil {
-			continue
-		}
-		o := tool.Parse(data, ExitFail)
-		stripANSI(&o)
-		for _, f := range o.Failures {
-			if f.Location == u.Location && f.Name == u.Name && f.Kind == u.Kind {
-				f.Tool, f.Count, f.HeadLoc = u.Tool, u.Count, u.HeadLoc
-				out[i] = f
-				break
-			}
-		}
-	}
-	return out
 }
 
 // listNames prints the distinct qualified names of failures, at most 20.

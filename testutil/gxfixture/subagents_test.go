@@ -354,7 +354,7 @@ func TestSubagents_Shapes(t *testing.T) {
 	}
 }
 
-// Large: a parent spawn thread id must find the child rollout on disk, and the starting, null-role and compressed shapes have no other flow.
+// Large: the parent's spawn could not link to the child rollout on disk, so its task row is missing or wrong; only a live server reads them.
 func TestSubagents_CodexShapes(t *testing.T) {
 	t.Parallel()
 	// rolloutLines reads the child's rollout lines; the path is in the output either way.
@@ -449,7 +449,7 @@ func TestSubagents_CodexShapes(t *testing.T) {
 }
 
 // An old rollout's spawn_agent call is marked, but has no record and no task row.
-// Large: the old CLI version gate shows only with a real old rollout on the server.
+// Large: a call from an old Codex could show as a running task, not "no record"; only a live server reading a real rollout shows it.
 func TestSubagents_OldCodexCall(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "subagents", nil, "--shape", "codex-old-call")

@@ -105,12 +105,12 @@ func newStartRig(t *testing.T) *startRig {
 			r.reqMu.Unlock()
 			return r.createRes()
 		},
-		AddWorktree: func(project, name string) (string, string, string) {
+		AddWorktree: func(project, name string) ops.WorktreeAddResult {
 			r.worktrees.Add(1)
 			if r.wtRefusal != "" {
-				return "", cmp.Or(r.wtReason, wire.ReasonSessionBadRequest), r.wtRefusal
+				return ops.WorktreeAddResult{}.Refuse(cmp.Or(r.wtReason, wire.ReasonSessionBadRequest), r.wtRefusal)
 			}
-			return "/wt/" + name, "", ""
+			return ops.WorktreeAddResult{Path: "/wt/" + name}
 		},
 		RemoveWorktree: func(project, name, path string) (bool, error) {
 			r.removeMu.Lock()

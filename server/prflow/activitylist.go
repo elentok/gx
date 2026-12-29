@@ -49,6 +49,10 @@ func List(project string, e tickets.Epic) []wire.PRActivityEntry {
 		if detail == "" && len(en.Checks) > 0 {
 			detail = strings.Join(en.Checks, ", ")
 		}
+		// Stored reset entries repeat the title as their detail.
+		if detail == w.text {
+			detail = ""
+		}
 		out = append(out, wire.PRActivityEntry{Time: en.Time, Kind: w.kind, Text: w.text, Detail: detail})
 	}
 	for _, t := range e.Tickets {

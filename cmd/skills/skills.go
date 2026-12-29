@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/elentok/gx/cmd/cmdbase"
@@ -638,9 +639,17 @@ func printTargetReport(out io.Writer, targets []skills.Target, committed bool) {
 	}
 }
 
+// holdsBackups reports whether dir holds a copy of something. Every install
+// writes its paths.json recovery index there, even when it copied nothing.
+func holdsBackups(dir string) bool {
+	// A missing or unreadable dir reads as no entries.
+	entries, _ := os.ReadDir(dir)
+	return slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() != "paths.json" })
+}
+
 func printSkillsBackup(out io.Writer, targets []skills.Target) {
 	for _, t := range targets {
-		if t.BackupDir != "" {
+		if holdsBackups(t.BackupDir) {
 			fmt.Fprintf(out, "skills backups: %s\n", t.BackupDir)
 			return
 		}

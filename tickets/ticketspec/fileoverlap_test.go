@@ -95,6 +95,10 @@ func TestTouchedFiles_ReadOnlyLinesAreSkipped(t *testing.T) {
 		{"normal line", whereToLook("Edit `pkg/a.go`"), []string{"pkg/a.go"}},
 		{"both kinds of line", whereToLook("Read only: `pkg/a.go`\nEdit `pkg/a.go`"), []string{"pkg/a.go"}},
 		{"other path on a normal line", whereToLook("Read only: `pkg/a.go`\nEdit `pkg/b.go`"), []string{"pkg/b.go"}},
+		{"fixture only", whereToLook("Fixture only: `pkg/a.go`"), nil},
+		{"bold fixture only in a list item", whereToLook("- **Fixture only**: `pkg/a.go`"), nil},
+		{"hyphenated fixture-only is an adjective", whereToLook("Add a fixture-only test in `pkg/a.go`"), []string{"pkg/a.go"}},
+		{"fixture only and normal line", whereToLook("Fixture only: `pkg/a.go`\nEdit `pkg/a.go`"), []string{"pkg/a.go"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

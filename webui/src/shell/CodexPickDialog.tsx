@@ -1,12 +1,12 @@
-import { chakra, Text } from "@chakra-ui/react"
+import { chakra } from "@chakra-ui/react"
 import { useMemo, useState, type FormEvent } from "react"
 import { CodexRoleWorker, type SessionResult } from "../generated/server"
 import { modelShortName } from "../modelName"
 import { EFFORTS } from "../agents/tierOptions"
-import { Button } from "../ui/button/Button"
 import { Modal } from "../ui/modal/Modal"
 import { refusalText, useWrite } from "../useWrite"
 import { ModelPopover } from "../page/shell/ModelPopover"
+import { PickerFooter, PickerRefusal } from "./PickerFooter"
 import { buildPickerList, effortFor } from "./modelPickerList"
 import { useModels } from "./useModels"
 import {
@@ -88,15 +88,13 @@ export function CodexPickDialog({
     <Modal
       label="Choose model"
       onClose={closeModelPicker}
-      backdrop={
-        {
-          "data-mock-part": "codex-dialog",
-          bg: "rgba(0, 0, 0, 0.48)",
-          p: "0",
-          fontSize: "sm",
-          color: "text.dim",
-        } as object
-      }
+      backdrop={{
+        "data-mock-part": "codex-dialog",
+        bg: "rgba(0, 0, 0, 0.48)",
+        p: "0",
+        fontSize: "sm",
+        color: "text.dim",
+      }}
       bg="transparent"
       borderWidth="0"
       p="0"
@@ -121,66 +119,30 @@ export function CodexPickDialog({
             insideDialog
             list={list}
             focusFilter={false}
-            noModelEfforts={EFFORTS.codex}
             selectedId={picked?.id ?? null}
-            effort={effort}
-            effortFor={(row, w) => effortFor(row, w, "codex")}
+            effort={{
+              value: effort,
+              forRow: (row, w) => effortFor(row, w, "codex"),
+              onChange: setWantedEffort,
+              noModelEfforts: EFFORTS.codex,
+            }}
             onApply={(p) => p !== "top" && setChoice(p.id)}
-            onEffort={setWantedEffort}
             unavailable={!models}
             footer={
-              <chakra.div data-mock-part="switch-bar" borderTopWidth="1px" borderColor="hairline">
-                <chakra.div
-                  display="flex"
-                  alignItems="center"
-                  justifyContent="flex-end"
-                  gap="2"
-                  px="3"
-                  py="2.5"
-                >
-                  <Button type="button" size="sm" emphasis="secondary" onClick={closeModelPicker}>
-                    Cancel
-                  </Button>
-                  <Button type="submit" size="sm" tone="running" disabled={!canUse}>
-                    Use model
-                  </Button>
-                </chakra.div>
-                {reason && (
-                  <Text
-                    data-mock-part="disabled-reason"
-                    fontSize="xs"
-                    color="text.dim"
-                    textAlign="right"
-                    px="3"
-                    pb="2.5"
-                  >
-                    {reason}
-                  </Text>
-                )}
-              </chakra.div>
+              <PickerFooter
+                dismissLabel="Cancel"
+                submitLabel="Use model"
+                canSubmit={canUse}
+                reason={reason}
+              />
             }
           />
         </chakra.form>
         {/* Out of flow, so the card sits where the mock puts it. */}
         {shownRefusal && (
-          <Text
-            role="alert"
-            position="absolute"
-            top="100%"
-            left="0"
-            right="0"
-            mt="2"
-            px="2.5"
-            py="2"
-            borderRadius="control"
-            fontSize="sm"
-            color="tone.paused.fg"
-            // The tone tint is see-through and the alert lies over the page, so it needs a solid base.
-            bg="surface.raised"
-            bgImage="linear-gradient({colors.tone.paused.bg}, {colors.tone.paused.bg})"
-          >
+          <PickerRefusal overPage position="absolute" top="100%" left="0" right="0" mt="2">
             {refusalText(shownRefusal)}
-          </Text>
+          </PickerRefusal>
         )}
       </chakra.div>
     </Modal>

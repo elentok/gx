@@ -41,44 +41,45 @@ const fixtureFields = "name, width, height, scenario, page, clicks, build_clicks
 // standardSizes are the sizes that need no size_reason.
 var standardSizes = map[[2]int]bool{{390, 844}: true, {744, 1133}: true, {1280, 800}: true}
 
-func readFixtureList(file string, switcher bool) ([]fixtureState, error) {
+func readFixtureList(file string, switcher bool) ([]fixtureState, []variantName, error) {
 	states, err := decodeList[fixtureState](file, fixtureFields)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	seen := map[string]bool{}
 	variants := variantCheck{switcher: switcher}
 	for i := range states {
 		s := &states[i]
 		if err := checkState(i, s.Name, s.Width, &s.Height, seen); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if err := variants.add(s.Name, s.variantFields); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		switch {
 		case s.Scenario == "":
-			return nil, fmt.Errorf("state %q: no scenario", s.Name)
+			return nil, nil, fmt.Errorf("state %q: no scenario", s.Name)
 		case s.URL != "":
-			return nil, fmt.Errorf("state %q: url is not taken here: name a scenario and a page", s.Name)
+			return nil, nil, fmt.Errorf("state %q: url is not taken here: name a scenario and a page", s.Name)
 		case !standardSizes[[2]int{s.Width, s.Height}] && s.SizeReason == "":
-			return nil, fmt.Errorf("state %q: %dx%d is not 390x844, 744x1133 or 1280x800: add a size_reason",
+			return nil, nil, fmt.Errorf("state %q: %dx%d is not 390x844, 744x1133 or 1280x800: add a size_reason",
 				s.Name, s.Width, s.Height)
 		}
 		// The stored page must hold no port, which changes with each fixture.
 		if ref, err := url.Parse(s.Page); err != nil || ref.Scheme != "" || ref.Host != "" {
-			return nil, fmt.Errorf("state %q: page %q is not a fixture page name or a route", s.Name, s.Page)
+			return nil, nil, fmt.Errorf("state %q: page %q is not a fixture page name or a route", s.Name, s.Page)
 		}
 		if s.BuildClicks == nil {
 			s.BuildClicks = s.Clicks
 		}
 	}
-	return states, variants.done()
+	names, err := variants.done()
+	return states, names, err
 }
 
 // saveFromFixture is Save for a project with the gx fixture.
 func saveFromFixture(b Browser, req SaveRequest, w io.Writer) error {
-	states, err := readFixtureList(req.List, req.Switcher)
+	states, variants, err := readFixtureList(req.List, req.Switcher)
 	if err != nil {
 		return fmt.Errorf("%s: %w", req.List, err)
 	}
@@ -115,7 +116,7 @@ func saveFromFixture(b Browser, req SaveRequest, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return writeMock(b, req, stamp, saved, w)
+	return writeMock(b, req, stamp, saved, variants, w)
 }
 
 // captureFixtureStates returns one section per state. source is the key and
@@ -146,8 +147,7 @@ func captureFixtureStates(b Browser, start FixtureStarter, states []fixtureState
 		if err != nil {
 			return saved, err
 		}
-		saved.add(s.Name, s.Width, s.Height, attrs, leftOut, got)
-		saved.setVariant(s.variantFields)
+		saved.add(s.Name, s.Width, s.Height, attrs, s.variantFields, leftOut, got)
 	}
 	return saved, nil
 }

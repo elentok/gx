@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/brief/filelock"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/tickets"
@@ -266,7 +267,7 @@ func appendRecord(dataDir, project string, rec Record, now time.Time) error {
 		return err
 	}
 	path := RecordPath(dataDir, project)
-	unlock, err := brief.LockFile(path + ".lock")
+	unlock, err := filelock.Lock(path + ".lock")
 	if err != nil {
 		return err
 	}

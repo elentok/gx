@@ -2,13 +2,14 @@ package limits
 
 import (
 	"context"
-	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/elentok/gx/designstats"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/codexsession"
@@ -79,14 +80,18 @@ type tokenPoller struct {
 	groups  map[string]string        // interactive session key -> group, fixed at first sight
 	// recovered is set once the start-up recovery scan of every transcript ran.
 	recovered bool
-	// claudeFP and codexFP are the fingerprints of the last collection that
-	// succeeded. An equal fingerprint skips that collection. Empty means none ran.
+	// claudeFP and rolloutFP (the Codex rollout fingerprint) are the fingerprints
+	// of the last collection that succeeded. An equal fingerprint skips that
+	// collection. Empty means none ran.
 	claudeFP, rolloutFP string
-	// evidenceFP keys the cached Codex evidence: groups and projects. Empty
-	// means none is cached, so the next tick builds it.
-	evidenceFP string
-	groupsEv   map[string]string
-	projectsEv spendcollect.ProjectEvidence
+	// stores is what both collections read from the ticket stores. Only the
+	// poll goroutine uses it.
+	stores migrations.EvidenceCache
+	// designs keeps the parsed Design transcripts between collections.
+	designs designstats.Cache
+	// codex is the evidence of the last Codex collection that succeeded. Only
+	// the poll goroutine uses it.
+	codex codexEvidenceCache
 	// evidence and collectClaudeFn replace the real calls in tests.
 	evidence        func(config.Dirs, []string) (map[string]string, spendcollect.ProjectEvidence)
 	collectClaudeFn func(migrations.ClaudeCollect) (migrations.ClaudeCollectResult, error)
@@ -251,13 +256,26 @@ func collectCodex(l *Limits, groups map[string]string) {
 	p := &l.tokenPoll
 	dirs := config.DirsFrom(l.env)
 	rfp := codexRolloutFingerprint(home)
-	efp := codexEvidenceFingerprint(dirs, l.cfg.TicketStore, groups)
+	var roots []string
+	if l.cfg.TicketStore != "" {
+		if roots, err = tickets.ProjectDirs(l.cfg.TicketStore); err != nil {
+			l.log.Error("list projects for codex evidence", "err", err)
+			return // the next tick retries
+		}
+	}
+	efp := codexEvidenceFingerprint(p.stores.Refresh(dirs, roots), groups)
 	p.mu.Lock()
 	rolloutChanged := p.rolloutFP != rfp
-	evidenceChanged := p.evidenceFP != efp
 	evidence := p.evidence
-	merged, projects := p.groupsEv, p.projectsEv
 	p.mu.Unlock()
+	if evidence == nil {
+		evidence = p.stores.CodexSpendEvidence
+	}
+	var build func() (map[string]string, spendcollect.ProjectEvidence)
+	if l.cfg.TicketStore != "" {
+		build = func() (map[string]string, spendcollect.ProjectEvidence) { return evidence(dirs, roots) }
+	}
+	ev, evidenceChanged := p.codex.Refresh(efp, groups, build)
 	if !rolloutChanged && !evidenceChanged {
 		return
 	}
@@ -267,47 +285,36 @@ func collectCodex(l *Limits, groups map[string]string) {
 		return
 	}
 	defer st.Close()
-	if evidenceChanged {
-		if evidence == nil {
-			evidence = migrations.CodexSpendEvidence
-		}
-		merged, projects = map[string]string{}, spendcollect.ProjectEvidence{}
-		if l.cfg.TicketStore != "" {
-			roots, err := tickets.ProjectDirs(l.cfg.TicketStore)
-			if err != nil {
-				l.log.Error("list projects for codex evidence", "err", err)
-				return // the next tick retries
-			}
-			merged, projects = evidence(dirs, roots)
-		}
-		// Live groups win: they are the session's launch as it runs now.
-		maps.Copy(merged, groups)
-	}
-	if err := spendcollect.FillCodex(home, st, time.Local, merged, projects); err != nil {
+	if err := spendcollect.FillCodex(home, st, time.Local, ev.groups, ev.projects); err != nil {
 		l.log.Error("collect codex usage", "err", err)
 		return
 	}
-	if evidenceChanged {
-		failed := false
-		if err := spendcollect.RewriteCodexGroups(st, merged); err != nil {
-			l.log.Error("rewrite codex groups", "err", err)
-			failed = true
-		}
-		if err := spendcollect.RewriteCodexProjects(st, projects); err != nil {
-			l.log.Error("rewrite codex projects", "err", err)
-			failed = true
-		}
-		if err := spendcollect.RewriteCodexSteps(st, projects); err != nil {
-			l.log.Error("rewrite codex steps", "err", err)
-			failed = true
-		}
-		if failed {
-			return // the next tick retries
-		}
+	if evidenceChanged && !rewriteCodex(l, st, ev) {
+		return // the next tick retries
 	}
 	p.mu.Lock()
-	p.rolloutFP, p.evidenceFP, p.groupsEv, p.projectsEv = rfp, efp, merged, projects
+	p.rolloutFP = rfp
 	p.mu.Unlock()
+	p.codex.Commit(ev)
+}
+
+// rewriteCodex applies changed evidence to the stored Codex records. It runs
+// every rewrite, and reports false when one failed.
+func rewriteCodex(l *Limits, st *spendstore.Store, ev codexEvidence) bool {
+	ok := true
+	if err := spendcollect.RewriteCodexGroups(st, ev.groups); err != nil {
+		l.log.Error("rewrite codex groups", "err", err)
+		ok = false
+	}
+	if err := spendcollect.RewriteCodexProjects(st, ev.projects); err != nil {
+		l.log.Error("rewrite codex projects", "err", err)
+		ok = false
+	}
+	if err := spendcollect.RewriteCodexSteps(st, ev.projects); err != nil {
+		l.log.Error("rewrite codex steps", "err", err)
+		ok = false
+	}
+	return ok
 }
 
 // collectClaude feeds the corrected response-level store. The transcripts are
@@ -345,6 +352,7 @@ func collectClaude(l *Limits, now time.Time) {
 	}
 	_, err = collect(migrations.ClaudeCollect{
 		Dirs: dirs, Roots: roots, StateDir: l.cfg.StateDir, Now: now, Interval: interval, Full: full, Unchanged: unchanged,
+		Cache: &p.stores, Designs: &p.designs,
 	})
 	if err != nil {
 		l.log.Error("collect claude usage", "err", err)

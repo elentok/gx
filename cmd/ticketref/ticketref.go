@@ -47,12 +47,8 @@ func FindWriteTicket(dirs config.Dirs, cwd, addr string) (tickets.Address, ticke
 // with a tickets.AddressError carrying a stable code.
 func Locate(dirs config.Dirs, cwd, addr string) (tickets.Address, tickets.Location, error) {
 	var none tickets.Location
-	cwdRoot, rootErr := tickets.RootForDirs(dirs, cwd)
-	ctxProject := ""
-	if rootErr == nil {
-		ctxProject = tickets.ProjectName(cwdRoot)
-	}
-	a, err := tickets.ParseAddress(addr, tickets.AddressContext{Project: ctxProject, Epic: CurrentEpic(cwd)})
+	ctx, rootErr := addressContext(dirs, cwd)
+	a, err := tickets.ParseAddress(addr, ctx)
 	if err != nil {
 		return a, none, err
 	}
@@ -78,6 +74,40 @@ func Locate(dirs config.Dirs, cwd, addr string) (tickets.Address, tickets.Locati
 		return a, none, &tickets.AddressError{Code: tickets.CodeUnknownTicket, Msg: fmt.Sprintf("no ticket %s in epic %q", a.ID, a.Epic)}
 	}
 	return a, none, &tickets.AddressError{Code: tickets.CodeUnknownEpic, Msg: fmt.Sprintf("no epic %q in project %q", a.Epic, a.Project)}
+}
+
+// addressContext is what cwd fills into a short address. The error says why it
+// has no project.
+func addressContext(dirs config.Dirs, cwd string) (tickets.AddressContext, error) {
+	ctx := tickets.AddressContext{Epic: CurrentEpic(cwd)}
+	root, err := tickets.RootForDirs(dirs, cwd)
+	if err == nil {
+		ctx.Project = tickets.ProjectName(root)
+	}
+	return ctx, err
+}
+
+// FullAddress completes a short address from the caller's folder, for a verb
+// that sends it to the server, which cannot know that folder. It does not look
+// the ticket up. Anything that is no address here comes back unchanged, so the
+// server's own refusal answers it.
+func FullAddress(env cmdbase.Env, addr string) (string, error) {
+	if a, err := tickets.ParseAddress(addr, tickets.AddressContext{}); err == nil && a.Project != "" {
+		return addr, nil
+	}
+	cwd, err := env.Cwd()
+	if err != nil {
+		return "", err
+	}
+	ctx, rootErr := addressContext(env.Dirs(), cwd)
+	a, err := tickets.ParseAddress(addr, ctx)
+	if err != nil {
+		return addr, nil
+	}
+	if a.Project == "" {
+		return "", rootErr
+	}
+	return a.String(), nil
 }
 
 // ProjectRoot is the one resolver for a `project:` address prefix: the ticket

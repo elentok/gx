@@ -38,16 +38,17 @@ func TestAsk_AppendsQuestionAndSetsIterationStatus(t *testing.T) {
 	for _, typ := range []string{"implement", "code-review", "prompt"} {
 		t.Run(typ, func(t *testing.T) {
 			h, path := askFixture(t, typ)
+			_, _ = ticketlog.AppendLog(path, ticketlog.LogEvent{Type: ticketlog.EventJudgeAnswer}) // so the question is not number 1
 			res, err := h.Client.Tickets.Ask(context.Background(), "proj:epic-a/01", askBody)
 			if err != nil || res.Refused {
 				t.Fatalf("ask = %+v, %v", res, err)
 			}
 			evs := askLog(t, path)
-			if len(evs) != 1 {
-				t.Fatalf("log has %d events, want 1", len(evs))
+			if len(evs) != 2 {
+				t.Fatalf("log has %d events, want 2", len(evs))
 			}
-			ev := evs[0]
-			if ev.Type != ticketlog.EventPauseQuestion || ev.By != "agent" || ev.Summary != "Should we keep the cache?" ||
+			ev := evs[1]
+			if res.Question == nil || res.Question.Seq != ev.Seq || ev.Type != ticketlog.EventPauseQuestion || ev.By != "agent" || ev.Summary != "Should we keep the cache?" ||
 				ev.Text != "It costs memory." || ev.Handoff != "Cache code is half done." ||
 				!strings.Contains(ev.Block, "type: yes-no") {
 				t.Errorf("event = %+v", ev)

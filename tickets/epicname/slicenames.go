@@ -3,7 +3,6 @@ package epicname
 import (
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/elentok/gx/tickets"
 	sliceslist "github.com/elentok/gx/tickets/slices"
@@ -29,25 +28,23 @@ func SliceNames(projectDir, project string, d Design, titles []string) ([]string
 	}
 	n := len(titles)
 	names := make([]string, n)
+	// The plan indexes of each title that no listed Slice has taken yet.
+	titleSlots := map[string][]int{}
+	for i, title := range titles {
+		titleSlots[title] = append(titleSlots[title], i)
+	}
 	last := 0
 	for _, e := range d.Listed {
 		last = max(last, sliceslist.Number(d.Name, e.Epic))
 		if e.Title == "" {
 			continue
 		}
-		i := slices.IndexFunc(titles, func(t string) bool { return t == e.Title })
-		for i >= 0 && names[i] != "" {
-			j := slices.Index(titles[i+1:], e.Title)
-			if j < 0 {
-				i = -1
-			} else {
-				i += 1 + j
-			}
-		}
-		if i < 0 {
+		slots := titleSlots[e.Title]
+		if len(slots) == 0 {
 			return nil, fmt.Errorf("the plan has no Slice titled %q, which Design %s lists as epic %s: give a plan Slice that title", e.Title, d.Name, e.Epic)
 		}
-		names[i] = e.Epic
+		names[slots[0]] = e.Epic
+		titleSlots[e.Title] = slots[1:]
 	}
 	for i, e := range d.Listed {
 		if e.Title == "" && i < n && names[i] == "" {

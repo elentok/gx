@@ -176,7 +176,7 @@ func TestJudgePaceList_OnePassReadsEachRunLogOnce(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see each change of the pace answer reaching clients as exactly one event.
+// Large: a settings edit or clock change could send clients no event or repeated ones, which only the running server's passes and event stream show.
 func TestJudgePaceList_AnEventForEachChangeOfTheAnswer(t *testing.T) {
 	t.Parallel()
 	clock := servertest.NewRestClock(paceStart)

@@ -99,7 +99,7 @@ func TestConflictResolutionHandoff(t *testing.T) {
 							return
 						}
 						worked = true
-						child, found, err := findConflictResolutionChildTicket(p)
+						child, found, err := ClaimedConflictChild(p.ScratchDir, p.FeatureBranch, p.Ticket.Identifier)
 						if err != nil || !found {
 							t.Errorf("finding child: found %v, err %v", found, err)
 							return

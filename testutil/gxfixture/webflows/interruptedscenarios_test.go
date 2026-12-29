@@ -31,7 +31,8 @@ func (r *running) sessionChats(t *testing.T) []sessionChat {
 	return out
 }
 
-// Large: the claude and codex by chat and design mix of seeded sessions is asserted by no flow.
+// Large: a claude or codex, chat or design session could show no interrupt separator or two;
+// only real transcripts read by the server show it, and no flow covers all four.
 func TestAgentsInterrupted_EachChatHoldsOneSeparator(t *testing.T) {
 	t.Parallel()
 	r := start(t, "agents-interrupted")

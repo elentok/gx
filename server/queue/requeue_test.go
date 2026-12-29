@@ -22,6 +22,25 @@ func removedEpicA(t *testing.T) *queue.Queue {
 	return h.Server.Queue()
 }
 
+func TestRequeueRemoved_WaitsForTheReadyEpicAllocationLock(t *testing.T) {
+	t.Parallel()
+	h, epicPath := startPausedReadyEpic(t)
+	q := h.Server.Queue()
+	if res, err := queue.AddFront(q, readyRoot); err != nil || res.Refused {
+		t.Fatalf("add = %+v, %v", res, err)
+	}
+	if res, err := h.Client.Queue.Remove(t.Context(), readyRoot.String()); err != nil || res.Refused {
+		t.Fatalf("remove = %+v, %v", res, err)
+	}
+	holdAllocations(t, epicPath)
+	if res, err := queue.RequeueRemoved(q, readyRoot); err == nil {
+		t.Errorf("RequeueRemoved = %+v, want a lock error", res)
+	}
+	if items := q.List(); len(items) != 0 || !q.Removed(readyRoot) {
+		t.Errorf("queue = %v, removed = %v; want it unchanged", items, q.Removed(readyRoot))
+	}
+}
+
 func TestRequeueAround_SuccessRequeuesTheRemovedRootAfterAct(t *testing.T) {
 	t.Parallel()
 	q := removedEpicA(t)

@@ -1,6 +1,8 @@
 package prflow
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -90,6 +92,8 @@ func (r *Reasons) set(root queue.RootRef, reason string) bool {
 type OpenHost interface {
 	// Env is the environment gh and git run under.
 	Env() []string
+	// PushContext is done once the server shuts down; it stops the branch push.
+	PushContext() context.Context
 	RepoDir(project string) (string, bool)
 	// Trunk is the project's trunk, the PR's base.
 	Trunk(project, repo string) (string, error)
@@ -170,7 +174,12 @@ func Open(h OpenHost, root queue.RootRef) (Outcome, error) {
 	if pushHeld(dir) {
 		return OutcomeSkipped, nil
 	}
-	if _, _, err := git.Run(repoDir, nonInteractive(h.Env()), "push", "origin", root.Epic); err != nil {
+	ctx := h.PushContext()
+	if _, _, err := git.RunWith(repoDir, nonInteractive(h.Env()), git.RunOptions{Context: ctx}, "push", "origin", root.Epic); err != nil {
+		// Not a push failure: the next server pushes again.
+		if ctx.Err() != nil {
+			return OutcomeSkipped, errors.New("push stopped: the server is shutting down")
+		}
 		return blocked("push failed: " + err.Error())
 	}
 	number, url, err := createDraft(r, repo, root.Epic, trunk, title, body)

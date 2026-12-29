@@ -20,7 +20,7 @@ func spendDays(s statspage.Stats) map[string]float64 {
 	return out
 }
 
-// Large: a limit with no period must serve day bars and no forecast; only the served API shows both.
+// Large: a limit with no period could lose its day bars or invent a forecast between the seed, store and served API.
 func TestSpendLimitHistory_NoPeriodHasDaysAndNoForecast(t *testing.T) {
 	t.Parallel()
 	r := startReading(t, "spend-limit", "--shape", "no-period")

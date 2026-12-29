@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/spendstore"
+	"github.com/elentok/gx/tokenledger"
 )
 
 func openAt(t *testing.T, path string) *spendstore.Store {
@@ -231,6 +232,29 @@ func TestStoreRewriteGroupChangesOneRootAndIsIdempotent(t *testing.T) {
 	must(t, err)
 	if n != 0 {
 		t.Fatalf("second rewrite changed %d records", n)
+	}
+}
+
+func TestStoreRewriteGroupKeepsTheReasonOnlyForOther(t *testing.T) {
+	s := newStore(t)
+	leaving := claude("leaving", base, 1)
+	leaving.Group, leaving.Reason = tokenledger.GroupOther, "no evidence"
+	must(t, s.Upsert(leaving))
+	entering := claude("entering", base, 1)
+	entering.Root, entering.Reason = "root-b", "no evidence"
+	must(t, s.Upsert(entering))
+
+	for _, c := range []struct{ id, root, group, reason string }{
+		{"leaving", "root-a", "Design", ""},
+		{"entering", "root-b", tokenledger.GroupOther, "no evidence"},
+	} {
+		_, err := s.RewriteGroup(c.root, c.group)
+		must(t, err)
+		got, _, err := s.Get(c.id)
+		must(t, err)
+		if got.Group != c.group || got.Reason != c.reason {
+			t.Errorf("%s = group %q reason %q, want %q %q", c.id, got.Group, got.Reason, c.group, c.reason)
+		}
 	}
 }
 

@@ -3,7 +3,6 @@ package tickets
 import (
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 
 	"github.com/elentok/gx/cmd/ticketref"
@@ -25,15 +24,7 @@ func newTicketsMockRepairCmd(d Deps) *cobra.Command {
 		Long: "Builds this worktree's web app and replaces one state of the stored mock with the\n" +
 			"built page. It compares the whole stored state with the build, and every difference\n" +
 			"that it finds, on a part the ticket lists or not, needs a --proof of one of these\n" +
-			"forms:\n\n" +
-			"  commit <sha>                a commit that is on the main branch, changes webui/src,\n" +
-			"                              is in this build, is newer than the stored state and\n" +
-			"                              is not of this epic\n" +
-			"  question <seq>              a card on this ticket that the Person answered from the\n" +
-			"                              web or the TUI (\"Huh?\" does not count)\n" +
-			"  ticket <project:epic>/<ID>  a closed map ticket\n" +
-			"  spec <path>#<heading>       a heading of that file, in this worktree or in the\n" +
-			"                              ticket store project\n\n" +
+			"forms:\n\n" + mockrun.ProofForms + "\n" +
 			"gx checks that a written decision exists, not what it means. It also refuses a\n" +
 			"state with a part that a later ticket or epic builds, a state changed during the\n" +
 			"run, and a new picture that drops a part with no Person's yes to a question\n" +
@@ -79,7 +70,7 @@ func newTicketsMockRepairCmd(d Deps) *cobra.Command {
 			defer stop()
 			err = mockrun.Repair(ctx, mockrun.RepairOptions{
 				Options: mockrun.Options{
-					TicketPath: path, ProjectDir: filepath.Dir(filepath.Dir(filepath.Dir(path))),
+					TicketPath: path, ProjectDir: tickets.ProjectDirOf(path),
 					Browser: mockcapture.Browser{Run: d.MockBrowser, Env: env, Dir: root}, Out: c.OutOrStdout(),
 				},
 				Mock: mock, State: state, Proofs: proofs,

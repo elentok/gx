@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/brief/namesel"
 )
 
 // fewFailures is how many failures a kind lists without naming a dominant error.
@@ -26,6 +27,44 @@ func dominantCause(causes []string) (string, int) {
 		}
 	}
 	return best, bestN
+}
+
+// failedTests lists every failure of a test kind once, then each test that is
+// only over its slow limit.
+func (k KindResult) failedTests() []string {
+	var names []string
+	for _, f := range k.Failures {
+		if !slices.Contains(names, f) {
+			names = append(names, f)
+		}
+	}
+	for _, slow := range slices.Compact(slices.Clone(k.SlowTests)) {
+		if !slices.ContainsFunc(k.Failures, func(f string) bool { return namesel.Names(f, slow) }) {
+			names = append(names, slow+" (over the slow limit)")
+		}
+	}
+	return names
+}
+
+// failedHeading heads the n names of failedTests.
+func (k KindResult) failedHeading(n int) string {
+	passed := 0
+	for _, f := range k.Flaky {
+		if !slices.Contains(k.SlowTests, f) {
+			passed++
+		}
+	}
+	if passed > 0 {
+		return fmt.Sprintf("failed tests (%d; %d more passed when re-run alone):", n, passed)
+	}
+	return fmt.Sprintf("failed tests (%d):", n)
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return fmt.Sprintf("%d %s", n, word)
+	}
+	return fmt.Sprintf("%d %ss", n, word)
 }
 
 // Render is the text `gx check` prints and writes to the summary file: the
@@ -53,7 +92,7 @@ func (r Result) Render() string {
 			fmt.Fprintf(&b, "      warning: %s\n", w)
 		}
 	}
-	failed := 0
+	failed, failedTests := 0, 0
 	for _, k := range r.Kinds {
 		if k.Status != StatusFail {
 			continue
@@ -63,10 +102,17 @@ func (r Result) Render() string {
 		if line, n := dominantCause(k.Causes); len(k.Failures) > fewFailures && n > 1 {
 			fmt.Fprintf(&b, "  most common error (%d of %d failures): %s\n", n, len(k.Failures), line)
 		}
-		for _, name := range k.Failures {
+		names := k.Failures
+		if k.Kind == kindTest {
+			if names = k.failedTests(); len(names) > 0 {
+				failedTests += len(names)
+				fmt.Fprintln(&b, k.failedHeading(len(names)))
+			}
+		}
+		for _, name := range names {
 			fmt.Fprintf(&b, "  %s\n", name)
-			if l := k.Unfinished[name]; l != "" {
-				fmt.Fprintf(&b, "    %s\n", l)
+			if notes := k.Unfinished[name]; notes != "" {
+				fmt.Fprintf(&b, "    %s\n", strings.ReplaceAll(notes, "\n", "\n    "))
 			}
 		}
 		tail := brief.TrimTail(k.Tail)
@@ -83,7 +129,11 @@ func (r Result) Render() string {
 	}
 	switch r.Exit {
 	case ExitFail:
-		fmt.Fprintf(&b, "\nFAIL (%d failed)\n", failed)
+		counts := plural(failed, "kind") + " failed"
+		if failedTests > 0 {
+			counts += ", " + plural(failedTests, "test") + " failed"
+		}
+		fmt.Fprintf(&b, "\nFAIL (%s)\n", counts)
 	case ExitNone:
 		fmt.Fprintln(&b, "\nno applicable checks")
 	default:

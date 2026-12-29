@@ -9,7 +9,7 @@
       "full": "go run . brief -C webui biome"
     },
     "guards": {
-      "full": "gx brief go-test ./sleepguard ./spawnguard ./envguard ./oldwords ./playwrightguard ./budgetguard ./sizeguard ./setstateguard ./adrguard ./skills/skilltext ./skills/skilltext/designtext && scripts/webtypes-check.sh",
+      "full": "gx brief go-test ./sleepguard ./spawnguard ./envguard ./oldwords ./playwrightguard ./budgetguard ./sizeguard ./setstateguard ./adrguard ./skills/skilltext ./skills/skilltext/designtext && scripts/webtypes-check.sh && gx brief go-test -run '^(TestGeneratedStringTypesAreAllowlisted|TestGeneratedTypesAreUnique|TestTygoCoversWireTypes|TestTygoAgentUnionsMatchGoConsts)$' ./server/wire",
       "changed": "gx brief go-test -run '^TestNoNewSleeps$' ./sleepguard && gx brief go-test -run '^TestNoNewSpawns$' ./spawnguard",
       "always": [
         { "command": "gx brief go-test -run '^TestNoEnvReads$' ./envguard", "files": ["**/*.go"] },
@@ -25,6 +25,10 @@
         {
           "command": "scripts/webtypes-check.sh",
           "files": ["server/wire/**", "tygo.yaml", "webui/src/generated/**"]
+        },
+        {
+          "command": "gx brief go-test -run '^(TestGeneratedStringTypesAreAllowlisted|TestGeneratedTypesAreUnique|TestTygoCoversWireTypes|TestTygoAgentUnionsMatchGoConsts)$' ./server/wire",
+          "files": ["server/wire/**", "tygo.yaml", "webui/src/generated/**", "ralphloop/agent/agent.go"]
         },
         {
           "command": "gx brief go-test ./skills ./skills/skilltext ./skills/skilltext/designtext",

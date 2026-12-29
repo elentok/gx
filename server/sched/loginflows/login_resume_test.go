@@ -173,7 +173,8 @@ var resumeOutcomes = []struct {
 	fails bool
 }{{"resumed", false}, {"resume fails", true}}
 
-// Large: resuming a dead agent, or starting it fresh when the resume fails, needs a real server and worktree.
+// Large: the server could resume a dead agent in the wrong worktree, or not start it fresh when resume fails;
+// the hold's unit tests use a stand-in for that resume.
 func TestClaudeLoginHoldRestartsADeadQueueAgent(t *testing.T) {
 	t.Parallel()
 	for _, runner := range resumingRunners {
@@ -196,7 +197,8 @@ func TestClaudeLoginHoldRestartsADeadQueueAgent(t *testing.T) {
 	}
 }
 
-// Large: restarting a dead resolver in the feature worktree, with the cherry-pick intact, needs real git.
+// Large: a dead resolver could restart outside the feature worktree or lose the open cherry-pick; only a real
+// git conflict runs the merge path's resume.
 func TestClaudeLoginHoldRestartsADeadMergeConflictAgent(t *testing.T) {
 	t.Parallel()
 	for _, runner := range resumingRunners {
@@ -225,7 +227,8 @@ func TestClaudeLoginHoldRestartsADeadMergeConflictAgent(t *testing.T) {
 	}
 }
 
-// Large: a gx-stopped session staying stopped even when the login works at once needs a real server.
+// Large: a held session that gx stopped could be taken for a dead one and restarted on login success; only the
+// real scheduler races the stop against the release.
 func TestClaudeLoginHoldDoesNotRestartASessionGxStopped(t *testing.T) {
 	t.Parallel()
 	// The pause must not need a working login. A login that works at once is
@@ -283,7 +286,8 @@ func (s stuckResume) Start(opts agentrunner.StartOptions) (agentrunner.Session, 
 	return agentrunner.Session{}, errors.New("cut off")
 }
 
-// Large: a server stop cutting off a resume needs the real stop path and a started run.
+// Large: a resume cut off by a server stop could pause the ticket or start the agent cold; only the real stop
+// path cancels a launch in flight.
 func TestClaudeLoginHoldPausesNothingOnAServerStopDuringAResume(t *testing.T) {
 	t.Parallel()
 	for _, runner := range resumingRunners {

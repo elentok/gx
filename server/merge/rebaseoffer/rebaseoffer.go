@@ -29,7 +29,7 @@ func For(src Sources) func(queue.RootRef, tickets.Epic) *rebaseprogress.RebaseOf
 }
 
 func read(src Sources, root queue.RootRef, e tickets.Epic) *rebaseprogress.RebaseOffer {
-	if !e.MergedAt.IsZero() || e.RebaseState == tickets.RebaseStateFailed {
+	if closed(e, false) != Allowed {
 		return nil
 	}
 	_, repo, err := src.Projects.Of(root.Project)
@@ -59,29 +59,80 @@ type Input struct {
 	Merging bool
 }
 
-// Offer is nil when the action is not offered, has an empty reason when it is
-// offered, and a reason when it is greyed.
-func Offer(in Input) *rebaseprogress.RebaseOffer {
-	// A failed rebase offers only its two exits.
-	if !in.Epic.MergedAt.IsZero() || in.Epic.RebaseState == tickets.RebaseStateFailed || !in.BranchExists {
-		return nil
+// Code is why an epic may not be rebased onto main.
+type Code int
+
+// The codes are in the order the rules are tried.
+const (
+	Allowed Code = iota
+	Merged
+	Failed
+	NoBranch
+	Rebasing
+	MergingTrunk
+	BaseUnmerged
+)
+
+// Refusal is the first rule that refuses a rebase, with no display text.
+type Refusal struct {
+	Code Code
+	// Base names the unmerged base epic of BaseUnmerged.
+	Base string
+}
+
+// Check is the rule that refuses rebasing in's epic; again is "Try again",
+// which takes an epic whose last rebase failed.
+func Check(in Input, again bool) Refusal {
+	if code := closed(in.Epic, again); code != Allowed {
+		return Refusal{Code: code}
 	}
-	switch base, unmerged := UnmergedBase(in.Epic.Name, in.Epics, in.Base); {
-	case in.Epic.RebaseState != "":
-		return &rebaseprogress.RebaseOffer{Reason: "A rebase is already running"}
+	switch base, unmerged := unmergedBase(in.Epic.Name, in.Epics, in.Base); {
+	case !in.BranchExists:
+		return Refusal{Code: NoBranch}
+	case in.Epic.IsRebasing() && !again:
+		return Refusal{Code: Rebasing}
 	// The epic reads "Merging" from its pending merge ticket, before any trunk
 	// merge runs.
 	case in.Merging || epics.OnlyMergeTicketsRemain(in.Epic):
-		return &rebaseprogress.RebaseOffer{Reason: "This epic is merging into trunk"}
+		return Refusal{Code: MergingTrunk}
 	case unmerged:
-		return &rebaseprogress.RebaseOffer{Reason: fmt.Sprintf("This epic is based on epic %s. Merge %s first", base, base)}
+		return Refusal{Code: BaseUnmerged, Base: base}
 	}
-	return &rebaseprogress.RebaseOffer{}
+	return Refusal{}
 }
 
-// UnmergedBase names the unmerged epic whose branch is base, the branch the
+// closed is the part of Check that needs only the epic, so the epic list can
+// skip reading the project and refs.
+func closed(e tickets.Epic, again bool) Code {
+	switch {
+	case !e.MergedAt.IsZero():
+		return Merged
+	case e.RebaseFailed() && !again:
+		return Failed
+	}
+	return Allowed
+}
+
+// Offer is nil when the action is not offered, has an empty reason when it is
+// offered, and a reason when it is greyed.
+func Offer(in Input) *rebaseprogress.RebaseOffer {
+	switch r := Check(in, false); r.Code {
+	case Allowed:
+		return &rebaseprogress.RebaseOffer{}
+	case Rebasing:
+		return &rebaseprogress.RebaseOffer{Reason: "A rebase is already running"}
+	case MergingTrunk:
+		return &rebaseprogress.RebaseOffer{Reason: "This epic is merging into trunk"}
+	case BaseUnmerged:
+		return &rebaseprogress.RebaseOffer{Reason: fmt.Sprintf("This epic is based on epic %s. Merge %s first", r.Base, r.Base)}
+	}
+	// A failed rebase offers only its two exits.
+	return nil
+}
+
+// unmergedBase names the unmerged epic whose branch is base, the branch the
 // epic name starts from.
-func UnmergedBase(name string, epics []tickets.Epic, base string) (string, bool) {
+func unmergedBase(name string, epics []tickets.Epic, base string) (string, bool) {
 	for _, o := range epics {
 		if o.Name != name && o.MergedAt.IsZero() && base != "" && base == o.Branch() {
 			return o.Name, true

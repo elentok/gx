@@ -20,7 +20,8 @@ func (r *running) oneOffRows(t *testing.T) []oneofflist.OneOffListRow {
 	return list.OneOffs
 }
 
-// Large: the new-address regression and every row need a started fixture.
+// Large: the next one-off could reuse an archived address, or the server could misread a seeded row;
+// only a started server assigns addresses and lists rows.
 func TestOneOffsPageScenario_FullShapeHoldsEveryRow(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "one-offs-page", nil)

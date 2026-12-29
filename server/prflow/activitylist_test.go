@@ -30,6 +30,27 @@ func TestList_GiveUpAndClosedCopy(t *testing.T) {
 	}
 }
 
+func TestList_OmitsADetailThatRepeatsTheTitle(t *testing.T) {
+	dir := t.TempDir()
+	base := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
+	for i, detail := range []string{"Try again", "CI green"} {
+		en := prflow.Entry{Time: base.Add(time.Duration(i) * time.Hour), Kind: prflow.KindTryAgainReset, Detail: detail}
+		if err := prflow.Append(dir, en); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := prflow.List("proj", tickets.Epic{Name: "epic", Path: dir})
+	if len(got) != 2 {
+		t.Fatalf("entries = %+v", got)
+	}
+	if got[1].Text != "Try again" || got[1].Detail != "" {
+		t.Errorf("Try again entry = %+v, want no detail", got[1])
+	}
+	if got[0].Text != "Try again" || got[0].Detail != "CI green" {
+		t.Errorf("green-head entry = %+v, want detail CI green", got[0])
+	}
+}
+
 func TestList_FixEntriesLinkTheirTicketAndSortNewestFirst(t *testing.T) {
 	dir := t.TempDir()
 	base := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)

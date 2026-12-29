@@ -94,6 +94,11 @@ A designflows fixture start takes about 2 minutes (retro runs: 33s, 83s, 119s, 7
 - The web UI's copy is generated: `make web-types` runs tygo with `tygo.yaml` into
   `webui/src/generated/server.ts` and `ops.ts`. A file must be in `include_files` of `tygo.yaml` to appear.
   Do not edit the generated files by hand.
+- tygo makes a TypeScript union only when every constant in the const block starts with the full type
+  name, and the block has 2 or more such constants. Otherwise the type is `string`, which fails the
+  guards unless the type is in `stringTypes` (`server/wire/tygo_test.go`).
+- Two const groups that share a name prefix can also merge into one declared type, which fails the
+  guards too.
 
 ## 6. Index of fixture actions and scenario shapes
 
@@ -291,6 +296,11 @@ Scenarios with their own outputs:
   `pr-flow-ci-failing`, `pr-flow-merge-blocked`, `pr-flow-awaiting`, `pr-flow-merge-project`
   are in `spec/prflowblocked.go`.
   Output `gh_state` (edit to flip a check mid-run; call log beside it) and `origin`
+  - Control: `gxfixture gh <scenario|pid> <action> [check]` changes the open PR and polls it before
+    it returns: `fail <check>`, `pass <check>`, `merge` (no merge commit on `origin`), `close`, and
+    `poll` (changes nothing; use it after a hand edit of `gh_state`).
+  - Check counts move only when the head SHA or the rollup changes, or the rollup is failing. So
+    passing one of two running checks leaves the shown counts: the rollup stays pending.
 - `chat-capture` (`chat.go`, endpoint in `chatcapture/`) outputs `chat_capture`:
   JSONL, one line per Slack or Telegram post (`transport`, `at`, `text`, `parse_mode`).
   CLI Telegram (`gx notify`) still hits the real host, so only Slack reaches it

@@ -22,14 +22,18 @@ func answeredTicket(t *testing.T) tickets.Ticket {
 
 func TestHeldJudge_SessionParsesOnceUntilAFileChanges(t *testing.T) {
 	tk := answeredTicket(t)
-	before := answeredComputes.Load()
+	n := 0
+	c := &Cache{compute: func(tk tickets.Ticket) string {
+		n++
+		return Session(tk)
+	}}
 
 	for range 3 {
-		if got := Session(tk); got != "" {
+		if got := c.Session(tk); got != "" {
 			t.Fatalf("no question yet: got %q", got)
 		}
 	}
-	if n := answeredComputes.Load() - before; n != 1 {
+	if n != 1 {
 		t.Fatalf("3 calls on an unchanged ticket parsed %d times, want 1", n)
 	}
 
@@ -40,7 +44,7 @@ func TestHeldJudge_SessionParsesOnceUntilAFileChanges(t *testing.T) {
 	if _, err := ticketlog.AppendLog(tk.Path, ticketlog.LogEvent{Type: ticketlog.EventPauseAnswer, Question: 1, Choice: "a"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := Session(tk); got != "sess-1" {
+	if got := c.Session(tk); got != "sess-1" {
 		t.Fatalf("after the answer: got %q, want sess-1", got)
 	}
 
@@ -52,7 +56,29 @@ func TestHeldJudge_SessionParsesOnceUntilAFileChanges(t *testing.T) {
 	if err := os.Chtimes(tk.Path, later, later); err != nil {
 		t.Fatal(err)
 	}
-	if got := Session(tk); got != "" {
+	if got := c.Session(tk); got != "" {
 		t.Fatalf("after the ticket left open: got %q, want empty", got)
+	}
+}
+
+func TestHeldJudge_CacheClearsInsteadOfGrowingPastItsCap(t *testing.T) {
+	c := &Cache{cap: 2}
+	first, second := answeredTicket(t), answeredTicket(t)
+	c.Session(first)
+	c.Session(second)
+
+	// A path already held does not clear a full cache.
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(first.Path, later, later); err != nil {
+		t.Fatal(err)
+	}
+	c.Session(first)
+	if n := len(c.entries); n != 2 {
+		t.Fatalf("after an update the cache holds %d entries, want 2", n)
+	}
+
+	c.Session(answeredTicket(t))
+	if n := len(c.entries); n != 1 {
+		t.Fatalf("after a new path the full cache holds %d entries, want 1", n)
 	}
 }

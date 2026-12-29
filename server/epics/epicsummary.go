@@ -7,7 +7,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/epics/prstate"
-	"github.com/elentok/gx/server/epics/stoplist"
+	"github.com/elentok/gx/server/epics/removal"
 	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/ticketwrite"
@@ -47,7 +47,7 @@ func (s *Epics) EpicSummaries(all []wire.TicketInfo) []wire.EpicSummary {
 			continue
 		}
 		e := projEpics[i]
-		stopping := stoplist.Tickets(s.Queue, s.Runs, root, e)
+		stopping := removal.InfoOf(s.Queue, s.Runs, root, e).Stopping
 		if len(stopping) == 0 && !queued[root] {
 			continue
 		}
@@ -62,7 +62,7 @@ func (s *Epics) EpicSummaries(all []wire.TicketInfo) []wire.EpicSummary {
 			sum.RebaseOffer = s.RebaseOffer(root, e)
 		}
 		// Only a running or failed rebase has a status; skip the log otherwise.
-		if s.RebasePanel != nil && e.RebaseState != "" {
+		if s.RebasePanel != nil && e.IsRebasing() {
 			if p := s.RebasePanel(root, e); p != nil {
 				sum.RebaseStatus = p.Status
 			}
@@ -178,7 +178,7 @@ func summarizeEpic(root queue.RootRef, e tickets.Epic, delivery string, claimedA
 	if sum.State == wire.EpicStatePaused {
 		sum.Reason, sum.More = pausedEpicReason(e)
 		switch {
-		case e.RebaseState != "":
+		case e.IsRebasing():
 			sum.Reason = rebaseReason(e)
 		case root.Mergeable() && EpicMergeBlocked(e):
 			sum.Reason, sum.Detail = wire.EpicReasonMergeBlocked, e.MergeBlockReason
@@ -247,7 +247,7 @@ func pausedEpicReason(e tickets.Epic) (reason string, more int) {
 // A dirty-trunk block stops counting once e has a pull request: the person
 // merges that on GitHub, so the local merge the block offers must not run.
 func EpicMergeBlocked(e tickets.Epic) bool {
-	return e.RebaseState == "" && StateOf(e) == StateDone && e.MergedAt.IsZero() && e.MergeBlockReason != "" && !prstate.IsBlockKind(e.MergeBlockKind) && !e.DirtyTrunkSuperseded()
+	return !e.IsRebasing() && StateOf(e) == StateDone && e.MergedAt.IsZero() && e.MergeBlockReason != "" && !prstate.IsBlockKind(e.MergeBlockKind) && !e.DirtyTrunkSuperseded()
 }
 
 // OnlyMergeTicketsRemain reports whether every ticket is done or cancelled
@@ -276,7 +276,7 @@ func NoClaims(string) (time.Time, bool) { return time.Time{}, false }
 // EpicStateFor is the one place that decides an epic's state. Running needs a
 // claimed, non-paused ticket that has a server claim time.
 func EpicStateFor(root queue.RootRef, e tickets.Epic, delivery string, claimedAt func(string) (time.Time, bool)) wire.EpicState {
-	if e.RebaseState != "" {
+	if e.IsRebasing() {
 		return wire.EpicStatePaused
 	}
 	if root.Mergeable() && !EpicMergeBlocked(e) {

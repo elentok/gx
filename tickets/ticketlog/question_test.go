@@ -144,7 +144,11 @@ func TestParseQuestionStrict_Errors(t *testing.T) {
 		{"unknown type", "type: poll\n", "unknown question type"},
 		{"question key", "type: yes-no\nquestion: \"Go ahead?\"\n", "`question` is not a block key (the question text goes in the card above the block"},
 		{"prompt key on text", "type: text\nprompt: \"Why?\"\n", "`prompt` is not a block key (the question text goes in the card above the block"},
-		{"unknown key", "type: text\nfoo: 1\n", "`foo` is not a block key (allowed: type, yes, no, options, recommended, links)"},
+		{"unknown key", "type: text\nfoo: 1\n", "`foo` is not a block key (allowed: type, yes, no, options, recommended, links, difference, unit, fork)"},
+		{"difference in an option", "type: options\noptions:\n  - {id: approve, label: A, difference: x}\n  - {id: b, label: B}\n", "`difference` is not an option key (allowed: id, label, consequence); put `difference` at the top level of the block"},
+		{"unit in an option", "type: options\noptions:\n  - {id: approve, label: A, unit: x}\n  - {id: b, label: B}\n", "put `unit` at the top level of the block"},
+		{"other key in an option", "type: options\noptions:\n  - {id: a, label: A, foo: x}\n  - {id: b, label: B}\n", "`foo` is not an option key (allowed: id, label, consequence)"},
+		{"difference on text", "type: text\ndifference: \"a | b | c\"\n", "only on `type: yes-no`, or `type: options` with an option whose id is `approve`"},
 		{"duplicate ids", "type: options\noptions:\n  - {id: a, label: A}\n  - {id: a, label: B}\n", "duplicate option id"},
 		{"recommended outside options", opts(2) + "recommended: zz\n", "not an option id"},
 		{"recommended not yes/no", "type: yes-no\nrecommended: maybe\n", "not yes or no"},
@@ -163,6 +167,38 @@ func TestParseQuestionStrict_Errors(t *testing.T) {
 				t.Fatalf("lenient should read free text, got %+v", q)
 			}
 		})
+	}
+}
+
+func TestParseQuestion_KeyForms(t *testing.T) {
+	approve := "type: options\noptions:\n  - {id: approve, label: A}\n  - {id: b, label: B}\n"
+	for _, block := range []string{
+		"type: yes-no\nunit: \"a\"\n",
+		approve + "difference: \"a | b | c\"\n",
+		"type: text\nfork: chain\nunit: \"a\"\n",
+	} {
+		if _, err := ParseQuestionStrict(questionBody("Q?", block)); err != nil {
+			t.Errorf("block %q: %v", block, err)
+		}
+	}
+
+	noApprove := "type: options\noptions:\n  - {id: a, label: A}\n  - {id: b, label: B}\nunit: \"a\"\n"
+	if _, err := ParseQuestionStrict(questionBody("Q?", noApprove)); err == nil || !strings.Contains(err.Error(), "id is `approve`") {
+		t.Errorf("options with no approve id: got %v", err)
+	}
+
+	// A recorded card with a key on a form that cannot approve still reads.
+	old := "type: text\nunit: \"a\"\n"
+	if _, err := ParseQuestionStrict(questionBody("Q?", old)); err == nil {
+		t.Error("a new text question with a key must be refused")
+	}
+	for name, q := range map[string]Question{
+		"lenient": ParseQuestionLenient(questionBody("Q?", old)),
+		"event":   QuestionOfEvent(LogEvent{Summary: "Q?", Block: old}),
+	} {
+		if q.Unit != "a" {
+			t.Errorf("%s: got %+v", name, q)
+		}
 	}
 }
 

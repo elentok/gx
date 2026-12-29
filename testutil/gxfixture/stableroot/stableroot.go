@@ -147,12 +147,6 @@ func (r Reaper) Wait() time.Duration {
 // fixture pid that is still alive (0: none) adds it and its descendants, which
 // need not name the root.
 func (r Reaper) KillRunning(root string, fixture int) ([]int, error) {
-	ps := exec.Command("/bin/ps", "-axww", "-o", "pid=,ppid=,command=")
-	ps.Env = []string{}
-	out, err := ps.Output()
-	if err != nil {
-		return nil, fmt.Errorf("list processes: %w", err)
-	}
 	// A server started with --gx does not name the root.
 	server, _ := lifecycle.LockHeldBy(filepath.Join(root, "state", "gx"))
 	inSession := func(pid int) bool {
@@ -162,7 +156,10 @@ func (r Reaper) KillRunning(root string, fixture int) ([]int, error) {
 		sid, err := unix.Getsid(pid)
 		return err == nil && sid == r.Session
 	}
-	found := leftovers(string(out), root, server, os.Getpid(), fixture, inSession)
+	found, err := running(root, server, fixture, inSession)
+	if err != nil {
+		return nil, err
+	}
 	for _, pid := range found {
 		if r.Kill != nil {
 			r.Kill(pid)
@@ -171,6 +168,22 @@ func (r Reaper) KillRunning(root string, fixture int) ([]int, error) {
 		}
 	}
 	return found, nil
+}
+
+// Running lists the processes that leftovers picks among those running now.
+// server, when not 0, is a process of root that does not name it.
+func Running(root string, server int) ([]int, error) {
+	return running(root, server, 0, func(int) bool { return false })
+}
+
+func running(root string, server, fixture int, inSession func(pid int) bool) ([]int, error) {
+	ps := exec.Command("/bin/ps", "-axww", "-o", "pid=,ppid=,command=")
+	ps.Env = []string{}
+	out, err := ps.Output()
+	if err != nil {
+		return nil, fmt.Errorf("list processes: %w", err)
+	}
+	return leftovers(string(out), root, server, os.Getpid(), fixture, inSession), nil
 }
 
 // Remove kills every process of root, waits for them to go and removes root,

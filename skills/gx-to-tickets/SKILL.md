@@ -130,10 +130,11 @@ Break the work into **tracer bullet** tickets.
 </tracer-bullet-rules>
 
 Give each ticket its **blocking edges** — the other tickets that must complete before it can start.
-A ticket with no blockers can start immediately.
+A ticket whose seam or criterion needs state, behaviour, data or a registry entry that another
+ticket adds, changes or removes is blocked by the ticket whose change it needs.
 
-Every set of tickets that share the same blockers runs **in parallel** — ralph-loop starts them
-together, each on its own branch, and cherry-picks them back one by one. Two rules follow:
+Tickets with the same blockers run **in parallel**, each on its own branch, and are cherry-picked
+back one by one. So:
 
 - **Siblings that edit the same files get chained, not fanned out.** If two tickets would touch the
   same source file, test file, or test fake, make one block the other. `publish`, `add --body` and
@@ -141,8 +142,7 @@ together, each on its own branch, and cherry-picks them back one by one. Two rul
   seams"; pass `--allow-file-overlap` only if they cannot conflict (separate rows of an index file).
 - **A cross-cutting ticket (logging, config, metrics, tracing) is blocked by the features it
   instruments** — or, if it's plumbing they should call, the features are blocked by it. Never run
-  it beside them: it can't see code that isn't merged yet, so it ships incomplete and code review
-  spawns a follow-up to wire it in.
+  it beside them: it misses unmerged code and ships incomplete.
 
 **Wide refactors are the exception to tracer bullets.** When one mechanical change breaks so many
 call sites that no tracer-bullet ticket can stay green, read [wide-refactors.md](wide-refactors.md)

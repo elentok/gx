@@ -124,6 +124,8 @@ func TestClassifyStartup(t *testing.T) {
 	}{
 		{"trust dialog at 60 cols, hard-wrapped", replayFixture(t, "trust-w60", 60, 30), StartupTrust},
 		{"trust dialog at 160 cols", screenFixture(t, "trust-w160"), StartupTrust},
+		{"2.1.358 trust dialog at 160 cols", screenFixture(t, "trust-v2-w160"), StartupTrust},
+		{"prompt quoting the 2.1.358 heading", Normalize("❯ reply with: Trust this folder?"), StartupNoSession},
 		{"startup banner, no pid file yet", screenFixture(t, "startup-w250"), StartupNoSession},
 		{"blank screen", ScreenText(nil, []string{"", ""}), StartupNoSession},
 		{"add-dir dialog", Normalize("Adding a new directory:\n/Users/x/Library/pnpm\nThis session hasn't worked here before.\nNo, exit\n❯ Yes, add it"), StartupAddDir},

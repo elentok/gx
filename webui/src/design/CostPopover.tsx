@@ -16,9 +16,9 @@ export const COST_COLOR: Record<CostLevel, string> = {
 }
 
 /** Above a limit, not at it: a cost exactly on a limit keeps the lower level. */
-export function costLevel(cost: number, orange?: number, red?: number): CostLevel {
-  if (red != null && cost > red) return "red"
-  if (orange != null && cost > orange) return "orange"
+export function costLevel(cost: number, orange: number, red: number): CostLevel {
+  if (cost > red) return "red"
+  if (cost > orange) return "orange"
   return "regular"
 }
 

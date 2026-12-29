@@ -1,3 +1,4 @@
+import { Portal } from "@chakra-ui/react"
 import { setViMode } from "../../vimode"
 import { EditorView } from "@codemirror/view"
 import { getCM, Vim } from "@replit/codemirror-vim"
@@ -80,6 +81,56 @@ test("a label with the word name is refused", () => {
     renderThemed(<PromptBox label="Name" name="n" title={TITLE} value="" onChange={() => {}} />),
   ).toThrow("text-box-name")
 })
+
+const banded = (grow: boolean) =>
+  renderThemed(
+    <PromptBox
+      label="Note"
+      name="n"
+      title={TITLE}
+      value=""
+      onChange={() => {}}
+      grow={grow}
+      header={() => (
+        <>
+          <button type="button">In the band</button>
+          <Portal>
+            <button type="button">In a popover</button>
+          </Portal>
+        </>
+      )}
+    />,
+  )
+
+// fireEvent returns false when a handler prevented the default.
+const pressKeepsDefault = (name: string) =>
+  fireEvent.mouseDown(screen.getByRole("button", { name }))
+
+test("a press in a growing box's band keeps focus in the text", () => {
+  banded(true)
+  expect(pressKeepsDefault("In the band")).toBe(false)
+  expect(pressKeepsDefault("In a popover")).toBe(true)
+})
+
+test("a press in the band of a box that does not grow is left alone", () => {
+  banded(false)
+  expect(pressKeepsDefault("In the band")).toBe(true)
+})
+
+test.each(["pointerUp", "pointerCancel"] as const)(
+  // jsdom applies no nested styles; flow 160 proves the height in a browser.
+  "a focused growing box stays held until %s ends a press elsewhere",
+  async (end) => {
+    banded(true)
+    const box = screen.getByRole("textbox", { name: "Note" })
+    box.focus()
+    fireEvent.pointerDown(document.body)
+    box.blur()
+    expect(box.hasAttribute("data-held")).toBe(true)
+    fireEvent[end](document.body)
+    await waitFor(() => expect(box.hasAttribute("data-held")).toBe(false))
+  },
+)
 
 test.each(["sm", "md"] as const)("a %s box keeps its spacing", (size) => {
   renderThemed(

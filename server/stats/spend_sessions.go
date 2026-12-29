@@ -9,6 +9,7 @@ import (
 
 	"github.com/elentok/gx/server/wire/statsspend"
 	"github.com/elentok/gx/spendstore"
+	"github.com/elentok/gx/timeutil"
 )
 
 // sessionRef is what a name resolver sees of one session row.
@@ -92,7 +93,7 @@ func (s *Stats) loadBar(win *statsspend.Window, at time.Time, req barRequest) (s
 		return at, end, found, err
 	}
 	start, end = at, at.Add(time.Duration(win.BarMinutes)*time.Minute)
-	start, end = laterOf(start, win.Start), earlierOf(end, win.End)
+	start, end = timeutil.Later(start, win.Start), timeutil.Earlier(end, win.End)
 	found, err = st.SessionsWindow(harness, start, end)
 	return start, end, found, err
 }
@@ -200,18 +201,4 @@ func (a *sessionAcc) stepList() []statsspend.SessionStep {
 		return list[i].Key < list[j].Key
 	})
 	return list
-}
-
-func laterOf(a, b time.Time) time.Time {
-	if b.After(a) {
-		return b
-	}
-	return a
-}
-
-func earlierOf(a, b time.Time) time.Time {
-	if b.Before(a) {
-		return b
-	}
-	return a
 }

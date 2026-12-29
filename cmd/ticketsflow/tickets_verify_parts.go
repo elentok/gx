@@ -72,7 +72,8 @@ per draft (<slug>.md) plus index.yaml (slug, type, expected_context_window,
 blocked_by, body_file). Stdout then has one line per part: slug, type,
 expected_context_window, blocked_by (comma list, or - for none) and the body
 file path. Pass that file to --body. It refuses, writing nothing, when a file
-of the same name already exists in the directory.`,
+of the same name already exists in the directory. A write error removes the
+files that run wrote.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			if (planPath == "") == (selectionPath == "") {

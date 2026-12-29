@@ -75,14 +75,17 @@ func TestToTicketsSplitRules(t *testing.T) {
 	requirePhrases(t, "retry-and-resume intro",
 		sectionAfter(t, rules, "# Retry and resume", "## A writer failed"),
 		"The one pause is the [Final review]")
+}
 
-	// An interrupted publish must still read as unfinished, and a second
-	// publish is the way to finish it.
+// An interrupted publish must still read as unfinished, and a second publish
+// is the way to finish it.
+func TestToTicketsSplitPublishRules(t *testing.T) {
 	checkAnchors(t, "gx-to-tickets/splitting.md",
 		"## Publish a split", "`## Slices`", "keyed by epic name", "`gx tickets verify-plan` once per Slice",
 		"A pure refactor Slice gets a code review and no verify ticket", "first Slice last")
 	checkAnchors(t, "gx-to-tickets/publishing.md", "(splitting.md#publish-a-split)")
 
+	rules := normalizeSpace(readFile(t, "gx-to-tickets/retry-and-resume.md"))
 	resume := sectionAfter(t, rules, "## Published but not opened", "\x00")
 	requirePhrases(t, "retry-and-resume Published but not opened", resume,
 		"Run the same `publish` again", "no user-visible behaviour", "no spec")
@@ -144,6 +147,18 @@ func TestToTicketsWriterPromptAndModel(t *testing.T) {
 	requirePhrases(t, "retry-and-resume Resume a draft",
 		sectionAfter(t, rules, "## Resume a draft", "## Published but not opened"),
 		"[publishing.md](publishing.md) step 1")
+}
+
+// Parallel writers cannot see each other, so shared names and edges come from
+// the prompt.
+func TestToTicketsWriterContracts(t *testing.T) {
+	publishing := normalizeSpace(readFile(t, "gx-to-tickets/publishing.md"))
+	requirePhrases(t, "gx-to-tickets writer Prompt",
+		sectionAfter(t, publishing, "- **Prompt**", "Print `writers started"),
+		"`contracts.md`", "direct blockers")
+	requirePhrases(t, "writer.md steps",
+		sectionAfter(t, normalizeSpace(readFile(t, "gx-to-tickets/writer.md")), "## Writer steps", "## Read once"),
+		"contracts list exactly", "a shared name the list lacks")
 }
 
 // A failed writer and a resumed run follow one file, which the publishing steps

@@ -9,7 +9,8 @@ import (
 	"github.com/elentok/gx/server/wire/mockreview"
 )
 
-// Large: the scenario's seeded review could read back short of a picture only on a started server.
+// Large: the server could read the seeded review back without pictures, repairs or open differences;
+// only a started server serves them.
 func TestMockReviewScenario_BundleEpicReadsBack(t *testing.T) {
 	t.Parallel()
 	r := start(t, "mock-review")

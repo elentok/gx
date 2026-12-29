@@ -291,6 +291,47 @@ func TestAddWorktreeOnBranch_StaleRegistrationIsPrunedAndRetried(t *testing.T) {
 	}
 }
 
+func TestAddWorktree_DeletedFolderAtTheSamePathIsPrunedAndRetried(t *testing.T) {
+	t.Parallel()
+	for name, add := range map[string]func(git.Repo, string) error{
+		"on the branch": func(repo git.Repo, path string) error {
+			return git.AddWorktreeOnBranch(repo, "feature", path)
+		},
+		"new branch": func(repo git.Repo, path string) error {
+			if err := git.DeleteRef(repo.Root, "refs/heads/feature"); err != nil {
+				return err
+			}
+			return git.AddWorktree(repo, "feature", path, "main")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repoDir := tempBareRepoLight(t)
+			repo, _ := git.FindRepo(repoDir)
+			path := filepath.Join(repoDir, "feature")
+			if err := git.AddWorktree(*repo, "feature", path, "main"); err != nil {
+				t.Fatalf("AddWorktree: %v", err)
+			}
+			if err := os.RemoveAll(path); err != nil {
+				t.Fatal(err)
+			}
+
+			err := add(*repo, path)
+
+			if err != nil {
+				t.Fatalf("add at the deleted path: %v", err)
+			}
+			wts, err := git.ListWorktrees(*repo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(wts) != 1 || wts[0].Path != path || wts[0].Branch != "feature" {
+				t.Errorf("worktrees = %+v, want only %s on feature", wts, path)
+			}
+		})
+	}
+}
+
 func TestAddWorktreeOnBranch_LiveWorktreeKeepsTheError(t *testing.T) {
 	t.Parallel()
 	repoDir := tempBareRepoLight(t)

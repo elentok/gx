@@ -48,6 +48,14 @@ func TestToTicketsLinkedFiles(t *testing.T) {
 	}
 }
 
+func TestFanOutSizingAndBulkEditRules(t *testing.T) {
+	checkAnchors(t, "gx-ticket-sizing.md", "`rg -c`", "gopls references", "about 1K", "about 2K",
+		"expand-contract", "(gx-to-tickets/wide-refactors.md)")
+	checkAnchors(t, "gx-implement/SKILL.md", "`gopls rename -w`", "`rg -n -A3`", "`replace_all`",
+		"`sed -i`, `perl -pi`", "(../gx-gopls/SKILL.md)")
+	checkAnchors(t, "gx-gopls/SKILL.md", "across many files is one `gopls rename -w` call", "`go build ./...`")
+}
+
 // The ticket writing rules and the sizing guide are shared with the Judge's
 // prompt, so the skill links them and leaves their rules to them.
 func TestToTicketsSharedFiles(t *testing.T) {
@@ -58,6 +66,17 @@ func TestToTicketsSharedFiles(t *testing.T) {
 		"`file:func`", "`gx brief -C webui vitest <paths>`", "`gx brief -C webui tsc`",
 		"`new`, `add`, `adds`, `added` or `adding`", "five words before", "`(new)`",
 		"directly after it", "## No person-only work")
+}
+
+func TestTicketSizingCountsItems(t *testing.T) {
+	checkAnchors(t, "gx-ticket-sizing.md",
+		"count the items with a command", "Price one entry", "multiply by the count",
+		"into chained tickets", "the last batch turns on the check over all items")
+}
+
+func TestTicketSizingCountsConfigKeyFanOut(t *testing.T) {
+	checkAnchors(t, "gx-ticket-sizing.md",
+		"a new config key", "a similar existing key is wired", "count every file that search finds")
 }
 
 func TestToTicketsQuizSkip(t *testing.T) {
@@ -204,5 +223,11 @@ func checkSplitLimit(t *testing.T, path, pattern string, want int) {
 func TestDesignViewChecklist(t *testing.T) {
 	for _, path := range []string{"gx-design/spec.md", "gx-design/review-rubric.md"} {
 		checkAnchors(t, path, "Escape", "focus", "isAnswered", "disabled")
+	}
+}
+
+func TestDesignControlChecklist(t *testing.T) {
+	for _, path := range []string{"gx-design/spec.md", "gx-design/review-rubric.md"} {
+		checkAnchors(t, path, "replaces a control", "old control", "focus returns", "clash", "unknown")
 	}
 }

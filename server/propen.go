@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"path/filepath"
 
 	"github.com/elentok/gx/config"
@@ -45,10 +46,23 @@ func (p PRFlow) PROpenBlock(root queue.RootRef) string { return p.s.prReasons.Re
 // PR already merged.
 func (p PRFlow) SetPRMergedHook(f func(queue.RootRef, pr.HeadPR)) { p.s.prMergedHook = f }
 
+// pushStop is the context of the PR branch pushes and its cancel.
+type pushStop struct {
+	ctx  context.Context
+	stop context.CancelFunc
+}
+
+func newPushStop() pushStop {
+	ctx, stop := context.WithCancel(context.Background())
+	return pushStop{ctx, stop}
+}
+
 // prOpenHost is the root as the open step sees it.
 type prOpenHost struct{ s *Server }
 
 func (h prOpenHost) Env() []string { return h.s.cfg.Env }
+
+func (h prOpenHost) PushContext() context.Context { return h.s.prPushes.ctx }
 
 func (h prOpenHost) RepoDir(project string) (string, bool) {
 	return prWatchHost(h).RepoDir(project)

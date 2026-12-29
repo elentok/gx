@@ -8,12 +8,25 @@ import (
 	"github.com/elentok/gx/tickets"
 )
 
+// The epic slugs of the composer-states maps.
+const (
+	composerIdleSlug       = "composer-idle"
+	composerContinueSlug   = "composer-continue"
+	composerCountdownSlug  = "composer-countdown"
+	composerNoticeSlug     = "composer-notice"
+	composerCostOrangeSlug = "composer-cost-orange"
+	composerCostRedSlug    = "composer-cost-red"
+	composerWorkingSlug    = "composer-working"
+	composerAskIdleSlug    = "composer-ask-idle"
+	composerAskBusySlug    = "composer-ask-busy"
+)
+
 // The maps of ComposerDesigns, one open Design session each.
 const (
-	ComposerIdleMap      = project + ":composer-idle"
-	ComposerContinueMap  = project + ":composer-continue"
-	ComposerCountdownMap = project + ":composer-countdown"
-	ComposerNoticeMap    = project + ":composer-notice"
+	ComposerIdleMap      = project + ":" + composerIdleSlug
+	ComposerContinueMap  = project + ":" + composerContinueSlug
+	ComposerCountdownMap = project + ":" + composerCountdownSlug
+	ComposerNoticeMap    = project + ":" + composerNoticeSlug
 )
 
 // ComposerAutoAdvanceDelay is the run-end countdown of the composer-states
@@ -23,16 +36,28 @@ const ComposerAutoAdvanceDelay = "10m"
 
 // The linked Designs of ComposerUsageDesigns, each a map with one session.
 const (
-	ComposerCostOrangeMap = project + ":composer-cost-orange"
-	ComposerCostRedMap    = project + ":composer-cost-red"
-	ComposerWorkingMap    = project + ":composer-working"
+	ComposerCostOrangeMap = project + ":" + composerCostOrangeSlug
+	ComposerCostRedMap    = project + ":" + composerCostRedSlug
+	ComposerWorkingMap    = project + ":" + composerWorkingSlug
 )
 
 // The linked Designs of the question and failed-task sessions of composer-states.
 const (
-	ComposerAskIdleMap = project + ":composer-ask-idle"
-	ComposerAskBusyMap = project + ":composer-ask-busy"
+	ComposerAskIdleMap = project + ":" + composerAskIdleSlug
+	ComposerAskBusyMap = project + ":" + composerAskBusySlug
 )
+
+// addComposerMaps adds a map at the chart step for each slug and returns their
+// addresses, in order.
+func addComposerMaps(sc *scenario, slugs ...string) []string {
+	maps := make([]string, len(slugs))
+	for i, slug := range slugs {
+		maps[i] = project + ":" + slug
+		sc.Epics = append(sc.Epics, epic{project, slug, nil})
+		sc.EpicMeta[maps[i]] = mapMeta(string(tickets.StepChart))
+	}
+	return maps
+}
 
 // ComposerHeldNote is the held Next prompt of the held-queue sessions.
 const ComposerHeldNote = "Hold this until I say go."
@@ -66,10 +91,7 @@ func ComposerUsageDesigns(sc *scenario) {
 			return bgtx.Seed{Lines: []string{composerCostReply(output).Line("composer-design", now.Add(-time.Minute))}}
 		}
 	}
-	for _, m := range []string{ComposerCostOrangeMap, ComposerCostRedMap, ComposerWorkingMap} {
-		sc.Epics = append(sc.Epics, epic{project, m[len(project)+1:], nil})
-		sc.EpicMeta[m] = mapMeta(string(tickets.StepChart))
-	}
+	addComposerMaps(sc, composerCostOrangeSlug, composerCostRedSlug, composerWorkingSlug)
 	sc.Sessions = append(sc.Sessions,
 		sessionSpec{Project: project, Name: "cost orange", Prompt: "hello", Read: true, Link: ComposerCostOrangeMap, BgSeed: seed(ComposerOrangeOutput)},
 		sessionSpec{Project: project, Name: "cost red", Prompt: "hello", Read: true, Link: ComposerCostRedMap, BgSeed: seed(ComposerRedOutput)},
@@ -157,19 +179,16 @@ func ComposerLongModelSeed(model string) func(time.Time, bgtx.Paths) bgtx.Seed {
 // offered), and two at a run end with auto-advance on (a countdown runs). Every
 // one is a gx-driven session, so the Agents page shows it locked.
 func ComposerDesigns() scenario {
-	maps := []string{ComposerIdleMap, ComposerContinueMap, ComposerCountdownMap, ComposerNoticeMap}
 	sc := scenario{
 		Env:            []string{"GX_AUTO_ADVANCE_DELAY=" + ComposerAutoAdvanceDelay},
 		ModelFakes:     true,
 		Commands:       &agentfake.ProbeConfig{Models: modelSwitchModels()},
 		EpicMeta:       map[string]string{},
 		DesignByMap:    map[string][]string{},
-		OpenDesigns:    maps,
 		AutoAdvanceOff: []string{ComposerIdleMap, ComposerContinueMap},
 	}
-	for _, m := range maps {
-		sc.Epics = append(sc.Epics, epic{project, m[len(project)+1:], nil})
-		sc.EpicMeta[m] = mapMeta(string(tickets.StepChart))
+	sc.OpenDesigns = addComposerMaps(&sc, composerIdleSlug, composerContinueSlug, composerCountdownSlug, composerNoticeSlug)
+	for _, m := range sc.OpenDesigns {
 		sc.DesignByMap[m] = []string{agentfake.DesignTurnRunEnd}
 	}
 	sc.DesignByMap[ComposerIdleMap] = []string{agentfake.DesignTurnPlain}

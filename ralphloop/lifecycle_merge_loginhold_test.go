@@ -1,6 +1,7 @@
 package ralphloop
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/elentok/gx/ralphloop/internal/fakes"
 	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/worktree"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -169,6 +171,81 @@ func assertCapPause(t *testing.T, ticketPath, holder, branch string) {
 			t.Errorf("ticket lacks %q:\n%s", want, raw)
 		}
 	}
+}
+
+// A person's conflicted `gx server tickets merge` leaves a marker and usually
+// keeps the lock too; either way the pause must send the person to that merge.
+func TestMergeBuilt_CapPauseNamesThePendingMergeConflict(t *testing.T) {
+	t.Parallel()
+	for name, lockHeld := range map[string]bool{"lock held": true, "lock free": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d, p, built, ticketPath := serverMergeFixture(t)
+			lockDir, err := mergeLockDirFor(d, p.ScratchDir, p.FeatureBranch)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := merge.WriteMergeMarker(lockDir, merge.MergeMarker{Epic: "epic", Ticket: "99"}); err != nil {
+				t.Fatal(err)
+			}
+			if lockHeld {
+				if err := merge.AcquireMergeLockFor(lockDir, "epic", "99"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				d.CherryPickInProgress = func(string) (bool, error) { return true, nil }
+			}
+			aborted := false
+			d.AbortCherryPick = func(string) error { aborted = true; return nil }
+			d.Sleep = func(time.Duration) {}
+
+			if err := mergeBuilt(d, p, built); err != nil {
+				t.Fatalf("mergeBuilt() error = %v, want the waiting ticket paused", err)
+			}
+
+			addr := tickets.Address{Project: tickets.ProjectName(p.ScratchDir), Epic: "epic", ID: "99"}.String()
+			assertCapPause(t, ticketPath, "a person's pending merge conflict on "+addr, built.job.branch)
+			raw, err := os.ReadFile(ticketPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{lockDir, "merge " + addr + " --continue", "merge " + addr + " --abort"} {
+				if !strings.Contains(string(raw), want) {
+					t.Errorf("ticket lacks %q:\n%s", want, raw)
+				}
+			}
+			for _, unwanted := range []string{"pid ", "another ticket"} {
+				if strings.Contains(string(raw), unwanted) {
+					t.Errorf("ticket has %q:\n%s", unwanted, raw)
+				}
+			}
+			if aborted {
+				t.Error("the person's pick was aborted")
+			}
+		})
+	}
+}
+
+func TestMergeBuilt_UnreadableMergeMarkerKeepsTheLockHolder(t *testing.T) {
+	t.Parallel()
+	d, p, built, ticketPath := serverMergeFixture(t)
+	lockDir, err := mergeLockDirFor(d, p.ScratchDir, p.FeatureBranch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := merge.AcquireMergeLockFor(lockDir, "epic", "99"); err != nil {
+		t.Fatal(err)
+	}
+	testutil.WriteFile(t, lockDir, "land.marker.json", "not json")
+	d.Sleep = func(time.Duration) {}
+	// Otherwise the merge attempt itself fails on the marker, before the cap.
+	d.CherryPickInProgress = func(string) (bool, error) { return false, errors.New("no git") }
+
+	if err := mergeBuilt(d, p, built); err != nil {
+		t.Fatalf("mergeBuilt() error = %v, want the waiting ticket paused", err)
+	}
+
+	assertCapPause(t, ticketPath, "(epic/99) holds the feature worktree", built.job.branch)
 }
 
 func TestMergeBuilt_SiblingResolverUsesUpTheDeferCapAndPausesNamingItsParent(t *testing.T) {

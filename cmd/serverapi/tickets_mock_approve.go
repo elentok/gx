@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/agentsession"
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/mockapprove"
 )
@@ -31,12 +32,16 @@ approval instead: no field or citation flags are needed. Add --remove-unit to
 remove the unit the question names. Only a web or TUI answer counts.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			req.Address = args[0]
+			addr, err := ticketref.FullAddress(d.Env, args[0])
+			if err != nil {
+				return err
+			}
+			req.Address = addr
 			// ErrNone and ErrAmbiguous leave the id empty: the server then cannot tell.
 			if s, err := agentsession.Detect(agentsession.Source{Getenv: d.Getenv}); err == nil {
 				req.CallerSession = s.ID
 			}
-			err := cmdbase.ServerQueueWrite(d.Dial(), c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.QueueResult, error) {
+			err = cmdbase.ServerQueueWrite(d.Dial(), c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.QueueResult, error) {
 				return cl.Tickets.MockApprove(ctx, req)
 			})
 			if err != nil || jsonOut {
@@ -44,11 +49,11 @@ remove the unit the question names. Only a web or TUI answer counts.`,
 			}
 			switch {
 			case req.RemoveUnit:
-				_, err = fmt.Fprintf(c.OutOrStdout(), "removed the unit of question %d from %s\n", req.Question, args[0])
+				_, err = fmt.Fprintf(c.OutOrStdout(), "removed the unit of question %d from %s\n", req.Question, addr)
 			case req.Question != 0:
-				_, err = fmt.Fprintf(c.OutOrStdout(), "approved the difference of question %d on %s\n", req.Question, args[0])
+				_, err = fmt.Fprintf(c.OutOrStdout(), "approved the difference of question %d on %s\n", req.Question, addr)
 			default:
-				_, err = fmt.Fprintf(c.OutOrStdout(), "approved: %s | %s | %s on %s\n", req.State, req.Part, req.Property, args[0])
+				_, err = fmt.Fprintf(c.OutOrStdout(), "approved: %s | %s | %s on %s\n", req.State, req.Part, req.Property, addr)
 			}
 			return err
 		},

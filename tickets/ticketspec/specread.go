@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/elentok/gx/tickets/ticketspec/mocklist"
 )
 
 var (
@@ -39,25 +41,6 @@ func SpecSection(spec, heading string) (string, bool) {
 	return strings.Trim(strings.Join(lines[start:end], "\n"), "\n"), true
 }
 
-// continuation reads the lines after lines[i] that belong to the same block:
-// indented lines, and blank lines followed by an indented line. It returns the
-// index of the first line outside the block.
-func continuation(lines []string, i int) int {
-	j := i + 1
-	for j < len(lines) {
-		switch {
-		case strings.HasPrefix(lines[j], " ") || strings.HasPrefix(lines[j], "\t"):
-			j++
-		case strings.TrimSpace(lines[j]) == "" && j+1 < len(lines) &&
-			(strings.HasPrefix(lines[j+1], " ") || strings.HasPrefix(lines[j+1], "\t")):
-			j++
-		default:
-			return j
-		}
-	}
-	return j
-}
-
 // SpecListItem returns numbered item n of a section, word for word, with its
 // indented continuation lines.
 func SpecListItem(section, n string) (string, bool) {
@@ -67,7 +50,7 @@ func SpecListItem(section, n string) (string, bool) {
 		if m == nil || m[1] != n {
 			continue
 		}
-		return strings.Join(lines[i:continuation(lines, i)], "\n"), true
+		return strings.Join(lines[i:mocklist.BlockEnd(lines, i)], "\n"), true
 	}
 	return "", false
 }
@@ -135,9 +118,6 @@ func groupHeadingHolds(l, story string) groupHold {
 	return headingOnly
 }
 
-// mockStatesMarker starts the line that opens the Mock states list.
-const mockStatesMarker = "**Mock states**"
-
 // SpecGroupBlock returns the block of the group heading that holds story n, word
 // for word: the heading and everything up to the next group heading or the Mock
 // states list. A heading that names a lettered story wins over an earlier range.
@@ -155,7 +135,7 @@ func SpecGroupBlock(section, n string) (string, bool) {
 		return "", false
 	}
 	end := start + 1
-	for end < len(lines) && groupHeadingHolds(lines[end], n) == notHeading && !strings.HasPrefix(lines[end], mockStatesMarker) {
+	for end < len(lines) && groupHeadingHolds(lines[end], n) == notHeading && !strings.HasPrefix(lines[end], mocklist.Marker) {
 		end++
 	}
 	return strings.TrimRight(strings.Join(lines[start:end], "\n"), "\n"), true
@@ -168,33 +148,6 @@ func SpecVerificationEntry(section, n string) (string, bool) {
 		return item, true
 	}
 	return SpecGroupBlock(section, n)
-}
-
-// SpecMockLine returns the bullet of the section's `**Mock states**` list
-// whose fields (split on commas and middle dots) include state, word for word.
-func SpecMockLine(section, state string) (string, bool) {
-	lines := strings.Split(section, "\n")
-	inList := false
-	for i := 0; i < len(lines); i++ {
-		l := lines[i]
-		if strings.HasPrefix(l, mockStatesMarker) {
-			inList = true
-			continue
-		}
-		if !inList || !strings.HasPrefix(l, "- ") {
-			continue
-		}
-		end := continuation(lines, i)
-		item := strings.Join(lines[i:end], "\n")
-		flat := strings.Join(strings.Fields(strings.TrimPrefix(item, "- ")), " ")
-		for _, f := range strings.FieldsFunc(flat, func(r rune) bool { return r == ',' || r == '·' }) {
-			if strings.Trim(strings.TrimSpace(f), "`") == state {
-				return item, true
-			}
-		}
-		i = end - 1
-	}
-	return "", false
 }
 
 // EscapePlaceholders writes every `{{` as `\{{` so publish leaves quoted

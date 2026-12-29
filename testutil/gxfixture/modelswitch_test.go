@@ -150,7 +150,7 @@ func TestModelSwitchScenario_ReplacesAnEffortTheModelLacks(t *testing.T) {
 	r.Stop(t)
 }
 
-// Large: a switch and its rollback must relaunch the real fake claude and codex; unit tests use no processes.
+// Large: a switch or rollback could relaunch claude or codex with the wrong model or effort; only real launches show the argv.
 func TestModelSwitchScenario_SwitchesAndRollsBackEachKind(t *testing.T) {
 	t.Parallel()
 	r := start(t, "model-switch")

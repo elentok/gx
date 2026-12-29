@@ -22,10 +22,18 @@ func (p LaunchParams) SessionOrDefault() agentrunner.Session {
 	return agentrunner.Session{Label: p.Label, ID: p.Pane}
 }
 
+// PauseEvent is the pause event fields naming p's agent.
+func (p LaunchParams) PauseEvent(sessionID string) runlog.Event {
+	return runlog.Event{Agent: p.Agent, Runner: p.Runner, Label: p.Label, Pane: p.Pane, AgentSession: sessionID, Cwd: p.SessionCwd, LaunchedAt: p.LaunchedAt}
+}
+
 // LaunchParams are the per-call inputs to launchAndPrompt.
 type LaunchParams struct {
 	Label string // agent name/tab label, used in error messages
 	Agent agent.AgentKind
+	// Runner names the runner hosting the agent. A late finish rebuilds the
+	// run from the pause event, so the event has to carry it.
+	Runner string
 	// Model and Effort are the resolved per-agent config the launched agent
 	// process starts under; empty omits that one flag from the launch argv.
 	Model  string

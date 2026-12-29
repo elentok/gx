@@ -16,7 +16,7 @@ const GROUPS = ["Design", "Other", "Queue", "Queue implement"]
 const TOTALS: Record<string, number> = { "": 30, Design: 7, Other: 4, Queue: 5 }
 
 // The server filters; the fake does the same for the totals.
-const fetchSpend: FetchSpend = async (group = "") =>
+const fetchSpend = async ({ group }: { group: string }) =>
   spendOf([win("Claude", 15, TOTALS[group] ?? 0), win("Codex", 60, TOTALS[group] ?? 0)], {
     group,
     groups: GROUPS,
@@ -72,7 +72,9 @@ test("Other filters through the read, and All removes the parameter", async () =
   const router = renderAt("/stats/spend", seen)
   let items = await openPicker()
   fireEvent.click(items.find((i) => i.textContent === "Other")!)
-  await waitFor(() => expect(seen).toHaveBeenCalledWith("Other", [], undefined))
+  await waitFor(() =>
+    expect(seen).toHaveBeenCalledWith(expect.objectContaining({ group: "Other" })),
+  )
   expect(search(router)).toBe("?group=Other")
   await waitFor(() => expect(screen.queryAllByRole("menuitem")).toHaveLength(0))
   items = await openPicker()
@@ -84,9 +86,9 @@ test("the coverage band and the at-least total stay under a filter", async () =>
   const d = new Date()
   const p = (n: number) => String(n).padStart(2, "0")
   const today = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-  const partial = async (group = "") =>
+  const partial: FetchSpend = async (query) =>
     ({
-      ...(await fetchSpend(group)),
+      ...(await fetchSpend(query)),
       windows: [win("Claude", 15, 7, { start: new Date(d.getTime() - 3600_000).toISOString() })],
       coverage: [{ day: today, claude: "partial", codex: "partial" }],
     }) as Spend
@@ -100,7 +102,7 @@ const STEPS = [
   { key: "merge", label: "Merge" },
 ]
 const STEP_TOTALS: Record<string, number> = { "": 30, merge: 9, "group:Merge": 2 }
-const fetchStep: FetchSpend = async (group = "", _steps, _range, split = "", stepKey = "") =>
+const fetchStep: FetchSpend = async ({ group, split, stepKey }) =>
   spendOf(
     [win("Claude", 15, STEP_TOTALS[stepKey] ?? 0), win("Codex", 60, STEP_TOTALS[stepKey] ?? 0)],
     { group, split, step_key: stepKey, groups: GROUPS, entries: STEPS, steps: STEPS },
@@ -116,7 +118,15 @@ test("the step picker sends the key, keeps split in the URL and All removes it",
   await waitFor(() => expect(search(router)).toContain("step_key=merge"))
   expect(search(router)).toContain("split=step")
   expect(search(router)).toContain("step=old%401")
-  await waitFor(() => expect(seen).toHaveBeenCalledWith("", ["old@1"], undefined, "step", "merge"))
+  await waitFor(() =>
+    expect(seen).toHaveBeenCalledWith({
+      group: "",
+      steps: ["old@1"],
+      range: undefined,
+      split: "step",
+      stepKey: "merge",
+    }),
+  )
   await waitFor(() => expect(screen.getAllByText("$9.00")).toHaveLength(2))
   expect(
     screen.getAllByText(/Showing Merge only\. The limit line still counts every step/),
@@ -124,7 +134,7 @@ test("the step picker sends the key, keeps split in the URL and All removes it",
 })
 
 test("both notes show the step label under the group split", async () => {
-  const fetchOld: FetchSpend = async (group = "") =>
+  const fetchOld: FetchSpend = async ({ group }) =>
     spendOf([win("Claude", 15, 0), win("Codex", 60, 0)], {
       group,
       groups: GROUPS,

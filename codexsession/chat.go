@@ -52,6 +52,13 @@ func ArchivedRolloutIn(home, sessionID string) (path string, ok bool, err error)
 	return findRollout(filepath.Join(home, "sessions"), sessionID, ".jsonl.zst")
 }
 
+// Which rollout of one id wins, best first: the folder decides before the
+// suffix, or an archived plain file would beat an active compressed one.
+var (
+	rolloutFolders  = []string{"sessions", "archived_sessions"}
+	rolloutSuffixes = []string{".jsonl", ".jsonl.zst"}
+)
+
 // RolloutByID returns the rollout of sessionID under home, plain or compressed,
 // and whether it is in the archive folder. Any active rollout wins over any
 // archived one.
@@ -59,10 +66,8 @@ func RolloutByID(home, sessionID string) (path string, archived, ok bool, err er
 	if sessionID == "" {
 		return "", false, false, nil
 	}
-	// Each folder in turn, or an archived plain file would beat an active
-	// compressed one.
-	for _, folder := range []string{"sessions", "archived_sessions"} {
-		for _, suffix := range []string{".jsonl", ".jsonl.zst"} {
+	for _, folder := range rolloutFolders {
+		for _, suffix := range rolloutSuffixes {
 			path, ok, err = findRollout(filepath.Join(home, folder), sessionID, suffix)
 			if ok || err != nil {
 				return path, ok && folder == "archived_sessions", ok, err
@@ -70,6 +75,41 @@ func RolloutByID(home, sessionID string) (path string, archived, ok bool, err er
 		}
 	}
 	return "", false, false, nil
+}
+
+// rolloutUUID picks the conversation id off the end of a rollout's name.
+var rolloutUUID = regexp.MustCompile(`[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+
+// RolloutsByID returns, for every conversation id under home, the rollout that
+// RolloutByID picks. It walks each tree once. A tree that fails does not stop the
+// other: the entries found come back with the error.
+func RolloutsByID(home string) (map[string]string, error) {
+	paths, ranks := map[string]string{}, map[string]int{}
+	var errs []error
+	for folderRank, folder := range rolloutFolders {
+		err := filepath.WalkDir(filepath.Join(home, folder), func(p string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil || entry.IsDir() {
+				return walkErr
+			}
+			for suffixRank, suffix := range rolloutSuffixes {
+				name, ok := strings.CutSuffix(entry.Name(), suffix)
+				id := rolloutUUID.FindString(name)
+				if !ok || id == "" {
+					continue
+				}
+				rank := folderRank*len(rolloutSuffixes) + suffixRank
+				// Strictly better only, so the first in walk order stays.
+				if best, seen := ranks[id]; !seen || rank < best {
+					paths[id], ranks[id] = p, rank
+				}
+			}
+			return nil
+		})
+		if !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	return paths, errors.Join(errs...)
 }
 
 func findRollout(dir, sessionID, suffix string) (path string, ok bool, err error) {

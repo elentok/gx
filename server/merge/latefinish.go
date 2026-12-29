@@ -162,6 +162,12 @@ func (s *Reconciler) adoptLateFinish(lf lateFinish) bool {
 		Session: agentrunner.Session{Label: label, SessionID: lf.pause.AgentSession},
 		Model:   lf.pause.Model, Effort: lf.pause.Effort, LaunchedAt: lf.pause.LaunchedAt,
 	}
+	// A pause logged without a runner adopts on the one a new launch would use.
+	if run.Runner == "" {
+		if r := s.harness.LaunchRunner(addr.Project, lf.pause.Agent); r != nil {
+			run.Runner = r.Name()
+		}
+	}
 	runner := s.harness.RunnerForRun(run)
 	if runner == nil {
 		s.log.Warn("late finish: runner unavailable", "ticket", addr, "runner", lf.pause.Runner)
@@ -273,6 +279,11 @@ func (s *Reconciler) adoptLateFinish(lf lateFinish) bool {
 	s.events.Publish(wire.EventTicketDone, addr.String())
 	s.cancelUnstartedInvestigations(lf.dir, addr)
 	unlock()
+	if mode.AfterDone != nil {
+		// The hook's readers, the PR watcher among them, go through the index.
+		s.idx.Rescan()
+		mode.AfterDone()
+	}
 	// The adopted ticket may be the epic's last; settleRun would have completed it.
 	s.merger.CompleteRootIfDone(queue.RootOf(addr), one)
 	s.guards.Kick()

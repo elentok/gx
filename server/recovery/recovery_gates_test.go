@@ -126,39 +126,52 @@ func dirtyAfter(t *testing.T, prepare func(string)) func(string) {
 	}
 }
 
-// R10 releases nothing for an idle agent whose worktree is clean or has no
-// commits: only the finish wait's process check releases a gate.
-// Large: whether R10 leaves a gate held depends on a real worktree's commits and dirt together with a live idle agent on each runner.
-func TestRecovery_R10KeepsAnIdleAgentsGateHeld(t *testing.T) {
-	t.Parallel()
+// assertR10KeepsGateHeld checks, on each runner, that R10 releases nothing for
+// an idle agent: only the finish wait's process check releases a gate.
+// featureNoBase puts the run in a feature worktree with no base commit.
+func assertR10KeepsGateHeld(t *testing.T, featureNoBase bool, prepare func(*testing.T) func(string)) {
+	t.Helper()
 	for _, runner := range []string{"pty", "headless"} {
-		for _, tc := range []struct {
-			name    string
-			prepare func(string)
-		}{
-			{"commits on a clean worktree", commitInWorktree(t)},
-			{"no commits on a clean worktree", func(string) {}},
-			{"no commits on a dirty worktree", dirtyAfter(t, func(string) {})},
-			{"no base commit in a feature worktree", dirtyAfter(t, commitInWorktree(t))},
-		} {
-			t.Run(runner+"/"+tc.name, func(t *testing.T) {
-				noBase := strings.HasPrefix(tc.name, "no base")
-				got := raiseGateHeldRun(t, runner, agentrunner.StateIdle, noBase, noBase, tc.prepare)
-				if got.applied.Reason != "R10" || got.applied.Outcome != "ok" || got.escalated != nil {
-					t.Errorf("applied = %+v, escalated = %v; want R10 ok", got.applied, got.escalated)
-				}
-				if strings.Contains(got.ticket, "background-task-gate") {
-					t.Errorf("R10 paused a gate it should have left held:\n%s", got.ticket)
-				}
-				if !got.stillTracked || got.released {
-					t.Errorf("run tracked = %v, gate released = %v; want tracked and held", got.stillTracked, got.released)
-				}
-			})
-		}
+		t.Run(runner, func(t *testing.T) {
+			got := raiseGateHeldRun(t, runner, agentrunner.StateIdle, featureNoBase, featureNoBase, prepare(t))
+			if got.applied.Reason != "R10" || got.applied.Outcome != "ok" || got.escalated != nil {
+				t.Errorf("applied = %+v, escalated = %v; want R10 ok", got.applied, got.escalated)
+			}
+			if strings.Contains(got.ticket, "background-task-gate") {
+				t.Errorf("R10 paused a gate it should have left held:\n%s", got.ticket)
+			}
+			if !got.stillTracked || got.released {
+				t.Errorf("run tracked = %v, gate released = %v; want tracked and held", got.stillTracked, got.released)
+			}
+		})
 	}
 }
 
-// Large: only a real dirty worktree with commits shows R10 pausing it, naming the stray file and not matching its own pause again.
+// Large: R10 could pause or release a gate it must leave held; only a real committed, clean worktree beside an idle agent decides that.
+func TestRecovery_R10KeepsAnIdleAgentsGateHeld_CommitsAndClean(t *testing.T) {
+	t.Parallel()
+	assertR10KeepsGateHeld(t, false, commitInWorktree)
+}
+
+// Large: R10 could pause or release a gate it must leave held; only a real clean worktree with no commits decides that.
+func TestRecovery_R10KeepsAnIdleAgentsGateHeld_NoCommitsAndClean(t *testing.T) {
+	t.Parallel()
+	assertR10KeepsGateHeld(t, false, func(*testing.T) func(string) { return func(string) {} })
+}
+
+// Large: R10 could pause or release a gate it must leave held; only real dirt in a worktree with no commits decides that.
+func TestRecovery_R10KeepsAnIdleAgentsGateHeld_NoCommitsAndDirty(t *testing.T) {
+	t.Parallel()
+	assertR10KeepsGateHeld(t, false, func(t *testing.T) func(string) { return dirtyAfter(t, func(string) {}) })
+}
+
+// Large: R10 could pause or release a gate it must leave held; only a real feature worktree with no base commit decides that.
+func TestRecovery_R10KeepsAnIdleAgentsGateHeld_NoBaseCommitInFeatureWorktree(t *testing.T) {
+	t.Parallel()
+	assertR10KeepsGateHeld(t, true, func(t *testing.T) func(string) { return dirtyAfter(t, commitInWorktree(t)) })
+}
+
+// Large: R10 could lose a dirty file, leave it unnamed or re-match its own pause; only a real worktree and recovery run show it.
 func TestRecovery_R10PausesADirtyWorktreeWithCommitsAndKeepsIt(t *testing.T) {
 	t.Parallel()
 	// feature runs the agent in a worktree with no -item-NN suffix, as a merge ticket does.

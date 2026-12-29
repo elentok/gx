@@ -128,11 +128,8 @@ func binding(terminal bool, ids IDs) string {
 	return webKind + ":" + ids.Web
 }
 
-// Resolve is resolve for callers outside the package.
-func Resolve(projectDir, mock string) string { return resolve(projectDir, mock) }
-
-// resolve makes a mock reference absolute, relative to projectDir.
-func resolve(projectDir, mock string) string {
+// Resolve makes a mock reference absolute, relative to projectDir.
+func Resolve(projectDir, mock string) string {
 	if filepath.IsAbs(mock) {
 		return filepath.Clean(mock)
 	}

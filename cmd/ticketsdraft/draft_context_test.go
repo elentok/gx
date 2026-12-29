@@ -2,8 +2,8 @@ package ticketsdraft
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
-	"os/exec"
 
 	"github.com/spf13/cobra"
 
@@ -359,29 +359,28 @@ func TestTicketsDraftContext_FileHeaderOncePerTicketAndLongSignaturesOneLine(t *
 	}
 }
 
-// slowGopls puts a gopls on PATH that waits for delay, then prints one reference.
-func slowGopls(t *testing.T, delay string) {
+// slowGopls puts a fake gopls on PATH that takes seconds to start, like one
+// loading a cold workspace, so its first answer comes that late.
+func slowGopls(t *testing.T, seconds string) {
 	t.Helper()
 	dir := t.TempDir()
-	script := "#!/bin/sh\nsleep " + delay + "\necho \"$PWD/cmd/sym.go:8:22-30\"\n"
+	fake := filepath.Join(dir, "gopls-fake")
+	fakeServer(t, fake, "ok", "cmd/sym.go:8")
+	script := fmt.Sprintf("#!/bin/sh\nsleep %s\nexec %q \"$@\"\n", seconds, fake)
 	if err := os.WriteFile(filepath.Join(dir, "gopls"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
-	}
-	for _, tool := range []string{"sleep", "echo"} {
-		if p, err := exec.LookPath(tool); err == nil {
-			_ = os.Symlink(p, filepath.Join(dir, tool))
-		}
 	}
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 }
 
-// Large: a unit test cannot see the first real gopls call keep its own wall-clock budget.
+// Large: a slow first gopls call could be killed by the wrong budget, which needs a real process and clock.
 func TestCallerFinder_FirstGoplsCallHasItsOwnBudget(t *testing.T) {
 	slowGopls(t, "1")
 	pos := position{"cmd/sym.go", 3, 6}
 	newFinder := func(first, total time.Duration) *callerFinder {
 		f := newCallerFinder(t.TempDir(), "abc", os.Environ(), false)
 		f.goplsFirst, f.goplsTotal = first, total
+		t.Cleanup(f.close)
 		return f
 	}
 	// A short first budget fails the first call.
@@ -400,10 +399,10 @@ func TestCallerFinder_FirstGoplsCallHasItsOwnBudget(t *testing.T) {
 	if !long.firstDeadline.Before(long.goplsDeadline) {
 		t.Errorf("first deadline %v is not before the run deadline %v", long.firstDeadline, long.goplsDeadline)
 	}
-	if f := newContextFinder(t.TempDir(), "abc", nil, false); f.goplsFirst != contextGoplsFirst || f.goplsTotal != contextGoplsTotal || !f.dropDecl {
+	if f := newContextFinder(t.TempDir(), "abc", nil, false); !f.dropDecl {
 		t.Errorf("context finder = %+v", f)
 	}
-	if f := newCallerFinder(t.TempDir(), "abc", nil, false); f.goplsFirst != 0 || f.goplsTotal != 0 || f.dropDecl {
+	if f := newCallerFinder(t.TempDir(), "abc", nil, false); f.dropDecl {
 		t.Errorf("draft finder changed: %+v", f)
 	}
 }
@@ -432,9 +431,10 @@ func readLSPLog(t *testing.T, env []string) []lspcalls.Record {
 
 func TestCallerFinder_RunsGoplsInProcessAndLogsEachCall(t *testing.T) {
 	onlyTools(t, true, "rg", "git") // the fake that loggingGopls rewrites, never the real gopls
-	log := loggingGopls(t, "echo \"$PWD/cmd/sym.go:8:22-30\"\n")
+	log := loggingGopls(t, "ok", "cmd/sym.go:8")
 	env := cmdtest.EnvFor(t)
 	f := newCallerFinder(t.TempDir(), "abc123", env, false)
+	defer f.close()
 	for _, pos := range []position{{"cmd/sym.go", 3, 6}, {"cmd/sym.go", 4, 6}} {
 		if _, err := f.cachedReferences(pos); err != nil {
 			t.Fatal(err)
@@ -444,8 +444,23 @@ func TestCallerFinder_RunsGoplsInProcessAndLogsEachCall(t *testing.T) {
 	if _, err := f.cachedReferences(position{"cmd/sym.go", 3, 6}); err != nil {
 		t.Fatal(err)
 	}
-	if got := readFile(t, log); got != "references cmd/sym.go:3:6\nreferences cmd/sym.go:4:6\n" {
-		t.Errorf("gopls args:\n%s", got)
+	events := readFile(t, log)
+	for _, want := range []string{
+		"references cmd/sym.go 2:5 includeDeclaration=false\n",
+		"references cmd/sym.go 3:5 includeDeclaration=false\n",
+	} {
+		if !strings.Contains(events, want) {
+			t.Errorf("gopls events lack %q:\n%s", want, events)
+		}
+	}
+	if starts, asked := strings.Count(events, "initialize\n"), goplsCalls(t, log); starts != 1 || asked != 2 {
+		t.Errorf("%d server(s) answered %d request(s), want 1 and 2:\n%s", starts, asked, events)
+	}
+	pid := serverPID(t, log)
+	f.close()
+	waitGone(t, pid)
+	if !strings.Contains(readFile(t, log), "shutdown\n") {
+		t.Errorf("close sent no shutdown:\n%s", readFile(t, log))
 	}
 	calls := readLSPLog(t, env)
 	if len(calls) != 2 {
@@ -458,26 +473,87 @@ func TestCallerFinder_RunsGoplsInProcessAndLogsEachCall(t *testing.T) {
 	}
 }
 
-func TestCallerFinder_LogsATimeoutAsAFallbackToRg(t *testing.T) {
-	slowGopls(t, "2")
-	env := cmdtest.EnvFor(t)
-	f := newCallerFinder(t.TempDir(), "abc", env, false)
-	f.goplsFirst, f.goplsTotal = 200*time.Millisecond, time.Second
-	if _, ok := f.goplsCallers(position{"cmd/sym.go", 3, 6}); ok {
-		t.Fatal("gopls answered inside 200ms")
+// Large: a dead or silent server must turn gopls off and be killed, which needs a real process.
+func TestCallerFinder_ADeadOrSilentGoplsFallsBackToRg(t *testing.T) {
+	for _, c := range []struct{ mode, status, note string }{
+		{"hang", "timeout", "gopls failed (timed out); used rg for 1 symbol(s)"},
+		{"crash", "error", "gopls failed (the server closed its output); used rg for 1 symbol(s)"},
+		{"boom", "error", "gopls failed (boom: no packages); used rg for 1 symbol(s)"},
+	} {
+		t.Run(c.mode, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(root, "cmd"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "cmd", "sym.go"), []byte("package cmd\n\nfunc runAlpha() {}\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			onlyTools(t, true, "rg")
+			log := loggingGopls(t, c.mode, "")
+			env := cmdtest.EnvFor(t)
+			f := newCallerFinder(root, "abc", env, false)
+			f.goplsFirst, f.goplsTotal = 500*time.Millisecond, time.Second
+			defer f.close()
+			if list, ok := f.callers("runAlpha"); !ok || !strings.HasPrefix(list, "rg result, not verified: cmd/sym.go:3;") {
+				t.Errorf("callers = %q, %v", list, ok)
+			}
+			waitGone(t, serverPID(t, log))
+			if got := f.goplsNote(); got != c.note {
+				t.Errorf("note = %q, want %q", got, c.note)
+			}
+			calls := readLSPLog(t, env)
+			if len(calls) != 1 || calls[0].Status != c.status || !calls[0].FallbackRg || calls[0].Error == "" {
+				t.Errorf("log = %+v", calls)
+			}
+		})
 	}
-	calls := readLSPLog(t, env)
-	if len(calls) != 1 || calls[0].Status != "timeout" || !calls[0].FallbackRg || calls[0].Error == "" {
-		t.Errorf("log = %+v", calls)
+}
+
+// Large: the first answer of a cold gopls is slower than the old 8s run budget, which only the real clock shows.
+func TestCallerFinder_AColdGoplsAnswerAfterEightSecondsIsNotATimeout(t *testing.T) {
+	slowGopls(t, "8.2")
+	f := newCallerFinder(t.TempDir(), "abc", cmdtest.EnvFor(t), false)
+	defer f.close()
+	if list, ok := f.goplsCallers(position{"cmd/sym.go", 3, 6}); !ok || list != "verified at abc: cmd/sym.go:8" {
+		t.Errorf("callers = %q, %v", list, ok)
 	}
-	if f.gopls {
-		t.Error("gopls stays on after a timeout")
+	if note := f.goplsNote(); note != "" {
+		t.Errorf("note = %q", note)
 	}
+}
+
+// Large: a run that leaves its gopls behind leaks a process per draft, which needs the whole command.
+func TestTicketsDraft_BothPathsCloseTheirGopls(t *testing.T) {
+	t.Run("draft", func(t *testing.T) {
+		d, plan, manifest := draftSetup(t, draftPlan)
+		onlyTools(t, true, "rg", "git")
+		log := loggingGopls(t, "ok", "cmd/sym.go:8")
+		mustDraft(t, d, plan, manifest)
+		assertGoplsClosed(t, log)
+	})
+	t.Run("draft context", func(t *testing.T) {
+		d, manifest := contextFixture(t)
+		onlyTools(t, true, "rg", "git")
+		log := loggingGopls(t, "ok", "cmd/sym.go:8")
+		if out, err := runContext(t, d, manifest, "alpha:\n  cmd/sym.go:runAlpha\n"); err != nil {
+			t.Fatalf("context: %v\n%s", err, out)
+		}
+		assertGoplsClosed(t, log)
+	})
+}
+
+// assertGoplsClosed fails unless the server of log was shut down and is gone.
+func assertGoplsClosed(t *testing.T, log string) {
+	t.Helper()
+	if events := readFile(t, log); !strings.Contains(events, "shutdown\n") {
+		t.Errorf("no shutdown:\n%s", events)
+	}
+	waitGone(t, serverPID(t, log))
 }
 
 func TestCallerFinder_AGoplsLogWriteErrorIsIgnored(t *testing.T) {
 	onlyTools(t, true, "rg", "git")
-	loggingGopls(t, "echo \"$PWD/cmd/sym.go:8:22-30\"\n")
+	loggingGopls(t, "ok", "cmd/sym.go:8")
 	env := cmdtest.EnvFor(t)
 	// A file where the logs directory belongs makes every write fail.
 	state, err := config.DirsFrom(env).StateDir()
@@ -491,6 +567,7 @@ func TestCallerFinder_AGoplsLogWriteErrorIsIgnored(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := newCallerFinder(t.TempDir(), "abc", env, false)
+	defer f.close()
 	if _, err := f.cachedReferences(position{"cmd/sym.go", 3, 6}); err != nil {
 		t.Errorf("a log write error failed the call: %v", err)
 	}

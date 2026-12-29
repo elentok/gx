@@ -6,6 +6,10 @@ quote) and its mock states by name, plus the fixture scenario. Set `scenarios` o
 scenario its Verification block names (the one an implement ticket of the Slice built). The top-level
 `scenario` is only the default for stories that share one. gx does the estimating and packing.
 
+Every line of the spec's Mock states list must be named in the `mock_states` of at least one story,
+including a state that no story's Verification entry mentions. `verify-plan` refuses a plan that
+leaves a line out. On a split, the Slices' plans count together.
+
 `gx tickets verify-plan` reads the Design's spec at `docs/specs/<design>.md`, copies each story's
 Verification entry and Mock states line word for word, packs the parts, and appends the verify entries
 and their body files to the publish manifest. A part is packed to at most 45K tokens, not the 60K of

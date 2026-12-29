@@ -26,6 +26,7 @@ import (
 	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/merge"
+	"github.com/elentok/gx/server/merge/rebase"
 	"github.com/elentok/gx/server/mockreview"
 	"github.com/elentok/gx/server/oneofflist"
 	"github.com/elentok/gx/server/presentationlist"
@@ -133,6 +134,7 @@ var assembleRoutes = func(s *Server) []wire.Route {
 		sessprompt.Routes(func() *sessprompt.Prompt { return s.prompt }),
 		webattach.Routes(func() *webattach.Attaches { return s.webAttach }),
 		merge.Routes(func() *merge.Merger { return s.merger }, func() *merge.Landing { return s.landing }),
+		rebase.Routes(func() *rebase.Rebaser { return s.rebaser }),
 		prflow.Routes(
 			func() func(wire.QueueRequest) (wire.QueueResult, error) { return s.PR.CreatePR },
 			func() func(wire.QueueRequest) (wire.QueueResult, error) { return s.PR.AttachPR },
@@ -140,6 +142,7 @@ var assembleRoutes = func(s *Server) []wire.Route {
 			func() func(wire.QueueRequest) (wire.QueueResult, error) { return s.merger.EpicMarkMerged },
 			func() func(wire.QueueRequest) (wire.QueueResult, error) { return s.PR.StopOpeningPR },
 		),
+		prflow.PollRoutes(func() *prflow.Watcher { return s.prWatch }),
 		schedules.Routes(func() *schedules.Schedules { return s.schedules }),
 		sched.Routes(func() *sched.Scheduler { return s.scheduler }, func() *sched.Explainer { return s.explain }),
 	)

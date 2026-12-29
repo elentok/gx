@@ -36,9 +36,9 @@ The page is the web twin of `gx project list` and `gx project add`. `remove` and
 19. As a person, I want gx's own state, config and sessions folders, `~/.ssh` and the other secret-holding folders never listed, so that the web cannot be used to browse them.
 20. As a person, I want nothing outside my home folder listed, so that completion cannot be used to browse the whole disk.
 21. As a person, I want to type and add any absolute path by hand, including one outside my home folder, so that a repo on another disk still works.
-22. As a person, I want the name field to be optional and to default to the folder name, as `gx project add` does, so that most adds need one field.
+22. As a person, I want the Label field to be optional and to default to the folder name, as `gx project add` does, so that most adds need one field.
 23. As a person, I want a refusal (not a git repo, name taken, reserved name, bad name, path not absolute) shown inline in the dialog with the dialog staying open, so that I can fix the input without starting again.
-24. As a person who adds a repo that is already registered, I want to see "already added as <name>" and be taken on to the checks step when its checks are missing, so that a second add is not a dead end.
+24. As a person who adds a repo that is already registered, I want to see an "already added as <name>" toast, have the dialog close, and be taken on to the checks step when its checks are missing, so that a second add is not a dead end.
 25. As a person who adds a bare-repo parent folder or a worktree folder, I want it to work as it does in the CLI, so that my layout does not matter.
 26. As a person, I want the new project to appear on the page at once after a successful add, so that I see it worked.
 27. As a new person whose new project has no check config, I want the checks setup dialog to open on its own for that project, so that I do not have to find it.
@@ -69,12 +69,12 @@ The page is the web twin of `gx project list` and `gx project add`. `remove` and
 
 ### Add project dialog
 
-- "Add project" opens a dialog with two fields: Folder (required) and Name (optional, left empty means the folder name, as the CLI does).
+- "Add project" opens a dialog with two fields: Folder (required) and Label (optional, leave empty to use the folder). The field is called "Label" because the TextBox rule bans "name" in a label or placeholder.
 - The Folder field starts with the server's home folder path and a trailing slash. The home path comes from the completion route's reply.
 - As the person types, the dialog asks the folder completion route and shows the folders it returns. Picking one fills the field with that folder's full path and a trailing slash.
 - Submit calls the add route with the typed path and name. The web never sends `vcs`: the web adds git repos only (the "no git" add stays in the CLI, see Out of Scope).
 - A refusal shows its message inline and the dialog stays open with the typed values kept.
-- A success (new or already registered) closes the dialog and re-reads the project list. For an already registered repo the page says "already added as <name>" (a toast or an inline note, the implementer picks the component that fits the design system).
+- A success (new or already registered) closes the dialog and re-reads the project list. For an already registered repo a toast reads "already added as <name>" and the dialog closes.
 - After a success the page re-reads the checks status. When the project's `missing` is true, the checks setup dialog opens on its own for that project. When it is false, nothing more opens.
 
 ### Folder completion
@@ -151,7 +151,7 @@ Prior art: the test that walks every route and expects 404 for the ones the web 
 
 New e2e flows: 1
 
-1. **Projects page journey.** Scenario `checks-missing` (two projects with a repo and no check config), plus folders the flow makes under the fixture's HOME: a git repo with a `package.json` that has a `test` script, a plain folder, a hidden folder and a `.ssh` folder. Steps: open the Epics menu and pick "Projects"; the rows show name, path and a "checks missing" mark; open Add project; type the start of the repo folder and see it completed, with no file name, no `.ssh` and no hidden folder in the list; pick it and add; the checks dialog opens on its own with the test command found; save to project.json and the mark goes away; add the same folder again and see "already added as"; type a plain folder and see the "not a git repo" refusal inline with the dialog still open; click the new row and land on `/epics` filtered to it; open Settings and find the new project (it has no epics) in the project select. Why not vitest or a Go test: it needs the real server, the real home folder listing, a real `git` repo, the real checks detection and the real route changes between pages in one session.
+1. **Projects page journey.** Scenario `checks-missing` (two projects with a repo and no check config), plus folders the flow makes under the fixture's HOME: a git repo with a `package.json` that has a `test` script, a plain folder, a hidden folder and a `.ssh` folder. Steps: open the Epics menu and pick "Projects"; the rows show name, path and a "checks missing" mark; open Add project; type the start of the repo folder and see it completed, with no file name, no `.ssh` and no hidden folder in the list; pick it and add; the checks dialog opens on its own with the test command found; save to project.json and the mark goes away; add the same folder again and see a toast that says "already added as"; type a plain folder and see the "not a git repo" refusal inline with the dialog still open; click the new row and land on `/epics` filtered to it; open Settings and find the new project (it has no epics) in the project select. Why not vitest or a Go test: it needs the real server, the real home folder listing, a real `git` repo, the real checks detection and the real route changes between pages in one session.
 
 ## Verification
 
@@ -164,7 +164,7 @@ Menu and page (stories 1 to 10, 36)
 
 Add project and folder completion (stories 11 to 25)
 
-- Flows: the new "Projects page journey" (completion without files, `.ssh` or hidden folders; add; already added; not-a-repo refusal inline).
+- Flows: the new "Projects page journey" (completion without files, `.ssh` or hidden folders; add; an "already added as" toast; not-a-repo refusal inline).
 - CLI and server checks, against a temporary gx server whose home folder holds a git repo `~/code/app`, a folder `~/code/plain`, a file `~/code/readme.txt`, a hidden `~/.cache`, and `~/.ssh`:
   - the folder verb on `~/code/` prints `app` and `plain` and never `readme.txt`; on `~/code/a` prints only `app`; on `~/` prints no `.cache` and no `.ssh`; on `~/.` prints `.cache` and never `.ssh`; on `/etc/` prints nothing; on `~/../` prints nothing; with `--json` it prints the entries and the home path;
   - quote the path as `'~/code/'` in the folder-verb checks so the server's `~` rule runs, not the shell's;

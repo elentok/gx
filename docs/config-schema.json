@@ -248,10 +248,16 @@
           "type": "number"
         },
         "cost-orange-limit": {
-          "description": "colour limits for the header cost, set in the file only; no Settings page entry"
+          "default": 5,
+          "description": "The header cost turns orange above this amount in dollars. If the orange limit is at or above the red limit, gx uses both defaults. (colour limits for the header cost, set in the file only; no Settings page entry)",
+          "exclusiveMinimum": 0,
+          "type": "number"
         },
         "cost-red-limit": {
-          "description": "colour limits for the header cost, set in the file only; no Settings page entry"
+          "default": 15,
+          "description": "The header cost turns red above this amount in dollars. If the orange limit is at or above the red limit, gx uses both defaults. (colour limits for the header cost, set in the file only; no Settings page entry)",
+          "exclusiveMinimum": 0,
+          "type": "number"
         },
         "hard-limit": {
           "default": 350,

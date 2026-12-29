@@ -39,7 +39,7 @@ export const addDiffComment: AddDiffComment = async (body) => {
 /** What a narrowed view records on a new Comment. The ticket is the anchor; the SHA is a hint. */
 export type NarrowingFields = { commit?: string; ticket?: string }
 
-const SHORT_SHA = 7
+export const SHORT_SHA = 7
 
 export function narrowingFields(view: {
   ticket?: string

@@ -31,13 +31,18 @@ func startWorkspaceRig(t *testing.T) wsRig {
 	return wsRig{t: t, h: h}
 }
 
-func (r wsRig) list() map[string]wire.EpicListRow {
+func (r wsRig) webURL() string {
 	r.t.Helper()
 	hs, err := r.h.Client.Handshake(r.t.Context())
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	code, body := servertest.WebDo(r.t, r.h, http.MethodGet, hs.WebURL+"/v1/epics")
+	return hs.WebURL
+}
+
+func (r wsRig) list() map[string]wire.EpicListRow {
+	r.t.Helper()
+	code, body := servertest.WebDo(r.t, r.h, http.MethodGet, r.webURL()+"/v1/epics")
 	got := map[string]wire.EpicListRow{}
 	for _, row := range rigs.GetEpicList(r.t, code, body).Epics {
 		got[row.Name] = row
@@ -135,6 +140,12 @@ func TestWorkspaces_QueuedEpicCardCarriesTheHoldRefusal(t *testing.T) {
 	}
 	if got["design"].HoldRefusal != "" {
 		t.Errorf("design HoldRefusal = %q, want none", got["design"].HoldRefusal)
+	}
+	for name, want := range map[string]string{"plain": wire.HoldQueuedText, "stuck": ""} {
+		_, d, _ := rigs.GetEpicDetail(t, r.h, r.webURL(), "proj:"+name)
+		if d.HoldRefusal != want {
+			t.Errorf("%s detail HoldRefusal = %q, want %q", name, d.HoldRefusal, want)
+		}
 	}
 }
 

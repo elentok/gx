@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/tickets/forkprogress"
+	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/mockreview"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -36,9 +37,9 @@ func Unsettled(projectDir, addr, body, worktree, premiseRejected string, approve
 	if premiseRejected != "" {
 		return msg + "\nthe finish reports a rejected premise: ask the Person in one question with `gx tickets ask`, naming each unit above, that removes the units or names a target ticket"
 	}
-	var states []string
+	var states []mockmisses.StateKey
 	for _, u := range units {
-		states = append(states, u.File+"|"+u.State)
+		states = append(states, u.Key())
 	}
 	if forkprogress.Parse(body).MayHandToReview(states) {
 		msg += "\nevery inherited state is still unchecked, a second follow-on in a row that checked none: hand them to the mock review with `" +
@@ -54,9 +55,9 @@ func UnsettledCount(projectDir, addr, body, worktree string, approved ApprovedFu
 	if errMsg != "" {
 		return 0
 	}
-	states := map[string]bool{}
+	states := map[mockmisses.StateKey]bool{}
 	for _, u := range units {
-		states[u.File+"|"+u.State] = true
+		states[u.Key()] = true
 	}
 	return len(states)
 }
@@ -81,7 +82,7 @@ func unsettledUnits(projectDir, addr, body, worktree string, approved ApprovedFu
 	}
 	handed := HandedStates(body)
 	for _, s := range Statuses(projectDir, addr, body, ids) {
-		if handed[s.File+"|"+s.State] || s.Unreachable {
+		if handed[s.Key()] || s.Unreachable {
 			continue
 		}
 		if removed != nil && removed(mockreview.Screen{File: s.File, State: s.State, Width: s.Width}, s.Part) {
@@ -105,23 +106,23 @@ const ReviewTarget = "mock-review"
 // ReviewNotesHeading is the section that holds the notes of those hand-overs.
 const ReviewNotesHeading = schema.ReviewNotesHeading
 
-// HandedStates is the set of "<file>|<state>" keys body hands away, to another
-// ticket or to the mock review.
-func HandedStates(body string) map[string]bool {
+// HandedStates is the set of states body hands away, to another ticket or to the
+// mock review.
+func HandedStates(body string) map[mockmisses.StateKey]bool {
 	return handedStates(body, func(string) bool { return true })
 }
 
 // HandedToReview is the part of HandedStates that waits for the mock review.
-func HandedToReview(body string) map[string]bool {
+func HandedToReview(body string) map[mockmisses.StateKey]bool {
 	return handedStates(body, func(to string) bool { return to == ReviewTarget })
 }
 
-func handedStates(body string, keep func(to string) bool) map[string]bool {
-	out := map[string]bool{}
+func handedStates(body string, keep func(to string) bool) map[mockmisses.StateKey]bool {
+	out := map[mockmisses.StateKey]bool{}
 	for line := range strings.Lines(schema.Section(body, Heading)) {
 		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), HandedPrefix); ok {
 			if f := strings.Split(rest, " | "); len(f) == 3 && keep(f[0]) {
-				out[f[1]+"|"+strings.TrimSpace(f[2])] = true
+				out[mockmisses.StateKey{File: f[1], State: strings.TrimSpace(f[2])}] = true
 			}
 		}
 	}

@@ -11,7 +11,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/spec/standalone"
 )
 
-// Large: the server's settings --json pending_restart answer on a seeded config has no smaller test.
+// Large: the seeded config could be rejected or misread, so pending_restart is wrong; only a live server loads it.
 func TestSettingsScenario(t *testing.T) {
 	t.Parallel()
 	r := start(t, "settings")
@@ -182,7 +182,7 @@ func TestWriteConfig_KindsMarkerIsSetUnlessOverriddenToNull(t *testing.T) {
 	}
 }
 
-// Large: the settings scenario's fake codex on PATH is read by no other flow, and --hide-codex must remove it.
+// Large: --hide-codex could leave the fake codex on PATH; only a started fixture writes its bin folder.
 func TestSettingsScenario_CodexOnPathUnlessHidden(t *testing.T) {
 	t.Parallel()
 	with := start(t, "settings")

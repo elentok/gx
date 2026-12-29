@@ -25,7 +25,7 @@ func (f promptFixture) failSend(t *testing.T, text string, ids ...string) wire.S
 	}).Actionable
 }
 
-// Large: only a fake agent TUI shows a failed send keeping its stored images for the resend.
+// Large: a failed send could drop its images from the card, so a resend sends text only; the send fails only with a fake agent on a real pty and a real clock.
 func TestSessionAction_FailedSendKeepsItsImages(t *testing.T) {
 	t.Parallel()
 	f := startPromptSessionWithShortGrace(t)
@@ -36,7 +36,7 @@ func TestSessionAction_FailedSendKeepsItsImages(t *testing.T) {
 	}
 }
 
-// Large: only a fake agent TUI shows a replayed action pasting each stored image, then the text.
+// Large: resending a failed send could paste the images after the text or not at all; only a fake agent on a real pty shows what it received.
 func TestSessionAction_ReplayPastesEachImageThenTheText(t *testing.T) {
 	t.Parallel()
 	f := startPromptSessionWithShortGrace(t)

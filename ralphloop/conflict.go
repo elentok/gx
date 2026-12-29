@@ -19,6 +19,7 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/metrics"
@@ -55,10 +56,12 @@ func cherryPickWithConflictResolution(d deps.Deps, p iterationParams, base, bran
 	// A claimed child is an earlier call's resolution that never settled. A new
 	// pick before it is settled would repeat commits its resolver already made,
 	// or run into the sequencer state its live resolver still owns.
-	child, claimed, err := findConflictResolutionChildTicket(p)
+	// One snapshot per attempt: a retry reloads, so it sees a holder that settled.
+	snapshot, err := epicTickets(p)
 	if err != nil {
 		return merge.MergeResult{}, "", err
 	}
+	child, claimed := findConflictResolutionChildTicket(p, snapshot)
 	// A saved wait to start the resolver has no agent to reattach, and its pick
 	// is not debris: it goes on as the restart found it.
 	if h := p.resumeHold.Peek(); claimed && inProgress && h != nil && h.ToStart == claudeauth.ToStartConflict {
@@ -92,7 +95,7 @@ func cherryPickWithConflictResolution(d deps.Deps, p iterationParams, base, bran
 	// before recording its outcome. Never let this merge inherit it: the
 	// iteration branch is durable, so aborting is lossless.
 	if inProgress {
-		if err := abortStalePick(d, p); err != nil {
+		if err := abortStalePick(d, p, snapshot); err != nil {
 			return merge.MergeResult{}, "", err
 		}
 		if claimed {
@@ -100,6 +103,12 @@ func cherryPickWithConflictResolution(d deps.Deps, p iterationParams, base, bran
 				return merge.MergeResult{}, "", fmt.Errorf("cancelling replaced conflict child %s: %w", child.Identifier, err)
 			}
 		}
+	}
+
+	// git refuses a pick over uncommitted edits and leaves sequencer state that
+	// reads as a conflict no resolver can fix.
+	if err := deferOnDirtyWorktree(d, p); err != nil {
+		return merge.MergeResult{}, "", err
 	}
 
 	// MergeTicket recognizes an iteration whose patch concurrent work already
@@ -113,6 +122,32 @@ func cherryPickWithConflictResolution(d deps.Deps, p iterationParams, base, bran
 		return res, "", nil
 	}
 	return resolveConflictedPick(d, p, lp, sessionID, pane, nil)
+}
+
+// maxDirtyFilesNamed caps the file list in a deferral's reason.
+const maxDirtyFilesNamed = 5
+
+// deferOnDirtyWorktree defers the merge while the feature worktree has
+// uncommitted changes to tracked files. Untracked ones do not count: harmless
+// leftovers would defer every merge.
+func deferOnDirtyWorktree(d deps.Deps, p iterationParams) error {
+	changes, err := d.UncommittedChanges(p.FeatureWorktree)
+	if err != nil {
+		return fmt.Errorf("checking %s for uncommitted changes: %w", p.FeatureWorktree, err)
+	}
+	var files []string
+	for _, c := range changes {
+		if c.Kind != git.ChangeUntracked {
+			files = append(files, c.Path)
+		}
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	if extra := len(files) - maxDirtyFilesNamed; extra > 0 {
+		files = append(files[:maxDirtyFilesNamed], fmt.Sprintf("and %d more", extra))
+	}
+	return &mergeDeferredError{dirty: "the feature worktree has uncommitted changes: " + strings.Join(files, ", ")}
 }
 
 // resolveConflictedPick has a resolver finish the conflicted pick in the feature
@@ -171,7 +206,7 @@ func resolveConflictedPick(d deps.Deps, p iterationParams, lp merge.MergeParams,
 
 // abortStalePick aborts a cherry-pick left in the feature worktree, unless it
 // is a person's.
-func abortStalePick(d deps.Deps, p iterationParams) error {
+func abortStalePick(d deps.Deps, p iterationParams, snapshot []tickets.Ticket) error {
 	// A merge marker means the sequencer state is a human's pending conflict,
 	// not crash debris: aborting would discard their work.
 	lockDir, err := mergeLockDirFor(d, p.ScratchDir, p.FeatureBranch)
@@ -187,16 +222,12 @@ func abortStalePick(d deps.Deps, p iterationParams) error {
 	}
 	// Another ticket's claimed conflict child may own the pick: aborting would
 	// kill its sequencer state. Wait for that ticket's own merge to settle it.
-	holder, err := siblingConflictHolder(p)
-	if err != nil {
-		return err
-	}
-	if holder != "" {
+	if holder := siblingConflictHolder(p, snapshot); holder != "" {
 		return &mergeDeferredError{holder: holder}
 	}
 	// Only gx's own debris is lossless to abort: a pick of some iteration
 	// branch's commit. Anything else is a person's work in progress.
-	if foreign, sha := foreignCherryPick(d, p); foreign {
+	if foreign, sha := foreignCherryPick(d, p, snapshot); foreign {
 		return fmt.Errorf("the feature worktree %s has a cherry-pick of %s in progress that gx did not start; finish or abort it, then merge again", p.FeatureWorktree, sha)
 	}
 	if err := d.AbortCherryPick(p.FeatureWorktree); err != nil {
@@ -321,29 +352,19 @@ func recordedPrePickHead(d deps.Deps, p iterationParams) (string, error) {
 
 // foreignCherryPick reports whether the cherry-pick in progress in the feature
 // worktree picks a commit no iteration branch of this epic holds. Anything it
-// cannot tell (no CHERRY_PICK_HEAD, unreadable epic) counts as gx's own, the
-// behaviour before this check existed.
-func foreignCherryPick(d deps.Deps, p iterationParams) (foreign bool, sha string) {
+// cannot tell (no CHERRY_PICK_HEAD, no tickets for the epic) counts as gx's own,
+// the behaviour before this check existed.
+func foreignCherryPick(d deps.Deps, p iterationParams, snapshot []tickets.Ticket) (foreign bool, sha string) {
 	sha, err := d.RevParse(p.FeatureWorktree, "CHERRY_PICK_HEAD")
 	if err != nil || sha == "" || d.IsAncestor == nil {
 		return false, sha
 	}
-	epics, err := tickets.Load(p.ScratchDir)
-	if err != nil {
-		return false, sha
-	}
-	for _, e := range epics {
-		if e.Name != p.FeatureBranch {
-			continue
+	for _, t := range snapshot {
+		if ok, err := d.IsAncestor(p.FeatureWorktree, sha, worktree.IterationBranch(p.FeatureBranch, t.Identifier)); err == nil && ok {
+			return false, sha
 		}
-		for _, t := range e.Tickets {
-			if ok, err := d.IsAncestor(p.FeatureWorktree, sha, worktree.IterationBranch(p.FeatureBranch, t.Identifier)); err == nil && ok {
-				return false, sha
-			}
-		}
-		return true, sha
 	}
-	return false, sha
+	return len(snapshot) > 0, sha
 }
 
 // mergeParamsFor maps an iteration's merging onto MergeParams. The recorded SHA
@@ -383,85 +404,78 @@ var errConflictResolutionUnresolved = errors.New("conflict-resolution child tick
 // feature branch, so nobody is told the pick was rolled back.
 var errConflictPickKept = errors.New("the feature branch was left as it is")
 
-// conflictChildren lists the conflict-resolution tickets forked from p.Ticket,
-// in id order.
-func conflictChildren(p iterationParams) ([]tickets.Ticket, error) {
+// epicTickets reads p's epic from the store, nil when the store has no such epic.
+func epicTickets(p iterationParams) ([]tickets.Ticket, error) {
 	epics, err := tickets.Load(p.ScratchDir)
 	if err != nil {
 		return nil, fmt.Errorf("loading epics to find conflict-resolution children of %s: %w", p.Ticket.Identifier, err)
 	}
-	var children []tickets.Ticket
 	for _, epic := range epics {
-		if epic.Name != p.FeatureBranch {
-			continue
-		}
-		for _, t := range epic.Tickets {
-			if t.Type != string(schema.TypeConflictResolution) {
-				continue
-			}
-			if t.Parent != nil && *t.Parent == p.Ticket.Identifier {
-				children = append(children, t)
-			}
+		if epic.Name == p.FeatureBranch {
+			return epic.Tickets, nil
 		}
 	}
-	return children, nil
+	return nil, nil
+}
+
+// conflictChildren lists the conflict-resolution tickets forked from p.Ticket,
+// in id order.
+func conflictChildren(p iterationParams, snapshot []tickets.Ticket) []tickets.Ticket {
+	var children []tickets.Ticket
+	for _, t := range snapshot {
+		if t.Type == string(schema.TypeConflictResolution) && t.Parent != nil && *t.Parent == p.Ticket.Identifier {
+			children = append(children, t)
+		}
+	}
+	return children
 }
 
 // siblingConflictHolder is the parent ticket of a claimed conflict-resolution
 // child of another ticket in the epic: its resolver owns the feature worktree's
 // pick. holder is empty when there is none.
-func siblingConflictHolder(p iterationParams) (holder string, err error) {
-	epics, err := tickets.Load(p.ScratchDir)
-	if err != nil {
-		return "", fmt.Errorf("loading epics to find sibling conflict-resolution children: %w", err)
-	}
-	for _, epic := range epics {
-		if epic.Name != p.FeatureBranch {
+func siblingConflictHolder(p iterationParams, snapshot []tickets.Ticket) (holder string) {
+	for _, t := range snapshot {
+		if t.Type != string(schema.TypeConflictResolution) || t.Parent == nil || *t.Parent == p.Ticket.Identifier {
 			continue
 		}
-		for _, t := range epic.Tickets {
-			if t.Type != string(schema.TypeConflictResolution) || t.Parent == nil || *t.Parent == p.Ticket.Identifier {
-				continue
-			}
-			if strings.EqualFold(strings.TrimSpace(t.Status), string(schema.StatusClaimed)) {
-				return *t.Parent, nil
-			}
+		if strings.EqualFold(strings.TrimSpace(t.Status), string(schema.StatusClaimed)) {
+			return *t.Parent
 		}
 	}
-	return "", nil
+	return ""
 }
 
 // findConflictResolutionChildTicket is p.Ticket's newest still-claimed
 // conflict-resolution child: the one that owns the latest pick.
-func findConflictResolutionChildTicket(p iterationParams) (child tickets.Ticket, found bool, err error) {
-	children, err := conflictChildren(p)
-	if err != nil {
-		return tickets.Ticket{}, false, err
-	}
-	for _, t := range children {
+func findConflictResolutionChildTicket(p iterationParams, snapshot []tickets.Ticket) (child tickets.Ticket, found bool) {
+	for _, t := range conflictChildren(p, snapshot) {
 		if strings.EqualFold(strings.TrimSpace(t.Status), string(schema.StatusClaimed)) {
 			child, found = t, true
 		}
 	}
-	return child, found, nil
+	return child, found
 }
 
 // ClaimedConflictChild is ticketID's claimed conflict-resolution child in epic:
 // its resolver may still own the cherry-pick in the feature worktree.
 func ClaimedConflictChild(projectDir, epic, ticketID string) (tickets.Ticket, bool, error) {
-	return findConflictResolutionChildTicket(iterationParams{
-		ScratchDir: projectDir, FeatureBranch: epic, Ticket: tickets.Ticket{Identifier: ticketID},
-	})
+	p := iterationParams{ScratchDir: projectDir, FeatureBranch: epic, Ticket: tickets.Ticket{Identifier: ticketID}}
+	snapshot, err := epicTickets(p)
+	if err != nil {
+		return tickets.Ticket{}, false, err
+	}
+	child, found := findConflictResolutionChildTicket(p, snapshot)
+	return child, found, nil
 }
 
 // stopStaleConflictAgents ends any agent still running for an earlier conflict
 // child, so only the new resolver works in the feature worktree.
 func stopStaleConflictAgents(d deps.Deps, p iterationParams, currentID string) error {
-	children, err := conflictChildren(p)
+	snapshot, err := epicTickets(p)
 	if err != nil {
 		return err
 	}
-	for _, t := range children {
+	for _, t := range conflictChildren(p, snapshot) {
 		if t.Identifier == currentID {
 			continue
 		}

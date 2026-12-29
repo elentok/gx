@@ -164,13 +164,14 @@ when the title is shown. A body with no "# " line takes its title from the
 func newTicketsSectionCmd(d Deps) *cobra.Command {
 	var sectionJSON, sectionClear, sectionAppend bool
 	cmd := &cobra.Command{
-		Use:   "section <addr|path> <heading> [<content|->]",
+		Use:   "section [flags] <addr|path> <heading> [<content|->]",
 		Short: "print (2 args) or replace/append (3 args) one ## section of a ticket's body; content from the argument or stdin (-)",
 		Long: "With <addr> and <heading> only, prints the section (same as show --section).\n" +
 			"For one ticket it prints only the section text. For an epic it puts each ticket's address and title above its section.\n" +
 			"With content, replaces or appends the section; empty or whitespace-only content is refused.\n" +
 			"With --append, the content is added to the end of the section after a blank line (a missing section is created).\n" +
-			"To blank a section on purpose: gx tickets section --clear <addr> <heading>.",
+			"To blank a section on purpose: gx tickets section --clear <addr> <heading>.\n" +
+			"Flags go before the address: gx tickets section --append <addr> <heading> -",
 		Args: func(c *cobra.Command, args []string) error {
 			if wantsSectionHelp(args) {
 				return nil

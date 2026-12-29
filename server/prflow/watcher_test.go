@@ -180,7 +180,8 @@ func TestWatcher_RateLimitHonoursRetryAfter(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see the real watcher loop skipping merged epics and epics with no PR.
+// Large: the watcher could keep querying GitHub for a merged epic or one with no PR; only the gh calls of a real pass over
+// the store show it.
 func TestWatcher_SkipsMergedEpicsAndEpicsWithoutAPR(t *testing.T) {
 	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
 	openPR(f)

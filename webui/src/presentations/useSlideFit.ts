@@ -72,7 +72,7 @@ function fitSlide(root: HTMLElement, columns: HTMLElement[], slide: Presentation
         apply("--k", size)
         // Both sizes are rounded, so a column that fits can read one pixel over.
         return columns.some(
-          (c) => c.scrollHeight > c.clientHeight + 1 || c.scrollWidth > c.clientWidth + 1,
+          (c) => lowestBox(c) > c.clientHeight + 1 || c.scrollWidth > c.clientWidth + 1,
         )
       },
       fills: (size) => {
@@ -83,6 +83,20 @@ function fitSlide(root: HTMLElement, columns: HTMLElement[], slide: Presentation
         })
       },
     }),
+  )
+}
+
+/**
+ * Where the lowest box in a column ends. Not scrollHeight, which also counts glyphs that reach past
+ * their line box. A part's children count too: a part with a smallest height of its own can be
+ * shorter than what it holds.
+ */
+function lowestBox(column: HTMLElement) {
+  const boxes = [...column.children].flatMap((part) => [part, ...part.children])
+  return Math.max(
+    0,
+    // A drawn diagram's svg has no offsetTop.
+    ...boxes.filter((b) => b instanceof HTMLElement).map((b) => b.offsetTop + b.offsetHeight),
   )
 }
 

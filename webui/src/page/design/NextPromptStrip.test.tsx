@@ -58,15 +58,17 @@ test("offers Send now only for a held prompt on a promptable session", () => {
   expect(screen.queryByRole("button", { name: "Send now" })).toBeNull()
 })
 
-test("the Design note shows only on the not-held strip", () => {
+test("the Design note shows on the waiting and the held strip, and only when asked", () => {
   const props = { sessionId: "s1", promptable: true, disabled: false, onOp: vi.fn() }
-  renderThemed(<NextPromptStrip {...props} next={{ text: "x" } as NextPrompt} autoAdvanceNote />)
-  expect(screen.getByText(/Auto-advance may go first/)).toBeTruthy()
-  cleanup()
-  renderThemed(
-    <NextPromptStrip {...props} next={{ text: "x", held: true } as NextPrompt} autoAdvanceNote />,
-  )
-  expect(screen.queryByText(/Auto-advance may go first/)).toBeNull()
+  for (const held of [false, true]) {
+    const next = { text: "x", held } as NextPrompt
+    renderThemed(<NextPromptStrip {...props} next={next} autoAdvanceNote />)
+    expect(screen.getByText(/Auto-advance may go first/)).toBeTruthy()
+    cleanup()
+    renderThemed(<NextPromptStrip {...props} next={next} />)
+    expect(screen.queryByText(/Auto-advance may go first/)).toBeNull()
+    cleanup()
+  }
 })
 
 test("Edit calls back with its op on the plain strip", () => {

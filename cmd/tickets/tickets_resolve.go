@@ -23,7 +23,9 @@ func newTicketsResolveCmd(d Deps) *cobra.Command {
 			"Each \"- \" item under Decisions becomes one line in the map's \"Decisions so far\",\n" +
 			"in order. The one Out of scope line goes to the map's \"Out of scope\" (created\n" +
 			"after \"Not yet specified\" when missing). Lines read \"- [<ticket title>](<addr>): <gist>\".\n" +
+			"An \"Amends:\" line is left out of the map. Wrapped lines of an item must be indented.\n" +
 			"The ticket is set done and commitless; claimed_at is stamped when missing.\n" +
+			"Its \"## Waiting for the Person\" section, if any, is removed.\n" +
 			"Only an open or claimed ticket of a kind: map epic is resolved. To change a\n" +
 			"done ticket's decision, follow the Amend operation instead.",
 		Args: cobra.ExactArgs(2),

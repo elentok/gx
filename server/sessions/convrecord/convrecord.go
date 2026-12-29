@@ -153,7 +153,7 @@ func (r *Recorder) SweepDesignCounts() {
 		return
 	}
 	for _, rec := range recs {
-		if rec.Grilling != nil || rec.Kind == conversations.KindSession {
+		if rec.Grilling != nil || rec.IsSession() {
 			continue
 		}
 		if !rec.Design && !(rec.Ticket != "" && r.Host.OnMapEpic(rec.Ticket)) {

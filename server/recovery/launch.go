@@ -19,7 +19,7 @@ const (
 // LaunchSkill is the skill an agent starts under. Prompt tickets (the
 // one-offs) get one that keeps the TDD rules out of the way, and investigate
 // and diagnose tickets run gx-investigate's unattended mode. Every other type
-// is decided by agent.LaunchSkill.
+// is decided by agentskill.LaunchSkill.
 func LaunchSkill(t tickets.Ticket) string {
 	switch {
 	case t.Type == string(schema.TypePrompt), t.Type == string(schema.TypeTrunkConflict):

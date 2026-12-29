@@ -48,7 +48,7 @@ the video. There are new Playwright APIs for that.
    to request their bounding boxes for highlight.
 2. Create a file with the intended script for video (below). Use pressSequentially w/ delay for nice
    typing, make reasonable pauses.
-3. Use playwright-cli run-code --filename your-script.js
+3. Use playwright-cli --raw run-code --filename your-script.js
 
 **Important**: Overlays are `pointer-events: none` — they do not interfere with page interactions.
 You can safely keep sticky overlays visible while clicking, filling, or performing any actions on

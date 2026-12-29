@@ -9,7 +9,7 @@ import (
 
 // A running ticket gets a Progress message per interval, naming the ticket and
 // the epic's counts; the first one comes a full interval after the run starts.
-// Large: a unit test cannot see a running ticket getting one progress message per real interval.
+// Large: a live run could get no progress message or only the first, which only the server's real interval timer over a running ticket shows.
 func TestProgress_RunningTicketGetsAMessagePerInterval(t *testing.T) {
 	t.Parallel()
 	chat, count := chatRecorder(t)

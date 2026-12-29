@@ -88,6 +88,10 @@ export interface Finished {
 export interface Saved {
   answered: number /* int */;
   total: number /* int */;
+  /**
+   * AnsweredGroups are the IDs of the groups Answered counts.
+   */
+  answered_groups: string[];
 }
 /**
  * Review is the waiting round of an epic's mock review, else its last finished
@@ -115,6 +119,28 @@ export interface Review {
    * Open is the differences nobody approved, with or without a round.
    */
   open?: OpenScreen[];
+  /**
+   * Pending is the recorded round the Person cannot see yet.
+   */
+  pending?: PendingRound;
+}
+/**
+ * PendingRound is an unfinished round that does not wait for the Person.
+ */
+export interface PendingRound {
+  groups: PendingGroup[];
+  /**
+   * Updates is the number of repairs the round records.
+   */
+  updates: number /* int */;
+}
+/**
+ * PendingGroup is one recorded group of a PendingRound.
+ */
+export interface PendingGroup {
+  id: string;
+  title: string;
+  screens: number /* int */;
 }
 /**
  * OpenScreen is one screen's open differences.
@@ -154,6 +180,10 @@ export interface Group {
    * Each is the "Answer each screen" switch.
    */
   each: boolean;
+  /**
+   * Answered is true when the review's count includes the group.
+   */
+  answered: boolean;
   answer?: Answer;
   screens: Screen[];
   /**

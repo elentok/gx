@@ -135,7 +135,7 @@ func scanJSON(t *testing.T, dir string) cleanupscan.Result {
 	return result
 }
 
-// Large: a unit test cannot see the scan find an epic's pull request through real git repositories.
+// Large: the scan could lose an epic's pull request, e.g. under a renamed branch, which needs real git branches.
 func TestExecute_CleanupScan_ReportsAnEpicsPullRequest(t *testing.T) {
 	dir := testutil.TempRepo(t)
 	project := cmdtest.StoreProjectFor(t, dir)

@@ -30,6 +30,10 @@ EOF
 cat >node_modules/.bin/playwright <<'EOF'
 #!/bin/sh
 cat dist/index.html
+if [ -n "$FAKE_FAILED_FLOW" ]; then
+printf '  1) [chromium] › e2e/a.e2e.ts:3:1 › %%s ───\n\n    boom\n\n  1 failed\n' "$FAKE_FAILED_FLOW"
+exit 1
+fi
 echo "  1 passed"
 EOF
 chmod +x node_modules/.bin/vitest node_modules/.bin/playwright
@@ -64,7 +68,7 @@ func nodeBaseRepo(t *testing.T) string {
 	return repo
 }
 
-// Large: a unit test cannot see node tools installed and run inside a real base checkout.
+// Large: node tools could run without an install or test the branch's UI, which needs a real checkout and processes.
 func TestBrief_BaseNodeToolsInstallAndRunInTheCheckout(t *testing.T) {
 	t.Parallel()
 	record := fakePnpm(t)
@@ -116,7 +120,30 @@ func TestBrief_BaseNodeToolsInstallAndRunInTheCheckout(t *testing.T) {
 	assertOnlyOwnWorktree(t, repo)
 }
 
-// Large: a unit test cannot see the real base checkout report a missing node tool file and a failing install.
+// Large: a run that names a file could drop the tickets of the flows that failed; needs a real checkout and run.
+func TestBrief_BaseSearchesFailedFlowsWhenArgsNameAFile(t *testing.T) {
+	t.Parallel()
+	fakePnpm(t)
+	cmdtest.SetEnvFor(t, "FAKE_FAILED_FLOW", "88. Phone, Agents page")
+	repo := nodeBaseRepo(t)
+	project := cmdtest.AddProject(t, cmdtest.IsolateTicketStore(t), "mine", repo)
+	testutil.EnsureEpicTicketMD(t, filepath.Join(project, "follow-ups"))
+	for id, text := range map[string]string{"07": "a.e2e.ts is slow.", "08": "flows 189, 245 and 88 flake."} {
+		testutil.WriteFile(t, project, "follow-ups/issues/"+id+"-x.md", fmt.Sprintf(
+			"---\nid: %q\nstatus: draft\ntype: research\n---\n\n# %s — Flaky %s\n\n## Problem\n\n%s\n", id, id, id, text))
+	}
+
+	out, code := runBriefCmd(t, repo, "playwright", "--base", "main", "a.e2e.ts")
+	const hits = "known follow-up: mine:follow-ups/07  Flaky 07\nknown follow-up: mine:follow-ups/08  Flaky 08\n"
+	if code != 1 || !strings.HasPrefix(out, hits) || strings.Count(out, "known follow-up:") != 2 {
+		t.Errorf("exit = %d, want each hit once and first in:\n%s", code, out)
+	}
+	if _, err := os.Stat(lastLine(out)); err != nil {
+		t.Errorf("last line is not the log: %v\n%s", err, out)
+	}
+}
+
+// Large: a file missing on base, or a failed build or install, could read as a test result; needs a real checkout.
 func TestBrief_BaseNodeToolsMissingFileAndFailures(t *testing.T) {
 	t.Parallel()
 	record := fakePnpm(t)

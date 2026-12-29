@@ -208,6 +208,9 @@ type Deps struct {
 	// running (see waitForBackgroundTasks). Codex has no equivalent transcript
 	// signal, so callers only ever invoke this for agent.AgentClaude.
 	ReadBackgroundTasks func(cwd, sessionID string) (transcript.BackgroundTaskReading, error)
+	// ReadTurnEnded reports whether the Claude session's last turn has ended
+	// (see transcript.TurnEnded). Nil or an error counts as not ended.
+	ReadTurnEnded func(cwd, sessionID string) (bool, error)
 	// ReadClassifierOutage counts the consecutive "no verdict" tool errors at
 	// the end of the Claude session's transcript. Nil, or a session with no
 	// transcript yet, counts 0.
@@ -412,6 +415,13 @@ func DefaultDepsWithOverrides(overrides DepsOverrides) Deps {
 				return transcript.BackgroundTaskReading{}, nil
 			}
 			return transcript.ReadBackgroundTasks(path, transcript.BackgroundTaskAgedOutCap, time.Now())
+		},
+		ReadTurnEnded: func(cwd, sessionID string) (bool, error) {
+			path, found := transcriptPath(overrides.Home, cwd, sessionID)
+			if !found {
+				return false, nil
+			}
+			return transcript.TurnEnded(path)
 		},
 		ReadClassifierOutage: func(cwd, sessionID string) (int, error) {
 			path, found := transcriptPath(overrides.Home, cwd, sessionID)

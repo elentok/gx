@@ -228,6 +228,41 @@ func TestTicket_UrgentAccessors(t *testing.T) {
 	}
 }
 
+func TestCompareUrgent(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		a, b bool
+		want int
+	}{{false, false, 0}, {true, true, 0}, {true, false, -1}, {false, true, 1}} {
+		if got := CompareUrgent(tc.a, tc.b); got != tc.want {
+			t.Errorf("CompareUrgent(%v, %v) = %d, want %d", tc.a, tc.b, got, tc.want)
+		}
+	}
+}
+
+func TestNewAgentUrgentMark(t *testing.T) {
+	t.Parallel()
+	mark, ok := NewAgentUrgentMark(" blocks the release \n")
+	if want := (UrgentMark{State: UrgentStateUrgent, By: UrgentByAgent, Reason: "blocks the release"}); !ok || mark != want {
+		t.Errorf("padded reason = %+v, %v, want %+v", mark, ok, want)
+	}
+	for _, blank := range []string{"", " \n "} {
+		if mark, ok := NewAgentUrgentMark(blank); ok || mark != (UrgentMark{}) {
+			t.Errorf("NewAgentUrgentMark(%q) = %+v, %v, want the zero mark and false", blank, mark, ok)
+		}
+	}
+}
+
+func TestAgentUrgentMark_PanicsOnABlankReason(t *testing.T) {
+	t.Parallel()
+	defer func() {
+		if recover() == nil {
+			t.Error("AgentUrgentMark did not panic")
+		}
+	}()
+	AgentUrgentMark(" ")
+}
+
 func TestValidate_UrgentMark(t *testing.T) {
 	for _, mark := range []UrgentMark{{State: "maybe"}, {State: UrgentStateUrgent, By: "robot"}} {
 		tk := validTicket()

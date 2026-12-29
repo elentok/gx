@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/cmdrules"
+	"github.com/elentok/gx/tickets/ticketspec/repowalk"
 )
 
 // A quoted command is checked here instead of by a dry run: that it is not
@@ -122,6 +123,9 @@ func goTestClaims(span, dir string, args []string) []Claim {
 		if value != "^$" && value != "." && !strings.ContainsAny(value, "<{") {
 			claims = append(claims, Claim{Kind: ClaimTestPattern, Text: span, Pattern: value, InCommand: true})
 		}
+	}
+	for _, tree := range repowalk.TreeArgs(dir, args) {
+		claims = append(claims, Claim{Kind: ClaimWideTree, Text: span, File: tree, InCommand: true})
 	}
 	return append(claims, packageClaims(span, dir, args)...)
 }

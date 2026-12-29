@@ -48,6 +48,8 @@ For each of your tickets:
 - Archived epics are read-only. Write no ticket that edits an archived epic or its tickets: the
   ticket records the correction in its own `## Spec deviations` section or in a repo doc, and never
   asks the agent to unarchive. The claim lint warns about such a line.
+- Use the names in your prompt's contracts list exactly, and invent no other name for the same
+  package, type or storage. Report a shared name the list lacks or gets wrong with the plan facts.
 - Report each missing or wrong plan fact (an edge, entry symbol, test file, mock state, a cost the
   window lacks) in your final answer, and any body submit still refuses, with why.
 
@@ -83,9 +85,13 @@ from the facts `gx tickets draft` printed (`gx brief ...`).
 `gx tickets draft submit` checks the `gx` commands and flags, file paths (also a plain `Spec:`
 line), packages, `-run` patterns, flow ids, banned commands, `{{slug}}` references and mock paths.
 
+- Write every file path from the repo root, for example `skills/gx-design/spec.md`.
 - A miss is real until you find a reason, often a name an unwritten blocker creates. A bare mention
-  plans nothing: mark each created name as the "Claim marks" section of the
-  [ticket writing rules](../gx-ticket-writing.md) says.
+  plans nothing: mark each created name as [Claim marks](writer-checks.md#claim-marks) says.
+- Word a path in another repo as prose, with the repo named on the same line ("in the gx repo: ..."),
+  so the lint can skip it.
+- Word a placeholder as prose ("the new test file of the package"), not as a code span, and mark
+  every test and file the ticket creates.
 - Quote a banned command as evidence only in a fenced code block.
 - Name a symbol, not a line number (a warning).
 
@@ -102,6 +108,8 @@ The end-to-end behaviour this ticket makes work, from the user's view, not a lay
 
 ## Test seams
 
+### Details
+
 - Seam 1: the public interface and the behavior it should demonstrate.
 - Seam 2: ...
 
@@ -110,17 +118,13 @@ other server write). Name a fixture server, or leave the step out: tests cover i
 
 ## Where to look
 
+### Details
+
 - Entry points: `file:func` ...
 - Test helpers: ...
 - Shared contract (callers, tests, fixtures): ...
 
 ## Mock check
-
-- States, one line each: `<mock file>, <state>, <width>, parts: <parts>`
-- Fixture scenario: `<gxfixture scenario>`
-
-List a state only when this ticket makes it reachable. Its fixture or seed work is in this ticket or
-in one that blocks it.
 
 ### Styling facts
 
@@ -129,19 +133,23 @@ in one that blocks it.
   icons (a check mark, a tag). Read each from the mock's CSS (`rg -o '.{0,80}PATTERN.{0,80}' <mock>`),
   never from a screenshot. "Colours and placement" alone is not enough: the implementer copies these
   numbers.
+- One line per state, `page (<state>): <page name>`, the name taken from the scenario's `pages`. When
+  the state needs a click after the page opens, the line says which.
 
 A part with a `data-mock-sample` element says its text is a sample, not final, never matched or asserted.
 
-(Only on an implement or look-fix ticket that builds part of a stored mock.)
-
 ## Acceptance criteria
 
-- [ ] Acceptance criterion 1 (name the flow number or test name; label unrun premises `unverified`, with the checking command)
+- [ ] Acceptance criterion 1 (name the flow number or test name; label a runnable premise you did not run `unverified`, with the checking command)
 - [ ] Acceptance criterion 2
 ```
 
 </ticket-template>
 
+- **Mock check.** A ticket has one only when the plan lists `mock_states` for it, which you see as
+  a `## Mock check` section in the body file that draft wrote. With none, your file has no Mock check
+  section. With one, gx writes the states and the fixture scenario: never repeat them. Report a state
+  you think is missing as a wrong or missing plan fact.
 - **gx CLI Run lines.** In the gx repo, a gx CLI ticket's Run lines say `go run . <cmd>`: the
   installed `gx` is stale.
 - **Flake and timeout tickets** follow [gx-flake-tickets](../gx-flake-tickets.md): the criterion
@@ -167,6 +175,12 @@ exploration), write `none — <rationale>`: never leave the section silent.
 - A seam may name a narrow `gx brief` command (e.g. `gx brief go-test -run 'TestX' ./pkg`) as an
   iteration hint. The end-of-ticket check is always `gx check`. Keep the `-run` pattern narrow: a
   broad one can hit the test-run time cap.
+- Name the packages in a test command, never `/...` over a large tree.
+- No seam or criterion asks for a whole run of a slow package (named slow in the project's docs, or
+  over 2 minutes): name the tests with `-run`. `gx check` is the only package-wide run.
+- When the repo guards process spawns in tests, a Go fixture test seam names no CLI invocation as
+  the way to drive the system: name the client method. A CLI invocation is a seam only when the CLI
+  is what the ticket changes.
 - Web commands are `gx brief -C webui vitest <paths>` (paths relative to `webui`) and
   `gx brief -C webui tsc`.
 - On a `size limit:` warning, name a file or package with room. A new file cannot fix a full
@@ -202,7 +216,8 @@ For every seam file, state what the agent cannot guess:
   one only while the count stays within N. When N is 0, the line is missing or the count would pass
   N (a fix ticket with no Design is always N=0), name the existing flow to extend by its describe
   title (never a catch-all flow that starts several fixtures), or move the check to vitest or a Go
-  test. Never ask to raise `maxFlows`; only the spec's N raises the cap.
+  test. Never ask to raise `maxFlows`, and never say a flow's title justifies a raise; only the
+  spec's N raises the cap.
 - **Generated files**: for "regenerate", name the exact command (e.g. `make web-types`) after
   checking the target exists.
 - **Mock path**: give the stored mock's HTML path (`$(gx tickets root)/<map-slug>/mocks/<file>.html`).
@@ -223,7 +238,8 @@ Every `implement` ticket has this map, or `none — <rationale>`. Give:
   Find them in the project's catalog of shared UI parts and with `gx ui page <route>`; when the
   command cannot read the project, read the code. A project with no catalog skips this line.
 - **Fixture only**: a line that only needs a fixture server started names
-  `skills/gx-ui-check/FIXTURE.md`, not the whole `gx-ui-check` skill.
+  `skills/gx-ui-check/FIXTURE.md`, not the whole `gx-ui-check` skill. The overlap check skips
+  that line, so keep the path on the label's line.
 - **Test helpers**: the existing helper or fake for each seam, with its file ("the helper from 12"
   names neither).
 - **Shared contract**: callers, tests and fixtures that depend on a contract the ticket changes, and

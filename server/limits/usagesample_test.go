@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/limitburn"
 )
 
 type usageRig struct {
@@ -69,7 +70,7 @@ func TestBurnStats_ClaudeWeeklyWithoutSampleForecastsFromLiveWindow(t *testing.T
 	l.store.state.SevenDay = &wire.LimitWindow{UsedPercentage: 20, ResetsAt: now.Add(24 * time.Hour).Unix(), ReceivedAt: now.Unix()}
 
 	got := l.BurnStats(NewStatsWindow(7, now), now)
-	if f := got.ClaudeWeekly.Forecast; f == nil || f.Status != wire.LimitForecastNeedsData {
+	if f := got.ClaudeWeekly.Forecast; f == nil || f.Status != limitburn.LimitForecastNeedsData {
 		t.Errorf("claude weekly forecast = %+v, want needs-data", f)
 	}
 	menu := l.usageLimitWindow(*l.store.state.SevenDay, wire.LimitIDClaudeWeekly, true, now)

@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/testutil/agentfake"
 )
 
 const trustPrompt = "after the trust dialog"
@@ -34,7 +35,7 @@ func (f askFixture) atTrustDialog(t *testing.T) (askFixture, wire.QuestionCard) 
 	return f, card
 }
 
-// Large: the prompt typed once after the trust answer needs a real session start.
+// Large: the first prompt could be lost at the trust dialog or typed twice; only a real session start and pty show it.
 func TestTrustDialog_TrustAnswersItAndTypesThePromptOnce(t *testing.T) {
 	t.Parallel()
 	f, card := startAskFixture(t, nil).atTrustDialog(t)
@@ -44,6 +45,11 @@ func TestTrustDialog_TrustAnswersItAndTypesThePromptOnce(t *testing.T) {
 	testutil.WaitFor(t, 10*time.Second, "the first prompt to be typed", func() bool {
 		return strings.Contains(f.input(), trustPrompt)
 	})
+	// The fake stays busy on a plain prompt until a control ends its turn.
+	servertest.WaitForSession(f.ctx, t, f.h, f.evs, f.id, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionWorking })
+	if err := agentfake.SendTUIControl(f.home, f.conv, agentfake.Control{Action: agentfake.ActionFinish}); err != nil {
+		t.Fatal(err)
+	}
 	f.waitIdle(t)
 	if got := strings.Count(f.input(), trustPrompt); got != 1 {
 		t.Errorf("prompt typed %d times, input = %q", got, f.input())

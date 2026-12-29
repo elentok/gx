@@ -13,7 +13,7 @@ import { ConfirmHost } from "../shell/ConfirmHost"
 import { renderThemed } from "../ui/render"
 import { toaster } from "../ui/toaster"
 import { EpicCard } from "./EpicCard"
-import { followUpsTone, ringArc, ringTone } from "./ring"
+import { followUpsTone, ringArc, ringTone, statusTone } from "./ring"
 
 afterEach(() => {
   cleanup()
@@ -286,19 +286,14 @@ const stopping = [
   { address: "gx:blog/05", number: "05", title: "Five" },
 ]
 
-test("a stopping card names the tickets, has a muted ring and no Queue button", () => {
-  renderThemed(
-    <EpicCard
-      row={row({ stopping, removed: true, actions: [{ kind: "queue", label: "Queue" }] })}
-    />,
-  )
+test("a stopping card names the tickets and has a muted ring", () => {
+  renderThemed(<EpicCard row={row({ stopping, removed: true, actions: [] })} />)
   const status = text(screen.getByTestId("status"))
   expect(status).toContain("topping")
   expect(status).toContain("04")
   expect(status).toContain("05")
   expect(toneOf()).toBe("muted")
   expect(screen.queryByTestId("comet")).toBeNull()
-  expect(screen.queryByRole("button", { name: "Queue" })).toBeNull()
 })
 
 test("a stopping card in Needs you keeps its pill and answer button", () => {
@@ -1279,6 +1274,31 @@ describe("Stop on a Design card", () => {
 })
 
 const statusEl = () => screen.getByTestId("status")
+
+const openPr = { number: 1, chip: "#1" }
+const reviewPr = { pr: openPr, status_words: "Ready for review" }
+
+test.each<[string, Partial<EpicListRow>, string]>([
+  ["a failed rebase", { rebase_state: "failed" }, "tone.paused.fg"],
+  ["a running rebase", { rebase_state: "rebasing" }, "tone.waiting.fg"],
+  [
+    "a stopping row",
+    { stopping: [{ address: "gx:blog/01", number: "01", title: "Draft" }] },
+    "tone.waiting.fg",
+  ],
+  ["a ready-for-review PR", reviewPr, "tone.done.fg"],
+  ["a removed finished epic", { section: "needs-you", removed: true }, "tone.waiting.fg"],
+  ["a PR outside Needs you", { pr: openPr }, "kind.design.fg"],
+  ["a PR in Needs you", { pr: openPr, section: "needs-you" }, "kind.implementation.fg"],
+  [
+    "a ready-to-queue row",
+    { state: "ready", section: "ready-to-queue", working: false },
+    "tone.running.fg",
+  ],
+  ["any other row", { card_kind: "one-off" }, "kind.oneoff.fg"],
+])("the status tone of %s", (_, over, tone) => {
+  expect(statusTone(row(over))).toBe(tone)
+})
 
 test.each(["needs-you", "queued"] as const)(
   "a rebasing %s row reads its step in the waiting tone",

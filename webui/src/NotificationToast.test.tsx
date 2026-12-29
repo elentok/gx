@@ -39,7 +39,7 @@ test("shows the title and the body", async () => {
 
 test("Open navigates to a valid path", async () => {
   const navigate = vi.fn()
-  const unset = setTapRouter({ navigate })
+  const unset = setTapRouter({ navigate, state: { location: { pathname: "/" } } })
   const send = setup()
   send({ title: "Ticket paused", body: "b", path: "/t/p:e/01" })
   fireEvent.click(await screen.findByText("Open"))

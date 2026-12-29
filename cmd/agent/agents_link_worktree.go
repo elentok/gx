@@ -14,14 +14,15 @@ import (
 // newAgentsLinkWorktreeCmd is `gx agents link-worktree`: it links a chat to a
 // worktree of its project, which the chat's Worktree diff then shows.
 func newAgentsLinkWorktreeCmd(d Deps) *cobra.Command {
-	var jsonOut, clear bool
+	var jsonOut, clearLink bool
 	var session string
 	cmd := &cobra.Command{
 		Use:   "link-worktree [path]",
 		Short: "link the chat to a worktree, or --clear the link",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			if clear == (len(args) == 1) {
+			hasPath := len(args) == 1
+			if (clearLink && hasPath) || (!clearLink && !hasPath) {
 				return errors.New("give a path, or --clear")
 			}
 			if session == "" {
@@ -30,8 +31,8 @@ func newAgentsLinkWorktreeCmd(d Deps) *cobra.Command {
 			if session == "" {
 				return fmt.Errorf("no chat: pass --session or run inside a chat (%s is not set)", holder.AgentSessionEnv)
 			}
-			req := wire.SessionLinkWorktreeRequest{ID: session, Clear: clear}
-			if !clear {
+			req := wire.SessionLinkWorktreeRequest{ID: session, Clear: clearLink}
+			if !clearLink {
 				abs, err := filepath.Abs(args[0])
 				if err != nil {
 					return err
@@ -47,7 +48,7 @@ func newAgentsLinkWorktreeCmd(d Deps) *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().BoolVar(&clear, "clear", false, "remove the link")
+	cmd.Flags().BoolVar(&clearLink, "clear", false, "remove the link")
 	cmd.Flags().StringVar(&session, "session", "", "the chat's session id (default: $"+holder.AgentSessionEnv+")")
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
 	return cmd

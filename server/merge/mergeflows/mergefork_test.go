@@ -236,7 +236,7 @@ func TestMergeFork_DeliverySwitchToPRMidRunFinishesTheTicketAndLeavesTheEpicForA
 }
 
 // Large: a PR epic's finish could merge it locally or squash its commits, which needs a real trunk that moves on and real commits.
-func TestMergeFork_AnEpicWithAPRKeepsItsCommits(t *testing.T) {
+func TestMergeFork_AnEpicWithAPRKeepsItsCommitsAndTicketLinesWithNoSquashMergeTicketStampOrLocalMerge(t *testing.T) {
 	t.Parallel()
 	f := newForkFixtureWith(t, map[string]servertest.TicketOpts{"01": {}, "02": {}}, nil)
 	if err := epicstamp.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), map[string]any{"pr_number": 5, "pr_url": "https://github.com/o/r/pull/5"}); err != nil {

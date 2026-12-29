@@ -14,7 +14,15 @@ const codeSpans = (text: string): ReactNode[] =>
   )
 
 /** `parts` names bullets for the mock check, by position. */
-export function Description({ text, parts = [] }: { text: string; parts?: string[] }) {
+export function Description({
+  text,
+  parts = [],
+  mockPart = "description",
+}: {
+  text: string
+  parts?: string[]
+  mockPart?: string
+}) {
   const lines = text.split("\n")
   if (!lines.every((l) => l.startsWith("- "))) {
     return (
@@ -26,7 +34,7 @@ export function Description({ text, parts = [] }: { text: string; parts?: string
   return (
     <Box
       as="ul"
-      data-mock-part="description"
+      data-mock-part={mockPart}
       fontSize="13px"
       color="text.muted"
       maxW="62ch"

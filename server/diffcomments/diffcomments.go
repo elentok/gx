@@ -182,18 +182,26 @@ func (s *Store) Add(project, label string, c Comment) (Comment, error) {
 	t.Comments = append(t.Comments, c)
 	next.Targets[c.Target] = t
 
+	if err := s.commit(project, next); err != nil {
+		return Comment{}, err
+	}
+	return c, nil
+}
+
+// commit saves next and only then makes it current. Caller holds mu.
+func (s *Store) commit(project string, next *projectFile) error {
 	data, err := json.Marshal(next)
 	if err != nil {
-		return Comment{}, err
+		return err
 	}
 	if err := os.MkdirAll(s.dir, 0o700); err != nil {
-		return Comment{}, err
+		return err
 	}
 	if err := fsutil.WriteFilePrivateAtomic(s.path(project), data); err != nil {
-		return Comment{}, err
+		return err
 	}
 	s.projects[project] = next
-	return c, nil
+	return nil
 }
 
 // List returns the target's Comments in the order they were added.
@@ -209,6 +217,21 @@ func (s *Store) List(project, targetKey string) ([]Comment, error) {
 		return []Comment{}, nil
 	}
 	return slices.Clone(t.Comments), nil
+}
+
+// Target is List and Label under one lock, so the two cannot disagree.
+func (s *Store) Target(project, targetKey string) (comments []Comment, label string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	pf, err := s.load(project)
+	if err != nil {
+		return nil, "", err
+	}
+	t := pf.Targets[targetKey]
+	if t == nil {
+		return []Comment{}, "", nil
+	}
+	return slices.Clone(t.Comments), t.Label, nil
 }
 
 // Rekey moves the epic, ticket and design targets of the epic address `from`
@@ -240,18 +263,7 @@ func (s *Store) Rekey(project, from, to string) error {
 	if !moved {
 		return nil
 	}
-	data, err := json.Marshal(next)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(s.dir, 0o700); err != nil {
-		return err
-	}
-	if err := fsutil.WriteFilePrivateAtomic(s.path(project), data); err != nil {
-		return err
-	}
-	s.projects[project] = next
-	return nil
+	return s.commit(project, next)
 }
 
 // rekeyed returns the key k moved from epic address `from` to `to`. A design

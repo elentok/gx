@@ -43,8 +43,8 @@ type Request struct {
 // latest cumulative token usage for sessionID launched in cwd, read from the
 // Codex home directory. Missing, partial, and malformed session data return
 // ok=false.
-func ReadStatsIn(home, cwd, sessionID string) (stats Stats, ok bool, err error) {
-	return scanSession(home, cwd, sessionID, readStats, lastFile)
+func ReadStatsIn(home, cwd, sessionID string, opts ...ReadOption) (stats Stats, ok bool, err error) {
+	return scanPreferred(home, cwd, sessionID, opts, readStats, lastFile)
 }
 
 // LastContextTokensIn returns the latest Codex context-token count for
@@ -52,8 +52,8 @@ func ReadStatsIn(home, cwd, sessionID string) (stats Stats, ok bool, err error) 
 // the session metadata before accepting token data so a same-named rollout from
 // another worktree cannot pause this iteration. Missing, partial, and malformed
 // session files return ok=false.
-func LastContextTokensIn(home, cwd, sessionID string) (tokens int, ok bool, err error) {
-	return scanSession(home, cwd, sessionID, readContextTokens, lastFile)
+func LastContextTokensIn(home, cwd, sessionID string, opts ...ReadOption) (tokens int, ok bool, err error) {
+	return scanPreferred(home, cwd, sessionID, opts, readContextTokens, lastFile)
 }
 
 // ReadContextTokens is the latest context-token count of the rollout at path,
@@ -91,8 +91,11 @@ func ReadTotalTokens(path string) (tokens int64, ok bool, err error) {
 // VerifyIdentityIn reports whether the Codex home has rollout metadata for
 // sessionID launched in cwd. Token events are not required because a live
 // session may not have produced its first response yet.
-func VerifyIdentityIn(home, cwd, sessionID string) (ok bool, err error) {
-	_, ok, err = scanSession(home, cwd, sessionID, readIdentity, lastFile)
+func VerifyIdentityIn(home, cwd, sessionID string, opts ...ReadOption) (ok bool, err error) {
+	// Not scanPreferred: a match in the caller's folder is also an any-folder
+	// match, so one scan answers.
+	want := rolloutMatch{cwd: cwd, sessionID: sessionID, anyFolder: orAnyFolder(opts)}
+	_, ok, err = scanSession(home, want, readIdentity, lastFile)
 	return ok, err
 }
 
@@ -100,7 +103,7 @@ func VerifyIdentityIn(home, cwd, sessionID string) (ok bool, err error) {
 // sessionID launched in cwd, read from the Codex home directory. Missing,
 // partial, malformed, and non-exhausted session data return ok=false.
 func LastRateLimitIn(home, cwd, sessionID string) (limit RateLimit, ok bool, err error) {
-	return scanSession(home, cwd, sessionID, readRateLimit, lastFile)
+	return scanSession(home, rolloutMatch{cwd: cwd, sessionID: sessionID}, readRateLimit, lastFile)
 }
 
 // UsageWindow is one rate-limit window of a Codex sample at any percentage.
@@ -121,8 +124,8 @@ type UsageSample struct {
 // cwd, read from the Codex home directory, whatever the used percentage. Unlike
 // LastRateLimitIn it is not limited to exhausted windows. Missing, partial and
 // malformed session data return ok=false.
-func LatestUsageIn(home, cwd, sessionID string) (sample UsageSample, ok bool, err error) {
-	return scanSession(home, cwd, sessionID, readUsageSample, func(prev, next UsageSample) UsageSample {
+func LatestUsageIn(home, cwd, sessionID string, opts ...ReadOption) (sample UsageSample, ok bool, err error) {
+	return scanPreferred(home, cwd, sessionID, opts, readUsageSample, func(prev, next UsageSample) UsageSample {
 		if next.SeenAt.After(prev.SeenAt) {
 			return next
 		}
@@ -144,14 +147,14 @@ func CountCompactionsAfterIn(home, cwd, sessionID string, since time.Time) (coun
 }
 
 func countCompactions(home, cwd, sessionID string, since time.Time) (count int, ok bool, err error) {
-	read := func(path, cwd, sessionID string) (int, bool, error) {
-		return readCompactions(path, cwd, sessionID, since)
+	read := func(path string, want rolloutMatch) (int, bool, error) {
+		return readCompactions(path, want, since)
 	}
-	return scanSession(home, cwd, sessionID, read, func(prev, next int) int { return prev + next })
+	return scanSession(home, rolloutMatch{cwd: cwd, sessionID: sessionID}, read, func(prev, next int) int { return prev + next })
 }
 
-func readCompactions(path, cwd, sessionID string, since time.Time) (count int, ok bool, err error) {
-	err = scanRollout(path, cwd, sessionID, func(line sessionLine) {
+func readCompactions(path string, want rolloutMatch, since time.Time) (count int, ok bool, err error) {
+	err = scanRollout(path, want, func(line sessionLine) {
 		ok = true
 		if line.Type == "compacted" && !line.Timestamp.Before(since) {
 			count++
@@ -163,8 +166,8 @@ func readCompactions(path, cwd, sessionID string, since time.Time) (count int, o
 	return count, ok, nil
 }
 
-func readUsageSample(path, cwd, sessionID string) (sample UsageSample, ok bool, err error) {
-	err = scanRollout(path, cwd, sessionID, func(line sessionLine) {
+func readUsageSample(path string, want rolloutMatch) (sample UsageSample, ok bool, err error) {
+	err = scanRollout(path, want, func(line sessionLine) {
 		if !line.isTokenCount() {
 			return
 		}
@@ -231,9 +234,9 @@ type sessionLine struct {
 	} `json:"payload"`
 }
 
-// isMetaOf reports a session_meta line of sessionID launched in cwd.
-func (l sessionLine) isMetaOf(cwd, sessionID string) bool {
-	return l.Type == "session_meta" && l.Payload.ID == sessionID && (cwd == anyFolder || sameDir(l.Payload.Cwd, cwd))
+// isMetaOf reports a session_meta line that want accepts.
+func (l sessionLine) isMetaOf(want rolloutMatch) bool {
+	return l.Type == "session_meta" && l.Payload.ID == want.sessionID && (want.anyFolder || sameDir(l.Payload.Cwd, want.cwd))
 }
 
 func (l sessionLine) isTokenCount() bool {
@@ -317,9 +320,9 @@ func (c *requestCounter) advance(next TokenBreakdown, prompt int) (Request, bool
 	return r, grew
 }
 
-func readStats(path, cwd, sessionID string) (stats Stats, ok bool, err error) {
+func readStats(path string, want rolloutMatch) (stats Stats, ok bool, err error) {
 	var requests requestCounter
-	err = scanRollout(path, cwd, sessionID, func(line sessionLine) {
+	err = scanRollout(path, want, func(line sessionLine) {
 		if line.Type == "session_meta" {
 			if !line.Timestamp.IsZero() {
 				stats.Start, stats.End, ok = line.Timestamp, line.Timestamp, true
@@ -357,8 +360,8 @@ type quotaWindow struct {
 	ResetsAt      int64   `json:"resets_at"`
 }
 
-func readContextTokens(path, cwd, sessionID string) (tokens int, ok bool, err error) {
-	err = scanRollout(path, cwd, sessionID, func(line sessionLine) {
+func readContextTokens(path string, want rolloutMatch) (tokens int, ok bool, err error) {
+	err = scanRollout(path, want, func(line sessionLine) {
 		if n, found := line.contextTokens(); found {
 			tokens, ok = n, true
 		}
@@ -371,16 +374,16 @@ func readContextTokens(path, cwd, sessionID string) (tokens int, ok bool, err er
 
 // readIdentity stops at the first matching session_meta: the answer cannot
 // change after it.
-func readIdentity(path, cwd, sessionID string) (_ struct{}, ok bool, err error) {
+func readIdentity(path string, want rolloutMatch) (_ struct{}, ok bool, err error) {
 	err = scanLinesUntil(path, func(line sessionLine) bool {
-		ok = line.isMetaOf(cwd, sessionID)
+		ok = line.isMetaOf(want)
 		return !ok
 	})
 	return struct{}{}, ok, err
 }
 
-func readRateLimit(path, cwd, sessionID string) (limit RateLimit, ok bool, err error) {
-	err = scanRollout(path, cwd, sessionID, func(line sessionLine) {
+func readRateLimit(path string, want rolloutMatch) (limit RateLimit, ok bool, err error) {
+	err = scanRollout(path, want, func(line sessionLine) {
 		if !line.isTokenCount() {
 			return
 		}

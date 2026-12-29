@@ -47,6 +47,29 @@ func (r *publishRig) add(t *testing.T, name, path string) ops.AddProjectResult {
 	return res
 }
 
+func TestSaveChecksPublish_NothingOnARefusal(t *testing.T) {
+	t.Parallel()
+	r := newPublishRig(t)
+	r.add(t, "one", t.TempDir())
+	r.events = nil
+	checks := NewChecks(nil, r.reg, nil)
+	cfg := []byte(`{"lint":false}`)
+
+	for name, req := range map[string]wire.SaveChecksRequest{
+		"unknown project":  {Project: "none", Target: wire.SaveTargetRepo, Checks: cfg},
+		"empty checks":     {Project: "one", Target: wire.SaveTargetProjectJSON},
+		"repo with no VCS": {Project: "one", Target: wire.SaveTargetRepo, Checks: cfg},
+	} {
+		if res, err := checks.Save(req); err != nil || !res.Refused {
+			t.Errorf("%s: save = %+v, %v; want a refusal", name, res, err)
+		}
+	}
+
+	if len(r.events) != 0 {
+		t.Errorf("events = %v, want none", r.events)
+	}
+}
+
 func TestRegistryPublish_OncePerRealChangeAfterTheProjectShows(t *testing.T) {
 	t.Parallel()
 	r := newPublishRig(t)

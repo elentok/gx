@@ -15,18 +15,31 @@ import (
 	"github.com/elentok/gx/tickets/ticketspec"
 )
 
-const verifySpec = "## User Stories\n\n" +
-	"1. As an agent, I want a, so that b.\n" +
-	"2. As an agent, I want c, so that\n   d.\n" +
-	"3. As an agent, I want e, so that f.\n\n" +
-	"## Verification\n\n" +
-	"1. Run `echo {{b}}` and check `{{commit}}` is kept.\n" +
-	"2. Flow \"x\" at 1100px.\n   Second line.\n\n   After a blank line.\n" +
-	"3. Run `go test`.\n\n" +
-	"**Mock states** (fixture scenario `demo`)\n\n" +
-	"- `$(gx tickets root)/demo/mocks/01.html`, calm, 1100px,\n  parts: top-bar.\n" +
-	"- `$(gx tickets root)/demo/mocks/01.html`, busy, 1100px, parts: tray.\n\n" +
-	"## Out of Scope\n\n- Nothing {{here}}.\n\n## Further Notes\n\nx\n"
+const (
+	verifySpecEntries = "## User Stories\n\n" +
+		"1. As an agent, I want a, so that b.\n" +
+		"2. As an agent, I want c, so that\n   d.\n" +
+		"3. As an agent, I want e, so that f.\n\n" +
+		"## Verification\n\n" +
+		"1. Run `echo {{b}}` and check `{{commit}}` is kept.\n" +
+		"2. Flow \"x\" at 1100px.\n   Second line.\n\n   After a blank line.\n" +
+		"3. Run `go test`.\n\n"
+	verifySpecTail  = "## Out of Scope\n\n- Nothing {{here}}.\n\n## Further Notes\n\nx\n"
+	mockStatesIntro = "**Mock states** (fixture scenario `demo`)\n\n"
+	calmLine        = "- `$(gx tickets root)/demo/mocks/01.html`, calm, 1100px,\n  parts: top-bar."
+	busyLine        = "- `$(gx tickets root)/demo/mocks/01.html`, busy, 1100px, parts: tray."
+
+	// verifyRepo's spec has no Mock states list, so a plan need not name any.
+	verifySpecNoMocks = verifySpecEntries + verifySpecTail
+	calmSpec          = verifySpecEntries + mockStatesIntro + calmLine + "\n\n" + verifySpecTail
+	verifySpec        = verifySpecEntries + mockStatesIntro + calmLine + "\n" + busyLine + "\n\n" + verifySpecTail
+)
+
+func writeDemoSpec(t *testing.T, d Deps, spec string) {
+	t.Helper()
+	cwd, _ := d.Getwd()
+	testutil.WriteFile(t, filepath.Join(cwd, "docs", "specs"), "demo.md", spec)
+}
 
 const (
 	smallPlan = "scenario: demo\nstories:\n  - story: 1\n    cli_checks: 1\n  - story: 2\n    mock_states: [calm]\n  - story: 3\n    skill_quotes: 1\n"
@@ -62,6 +75,7 @@ stories:
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d, project, _, plan, _ := verifyRepo(t, tc.plan)
+			writeDemoSpec(t, d, verifySpec)
 			epic := filepath.Join(project, "demo-impl")
 			testutil.Mkdir(t, filepath.Join(epic, "issues"))
 			testutil.WriteFile(t, epic, "ticket.md", "---\nstatus: open\n---\n")
@@ -293,9 +307,7 @@ func verifyRepo(t *testing.T, plan string) (d Deps, project, dir, planPath, mani
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(cwd, "docs", "specs", "demo.md"), []byte(verifySpec), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeDemoSpec(t, d, verifySpecNoMocks)
 	dir = filepath.Dir(manifest)
 	planPath = filepath.Join(dir, "plan.yaml")
 	if err := os.WriteFile(planPath, []byte(plan), 0o644); err != nil {
@@ -324,6 +336,8 @@ func TestVerifyPlan_PrintsEntries(t *testing.T) {
 func TestVerifyPlan_SecondSliceReadsTheDesignSpec(t *testing.T) {
 	d, project, _, plan, _ := verifyRepo(t, "stories:\n  - story: 1\n    web_flows: 1\n")
 	writeMapDesign(t, project, "demo", "demo-impl", "demo-part-2")
+	// No draft manifest says which Slice owns a line, so none is checked.
+	writeDemoSpec(t, d, verifySpec)
 	if err := execute(t, []string{"tickets", "verify-plan", "mine:demo-part-2", "--plan", plan}, d); err != nil {
 		t.Fatalf("verify-plan: %v", err)
 	}
@@ -346,6 +360,20 @@ func TestVerifyPlan_NonSliceEpicIsRefused(t *testing.T) {
 	err := execute(t, []string{"tickets", "verify-plan", "mine:other-impl", "--plan", plan}, d)
 	if err == nil || !strings.Contains(err.Error(), `epic "other-impl" is not a Slice of any Design`) {
 		t.Errorf("err = %v, want a not-a-Slice refusal naming the epic", err)
+	}
+}
+
+func TestNotASlice_CorruptManifest(t *testing.T) {
+	project := t.TempDir()
+	writeMapDesign(t, project, "demo")
+	manifest := ticketspec.DraftManifestPath(filepath.Join(project, "demo"))
+	testutil.Mkdir(t, filepath.Dir(manifest))
+	testutil.WriteFile(t, filepath.Dir(manifest), filepath.Base(manifest), "slices: [\n")
+
+	err := notASlice(project, "demo-impl")
+
+	if err == nil || !strings.Contains(err.Error(), manifest) {
+		t.Errorf("err = %v, want a refusal with the read error of %s", err, manifest)
 	}
 }
 
@@ -374,6 +402,7 @@ func readManifestFile(t *testing.T, path string) string {
 
 func TestVerifyPlan_OnePartWritesLoneEntry(t *testing.T) {
 	d, _, dir, plan, _ := verifyRepo(t, smallPlan)
+	writeDemoSpec(t, d, calmSpec)
 	if err := execute(t, []string{"tickets", "verify-plan", "mine:demo-impl", "--plan", plan, "--manifest", filepath.Join(dir, "verify.yaml")}, d); err != nil {
 		t.Fatalf("verify-plan: %v", err)
 	}
@@ -434,6 +463,7 @@ func TestVerifyPlan_MissingStoryFails(t *testing.T) {
 
 func TestVerifyPlan_MissingMockStateFails(t *testing.T) {
 	d, _, dir, plan, _ := verifyRepo(t, "stories:\n  - story: 1\n    mock_states: [nosuch]\n")
+	writeDemoSpec(t, d, verifySpec)
 	err := execute(t, []string{"tickets", "verify-plan", "mine:demo-impl", "--plan", plan, "--manifest", filepath.Join(dir, "v.yaml")}, d)
 	if err == nil || !strings.Contains(err.Error(), "nosuch") {
 		t.Fatalf("err = %v, want a nosuch error", err)
@@ -648,11 +678,28 @@ func TestVerifyPlan_OneSliceKeepsTheEntryNames(t *testing.T) {
 	wantNoLines(t, got, "slice: ")
 }
 
+func TestVerifyPlan_UncoveredMockLinesAreRefused(t *testing.T) {
+	d, project, dir, plan, _ := verifyRepo(t, "scenario: demo\nstories:\n  - story: 1\n    cli_checks: 1\n")
+	writeDemoSpec(t, d, verifySpec)
+	m := filepath.Join(dir, "verify.yaml")
+	err := execute(t, []string{"tickets", "verify-plan", "mine:demo-impl", "--plan", plan, "--manifest", m}, d)
+	if err == nil {
+		t.Fatal("err = nil, want a refusal naming the uncovered lines")
+	}
+	wantLines(t, err.Error(), calmLine, busyLine, "mock_states")
+	for _, p := range []string{m, filepath.Join(dir, "verify-body-verify.md"), filepath.Join(project, "demo", "verify-plans", "demo-impl.yaml")} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("%s written despite the refusal (stat: %v)", p, err)
+		}
+	}
+}
+
 // Seams 2 and 3:the copy is word for word after publish, {{commit}} is not
 // stamped, implement and verify tickets publish in one call, and ensure-verify
 // adds nothing.
 func TestVerifyPlan_PublishesWithImplementTickets(t *testing.T) {
 	d, project, _, plan, manifest := verifyRepo(t, smallPlan)
+	writeDemoSpec(t, d, calmSpec)
 	if err := execute(t, []string{"tickets", "verify-plan", "mine:demo-impl", "--plan", plan, "--manifest", manifest}, d); err != nil {
 		t.Fatalf("verify-plan: %v", err)
 	}

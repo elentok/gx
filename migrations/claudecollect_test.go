@@ -1,8 +1,10 @@
 package migrations
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,6 +34,16 @@ func rootGroupOf(t *testing.T, s *spendstore.Store, root string) string {
 		t.Fatalf("root group of %s = %v, %v", root, ok, err)
 	}
 	return g
+}
+
+func TestWithCaches_FillsBothAndSharesThem(t *testing.T) {
+	c := ClaudeCollect{}.withCaches()
+	if c.run == nil || c.run.cache == nil {
+		t.Fatalf("run = %+v, want one with a cache", c.run)
+	}
+	if d := c.withCaches(); d.run != c.run {
+		t.Error("a second call replaced the run")
+	}
 }
 
 func TestClaudeCollect_LateEvidenceRewritesGroup(t *testing.T) {
@@ -181,6 +193,133 @@ func TestClaudeCollect_ReadsOnlyChangedFiles(t *testing.T) {
 	}
 }
 
+func TestCollectClaude_ReadsOnlyAppendedLines(t *testing.T) {
+	env, _ := ledgerFixture(t)
+	if err := os.MkdirAll(env.StateDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := claudeTranscriptPath(t, env, "loose")
+	read := map[string]int64{}
+	now := time.Date(2026, 1, 1, 23, 0, 0, 0, time.Local)
+	// tick collects at now+after and returns where the read of loose started,
+	// -1 when it was not read.
+	tick := func(after time.Duration) int64 {
+		t.Helper()
+		now = now.Add(after)
+		clear(read)
+		_, err := CollectClaude(ClaudeCollect{
+			Dirs: env.Dirs, Roots: []string{env.Root}, StateDir: env.StateDir,
+			Now: now, Interval: 24 * time.Hour,
+			OnRead: func(p string, from int64) { read[p] = from },
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if from, ok := read[path]; ok {
+			return from
+		}
+		return -1
+	}
+	size := func() int64 {
+		t.Helper()
+		fi, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fi.Size()
+	}
+	wantFrom := func(step string, got, want int64) {
+		t.Helper()
+		if got != want {
+			t.Errorf("%s: read from %d, want %d", step, got, want)
+		}
+	}
+	line := func(ts, id string, out int) string {
+		return fmt.Sprintf(`{"type":"assistant","timestamp":%q,"requestId":"req_%s","message":{"id":"msg_%s","model":"claude-sonnet-4-5","usage":{"input_tokens":10,"output_tokens":%d}}}`+"\n", ts, id, id, out)
+	}
+
+	appendTurn(t, path, line("2026-01-01T13:00:00Z", "a", 5))
+	wantFrom("first read", tick(0), 0)
+
+	// A later copy of response a, and b still without its newline.
+	offset := size()
+	b := line("2026-01-01T14:00:00Z", "b", 7)
+	appendTurn(t, path, line("2026-01-01T13:00:01Z", "a", 50)+strings.TrimSuffix(b, "\n"))
+	wantFrom("after an append", tick(time.Minute), offset)
+
+	// c is torn in the middle.
+	offset = size() - int64(len(b)-1)
+	c := line("2026-01-01T15:00:00Z", "c", 9)
+	appendTurn(t, path, "\n"+c[:40])
+	wantFrom("after an unterminated line", tick(time.Minute), offset)
+	offset = size() - 40
+	appendTurn(t, path, c[40:])
+	wantFrom("after a torn line", tick(time.Minute), offset)
+
+	full := env
+	full.StateDir = filepath.Join(t.TempDir(), "full")
+	collectOnce(t, full, true)
+	got, want := openSpend(t, env), openSpend(t, full)
+	for _, id := range []string{"a", "b", "c"} {
+		key := "req_" + id + "/msg_" + id
+		g, _, err := got.Get(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w, ok, err := want.Get(key); err != nil || !ok || g != w {
+			t.Errorf("record %s = %+v, want the full read's %+v (%v, %v)", id, g, w, ok, err)
+		}
+	}
+	gotN, err := got.Count()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wantN, err := want.Count(); err != nil || gotN != wantN {
+		t.Errorf("records = %d, want %d (%v)", gotN, wantN, err)
+	}
+
+	// A response without ids makes its day incomplete, and is read once. The
+	// last tick observes the rest of that day.
+	appendTurn(t, path, `{"type":"assistant","timestamp":"2026-01-02T12:00:00Z","message":{"usage":{"input_tokens":1,"output_tokens":1}}}`+"\n")
+	tick(time.Hour)
+	offset = size()
+	appendTurn(t, path, line("2026-01-02T13:00:00Z", "d", 3))
+	wantFrom("after a response without ids", tick(24*time.Hour), offset)
+	if state, _, err := got.Coverage(spendstore.HarnessClaude, "2026-01-02"); err != nil || state != spendstore.CoveragePartial {
+		t.Errorf("coverage = %q, %v; want partial", state, err)
+	}
+
+	// A launch recorded late moves the session, even when no response follows.
+	testutil.WriteFile(t, env.Root, "queued/issues/02-b.md", "---\nid: \"02\"\nstatus: done\ntype: implement\nsession_ids: [loose]\n---\nBody.\n")
+	offset = size()
+	appendTurn(t, path, `{"type":"user",`+userLine("thanks")+"}\n")
+	wantFrom("after a line without usage", tick(time.Minute), offset)
+	if g := rootGroupOf(t, got, "loose"); g == tokenledger.GroupOther {
+		t.Errorf("loose group = %q, want the launch's", g)
+	}
+
+	// A row an older build wrote has no offset.
+	if err := got.SetProgress(path, spendstore.FileProgress{Size: 1}); err != nil {
+		t.Fatal(err)
+	}
+	wantFrom("without a stored offset", tick(time.Minute), 0)
+
+	// Longer than before, with no line ending before the stored offset.
+	long := strings.Repeat("x", int(size())) + "x\n"
+	if err := os.WriteFile(path, []byte(long), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wantFrom("a rewritten file", tick(time.Minute), 0)
+
+	if err := os.WriteFile(path, []byte(line("2026-01-02T14:00:00Z", "e", 4)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wantFrom("a truncated file", tick(time.Minute), 0)
+	if _, ok, err := got.Get("req_e/msg_e"); err != nil || !ok {
+		t.Errorf("record e = %v, %v; want it stored", ok, err)
+	}
+}
+
 func TestClaudeCollect_RecoveryIsIdempotentAndKeepsPrunedRecords(t *testing.T) {
 	env, _ := ledgerFixture(t)
 	collectOnce(t, env, true)
@@ -279,14 +418,58 @@ func TestChangedClaudeFiles_SinceSkipsOldTranscripts(t *testing.T) {
 func TestAttributionCache_BuildsOnce(t *testing.T) {
 	env, _ := ledgerFixture(t)
 	c := ClaudeCollect{Dirs: env.Dirs, Roots: []string{env.Root}}
-	cache := &attributionCache{}
-	first := cache.get(c)
+	run := newEvidenceRun(nil)
+	first := run.attributions(c)
 	if len(first) != 1 {
 		t.Fatalf("attributions = %d, want 1", len(first))
 	}
 	// A second call must not rebuild: with no roots it would return nothing.
 	c.Roots = nil
-	if again := cache.get(c); len(again) != 1 {
+	if again := run.attributions(c); len(again) != 1 {
 		t.Fatalf("second call rebuilt: %d attributions, want the cached 1", len(again))
+	}
+}
+
+func TestCollectClaude_ReusesEvidenceUntilAnInputChanges(t *testing.T) {
+	env, _ := ledgerFixture(t)
+	if err := os.MkdirAll(env.StateDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	builds := map[string]int{}
+	cache := &EvidenceCache{OnBuild: func(kind string) { builds[kind]++ }}
+	collect := func() {
+		t.Helper()
+		_, err := CollectClaude(ClaudeCollect{
+			Dirs: env.Dirs, Roots: []string{env.Root}, StateDir: env.StateDir, Cache: cache,
+			Now: time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC), Interval: time.Hour,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	collect()
+	loose := claudeTranscriptPath(t, env, "loose")
+	appendTurn(t, loose, ledgerTurn("2026-01-02T18:00:00Z", 700, 7))
+	collect()
+	if builds["attribution"] != 1 || builds["slices"] != 1 {
+		t.Fatalf("builds after a grown Other transcript = %v, want one of each", builds)
+	}
+
+	testutil.WriteFile(t, env.Root, "queued/issues/02-b.md", "---\nid: \"02\"\nstatus: done\ntype: implement\nsession_ids: [loose]\n---\nBody.\n")
+	appendTurn(t, loose, ledgerTurn("2026-01-02T19:00:00Z", 800, 8))
+	collect()
+	s := openSpend(t, env)
+	if builds["attribution"] != 2 || rootGroupOf(t, s, "loose") == tokenledger.GroupOther {
+		t.Fatalf("builds = %v, loose group = %q, want a rebuild that moves it", builds, rootGroupOf(t, s, "loose"))
+	}
+
+	opening := `{"type":"user",` + userLine(skills.JudgeSignature+"\nsubmit_result tool.") + "}\n"
+	fresh := filepath.Join(filepath.Dir(loose), "fresh.jsonl")
+	if err := os.WriteFile(fresh, []byte(opening+ledgerTurn("2026-01-02T20:00:00Z", 900, 9)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	collect()
+	if got := rootGroupOf(t, s, "fresh"); builds["attribution"] != 2 || got != tokenledger.GroupJudge {
+		t.Fatalf("builds = %v, fresh group = %q, want the cache kept and %q", builds, got, tokenledger.GroupJudge)
 	}
 }

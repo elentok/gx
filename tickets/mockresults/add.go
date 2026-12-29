@@ -69,7 +69,7 @@ func refuseNoFixture(projectDir string) error {
 
 // check validates o against the ticket body and builds its result.
 func (o AddOptions) check(body string, verify bool) (Result, error) {
-	r := Result{File: resolve(o.ProjectDir, o.Mock), State: o.State, Width: mockmisses.NormalizeWidth(o.Width), Part: o.Part, Verdict: o.Verdict}
+	r := Result{File: Resolve(o.ProjectDir, o.Mock), State: o.State, Width: mockmisses.NormalizeWidth(o.Width), Part: o.Part, Verdict: o.Verdict}
 	if verify {
 		allowed, err := o.allowedParts(r)
 		if err == nil {
@@ -117,7 +117,7 @@ func (o AddOptions) check(body string, verify bool) (Result, error) {
 	if err != nil {
 		return r, err
 	}
-	leftOut := later[mocklater.StateKey{File: r.File, State: r.State}]
+	leftOut := later[mockmisses.StateKey{File: r.File, State: r.State}]
 	r.Binding, r.MockHash, r.Note = binding(o.Terminal, ids), Hashes{}.Of(r.File, r.State, o.Terminal, leftOut), o.Note
 	if o.Unshowable {
 		r.Note = UnshowableMark + strings.TrimSpace(o.Note)

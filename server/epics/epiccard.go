@@ -98,17 +98,25 @@ func claimedPhase(e tickets.Epic) string {
 	return claimedPhaseWords[best].word
 }
 
+// prTextClaimed reports whether a pr-text ticket of e is claimed. It asks the
+// tickets, as claimedPhase shows another word when a later phase is claimed too.
+func prTextClaimed(e tickets.Epic) bool {
+	return slices.ContainsFunc(e.Tickets, func(t tickets.Ticket) bool {
+		return schema.TicketType(t.Type) == schema.TypePRText && e.RenderedStatus(t) == tickets.StatusClaimed
+	})
+}
+
 // loopWorkingWord is the bare working word of a loop epic row in state, empty
-// when the row is not working. phase is claimedPhase, used while Running.
-func loopWorkingWord(state wire.EpicListState, phase string) string {
+// when the row is not working.
+func loopWorkingWord(state wire.EpicListState, e tickets.Epic) string {
 	switch state {
 	case wire.EpicListRunning:
-		return phase
+		return claimedPhase(e)
 	case wire.EpicListMerging:
 		return "Merging"
 	case wire.EpicListWritingPRText:
-		if phase == writingPRTextWord {
-			return phase
+		if prTextClaimed(e) {
+			return writingPRTextWord
 		}
 	case wire.EpicListOpeningPR:
 		return "Opening PR"
@@ -118,14 +126,13 @@ func loopWorkingWord(state wire.EpicListState, phase string) string {
 	return ""
 }
 
-// decorateLoopCard fills the card fields of a loop epic row. phase is the
-// claimedPhase of its epic.
-func decorateLoopCard(row *wire.EpicListRow, position int, phase string) {
+// decorateLoopCard fills the card fields of the loop epic row of e.
+func decorateLoopCard(row *wire.EpicListRow, position int, e tickets.Epic) {
 	row.Addresses = []string{row.Address}
 	row.CardKind = wire.CardKindImplementation
 	row.Section = loopCardSection(row.State)
 	row.StatusWords = loopStatusWords(row.State, position)
-	if w := loopWorkingWord(row.State, phase); w != "" {
+	if w := loopWorkingWord(row.State, e); w != "" {
 		row.Working, row.WorkingWord, row.WorkKind = true, w, wire.WorkKindImplementation
 		if row.State == wire.EpicListRunning {
 			row.StatusWords = w + "..."

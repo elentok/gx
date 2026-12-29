@@ -44,7 +44,7 @@ func (p *Registry) Add(req ops.AddProjectRequest) (ops.AddProjectResult, error) 
 	if req.VCS == "" {
 		info, err := git.FindRepo(path)
 		if err != nil {
-			return refuseAdd(ops.AddRefusedNotRepo, path+" is not a git repo")
+			return refuseAdd(ops.ProjectRefusedNotRepo, path+" is not a git repo")
 		}
 		repo = CanonicalDir(info.Root)
 		dir := repo
@@ -58,10 +58,10 @@ func (p *Registry) Add(req ops.AddProjectRequest) (ops.AddProjectResult, error) 
 		name = defaultName
 	}
 	if name == ScratchProject {
-		return refuseAdd(ops.AddRefusedReservedName, "\""+ScratchProject+"\" is reserved")
+		return refuseAdd(ops.ProjectRefusedReservedName, "\""+ScratchProject+"\" is reserved")
 	}
 	if !projectNameRe.MatchString(name) {
-		return refuseAdd(ops.AddRefusedBadName, "project name "+name+" must be a slug of letters, digits, '.', '_' or '-'")
+		return refuseAdd(ops.ProjectRefusedBadName, "project name "+name+" must be a slug of letters, digits, '.', '_' or '-'")
 	}
 
 	projectAddMu.Lock()
@@ -79,7 +79,7 @@ func (p *Registry) Add(req ops.AddProjectRequest) (ops.AddProjectResult, error) 
 	for _, dir := range dirs {
 		if tickets.ProjectName(dir) == name {
 			pf, err := config.ReadProjectFile(dir)
-			res, _ := refuseAdd(ops.AddRefusedNameTaken, "a project named "+name+" already exists")
+			res, _ := refuseAdd(ops.ProjectRefusedNameTaken, "a project named "+name+" already exists")
 			res.Name = name
 			res.TakenTicketOnly = err == nil && pf.VCS != nil && *pf.VCS == config.VCSNone
 			return res, nil

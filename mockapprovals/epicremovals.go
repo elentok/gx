@@ -32,17 +32,22 @@ func LoadRemovals(epicDir string, epic []tickets.Ticket) (Removals, error) {
 	return r, err
 }
 
+// LoadEpicRemovals is LoadRemovals for a caller that has not loaded the epic's
+// tickets.
+func LoadEpicRemovals(epicDir string) (Removals, error) {
+	return LoadRemovals(epicDir, tickets.LoadEpicAt(epicDir).Tickets)
+}
+
 // RemovalsFor are the Removals of the epic of the ticket at path, which is
 // <epic>/issues/<file>.
 func RemovalsFor(path string) (Removals, error) {
-	epicDir := filepath.Dir(filepath.Dir(path))
-	return LoadRemovals(epicDir, tickets.LoadEpicAt(epicDir).Tickets)
+	return LoadEpicRemovals(filepath.Dir(filepath.Dir(path)))
 }
 
 // RemovedIn is Removals.Part of the epic at epicDir, for the mock miss checks of
 // a body that is about to join it.
 func RemovedIn(epicDir string) mockmisses.Removed {
-	r, _ := LoadRemovals(epicDir, tickets.LoadEpicAt(epicDir).Tickets) // an error only removes less
+	r, _ := LoadEpicRemovals(epicDir) // an error only removes less
 	return func(file, state, width, part string) bool {
 		return r.Part(mockreview.Screen{File: file, State: state, Width: width}, part)
 	}
@@ -94,6 +99,22 @@ func (r Removals) Part(screen mockreview.Screen, part string) bool {
 	return kept || r.answeredUnshown(part, here) || r.State(screen.State) || slices.ContainsFunc(r.logs, func(events []ticketlog.LogEvent) bool {
 		return RemovalAnswered(events, screen.State, part)
 	})
+}
+
+// NotYetInMock reports a part the Person kept as missing while the stored mock
+// still has it: a run must measure it once more, or the update of the mock has no
+// difference to take it from.
+func (r Removals) NotYetInMock(screen mockreview.Screen, part string) bool {
+	return slices.ContainsFunc(r.review.Measurements, func(m mockreview.Measurement) bool {
+		return m.Screen == screen && slices.ContainsFunc(m.Differences, func(d mockreview.Difference) bool {
+			return d.Part == part && PartAbsent(d) && Kept(r.review, screen, d)
+		})
+	})
+}
+
+// PartAbsent reports a difference that says the build lacks a part of the mock.
+func PartAbsent(d mockreview.Difference) bool {
+	return d.Property == "part" && d.BuiltValue == "absent"
 }
 
 // AnsweredUnshowable reports whether the Person answered for part on any screen

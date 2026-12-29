@@ -2,8 +2,8 @@
 package statspage
 
 import (
-	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/claudeusage"
+	"github.com/elentok/gx/server/wire/limitburn"
 	"github.com/elentok/gx/server/wire/mentalhealth"
 	"github.com/elentok/gx/server/wire/spendlimit"
 	"github.com/elentok/gx/server/wire/statsdesigns"
@@ -269,12 +269,12 @@ type StatsQuotaReading struct {
 // day with data and is set only when the range reaches before it. Forecast is
 // set on weekly limits that have a reading.
 type StatsLimitBurn struct {
-	Days     []wire.LimitBurnDay `json:"days"`
-	Sum      float64             `json:"sum"`
-	Average  float64             `json:"average"`
-	StartDay string              `json:"start_day,omitempty"`
-	Forecast *wire.LimitForecast `json:"forecast,omitempty"`
-	Readings []StatsQuotaReading `json:"readings,omitempty"`
+	Days     []limitburn.LimitBurnDay `json:"days"`
+	Sum      float64                  `json:"sum"`
+	Average  float64                  `json:"average"`
+	StartDay string                   `json:"start_day,omitempty"`
+	Forecast *limitburn.LimitForecast `json:"forecast,omitempty"`
+	Readings []StatsQuotaReading      `json:"readings,omitempty"`
 }
 
 // StatsLimitBurns is the Limit burn section. It is account-wide: the project

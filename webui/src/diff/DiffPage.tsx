@@ -261,6 +261,8 @@ function FilesBrowser({
   useEffect(() => {
     if (focusTick > 0) filterRef.current?.focus()
   }, [focusTick])
+  // A row scrolled to the top must not sit under the card's sticky path line.
+  const [headerHeight, setHeaderHeight] = useState(0)
   // The patches of the open file, kept through a refetch so the cursor survives it.
   const [loaded, setLoaded] = useState<{ file: string; parts: PatchPart[] }>()
   // What the library revealed in the open file's gaps, so those lines are cursor rows.
@@ -440,7 +442,15 @@ function FilesBrowser({
   )
   // Keyed by file so a newly picked file starts at the top of the pane, not at the old offset.
   const right = (
-    <Box key={selected} data-testid="diff-pane" minW="0" minH="0" overflowY="auto" flex="1">
+    <Box
+      key={selected}
+      data-testid="diff-pane"
+      minW="0"
+      minH="0"
+      overflowY="auto"
+      flex="1"
+      scrollPaddingTop={headerHeight ? `${headerHeight}px` : undefined}
+    >
       <Box
         ref={areaRef}
         tabIndex={-1}
@@ -466,6 +476,7 @@ function FilesBrowser({
             range={range}
             view={view}
             wrap={wrap}
+            onHeaderHeight={setHeaderHeight}
             fetchPatch={fetchPatch}
             fetchBlob={fetchBlob}
             fetchCommitPatches={fetchCommitPatches}

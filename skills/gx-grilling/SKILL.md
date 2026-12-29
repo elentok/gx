@@ -45,10 +45,20 @@ Every question carries a `gx-question` block (the `gx tickets ask` YAML), after 
 - Pre-send check for every card: the question text, the `➡️` line, the button labels (or the `yes:` and `no:` consequences) and `recommended` must all say the same thing. If a `yes:` consequence reads as "no X", the card is wrong.
 - Pre-send check for claims on a card: each of these is a claim, and a claim that fails is reworded or dropped, never sent as written.
   - A number: name the bundle it belongs to, check that every part of the bundle is the shipped or offered set, and check that a total equals the sum of the listed parts.
-  - An "earlier decision" or "already decided": match it to a Resolution line of a closed ticket (read with `gx tickets show`). With no matching line, cut the citation.
+  - An "earlier decision" or "already decided" (or "you decided"): match it to a Resolution line of a closed ticket (read with `gx tickets show`) that records the Person's answer. The Person decided only what a card's question asked and they answered, or what they wrote in their request or a note. A card body detail the question did not ask about is the Agent's choice. A "Decided by default" line is the Agent's choice too, also from a "Decided unless you object" list the Person did not object to. With only an Agent choice behind it, the card says the Agent chose it, or cuts the citation. With no matching line, cut the citation.
   - A "because" clause: it needs a source (code, a command output or a probe ticket), or it is cut. A cause that data contradicts is wrong.
   - A statement about what a gx verb does: check it against the verb's `--help`.
 - Wrap every `label`, `consequence`, `yes` and `no` value in double quotes. A bare value with `: ` or a backtick makes the block unreadable and the question loses its buttons.
+
+## Constraints before places
+
+A ticket or question may pick between places a setting can live: a repo file, a per-user switch, a web edit, or one setting for two modes. The round before that pick holds one card that asks which constraints apply:
+
+- May a gx file in the repo be added?
+- Is a per-user switch wanted?
+- Must the setting be editable in the web UI?
+
+The cards that choose the place wait for that answer. When the constraints are already in the ticket, in `Decisions so far` or in a Resolution line, ask no card: name that source on the next card. Never couple two settings into one ("no separate switch") unless the ticket says so. Offer separate settings as an option.
 
 ## Low-risk questions: decided unless you object
 
@@ -58,6 +68,8 @@ In each round, mark the low-risk questions as decided and ask the rest. A questi
 - It is cheap to reverse.
 - It has one clear answer.
 - It sets no rule (when something is shown, what counts as X, a bound, a fallback). A default that sets a rule is not low-risk: ask it. A default that stays is wording or naming only.
+
+These are never low-risk, so each is a card: a default value, a note or message text the Person will see, which setting wins when two apply, and where a setting lives.
 
 The "Decided unless you object" list holds at most 5 lines per round. Ask a sixth low-risk question as a card.
 
@@ -132,6 +144,20 @@ Make every question **self-contained**. The user reads only the question card, n
 
 Ask one decision per card. A card never asks for two or more decisions. Each decision gets its own card, with its own recommendation and `gx-question` block. A decision that depends on one still open waits for a later round. Two exceptions, in design sessions only: the [mock approval card](../gx-design/asking.md#the-mock-approval-card) and the [Final review card](../gx-design/final-review.md#the-card).
 
+## Missing-case checklist
+
+Run this once per Design, before the first round that settles stories or scope. A case that applies and is undecided becomes a card, or a "Decided unless you object" line when it is low risk. Drop the others silently.
+
+1. Limits: does each user-entered or stored value (text, lines, images, items, store) have size caps, with a unit (characters, bytes, lines, items) and a place that enforces them? A cap found only at save, when the draft cannot be fixed, or one that does not bound what is stored, is a gap.
+2. Statuses: for each ticket, epic, Design or session a story names, list every status it can have (checked in the code, never from memory) and what happens in each.
+3. Gone resources: for a deleted, archived or moved worktree, branch, ticket, epic or file, what does the page show and which actions stay?
+4. Copies that go stale: for a label, key, address or value taken from the page at one moment, is it stored or recomputed, and what shows after the source changes?
+5. Edges of state changes: for a switch, accept or reset, which stored fields does it clear or keep (state or edge matrix)?
+6. Proof: can the test or golden proof be captured on the merge base with a fixed clock? If not, how is the red-first proof made?
+7. Room: do the packages that must change have room under the size limits (`.ai/index.md` "File size"), or must something move first?
+8. Reach: how does a new rule work inside an Initiative, and what does it not apply to?
+9. New states and actions: how does each state end, what can the Person do in it, and how does each action behave in each delivery mode?
+
 ## Pre-send checklist: can the Person answer this card?
 
 This runs on every card before a round is sent. It wins over "Keep every fact or caveat" and "Sourced facts" on wording: a fact stays, but in plain words with an example, never as a lead of statistics or markup.
@@ -145,6 +171,7 @@ This runs on every card before a round is sent. It wins over "Keep every fact or
 7. Never send the same card twice. A retry is reworded and gets an example.
 8. After a non-recommended answer that changed a user story, scope or the Destination, the closing "Shared understanding" card is still due (see "Closing: ask, or skip and summarize").
 9. The first round of a grill-findings section opens with a short build summary (2 to 4 lines) in the first card's body: what the work builds and which findings follow. It never goes above the cards and holds no `---` line.
+10. A round that chooses between places or owners of a setting is sent only when the constraints are known or asked (see [Constraints before places](#constraints-before-places)).
 
 When a grilling redesigns a flow across tickets, the first round about it opens with a walk-through of the flow:
 

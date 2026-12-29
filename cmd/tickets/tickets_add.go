@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -20,6 +21,7 @@ import (
 	"github.com/elentok/gx/tickets/promotecopy"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/slicelookup"
+	"github.com/elentok/gx/tickets/ticketlog"
 	"github.com/elentok/gx/tickets/ticketmove"
 	"github.com/elentok/gx/tickets/ticketspec"
 	"github.com/spf13/pflag"
@@ -77,7 +79,10 @@ func runTicketsAddBody(d Deps, epicPath, parent, slug, body string, flags addFro
 		}
 	}
 	if err := lintAddedClaims(d, epicPath, slug, fm.Type, text, fm.BlockedBy, opts, stderr); err != nil {
-		return err
+		if opts.AllowFileOverlap {
+			return err
+		}
+		return withFileOverlaps(err, epicPath, parent, slug, text, fm)
 	}
 	if err := refuseMissingMocks(epicPath, text); err != nil {
 		return err
@@ -107,7 +112,14 @@ func runTicketsAddBody(d Deps, epicPath, parent, slug, body string, flags addFro
 	}
 	if link != nil {
 		if err := copyMockStates(link, path); err != nil {
-			return fmt.Errorf("%s was added, but copying the mock states failed: %w", path, err)
+			// Remove the child just made, so the same add can be retried.
+			log := ticketlog.LogPath(path)
+			for _, f := range []string{path, path + ".lock", log, log + ".lock"} {
+				if rmErr := os.Remove(f); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+					return fmt.Errorf("copying the mock states failed: %w; removing %s also failed: %v", err, f, rmErr)
+				}
+			}
+			return fmt.Errorf("nothing was added: copying the mock states failed: %w", err)
 		}
 	}
 	if fm.ID != "" && stderr != nil {

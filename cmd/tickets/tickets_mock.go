@@ -1,10 +1,9 @@
 package tickets
 
 import (
-	"path/filepath"
-
 	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/mockapprovals"
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/mockresults"
 
 	"github.com/spf13/cobra"
@@ -42,7 +41,7 @@ func newTicketsMockAddCmd(d Deps) *cobra.Command {
 				return err
 			}
 			o.TicketPath, o.Approved = path, mockapprovals.Approver(path)
-			o.ProjectDir = filepath.Dir(filepath.Dir(filepath.Dir(path)))
+			o.ProjectDir = tickets.ProjectDirOf(path)
 			if err := mockresults.Add(o); err != nil {
 				return err
 			}

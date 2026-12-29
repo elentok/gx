@@ -29,6 +29,9 @@ a body or start a writer.
 the main session. Start all writers together. Where the harness limits parallel subagents, run them
 in waves (the limits are in [Skill conventions](../gx-local-tracker.md#skill-conventions)).
 
+- **Contracts**: before the first writer starts, write `contracts.md` next to the manifest: each
+  package, type and storage name (table, file, key, shared wire or JSON field) that more than one
+  ticket uses, and the ticket that creates it.
 - **Model**: run `gx agent model worker`. The first word is `model`, the second word, if any, is
   `reasoning_effort`. On empty output, leave out both (see
   [Skill conventions](../gx-local-tracker.md#skill-conventions)).
@@ -46,9 +49,11 @@ in waves (the limits are in [Skill conventions](../gx-local-tracker.md#skill-con
     filled in, and `--manifest <file>` when `draft` took it
   - its ticket slugs and body file paths
   - the scope of each ticket
+  - the `contracts.md` list, pasted
+  - each ticket's direct blockers (slug and one-line scope), or that it has none
   - the pointers file (see "Keep pointers" in [SKILL.md](SKILL.md)) and the pack command
     `gx tickets draft context <project:epic> --pointers <file> <its slugs>` (`--manifest <file>` when
-    `draft` took it). The pack is code: signatures, callers, tests, sizes.
+    `draft` took it)
   - the user stories of its tickets, quoted in full, and the spec path for `Spec:` lines. The writer
     reads no more of the spec.
   - the plan facts those tickets need
@@ -59,14 +64,19 @@ Print `writers started: writer 1: <tickets>, ...`, then `writer N finished` as e
 writer leaves a ticket not handed in, when the person asks to stop one, or when a manifest from an
 earlier run exists, follow [retry-and-resume.md](retry-and-resume.md).
 
-**After all writers finish**, fix the plan facts they reported, then run `draft` once more. It keeps
+**After all writers finish**, fix `contracts.md` and the plan facts from their reports, resubmit
+each body that uses a changed name, then run `draft` once more. It keeps
 the writers' parts and checks every handed-in body again. A later fix to a handed-in ticket (also for
 a claim lint miss) goes into its writer file and is submitted again: a submit overwrites the body.
+
+**Missing edges** (also in bodies you write): add each reported edge to the plan, run `draft`, and
+resubmit its bodies without `unverified` or a substitute check. If one cannot be added (cycle, later
+Slice, other epic), move the check to a ticket that can run it.
 
 ## 2. Quiz the user (only when a trigger fires)
 
 Run `gx tickets publish <project:epic> --manifest <file> --dry-run` first: trigger 3 needs its output.
-It prints the IDs it would assign, without writing. With no Design, skip the quiz unless one of these triggers fires:
+With no Design, skip the quiz unless one of these triggers fires:
 
 1. A ticket estimate is over 45K tokens.
 2. The breakdown has a prefactor or wide-refactor ticket.
@@ -126,8 +136,7 @@ unless `--allow-unordered-refs`; `verify` and `code-review` bodies are exempt. Q
 `\{{`. Never edit a ticket file by path (see "Write a body once" in the tracker).
 
 `publish` validates every ticket and prints the failures. For a ticket added with `gx tickets add`,
-run `gx tickets validate <addr>` on it before considering it published. Fix any reported error and
-re-validate until it passes. Do not publish a ticket that fails validation.
+run `gx tickets validate <addr>` until it passes before you count it published.
 
 If the breakdown appends a trailing `type: code-review` ticket, run
 `gx tickets ensure-code-review <slice-epic>` instead of publishing it by hand (a no-op if one exists).
@@ -184,12 +193,10 @@ are all done. For a purely linear chain that means top to bottom.
 
 Do NOT close or modify any parent/source ticket this epic was generated from.
 
-An epic is either hand-driven or loop-driven, never both. When the source you're breaking up is a
-wayfinder map, publish the implementation tickets into a **new** epic directory, never into the map
-epic's own `issues/` (a `kind: map` epic, which the server never schedules). A map's tickets are
-decisions its author resolves by hand, through `gx tickets set`; implementation tickets are claimed
-and closed by ralph-loop, which takes ownership of `status` for the whole epic it runs. Putting both
-kinds in one directory puts two writers on the same status field.
+An epic is either hand-driven or loop-driven, never both. From a wayfinder map, publish the
+implementation tickets into a **new** epic, never into the map's own `issues/` (a `kind: map` epic
+the server never schedules). The map's author sets its tickets by hand, while ralph-loop owns
+`status` in every epic it runs.
 
 `gx-implement` can also fork tickets **mid-flight**, when one outgrows its budget: same template and
 publishing mechanics. See [gx-tracker-forking.md](../gx-tracker-forking.md) for the numbering,
@@ -199,11 +206,9 @@ blocking-edge, and `parent` mechanics.
 
 See [gx-tracker-frontmatter.md](../gx-tracker-frontmatter.md) for the full field reference. New tickets are
 published as `open` unless instructed otherwise, with no `--blocked-by` when nothing gates them.
-`gx tickets add --body` writes the body, the fields and the status in one write, so there's no window
-where an empty ticket is schedulable. Without `--body`, the stub is `draft`; fill in the body first,
-then `gx tickets set <addr> --status open` to publish it.
+`gx tickets add --body` writes body, fields and status at once. Without `--body`, the stub is
+`draft`: fill in the body, then `gx tickets set <addr> --status open`.
 
-`parent` is only for descendants (a mid-flight fork or a code-review fix ticket) and is written on
-the descendant alone, with `--parent <id>` on `gx tickets add`, never a later `gx tickets set`
-(the scheduler can claim the ticket in between); a ticket published from a plan or spec has no
-`parent` and records nothing about the tickets that follow it.
+`parent` is only for descendants (a mid-flight fork or a code-review fix ticket): set it with
+`--parent <id>` on `gx tickets add`, never a later `gx tickets set` (the scheduler can claim the
+ticket in between). A ticket published from a plan or spec has none.

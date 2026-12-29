@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -88,10 +87,11 @@ func runMockHandToReview(d Deps, fromArg, note string) (string, error) {
 	if from.ticket.Type == string(schema.TypeVerify) {
 		return "", fmt.Errorf("hand-over refused: %s is a verify ticket", from.addr)
 	}
-	unsettled, err := mockapprovals.UnsettledKeys(from.projectDir, cwd, from.addr.String(), from.path, ticketref.LogReader(d.dirs(), cwd))
+	states, err := mockapprovals.Read(from.projectDir, cwd, from.addr.String(), from.path, ticketref.LogReader(d.dirs(), cwd))
 	if err != nil {
 		return "", err
 	}
+	unsettled := states.Unsettled()
 	if len(unsettled) == 0 {
 		return "", fmt.Errorf("hand-over refused: %s has nothing left to hand over", from.addr)
 	}
@@ -118,18 +118,17 @@ func runMockHandOver(d Deps, fromArg, toArg, mock, state string) (string, error)
 		return "", err
 	}
 	file := mockresults.Resolve(from.projectDir, mock)
-	key := file + "|" + state
-	if !slices.ContainsFunc(mockmisses.Units(from.projectDir, from.body), func(u mockmisses.Unit) bool { return u.File == file && u.State == state }) {
+	key := mockmisses.StateKey{File: file, State: state}
+	if !slices.ContainsFunc(mockmisses.Units(from.projectDir, from.body), func(u mockmisses.Unit) bool { return u.Key() == key }) {
 		return "", fmt.Errorf("%s does not list state %q of mock %s", from.addr, state, file)
 	}
-	read := ticketref.LogReader(d.dirs(), cwd)
-	unsettled, err := mockapprovals.UnsettledKeys(from.projectDir, cwd, from.addr.String(), from.path, read)
+	states, err := mockapprovals.Read(from.projectDir, cwd, from.addr.String(), from.path, ticketref.LogReader(d.dirs(), cwd))
 	if err != nil {
 		return "", err
 	}
-	toKeys := map[string]bool{}
+	toKeys := map[mockmisses.StateKey]bool{}
 	for _, u := range mockmisses.Units(to.projectDir, to.body) {
-		toKeys[u.File+"|"+u.State] = true
+		toKeys[u.Key()] = true
 	}
 	edges := map[string][]string{}
 	for _, t := range to.epic.Tickets {
@@ -140,11 +139,11 @@ func runMockHandOver(d Deps, fromArg, toArg, mock, state string) (string, error)
 		FromType: from.ticket.Type, ToType: to.ticket.Type, ToStatus: to.ticket.Status,
 		FromEpic: from.addr.Project + ":" + from.addr.Epic, ToEpic: to.addr.Project + ":" + to.addr.Epic,
 		BlockedBy: edges, ToStates: len(toKeys),
-		SettledInFrom: !slices.Contains(unsettled, key), ListedInTo: toKeys[key],
+		SettledInFrom: !slices.Contains(states.Unsettled(), key), ListedInTo: toKeys[key],
 	}); err != nil {
 		return "", fmt.Errorf("hand-over refused: %w", err)
 	}
-	err = mockapprovals.HandOver(from.projectDir, cwd, from.addr.String(), from.path, to.addr.String(), to.path, file, state, read)
+	err = states.HandOver(file, state).Move(to.addr.String(), to.path)
 	return to.path, err
 }
 
@@ -169,6 +168,5 @@ func locateForHandOver(d Deps, cwd, arg string) (handOverEnd, error) {
 	if err != nil {
 		return handOverEnd{}, err
 	}
-	return handOverEnd{at.Addr, at.Ticket, at.Epic, at.Ticket.Path, string(raw),
-		filepath.Dir(filepath.Dir(filepath.Dir(at.Ticket.Path)))}, nil
+	return handOverEnd{at.Addr, at.Ticket, at.Epic, at.Ticket.Path, string(raw), tickets.ProjectDirOf(at.Ticket.Path)}, nil
 }

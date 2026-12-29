@@ -45,6 +45,7 @@ func TestEpicList_FollowUpCountCarriesTheSplitAndDropsAProjectWithNothingOpen(t 
 		"02-b.md": rigs.IssueMD("02", "done", "", "B"),
 		"03-c.md": rigs.IssueMD("03", "done", "", "C"),
 	})
+	h.Server.Rescan() // the file watcher is not what this test checks
 	if !servertest.Poll(5*time.Second, func() bool { _, ok = count(); return !ok }) {
 		t.Errorf("a project with nothing open is still listed: %+v", c)
 	}

@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, test, vi } from "vitest"
+import { closeConfirm } from "../actions/confirmRequest"
 import { EventChatDraftsChanged } from "../generated/server"
 import { PAGE_HEADER_BOTTOM_VAR } from "../page/usePublishHeaderBottom"
 import { chatDraftImages } from "./draftImageApi"
@@ -11,6 +12,8 @@ import type { ListHistory, PickChatHistory } from "../history/api"
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+  // A test may end with its confirm still up; the open picker would defer to it in the next one.
+  closeConfirm()
 })
 
 /** Remove draft lives in the header's More actions menu: open it and pick Remove. */

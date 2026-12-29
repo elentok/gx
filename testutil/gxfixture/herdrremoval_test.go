@@ -28,7 +28,7 @@ func TestHerdrConfigWarnsOnceAndRunsOnPty(t *testing.T) {
 	r.WaitStatus(t, project+":herdr-config-epic/01", "claimed")
 }
 
-// Large: a herdr leftover with an empty claim must reopen and reach claimed on the PTY runner; no other flow starts this seed.
+// Large: an empty herdr leftover could stay stuck and never be claimed on the PTY runner; only a real server over this seed shows it.
 func TestHerdrLeftoverEmptyReopensOnPty(t *testing.T) {
 	r := start(t, "herdr-leftover-empty")
 	reopened := false
@@ -44,7 +44,7 @@ func TestHerdrLeftoverEmptyReopensOnPty(t *testing.T) {
 	r.WaitStatus(t, spec.HerdrLeftoverEmptyTicket, "claimed")
 }
 
-// Large: Start over after a herdr removal must restart the claim on the PTY runner; no unit test does.
+// Large: Start over could fail to claim a herdr leftover again on the PTY runner; only a real server over this seed shows it.
 func TestHerdrLeftoverWorkStartOverRestartsOnPty(t *testing.T) {
 	r := start(t, "herdr-leftover-work")
 	r.WaitStatus(t, spec.HerdrLeftoverWorkTicket, "needs-repair")
@@ -57,6 +57,10 @@ func TestHerdrLeftoverWorkStartOverRestartsOnPty(t *testing.T) {
 
 func TestHerdrAgentPaneBusyMigratesToIterationError(t *testing.T) {
 	r := start(t, "agent-pane-busy")
+	// The migration runs after the server is up, so start does not cover it.
+	if !testutil.Poll(30*time.Second, 100*time.Millisecond, func() bool { return !r.Migrating(t) }) {
+		t.Fatal("timed out waiting for the migration to end")
+	}
 	body := r.epicTicketFile(t, "pane-busy-epic")
 	if !strings.Contains(body, "pause_reason: iteration-error") || strings.Contains(body, "agent_pane_busy") {
 		t.Errorf("ticket was not migrated to iteration-error:\n%s", body)

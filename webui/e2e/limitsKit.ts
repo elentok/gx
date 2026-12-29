@@ -6,14 +6,14 @@ import { nav, type LimitsTimedFiles } from "./fixture"
 export async function openLimitsPanel(page: Page) {
   const show = page.getByRole("button", nav("Show sidebar"))
   const tray = page.getByRole("button", nav("Usage limits"))
+  const aside = page.locator('aside[aria-label="Sidebar"]')
   // A viewport resize can collapse the sidebar between the check and the click, so the whole step retries.
   await expect(async () => {
     await tray.or(show).first().waitFor({ timeout: 5_000 })
-    if (await show.isVisible()) {
-      // The button shows while the sidebar still slides shut, and its logo covers the button until it is gone.
-      const aside = page.locator('aside[aria-label="Sidebar"]')
-      await expect(aside).toHaveAttribute("data-open", "false", { timeout: 5_000 })
-      await expect(aside).toBeHidden({ timeout: 5_000 })
+    await expect(aside).toHaveAttribute("data-open", /true|false/, { timeout: 5_000 })
+    // Not the show button: on a phone it stays "visible" behind an open sidebar.
+    if ((await aside.getAttribute("data-open")) === "false") {
+      // A sidebar still sliding shut covers the show button with its logo until it is gone.
       await show.click({ timeout: 5_000 })
     }
     await tray.click({ timeout: 5_000 })

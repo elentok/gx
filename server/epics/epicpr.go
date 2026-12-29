@@ -31,7 +31,7 @@ func ciFixWords(prCIFix func(tickets.Epic) (time.Time, int), state wire.EpicList
 	if prCIFix != nil {
 		since, perCheck = prCIFix(e)
 	}
-	stage := prstate.Stage{TextClaimed: claimedPhase(e) == writingPRTextWord, OpenFailed: openFailed}
+	stage := prstate.Stage{TextClaimed: prTextClaimed(e), OpenFailed: openFailed}
 	return prstate.Words(state, info, live, prstate.CIFixAttempt(e, since), perCheck, stage)
 }
 

@@ -137,6 +137,12 @@ func TestClosedChats_Search(t *testing.T) {
 	h.chat(t, "broken mango", "codex", broken)
 	write(t, h.rollout(broken)+".zst", []byte("not zstd"))
 
+	twice := h.id()
+	h.chat(t, "twice filed", "codex", twice)
+	write(t, h.rollout(twice), lines([]string{codexSaid("user", "papaya from the active file")}))
+	write(t, filepath.Join(h.codex, "archived_sessions", filepath.Base(h.rollout(twice))),
+		lines([]string{codexSaid("user", "guava from the archived file")}))
+
 	type hit struct{ Title, Match string }
 	cookies := []hit{
 		{"Cookie banner", ""},
@@ -147,7 +153,7 @@ func TestClosedChats_Search(t *testing.T) {
 	all := []hit{
 		{"Cookie banner", ""}, {"claude chat", ""}, {"codex chat", ""}, {"packed chat", ""},
 		{"two conversations", ""}, {"tool chat", ""}, {"codex tool chat", ""},
-		{"greyed mango", ""}, {"broken mango", ""},
+		{"greyed mango", ""}, {"broken mango", ""}, {"twice filed", ""},
 	}
 	for _, tc := range []struct {
 		name, search string
@@ -158,6 +164,8 @@ func TestClosedChats_Search(t *testing.T) {
 		{"earlier conversation", "crumble", []hit{{"two conversations", "Rhubarb crumble it is."}}},
 		{"tool output and subagents", "pineapple", []hit{}},
 		{"greyed and unreadable by title", "mango", []hit{{"greyed mango", ""}, {"broken mango", ""}}},
+		{"active rollout of two", "papaya", []hit{{"twice filed", "papaya from the active file"}}},
+		{"archived rollout of two", "guava", []hit{}},
 		{"not a regexp", "c.okie", []hit{}},
 		{"blank", "   ", all},
 	} {

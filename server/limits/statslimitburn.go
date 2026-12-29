@@ -4,11 +4,12 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/limitburn"
 	"github.com/elentok/gx/server/wire/statspage"
 )
 
 func newStatsLimitBurn(n int) statspage.StatsLimitBurn {
-	return statspage.StatsLimitBurn{Days: make([]wire.LimitBurnDay, n)}
+	return statspage.StatsLimitBurn{Days: make([]limitburn.LimitBurnDay, n)}
 }
 
 // NewStatsLimitBurns is the all-zero burn of every limit over n days.

@@ -40,28 +40,26 @@ func RequeueAround(q *Queue, root RootRef, person bool, act func() (wire.QueueRe
 }
 
 // RequeueRemoved gives a root a person removed an epic entry at the end of the
-// queue, and un-holds it, as a queue add does. It skips the open-ticket refusal,
-// because the epic may have only a paused ticket left. A root that is not
-// removed is left alone. Never call it while holding LockClaims.
+// queue, as a queue add does. It skips the open-ticket refusal, because the epic
+// may have only a paused ticket left. A root that is not removed is left alone.
+// Never call it while holding LockClaims or the epic's allocation lock.
 func RequeueRemoved(q *Queue, root RootRef) (wire.QueueResult, error) {
-	unlockClaims := q.LockClaims()
 	addr := root.String()
-	res, err := q.Write(addr, func(items []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
+	return addEntry(q, rootTarget(root), func(items []wire.QueueItem) ([]wire.QueueItem, bool, *wire.QueueResult) {
 		if !q.removed[addr] {
 			r := Refusal(wire.ReasonAlreadyQueued, addr+" is not removed")
-			return nil, &r
+			return nil, false, &r
 		}
 		next := append(items[:len(items):len(items)], NewItem(addr, ""))
 		if r := q.sliceOrderRefusal(items, next); r != nil {
-			return nil, r
+			return nil, false, r
 		}
-		return next, nil
+		return next, true, nil
 	})
-	unlockClaims()
-	if err == nil && !res.Refused {
-		q.clearHoldOf(addr)
-	}
-	return res, err
+}
+
+func rootTarget(root RootRef) queueTarget {
+	return queueTarget{address: root.String(), project: root.Project, epic: root.Epic}
 }
 
 // FrontRefusal is the Slice order refusal an AddFront of root would get, or nil.
@@ -79,25 +77,18 @@ func FrontRefusal(q *Queue, root RootRef) *wire.QueueResult {
 
 // AddFront puts an epic that is not queued first in the queue, a removed one
 // too: it clears the removed mark and the hold. Like RequeueRemoved it skips the
-// open-ticket refusal. Never call it while holding LockClaims.
+// open-ticket refusal. Never call it while holding LockClaims or the epic's
+// allocation lock.
 func AddFront(q *Queue, root RootRef) (wire.QueueResult, error) {
-	unlockClaims := q.LockClaims()
-	addr, added := root.String(), false
-	res, err := q.Write(addr, func(items []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
+	addr := root.String()
+	return addEntry(q, rootTarget(root), func(items []wire.QueueItem) ([]wire.QueueItem, bool, *wire.QueueResult) {
 		if queuedEpics(items, root.Project)[root.Epic] {
-			return items, nil
+			return items, false, nil
 		}
 		next := append([]wire.QueueItem{NewItem(addr, "")}, items...)
 		if r := q.sliceOrderRefusal(items, next); r != nil {
-			return nil, r
+			return nil, false, r
 		}
-		added = true
-		return next, nil
+		return next, true, nil
 	})
-	unlockClaims()
-	if err == nil && added {
-		q.stampQueuedAt(queueTarget{address: addr, project: root.Project, epic: root.Epic})
-		q.clearHoldOf(addr)
-	}
-	return res, err
 }

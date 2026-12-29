@@ -19,29 +19,45 @@ type sliceTicket struct {
 	key  string // the fingerprint's progress key
 	step string
 	ids  []string // session ids and their native conversation ids
-	fp   spendstore.FileProgress
+	fp   sliceFingerprint
 }
 
-// sliceCache reads the ticket stores at most once per run.
-type sliceCache struct {
-	built bool
-	tks   []sliceTicket
-	steps map[string]string // session id -> step key
-	err   error
+// sliceFingerprint tells whether the session ids of a Slice ticket changed.
+type sliceFingerprint struct {
+	Count int
+	Hash  uint64
 }
 
-func (s *sliceCache) get(c ClaudeCollect) ([]sliceTicket, map[string]string, error) {
-	if !s.built {
-		s.tks, s.err = readSliceTickets(c)
-		s.steps = map[string]string{}
-		for _, tk := range s.tks {
+func fingerprint(ids []string) sliceFingerprint {
+	h := fnv.New64a()
+	h.Write([]byte(strings.Join(ids, "\n")))
+	return sliceFingerprint{Count: len(ids), Hash: h.Sum64()}
+}
+
+// progress is the shape the spend store keeps a fingerprint in. Stores already
+// written hold these values, so changing them re-steps every Slice ticket.
+func (f sliceFingerprint) progress() spendstore.FileProgress {
+	return spendstore.FileProgress{Size: int64(f.Count), ModTime: time.Unix(0, 0), Offset: int64(f.Hash >> 1)}
+}
+
+// sliceTickets returns the Slice tickets, the step key of each of their session
+// ids and the read error.
+func (r *evidenceRun) sliceTickets(c ClaudeCollect) ([]sliceTicket, map[string]string, error) {
+	return r.of(c).sliceTickets(c)
+}
+
+func (e *EvidenceCache) sliceTickets(c ClaudeCollect) ([]sliceTicket, map[string]string, error) {
+	if e.steps == nil {
+		e.steps = map[string]string{}
+		e.tks, e.slicesErr = readSliceTickets(c)
+		for _, tk := range e.tks {
 			for _, id := range tk.ids {
-				s.steps[id] = tk.step
+				e.steps[id] = tk.step
 			}
 		}
-		s.built = true
+		e.built("slices", e.slicesErr)
 	}
-	return s.tks, s.steps, s.err
+	return e.tks, e.steps, e.slicesErr
 }
 
 // readSliceTickets lists the tickets of every project that have a Slice step
@@ -96,9 +112,7 @@ func readSliceTickets(c ClaudeCollect) ([]sliceTicket, error) {
 					continue
 				}
 				tk := sliceTicket{key: "slice-sessions:" + project + ":" + e.Name + "/" + t.Identifier, step: step}
-				h := fnv.New64a()
-				h.Write([]byte(strings.Join(st.SessionIDs, "\n")))
-				tk.fp = spendstore.FileProgress{Size: int64(len(st.SessionIDs)), ModTime: time.Unix(0, 0), Offset: int64(h.Sum64() >> 1)}
+				tk.fp = fingerprint(st.SessionIDs)
 				for _, id := range st.SessionIDs {
 					tk.ids = append(tk.ids, id)
 					if cid := conv[id]; cid != "" && cid != id {
@@ -118,7 +132,7 @@ func readSliceTickets(c ClaudeCollect) ([]sliceTicket, error) {
 // since the last pass is looked at, and only the records of its sessions' roots
 // that have no step yet: old rows and rows with a step are never touched.
 func restepSlices(c ClaudeCollect, spend *spendstore.Store) error {
-	tks, _, err := c.slices.get(c)
+	tks, _, err := c.run.sliceTickets(c)
 	if err != nil || len(tks) == 0 {
 		return err
 	}
@@ -127,7 +141,8 @@ func restepSlices(c ClaudeCollect, spend *spendstore.Store) error {
 		return err
 	}
 	for _, tk := range tks {
-		if old, ok := known[tk.key]; ok && old.Size == tk.fp.Size && old.Offset == tk.fp.Offset {
+		fp := tk.fp.progress()
+		if old, ok := known[tk.key]; ok && old.Size == fp.Size && old.Offset == fp.Offset {
 			continue
 		}
 		for _, id := range tk.ids {
@@ -139,7 +154,7 @@ func restepSlices(c ClaudeCollect, spend *spendstore.Store) error {
 				return err
 			}
 		}
-		if err := spend.SetProgress(tk.key, tk.fp); err != nil {
+		if err := spend.SetProgress(tk.key, fp); err != nil {
 			return err
 		}
 	}

@@ -62,7 +62,8 @@ func (r *running) hookJudge(t *testing.T, lines ...string) string {
 	return path
 }
 
-// Large: the research ticket's type and the chained split part's token total only exist on disk after a real judge run.
+// Large: a real judge run could save the research ticket with no type, or a split chain under the split limit;
+// only the files it writes show it.
 func TestJudgeRun_ResearchAndSplitDirectivesSaveTheirTickets(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "judge", nil, "--shape", "run")

@@ -38,7 +38,7 @@ func newSchedFixture(t *testing.T, tickets map[string]servertest.TicketOpts, age
 	return f
 }
 
-// Large: a unit test cannot see the root waiting for real subtickets created by a ticket.
+// Large: the root could close before subtickets created mid-turn have run and merged, which needs the real scheduler loop and real git.
 func TestSchedulingPort_TicketCreatesSubticketsAndTheRootWaitsForThem(t *testing.T) {
 	t.Parallel()
 	var once sync.Once
@@ -65,7 +65,7 @@ func TestSchedulingPort_TicketCreatesSubticketsAndTheRootWaitsForThem(t *testing
 	f.AssertMerged(t, "01", "01a", "01b")
 }
 
-// Large: a unit test cannot see a code-review ticket creating real subtickets through the port.
+// Large: a code review's findings could be left unrun or unmerged when the root closes, which needs the real scheduler loop and real git.
 func TestSchedulingPort_CodeReviewTicketCreatesSubtickets(t *testing.T) {
 	t.Parallel()
 	var once sync.Once
@@ -96,7 +96,7 @@ func TestSchedulingPort_CodeReviewTicketCreatesSubtickets(t *testing.T) {
 }
 
 // The per-root cap is pinned to 1 here, so this pins the sequential order and the single merging per ticket.
-// Large: a unit test cannot see blocked tickets running and merging in dependency order in real git.
+// Large: blocked tickets could start before their blocker or merge a commit twice, which only the real scheduler over real git shows.
 func TestSchedulingPort_ABlocksBAndCAndTheyMergeInOrder(t *testing.T) {
 	t.Parallel()
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{
@@ -119,7 +119,7 @@ func TestSchedulingPort_ABlocksBAndCAndTheyMergeInOrder(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see a resumed ticket reusing its branch and merging both commits once in real git.
+// Large: a resume after a question could lose the first commit, merge it twice or leave the branch behind, which needs real git across pause and answer.
 func TestSchedulingPort_PauseThenResumeReusesBranchAndMergesBothCommitsOnce(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex

@@ -1,7 +1,6 @@
 package webflows
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +12,7 @@ import (
 
 // A Judge start spends the hourly limit, so a seeded Judge that is claimed again
 // would hold a later follow-up.
-// Large: a judge seeded as done must survive a real follow-up judging, which a seed-only check cannot see.
+// Large: the server could claim the seeded done Judge again after a real judging; a seed-only check never runs the queue.
 func TestJudgeShapes_TheSeededJudgeStaysDoneAfterAFollowUpIsJudged(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "judge", nil, "--shape", "run")
@@ -29,7 +28,7 @@ func TestJudgeShapes_TheSeededJudgeStaysDoneAfterAFollowUpIsJudged(t *testing.T)
 	}
 }
 
-// Large: the limit shape's claims by other Claude sessions only count against a real server.
+// Large: a rate-limit hold could cover only the limited ticket, not other Claude ones; only a real queue shows it.
 func TestJudgeShapes_TheLimitedTicketHoldsOtherClaudeClaims(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "judge", nil, "--shape", "run")
@@ -40,11 +39,12 @@ func TestJudgeShapes_TheLimitedTicketHoldsOtherClaudeClaims(t *testing.T) {
 	// The hold starts when the worker reports the limit, so a ticket queued
 	// before that is still claimed.
 	testutil.WaitFor(t, judgeWait, "the rate limit of "+limited, func() bool {
-		b, err := json.Marshal(r.Snapshot(t))
-		if err != nil {
-			t.Fatal(err)
+		for _, row := range r.Snapshot(t).Pending {
+			if row.Address == limited {
+				return strings.HasPrefix(row.Verdict, wire.VerdictRateLimited)
+			}
 		}
-		return strings.Contains(string(b), `"`+wire.VerdictRateLimited+`"`)
+		return false
 	})
 	r.Gx(t, "server", "queue", "add", other)
 

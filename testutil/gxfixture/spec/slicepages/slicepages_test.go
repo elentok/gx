@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
+	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/spec/slicepages"
 	"github.com/elentok/gx/tickets"
 	sliceslist "github.com/elentok/gx/tickets/slices"
@@ -31,6 +32,20 @@ func TestSlices_MergedStampsMoveWithTheDoneTime(t *testing.T) {
 	}
 	if !strings.Contains(a, "completed_at: 2027-03-04T20:30:00Z\nmerged_at: 2027-03-04T21:30:00Z\n") {
 		t.Errorf("first Slice meta = %q", a)
+	}
+}
+
+func TestAddSlices_WorksOnAnEmptyScenario(t *testing.T) {
+	t.Parallel()
+	var sc spec.Scenario
+	slicepages.AddSlices(&sc, "p", "d", "kind: map\n", []slicepages.Slice{{Epic: "a", Title: "A"}})
+
+	want := "kind: map\nslices:\n  - epic: a\n    branch: a\n    title: A\n"
+	if got := sc.EpicMeta["p:d"]; got != want {
+		t.Errorf("Design meta = %q, want %q", got, want)
+	}
+	if got, want := sc.DesignSteps["p:d"], string(tickets.StepBranch); got != want {
+		t.Errorf("Design step = %q, want %q", got, want)
 	}
 }
 
@@ -92,7 +107,7 @@ func TestSlicePagesListScenario(t *testing.T) {
 	}
 }
 
-// Large: stopping needs the live queue to run tickets and then remove their epic.
+// Large: a removed epic could stay queued or lose its stopping tickets; only a live queue with running tickets shows it.
 func TestSlicePagesStoppingShape(t *testing.T) {
 	t.Parallel()
 	r := fixturetest.StartWith(t, "slice-pages", nil, "--shape", "stopping")

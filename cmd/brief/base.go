@@ -43,24 +43,19 @@ func runOnBase(d Deps, tool brief.BaseRunner, o brief.Options, ref string, rep r
 	// The follow-ups are those of the caller's project, not of the checkout.
 	callerDir := o.Dir
 	names := tool.ArgNames(o.Args)
-	printKnownFollowUps(out, d, callerDir, names)
 
 	o.Dir, o.BaseRef, o.Stop = base.Dir, ref, stop
-	// Without a name in the args the hits are known only after the run, and
-	// still go first: the log path stays the last line.
+	// The failed tests are known only after the run, and the hits still go
+	// first: the log path stays the last line.
 	var held bytes.Buffer
-	if len(names) == 0 {
-		o.Out = &held
-	}
+	o.Out = &held
 	fmt.Fprintf(o.Out, "base run: %s (merge-base of %s and HEAD)\n", base.Commit, ref)
 	if o.Against {
 		fmt.Fprintln(o.Out, copiedTestsLine(base.Tests))
 	}
 	code, failures := runInCheckout(tool, o, callerDir, rep)
-	if len(names) == 0 {
-		printKnownFollowUps(out, d, callerDir, tool.FailedNames(failures))
-		_, _ = io.Copy(out, &held)
-	}
+	printKnownFollowUps(out, d, callerDir, append(names, tool.FailedNames(failures)...))
+	_, _ = io.Copy(out, &held)
 	return code
 }
 
@@ -77,13 +72,16 @@ func copiedTestsLine(tests []string) string {
 
 // runInCheckout prepares the base checkout o.Dir is in and runs the tool there.
 func runInCheckout(tool brief.BaseRunner, o brief.Options, callerDir string, rep repeatOpts) (int, []brief.Unit) {
-	missing, allMissing := tool.MissingOnBase(callerDir, o.Dir, o.Args)
-	for _, file := range missing {
-		fmt.Fprintf(o.Out, "%s: %s\n", brief.NotOnBaseMessage, file)
+	absent := tool.MissingOnBase(callerDir, o.Dir, o.Args)
+	for _, name := range absent.Names {
+		fmt.Fprintf(o.Out, "%s: %s\n", absent.Message, name)
 	}
-	if allMissing {
+	// With all missing nothing runs below: go test with no package would test
+	// the current directory.
+	if absent.All {
 		return brief.ExitFail, nil
 	}
+	o.Args = absent.Args
 	if err := brief.PrepareBase(tool, o); err != nil {
 		fmt.Fprintf(o.Out, "brief: %v\n", err)
 		return brief.ExitCantRun, nil
@@ -125,7 +123,7 @@ const testHealthEpic = "test-health"
 
 // printKnownFollowUps prints one line per open follow-up, and per test-health
 // ticket that is not done or cancelled, of dir's project that mentions one of
-// names. A ticket reached by two sources prints once. It is a hint: no project
+// names, as followupmatch reads them. A ticket reached by two sources prints once. It is a hint: no project
 // or an unreadable store prints nothing.
 func printKnownFollowUps(w io.Writer, d Deps, dir string, names []string) {
 	if len(names) == 0 {
@@ -150,7 +148,7 @@ func printKnownFollowUps(w io.Writer, d Deps, dir string, names []string) {
 	}
 	// A promoted follow-up is closed: its unbuilt ticket carries the known failure.
 	for _, m := range candidates.MadeIn(root) {
-		if followupmatch.MentionsAny(m.FollowUp, names...) {
+		if followupmatch.NamesAny(m.FollowUp, names...) || followupmatch.MadeMentionsAny(m.Ticket, names...) {
 			print(m.Address, m.Ticket.Title)
 		}
 	}

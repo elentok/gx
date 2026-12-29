@@ -561,8 +561,8 @@ test("Sidebar rows", async ({ page, start }) => {
     const tmux = part("row-none-quick-question-about-tmux").getByRole("link")
     await expect(tmux).toHaveText("quick question about tmux")
     await expect(header("row-none-quick-question-about-tmux")).toHaveCount(1)
-    // Judge rows have no header, and still read status, a dot and the project.
-    await expect(header("row-blog-3-follow-ups-waiting-for-rea")).toHaveCount(0)
+    // Judge rows sit under Follow-ups, not under a status, and still read status, a dot and the project.
+    await expect(header("row-blog-3-follow-ups-waiting-for-rea")).toHaveText("Follow-ups")
     await expect(lineTwo("row-blog-3-follow-ups-waiting-for-rea")).toHaveText(
       "1 failed·Queued·blog",
     )

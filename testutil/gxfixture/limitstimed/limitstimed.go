@@ -27,8 +27,8 @@ func BuildFakes(root, shape string, build func(given, out, pkg string) (string, 
 
 // Seed writes the shape's stored numbers and the fakes' control file, and
 // returns env with the server's part added and the paths to print.
-func Seed(stateDir, root, shape string, env []string) ([]string, *output.LimitsTimedOutput, error) {
-	timed := limitseed.NewTimed(shape, time.Now())
+func Seed(stateDir, root, shape string, env []string, now time.Time) ([]string, *output.LimitsTimedOutput, error) {
+	timed := limitseed.NewTimed(shape, now)
 	if !timed.ReadAt.IsZero() {
 		if err := limits.SeedState(stateDir, timed.Claude); err != nil {
 			return nil, nil, err

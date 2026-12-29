@@ -1,6 +1,7 @@
 package migrations
 
 import (
+	"hash/fnv"
 	"os"
 	"path/filepath"
 	"testing"
@@ -114,6 +115,25 @@ func TestClaudeCollect_SliceStepRewrittenWhenSessionIDArrivesLate(t *testing.T) 
 	collectSlices(t, env, &rewrote)
 	if len(rewrote) != 0 {
 		t.Errorf("idle pass rewrote %v, want none", rewrote)
+	}
+}
+
+func TestFingerprint_MatchesTheStoredProgressFormula(t *testing.T) {
+	ids := []string{"a", "b"}
+	h := fnv.New64a()
+	h.Write([]byte("a\nb"))
+	want := spendstore.FileProgress{Size: 2, ModTime: time.Unix(0, 0), Offset: int64(h.Sum64() >> 1)}
+	got := fingerprint(ids)
+	if got.progress() != want {
+		t.Errorf("progress = %+v, want %+v", got.progress(), want)
+	}
+	if got != fingerprint([]string{"a", "b"}) {
+		t.Error("the same ids gave different values")
+	}
+	for _, other := range [][]string{{"b", "a"}, {"a"}} {
+		if got == fingerprint(other) {
+			t.Errorf("fingerprint(%v) equals fingerprint(%v)", other, ids)
+		}
 	}
 }
 

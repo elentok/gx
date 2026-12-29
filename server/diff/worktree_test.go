@@ -268,6 +268,12 @@ func TestLinkWorktree(t *testing.T) {
 	h, repo, wt, base := worktreeRepo(t, "feature")
 	id := chatIn(t, h, repo, "")
 	fix := chatIn(t, h, repo, project)
+	wtSub, repoSub := filepath.Join(wt, "src"), filepath.Join(repo, "src")
+	for _, dir := range []string{wtSub, repoSub} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	for name, tc := range map[string]struct {
 		req    wire.SessionLinkWorktreeRequest
@@ -278,6 +284,9 @@ func TestLinkWorktree(t *testing.T) {
 		"not plain":     {wire.SessionLinkWorktreeRequest{ID: fix, Path: wt}, wire.ReasonSessionNotPlain},
 		"other folder":  {wire.SessionLinkWorktreeRequest{ID: id, Path: t.TempDir()}, wire.ReasonSessionNotWorktree},
 		"relative path": {wire.SessionLinkWorktreeRequest{ID: id, Path: "feature"}, wire.ReasonSessionNotWorktree},
+		"subfolder":     {wire.SessionLinkWorktreeRequest{ID: id, Path: wtSub}, wire.ReasonSessionNotWorktree},
+		"main subdir":   {wire.SessionLinkWorktreeRequest{ID: id, Path: repoSub}, wire.ReasonSessionNotWorktree},
+		"clear + path":  {wire.SessionLinkWorktreeRequest{ID: id, Path: wt, Clear: true}, wire.ReasonSessionBadRequest},
 	} {
 		if res := link(t, h, tc.req); !res.Refused || res.Reason != tc.reason {
 			t.Errorf("%s: result = %+v, want refused %s", name, res, tc.reason)
@@ -289,6 +298,10 @@ func TestLinkWorktree(t *testing.T) {
 	}
 	got := worktree(t, h, "chat:"+id)
 	assertSnapshot(t, h, got, base, wt)
+	link(t, h, wire.SessionLinkWorktreeRequest{ID: id, Path: wt, Clear: true})
+	if got := worktree(t, h, "chat:"+id); got.HeadSHA == base {
+		t.Errorf("head after clear with a path = %s, want the linked worktree's still", got.HeadSHA)
+	}
 
 	// A second link replaces the first; a link to the start folder is allowed.
 	if res := link(t, h, wire.SessionLinkWorktreeRequest{ID: id, Path: repo}); res.Refused || res.Session.LinkedWorktree != repo {

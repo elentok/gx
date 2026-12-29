@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/cmd/ticketref"
+	"github.com/elentok/gx/cmd/tickets/finishrefusal"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
@@ -81,7 +81,7 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 			return err
 		}
 		logs := ticketref.LogReader(dirs, cwd)
-		removals, err := mockapprovals.LoadRemovals(epicDir, tickets.LoadEpicAt(epicDir).Tickets)
+		removals, err := mockapprovals.LoadEpicRemovals(epicDir)
 		if err != nil {
 			return err
 		}
@@ -152,8 +152,10 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 	}
 
 	// No waiver or follow-up covers tests that never ran on this tree.
-	if slices.ContainsFunc(failing.Kinds, func(k check.KindRecord) bool { return k.SkipReason == check.SkipGuardsFailed }) {
-		return fmt.Errorf("%s: the last failed `gx check` run of %s skipped the tests because guards failed, so no test ran on this tree; fix the guards, or if they are red for a reason this ticket does not own, run `gx check --tests-on-red-guards` (add `--since <ref>` if you used it)", label, branch)
+	if i := slices.IndexFunc(failing.Kinds, func(k check.KindRecord) bool {
+		return k.SkipReason == check.SkipGuardsFailed || k.SkipReason == check.SkipLintFailed
+	}); i >= 0 {
+		return fmt.Errorf("%s: the last failed `gx check` run of %s skipped the tests because %s, so no test ran on this tree; fix that, or if it is red for a reason this ticket does not own, run `gx check --tests-on-red-guards` (add `--since <ref>` if you used it)", label, branch, failing.Kinds[i].SkipReason)
 	}
 
 	// Tests already red on the base are waived: a ticket claimed on a red tree
@@ -173,7 +175,7 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 		}
 	}
 	if len(waived) > 0 {
-		*waivedNote = fmt.Sprintf("%d pre-existing failure(s) red on the base, waived; the check log lists them: %s", len(waived), waivedLogs(*failing, waived))
+		*waivedNote = fmt.Sprintf("%d pre-existing failure(s) red on the base, waived; the check log lists them: %s", len(waived), finishrefusal.FailureLogs(*failing, waived))
 	}
 	if len(failedNow) > 0 && len(fresh) == 0 {
 		return nil
@@ -188,7 +190,7 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 		addrs, need = known, len(known)
 	}
 	if len(addrs) == 0 {
-		return tooFewFollowUps(label, epicDir, *failing, need, 0)
+		return finishrefusal.TooFew(label, epicDir, *failing, failedTests(*failing), fresh, need, 0)
 	}
 	cwd, err := getwd()
 	if err != nil {
@@ -201,30 +203,21 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 	got := len(slices.Compact(units))
 	// A resolve error wins over a short count only when enough addresses were given.
 	if len(known) == 0 && got < need && (resolveErr == nil || len(addrs) < need) {
-		return tooFewFollowUps(label, epicDir, *failing, need, got)
+		return finishrefusal.TooFew(label, epicDir, *failing, failedTests(*failing), fresh, need, got)
 	}
 	if resolveErr != nil {
 		return resolveErr
 	}
 	var uncovered []string
 	for _, n := range fresh {
-		if !slices.ContainsFunc(found, func(t tickets.Ticket) bool { _, ok := namesFailure(t, n); return ok }) {
+		if !slices.ContainsFunc(found, func(t tickets.Ticket) bool { _, ok := finishrefusal.NamesFailure(t, n); return ok }) {
 			uncovered = append(uncovered, n)
 		}
 	}
 	if len(uncovered) > 0 {
-		return fmt.Errorf("%s: the given follow-ups do not name these failing tests in their title or Problem section: %s%s", label, strings.Join(uncovered, ", "), knownFlakeHint(epicDir, uncovered))
+		return finishrefusal.Uncovered(label, epicDir, *failing, uncovered)
 	}
 	return nil
-}
-
-func tooFewFollowUps(label, epicDir string, failing check.Record, need, got int) error {
-	hint := ""
-	if need > 1 {
-		hint = "; if they are already red on the base, file one follow-up for the family and pass --known-failures <addr> instead"
-	}
-	hint += knownFlakeHint(epicDir, failedTests(failing))
-	return fmt.Errorf("%s: the last `gx check` run failed %d test(s); pass --check-failures with at least %d follow-up address(es), got %d%s", label, need, need, got, hint)
 }
 
 // resolveAll resolves every address. A failed one counts as its own unit and
@@ -242,25 +235,6 @@ func resolveAll(dirs config.Dirs, cwd, projectDir, label string, addrs, fresh []
 		units = append(units, keys...)
 	}
 	return found, units, resolveErr
-}
-
-// waivedLogs lists the logs of the failing kinds that hold a waived failure: a
-// waived test name, or the kind's own name when it recorded no test names.
-func waivedLogs(r check.Record, waived []string) string {
-	isWaived := func(n string) bool { return slices.Contains(waived, n) }
-	var logs []string
-	for _, k := range r.Kinds {
-		if k.Status != check.StatusFail || k.Log == "" || slices.Contains(logs, k.Log) {
-			continue
-		}
-		if slices.ContainsFunc(k.Failed, isWaived) || (len(k.Failed) == 0 && isWaived(k.Kind)) {
-			logs = append(logs, k.Log)
-		}
-	}
-	if len(logs) == 0 {
-		return "(no log recorded)"
-	}
-	return strings.Join(logs, ", ")
 }
 
 var followUpAddrRe = regexp.MustCompile(`[^\s:/]+:[^\s:/]+/\d+[[:alpha:]]?\d*`)
@@ -328,42 +302,6 @@ func newestAgentSummary(body string) (schema.IterationSummary, bool) {
 	return schema.IterationSummary{}, false
 }
 
-var (
-	vitestNameRe = regexp.MustCompile(`^(.+?\.test\.tsx?)\.(.+)$`)
-	// Groups: the package, empty when the name has none, and the test without its
-	// subtests. An import path holds dots and slashes, so a name must be split
-	// here before anything cuts it at a "/".
-	goBareNameRe = regexp.MustCompile(`^((?:Test|Fuzz|Example)[\pL\pN_]*)(?:/.*)?$`)
-	goPkgNameRe  = regexp.MustCompile(`^(.+?)\.((?:Test|Fuzz|Example)[\pL\pN_]*)(?:/.*)?$`)
-)
-
-// namesFailure returns the text by which a follow-up's title or Problem section
-// names the failing test.
-func namesFailure(t tickets.Ticket, name string) (string, bool) {
-	haystack := t.Title + "\n" + schema.Section(t.Body, "Problem")
-	needles, contains := []string{name}, strings.Contains
-	if m := vitestNameRe.FindStringSubmatch(name); m != nil {
-		needles = append(needles, path.Base(m[1])+"."+m[2])
-	} else if m := goBareNameRe.FindStringSubmatch(name); m != nil {
-		needles, contains = append(needles, m[1]), containsGoName
-	} else if m := goPkgNameRe.FindStringSubmatch(name); m != nil {
-		pkg, test := m[1], m[2]
-		needles, contains = append(needles, pkg+"."+test, path.Base(pkg)+"."+test), containsGoName
-	}
-	for _, n := range needles {
-		if contains(haystack, n) {
-			return n, true
-		}
-	}
-	return "", false
-}
-
-// containsGoName reports whether haystack holds needle as a whole name, so that
-// TestFooBar does not cover TestFoo, nor testserver.TestX cover server.TestX.
-func containsGoName(haystack, needle string) bool {
-	return regexp.MustCompile(`(?:^|[^\pL\pN_])` + regexp.QuoteMeta(needle) + `(?:$|[^\pL\pN_])`).MatchString(haystack)
-}
-
 // staleRunHint explains a refusal when the branch has full-run records for
 // other trees: a pass for an older tree means a later commit made it stale,
 // and a skip as the latest record means the agent must pass --commitless false.
@@ -407,36 +345,6 @@ func baselineFailures(recs []check.Record, baseTree string) []string {
 	return nil
 }
 
-// knownFlakeHint names the open follow-ups that name a failed test (see
-// namesFailure), so an agent passes the address instead of re-diagnosing a
-// failure that is already filed.
-func knownFlakeHint(epicDir string, failed []string) string {
-	projectDir := filepath.Dir(epicDir)
-	epic := tickets.LoadEpic(projectDir, tickets.FollowUpsEpic)
-	var b strings.Builder
-	for _, name := range failed {
-		for _, t := range epic.Tickets {
-			if t.IsDone() || t.IsCancelled() {
-				continue
-			}
-			if matched, ok := namesFailure(t, name); ok {
-				a := tickets.Address{Project: filepath.Base(projectDir), Epic: tickets.FollowUpsEpic, ID: t.Identifier}
-				fmt.Fprintf(&b, "\nknown flake: %s (%s) matched %q", a, name, matched)
-			}
-		}
-		// A ready ticket has no Problem section: its promoted follow-up has.
-		for _, m := range candidates.MadeIn(projectDir) {
-			if matched, ok := namesFailure(m.FollowUp, name); ok {
-				fmt.Fprintf(&b, "\nknown flake: %s (%s) matched %q", m.Address, name, matched)
-			}
-		}
-	}
-	if b.Len() == 0 {
-		return ""
-	}
-	return b.String() + "\nrerun `gx check` once, then pass the address via --check-failures (or --known-failures for a family red on the base)"
-}
-
 // resolveGiven resolves one address passed to --check-failures into the tickets
 // whose title or Problem may name a failing test, and the distinct follow-ups
 // it stands for (the count of --check-failures). A promoted follow-up's
@@ -473,7 +381,7 @@ func resolveGiven(dirs config.Dirs, cwd, projectDir, addr string, fresh []string
 			continue
 		}
 		cover = append(cover, m.FollowUp)
-		if slices.ContainsFunc(fresh, func(n string) bool { _, ok := namesFailure(m.FollowUp, n); return ok }) {
+		if slices.ContainsFunc(fresh, func(n string) bool { _, ok := finishrefusal.NamesFailure(m.FollowUp, n); return ok }) {
 			keys = append(keys, m.Origin.String())
 		}
 	}

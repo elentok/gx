@@ -75,11 +75,11 @@ func (c *ChatDrafts) StartWithEdit(id string, edit *ops.ChatDraftEdit) (out ops.
 	dir := d.Dir
 	made := "" // the worktree this Start made, never saved on the draft
 	if d.Folder == ops.ChatDraftFolderWorktree {
-		path, reason, message := c.AddWorktree(d.Project, d.Worktree)
-		if reason != "" {
-			return c.startFailed(d, "", reason, message)
+		wt := c.AddWorktree(d.Project, d.Worktree)
+		if wt.Refused {
+			return c.startFailed(d, "", wt.Reason, wt.Message)
 		}
-		dir, made = path, path
+		dir, made = wt.Path, wt.Path
 		if HookArmed(c.ForkHookDir, HookStartFail) {
 			return c.startFailed(d, made, ops.ReasonChatDraftStartFailed, ErrHookStartFail.Error())
 		}

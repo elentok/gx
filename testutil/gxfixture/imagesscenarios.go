@@ -33,23 +33,16 @@ func saveQueuedImage(sessionDir string) error {
 	return os.WriteFile(filepath.Join(folder, transcript.SavedImageName(1, queuedImageID, ".png")), onePx, 0o644)
 }
 
-// seedImages saves the images into the session's folder and appends the
-// transcript lines that reference them.
-func (f sessionSeeder) seedImages(id string, harness string) error {
-	return f.seedImageMessages(id, harness, imageseed.Messages)
-}
-
-// seedImageMessages is seedImages for the given messages.
+// seedImageMessages saves the images of messages into the session's folder,
+// appends the transcript lines that reference them and waits for the chat to
+// list them.
 func (f sessionSeeder) seedImageMessages(id, harness string, messages []imageseed.Message) error {
 	dir := filepath.Join(f.root, "data", "gx", "sessions", id)
 	onePx, err := base64.StdEncoding.DecodeString(imageseed.PNGBase64)
 	if err != nil {
 		return err
 	}
-	tall, err := imageseed.TallPNG()
-	if err != nil {
-		return err
-	}
+	var tall []byte // encoded for the first tall image written
 	most := 0
 	imagesDir := filepath.Join(dir, chat.ImagesDir)
 	if err := os.MkdirAll(imagesDir, 0o755); err != nil {
@@ -76,6 +69,11 @@ func (f sessionSeeder) seedImageMessages(id, harness string, messages []imagesee
 			}
 			data := onePx
 			if m.Tall {
+				if tall == nil {
+					if tall, err = imageseed.TallPNG(); err != nil {
+						return err
+					}
+				}
 				data = tall
 			}
 			if err := os.WriteFile(paths[i], data, 0o644); err != nil {
@@ -128,14 +126,15 @@ func (f sessionSeeder) appendChatLines(id, harness string, lines []string) error
 }
 
 // chatFilePath is the session's Claude transcript or Codex rollout, once the
-// harness has reported its conversation id.
+// harness has reported its conversation id and written the file.
 func (f sessionSeeder) chatFilePath(id, harness string) (string, error) {
 	dir := filepath.Join(f.root, "data", "gx", "sessions", id)
 	var meta sessions.Meta
 	var path string
 	var err error
 	// The conversation id can change after the first report, so the meta is read
-	// again on each try, and the Codex rollout file may lag the id.
+	// again on each try. Either harness's file may lag the id, and callers append
+	// to it without creating it.
 	for deadline := time.Now().Add(sessionWaitTimeout); ; time.Sleep(100 * time.Millisecond) {
 		if m, merr := sessions.ReadMeta(dir); merr == nil {
 			meta = m
@@ -143,11 +142,14 @@ func (f sessionSeeder) chatFilePath(id, harness string) (string, error) {
 		if meta.ConversationID != "" {
 			if harness != "codex" {
 				path = transcript.PathIn(filepath.Join(f.root, "home"), meta.Dir, meta.ConversationID)
-				break
-			}
-			var ok bool
-			if path, ok, err = codexsession.RolloutPathIn(filepath.Join(f.root, "home", ".codex"), meta.ConversationID); err == nil && ok {
-				break
+				if _, err = os.Stat(path); err == nil {
+					break
+				}
+			} else {
+				var ok bool
+				if path, ok, err = codexsession.RolloutPathIn(filepath.Join(f.root, "home", ".codex"), meta.ConversationID); err == nil && ok {
+					break
+				}
 			}
 		}
 		if time.Now().After(deadline) {

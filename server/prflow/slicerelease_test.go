@@ -39,7 +39,8 @@ func awaitSecondSliceBase(t *testing.T, f *rigs.PRFlow, sha string) {
 	})
 }
 
-// Large: a unit test cannot see the next slice held back until the real merge and then based on the fetched trunk.
+// Large: the next Slice could start before the PR merges, or from a stale main without it; only the watcher and scheduler
+// running together over a real origin show it.
 func TestMerged_TheNextSliceIsHeldUntilThePRMergesThenStartsFromTheFetchedTrunk(t *testing.T) {
 	f := openRig(t, "")
 	openPR(f)
@@ -54,7 +55,8 @@ func TestMerged_TheNextSliceIsHeldUntilThePRMergesThenStartsFromTheFetchedTrunk(
 	awaitSecondSliceBase(t, f, sha)
 }
 
-// Large: a unit test cannot see a hand-marked merge releasing the next slice from the fetched trunk.
+// Large: a hand-marked merge could leave the next Slice held, or start it from a stale main; only mark-merged and the
+// scheduler running together over a real origin show it.
 func TestMarkMerged_TheNextSliceStartsFromTheFetchedTrunk(t *testing.T) {
 	f, sha := handMergedRig(t)
 	holdSecondSlice(t, f)

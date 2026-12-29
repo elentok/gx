@@ -215,11 +215,16 @@ func TestHealthProcs_WaitReturnsUnavailableWhenTheSecondReadFails(t *testing.T) 
 // No test waits for the delay.
 const blockedReadDelay = 5 * time.Second
 
+// blockedShareWindow outlasts any lag between such a test's two calls. With the
+// window passed, the wait call would take the blocked read itself, where no cap
+// or second read ends it.
+const blockedShareWindow = time.Minute
+
 // Seam: a second read that never ends gives the reading marker after the cap (story 49).
 func TestHealthProcs_WaitCapsAndAnswersReading(t *testing.T) {
 	t.Parallel()
 	waitCap := 150 * time.Millisecond
-	h := startProcs(t, procTiming{delay: blockedReadDelay, window: 50 * time.Millisecond, cutoff: 10 * time.Second, waitCap: waitCap},
+	h := startProcs(t, procTiming{delay: blockedReadDelay, window: blockedShareWindow, cutoff: 10 * time.Second, waitCap: waitCap},
 		proc(10, "a", 400, 10))
 	health(t, h, false)
 	h.Processes.Block()
@@ -236,7 +241,7 @@ func TestHealthProcs_WaitCapsAndAnswersReading(t *testing.T) {
 // Seam: a wait call stops when its request context ends.
 func TestHealthProcs_WaitStopsWithTheRequestContext(t *testing.T) {
 	t.Parallel()
-	h := startProcs(t, procTiming{delay: blockedReadDelay, window: 50 * time.Millisecond, cutoff: 10 * time.Second},
+	h := startProcs(t, procTiming{delay: blockedReadDelay, window: blockedShareWindow, cutoff: 10 * time.Second},
 		proc(10, "a", 400, 10))
 	health(t, h, false)
 	h.Processes.Block()

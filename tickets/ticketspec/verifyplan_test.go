@@ -565,6 +565,30 @@ func TestVerifyBodies_LastBlockStopsBeforeMockStates(t *testing.T) {
 	}
 }
 
+func TestVerifyBodies_MissingMockLineNamesTheListForm(t *testing.T) {
+	t.Parallel()
+	spec := groupedSpec + "\n### Mock states\n\n- m1\n"
+	_, err := BuildVerifyTickets(VerifyPlan{Stories: []PlanStory{story(1, "", 0, "m1")}}, spec, "docs/specs/x.md")
+	if err == nil {
+		t.Fatal("err = nil, want a missing Mock states line")
+	}
+	for _, want := range []string{`"m1"`, "docs/specs/x.md", "starting **Mock states**", "one `- ` bullet per state"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %q, want it to hold %q", err, want)
+		}
+	}
+}
+
+func TestVerifyBodies_CopiesEveryLineOfAState(t *testing.T) {
+	t.Parallel()
+	const wide, phone = "- m1, 1100px", "- `m1`, 390px"
+	spec := groupedSpec + "\n**Mock states**\n\n" + wide + "\n" + phone + "\n"
+	ts, err := BuildVerifyTickets(VerifyPlan{Stories: []PlanStory{story(4, "", 0, "m1")}}, spec, "docs/specs/x.md")
+	if err != nil || !strings.Contains(ts[0].Body, wide+"\n"+phone) {
+		t.Errorf("err = %v, tickets = %+v; want a body with both lines", err, ts)
+	}
+}
+
 func TestVerifyBodies_StoryOutsideGroupsFails(t *testing.T) {
 	t.Parallel()
 	spec := strings.Replace(groupedSpec, "(stories 4 to 4)", "(stories 9 to 9)", 1)

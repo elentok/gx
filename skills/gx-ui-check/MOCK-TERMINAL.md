@@ -12,8 +12,8 @@ here too.
   `gx agent model worker` ([Skill conventions](../gx-local-tracker.md#skill-conventions)).
 - The brief holds only what the check needs: the worktree path, the mock file path, each state with
   its width (and its `data-mock-height` when the section has one), the parts and their selectors, the
-  fixture scenario, where to write PNGs, and the instruction to follow this file and
-  [MOCK-CHECK.md](MOCK-CHECK.md).
+  fixture scenario, the page line of each state, where to write PNGs, the instruction to follow this file and
+  [MOCK-CHECK.md](MOCK-CHECK.md), and the shell rules short block below.
 - If you are that subagent, run the steps yourself and delegate no further. With no subagent tool,
   run the steps inline.
 - The subagent returns the result lines of the "Write the result lines" step, with the PNG paths and
@@ -21,6 +21,23 @@ here too.
   you did not see.
 - You stay responsible for fixing differences and for stopping any fixture the subagent left running,
   with `gxfixture stop` ([Stop the fixture](FIXTURE.md#stop-the-fixture)).
+- Do not edit UI files (webui sources, CSS, markup) while a mock check runs. The implement agent waits
+  for the subagent to return. Never run the check in the background while you keep editing.
+- Style the built page from the mock's CSS before the first check, so the first run does not fail every
+  part on an unstyled page.
+- Re-run the check after the last UI edit. A result from before a later edit is stale and never counts
+  as checked.
+
+The shell rules short block, copied from [gx-shell-rules.md](../gx-shell-rules.md); paste it into the
+brief as is:
+
+```text
+Shell rules (the guard hook refuses these calls):
+- Never pipe `gx brief` or `gx check` into `tail`, `head` or `cut`, and never add `2>&1 |`. Run it alone: it already prints the result and the log path. For more, read the log path or use `gx brief log --grep`.
+- Never write a file through the shell: no `cat > f <<EOF`, `cat >> f <<EOF`, `sed -i`, `python3 - <<EOF`. Use Edit or Write; write a scratch file or ticket body first, then use it.
+- Always give `rg` an explicit path (`rg PATTERN .`), also after a pipe. A bare `rg` reads stdin and hangs.
+- Run `gx config show` to see the gx config; never read the config file.
+```
 
 ## Steps
 
@@ -38,7 +55,17 @@ here too.
      and a `unit: "<state>"` key, as "A whole screen is not in the mock" in
      [MOCK-CHECK.md](MOCK-CHECK.md) says. A subagent does not ask: it returns the missing state, and
      the session that records the results asks.
-2. Start the fixture scenario as [FIXTURE.md](FIXTURE.md) says, with `gxfixture start`.
+2. Start the fixture scenario as [FIXTURE.md](FIXTURE.md) says, with `gxfixture start`. Every run of
+   these steps starts it with `--stable-root`: `go run ./testutil/gxfixture start --stable-root <scenario>`.
+   - Take no shots from a fixture running without the flag (for example one a verify ticket started
+     for CLI checks). Stop it if nothing else needs it, and start one with the flag.
+   - Only one such fixture runs per machine. A second one waits and says so on stderr, with nothing
+     on stdout until then. A wait is not a failure, so do not start another.
+   - [Stop the fixture](FIXTURE.md#stop-the-fixture) as soon as the shots and the look run are done,
+     before you fix differences. Also stop it before `gx tickets mock check`, `gx tickets mock repair`
+     ([Web mocks](MOCK-CHECK.md#web-mocks)) or `gx mock save`: each starts its own stable-root fixture
+     and would wait for yours until its time limit ends.
+
    A New Design mock with several drafts (several-drafts, naming, switcher-open) uses the `drafts`
    scenario, which seeds three drafts: do not script the UI to create them. Sign in once with
    `go run ./testutil/gxfixture open <scenario|pid>` ([SKILL.md](SKILL.md) section 2). Do it before
@@ -53,7 +80,8 @@ here too.
    yourself.
 3. Run every `playwright-cli` call from inside the repo worktree. Outside a git repo it fails with
    "not inside a git repo". Never `cd $TMPDIR &&` before a call. Give `--filename` an absolute path in
-   your scratchpad directory, and file-read (Read) the PNG from that same path. Pass the fixture's
+   your scratchpad directory, and file-read (Read) the PNG from that same path. Run a script file with
+   `--raw` before `run-code`. Pass the fixture's
    `browser_session` as `-s=<browser_session>` on every call.
 4. Pick the state and the part you compare. The mock marks them:
    - Part selector: `[data-mock-state=<s>] [data-mock-part=<p>]`
@@ -79,10 +107,10 @@ here too.
    - Whole-state check (gx-verify-epic, or a mock state with no parts, such as one that shows an
      element is absent): pick any real selector of the built page. A built page with no hooks at all
      can pass only a whole-state check.
-6. Shoot the mock first, because the command moves the session to its own page:
+6. Shoot the mock:
    `gx mock shot <mock> --out <dir> -s <browser_session> --state <s>`, plus `--part <p>` for a part
    check. It writes `<state>-mock.png` and `<state>-<part>-mock.png`, one image pixel per CSS pixel.
-   Then go to the built page again. Resize the viewport to the state's width, and to its
+   Then, on the built page, resize the viewport to the state's width, and to its
    `data-mock-height` when the section has one. Screenshot the built page at device scale factor 1,
    cropped to the selector. Never take a full page at retina scale. Save one crop per part and state,
    named `<state>-<part>-built.png`.
@@ -95,7 +123,9 @@ here too.
    Beside `data-mock-sample` content it compares only the part's own text. It
    writes every row to `<dir>/look.tsv` and prints each part's 8 worst rows (missing or extra
    first, then colour, font and text, then size and spacing, then position) and a count of the
-   rest. Add `--rows` to print them all. A row `<path> <property>` names the child (for example
+   rest. The file keeps the rows of states that earlier runs into `<dir>` compared. Running a state
+   again replaces its rows; with `--part` it replaces only those parts' rows and marks the state as
+   filtered. Add `--rows` to print them all. A row `<path> <property>` names the child (for example
    `p[5] color`). A `missing` row, or a `diff` row with `absent` and `present`, means a child
    exists on one page only. Every row outside tolerance in `look.tsv` is a `fail` difference,
    printed or not, unless the mock is stale (see [What wins](MOCK-CHECK.md#what-wins)). A PNG `pass`
@@ -145,7 +175,9 @@ here too.
    `go run ./testutil/mockcheck/cmd <file>` from the worktree. It prints one line per image it
    validated, so no output for a `pass` is not a pass. It refuses a `pass` whose PNGs are missing,
    tiny or do not decode, whose part names differ, or whose mock selector names no part or state. Fix
-   each reported line (a state you did not see becomes `unchecked`) before you report.
+   each reported line (a state you did not see becomes `unchecked`) before you report. Its last line
+   is `mockcheck: N pass, N fail, N unchecked`. A `fail` line makes `mockcheck` exit 1, which is not a
+   broken check: report the line, or fix the difference and check again.
 
 ## A part the mock cannot show
 

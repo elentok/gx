@@ -5,6 +5,7 @@ import (
 	"github.com/elentok/gx/ralphloop"
 	rlmerge "github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/schedule"
+	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
@@ -72,7 +73,7 @@ func (s *Reconciler) completeStranded(root queue.RootRef, e tickets.Epic) {
 	if !tickets.LoadEpicTicketMD(e.Path).CompletedAt.IsZero() {
 		return
 	}
-	one := ralphloop.OneIteration{Epic: root.Epic, Ticket: lowestTicket(e)}
+	one := ralphloop.OneIteration{Epic: root.Epic, Ticket: LowestTicket(e)}
 	s.guards.GoSettle(func() { s.merger.CompleteRootIfDone(root, one) })
 }
 
@@ -120,7 +121,8 @@ func (s *Reconciler) stampIfMerged(root queue.RootRef, epics []tickets.Epic, e t
 	}
 	removed := s.stampMerged(root, e, repo, target)
 	unlock()
-	if removed {
+	// A hand Mark as merged sends no notice: the person did the merge.
+	if removed && !hasEntry(e.Path, prflow.KindMarkedMerged) {
 		s.merger.notifyEpicOutcome(root.Project, dir, ralphloop.OneIteration{Epic: e.Name, Ticket: t}, e, true)
 	}
 }

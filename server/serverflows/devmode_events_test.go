@@ -2,6 +2,7 @@ package serverflows_test
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -118,9 +119,11 @@ func TestDevMode_ReloadAtReadyAfterDevDirChange(t *testing.T) {
 
 	r.setKey(t, second, true)
 	evs.expect(wire.EventReload)
-	if dev := devSnapshot(t, r.h); dev.State != wire.DevStateRunning {
-		t.Fatalf("dev = %+v, want running", dev)
-	}
+	// Stopping the old dev server may reload while the new one still starts.
+	servertest.WaitState(t, 15*time.Second, "the new dev server running", func() (bool, string) {
+		dev := devSnapshot(t, r.h)
+		return dev.State == wire.DevStateRunning, fmt.Sprintf("%+v", dev)
+	})
 }
 
 // An open settings page enables its dev-frontend row from has_checkout, so a

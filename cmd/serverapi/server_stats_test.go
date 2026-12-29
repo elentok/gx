@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/wire/claudeusage"
+	"github.com/elentok/gx/server/wire/limitburn"
 	"github.com/elentok/gx/spendstore"
 	"github.com/elentok/gx/tokenledger"
 
@@ -489,9 +490,9 @@ func TestServerStatsPins_PrintsThePinsInOrder(t *testing.T) {
 func TestServerStats_JSONHoldsLimitBurnSeries(t *testing.T) {
 	s := statspage.Stats{LimitBurn: statspage.StatsLimitBurns{
 		ClaudeWeekly: statspage.StatsLimitBurn{
-			Days:     []wire.LimitBurnDay{{Date: "2026-11-01", Burn: 7}},
+			Days:     []limitburn.LimitBurnDay{{Date: "2026-11-01", Burn: 7}},
 			Sum:      7,
-			Forecast: &wire.LimitForecast{Status: wire.LimitForecastProjected, Pace: 7},
+			Forecast: &limitburn.LimitForecast{Status: limitburn.LimitForecastProjected, Pace: 7},
 		},
 	}}
 	var buf bytes.Buffer

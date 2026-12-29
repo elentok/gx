@@ -32,6 +32,17 @@ func TestCodeReviewSpecDeviationsAreClaimsToCheckAnchors(t *testing.T) {
 	)
 }
 
+func TestSkillBugDeviationsAreFiledAnchors(t *testing.T) {
+	checkAnchors(t, "gx-implement/SKILL.md",
+		"An unresolved product bug you hit and did not fix must be filed as a follow-up",
+		"The entry gives that follow-up's address",
+	)
+	checkAnchors(t, "gx-code-review/SKILL.md",
+		"only when the deviation is a deliberate decision",
+		"Do not reject when the deviation line describes a defect or gap",
+	)
+}
+
 func TestImplementDiffCheckAnchors(t *testing.T) {
 	checkAnchors(t, "gx-implement/SKILL.md",
 		"## Check the diff against the ticket",

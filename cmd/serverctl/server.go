@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -564,63 +563,93 @@ func hasPushRemote(storePath string) bool {
 	return err == nil && len(remotes) > 0
 }
 
-// spawnFunc launches a detached server and returns once it exits or the
-// caller no longer needs it; its error is the launch failure.
-type spawnFunc func() error
+// spawnFunc launches a detached server; its error is the launch failure. exited
+// closes when that server's process ends, and is nil when there is no child to
+// watch.
+type spawnFunc func() (exited <-chan struct{}, err error)
+
+// startPlan is how runServerStart launches a server and reports its failure.
+type startPlan struct {
+	stateDir string
+	spawn    spawnFunc
+	// diagnose, when not nil, runs once if the server never answers and returns
+	// the path of a report to name in the error.
+	diagnose func() string
+	// timeout is how long to wait for the server to answer; zero is stopTimeout.
+	timeout time.Duration
+}
 
 // runServerStart is idempotent: a server that already answers is left alone.
-//
-// diagnose, when not nil, runs once if the server never answers and returns the
-// path of a report to name in the error.
-func runServerStart(ctx context.Context, c *apiclient.Client, w io.Writer, spawn spawnFunc, diagnose func() string) error {
+func runServerStart(ctx context.Context, c *apiclient.Client, w io.Writer, p startPlan) error {
 	if h, err := c.Handshake(ctx); err == nil {
 		_, werr := fmt.Fprintf(w, "already running (pid %d)\n", h.Pid)
 		return werr
 	}
-	if err := spawn(); err != nil {
+	logPath := server.LogPath(p.stateDir)
+	// Only what this start logs can name its cause.
+	offset := fileSize(logPath)
+	exited, err := p.spawn()
+	if err != nil {
 		return err
 	}
-	deadline := time.Now().Add(stopTimeout)
+	timeout := p.timeout
+	if timeout == 0 {
+		timeout = stopTimeout
+	}
+	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
+		// Read before the handshake, so a child that answered and then exited
+		// is not reported as never started.
+		gone := isClosed(exited)
 		if h, err := c.Handshake(ctx); err == nil {
 			_, werr := fmt.Fprintf(w, "started (pid %d)\n", h.Pid)
 			return werr
 		}
+		// Our child also exits when it loses the lock to a server that is
+		// still starting; that one may yet answer.
+		if _, held := server.LockHeldBy(p.stateDir); gone && !held {
+			return startError("server did not start", ", ", startFailureCause(logPath, offset), true)
+		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	if diagnose != nil {
-		if report := diagnose(); report != "" {
-			return fmt.Errorf("server did not answer within %s (launchd state saved to %s)", stopTimeout, report)
+	msg := fmt.Sprintf("server did not answer within %s", timeout)
+	if p.diagnose != nil {
+		if report := p.diagnose(); report != "" {
+			msg += fmt.Sprintf(" (launchd state saved to %s)", report)
 		}
 	}
-	return fmt.Errorf("server did not answer within %s", stopTimeout)
+	return startError(msg, ": ", startFailureCause(logPath, offset), false)
 }
 
 // spawnDetached re-executes this binary as `gx server` in its own session with
 // no terminal, so closing the launching terminal cannot stop it. exec.Cmd
 // already closes every fd except stdio, and stdio is /dev/null plus the log.
 func spawnDetached(env []string, stateDir string) spawnFunc {
-	return func() error {
+	return func() (<-chan struct{}, error) {
 		exe, err := os.Executable()
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err := os.MkdirAll(stateDir, 0o700); err != nil {
-			return err
+			return nil, err
 		}
-		logf, err := os.OpenFile(filepath.Join(stateDir, "server.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+		logf, err := os.OpenFile(server.LogPath(stateDir), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		defer logf.Close()
 		child := detachedServerCmd(exe, env, logf)
 		if err := child.Start(); err != nil {
-			return fmt.Errorf("start server: %w", err)
+			return nil, fmt.Errorf("start server: %w", err)
 		}
 		// A second restart or stop can beat our first handshake. Reap the
 		// child while we're alive so waitForExit never waits on a zombie.
-		go func() { _ = child.Wait() }()
-		return nil
+		exited := make(chan struct{})
+		go func() {
+			_ = child.Wait()
+			close(exited)
+		}()
+		return exited, nil
 	}
 }
 
@@ -689,11 +718,11 @@ func runServerStartCmd(ctx context.Context, d Deps, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	spawn, diagnose := d.spawn, (func() string)(nil)
-	if spawn == nil {
-		spawn, diagnose = serverSpawn(dirs, stateDir)
+	plan := startPlan{stateDir: stateDir, spawn: d.spawn}
+	if plan.spawn == nil {
+		plan.spawn, plan.diagnose = serverSpawn(dirs, stateDir)
 	}
-	return runServerStart(ctx, c, w, spawn, diagnose)
+	return runServerStart(ctx, c, w, plan)
 }
 
 // serverSpawn is the installed service when there is one, else a detached child.
@@ -701,11 +730,13 @@ func runServerStartCmd(ctx context.Context, d Deps, w io.Writer) error {
 // without a service.
 func serverSpawn(dirs config.Dirs, stateDir string) (spawnFunc, func() string) {
 	if svc := installedService(dirs, stateDir); svc != nil {
-		return svc.Start, func() string { return saveStartFailure(stateDir, svc) }
+		// launchd owns the process, so there is no child to watch.
+		start := func() (<-chan struct{}, error) { return nil, svc.Start() }
+		return start, func() string { return saveStartFailure(stateDir, svc) }
 	}
 	env, err := serverSpawnEnv(dirs)
 	if err != nil {
-		return func() error { return err }, nil
+		return func() (<-chan struct{}, error) { return nil, err }, nil
 	}
 	return spawnDetached(env, stateDir), nil
 }
@@ -718,7 +749,7 @@ func Starter(dirs config.Dirs, c *apiclient.Client) func(context.Context) error 
 			return err
 		}
 		spawn, diagnose := serverSpawn(dirs, stateDir)
-		return runServerStart(ctx, c, io.Discard, spawn, diagnose)
+		return runServerStart(ctx, c, io.Discard, startPlan{stateDir: stateDir, spawn: spawn, diagnose: diagnose})
 	}
 }
 

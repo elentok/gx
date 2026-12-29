@@ -166,6 +166,8 @@ tool or the Go trap, and the general point stays in the guidelines.
 - **Fix:** test the logic in process, with a fake or an injected function, and keep real spawns for
   the one test that needs a real binary. When a file's count drops, lower its seed entry in the same
   change. Never raise a seed to make the guard pass. See also [Process limits](#process-limits).
+  A test with a running server calls it through the in-process client, not the CLI binary.
+  A shared test helper that runs git is a spawn too.
 
 ## Share read-only fixtures
 

@@ -78,7 +78,7 @@ func TestTrunkLock_TwoEpicsFinishingTogetherMergeOneAndPauseTheOtherAsNonFF(t *t
 	}
 }
 
-// Large: an already merged epic could redo git work or notify twice, which needs a real merged branch.
+// Large: an epic marked merged by hand mid-run could be merged again or notify twice, which needs the whole scheduler run.
 func TestTrunkLock_AlreadyMergedEpicDoesNoGitWorkAndNotifiesOnce(t *testing.T) {
 	t.Parallel()
 	chat, count := chatRecorder(t)

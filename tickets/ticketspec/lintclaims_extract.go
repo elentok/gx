@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketspec/claimpath"
 )
 
 // ClaimKind is the shape a ticket-body name was sorted into.
@@ -23,6 +24,7 @@ const (
 	ClaimRawTest     ClaimKind = "raw-test"     // "Scoped run: `go test ./x`"
 	ClaimHeading     ClaimKind = "heading"      // `docs/a.md` then `### Name` on one line
 	ClaimBanned      ClaimKind = "banned"       // `npx vitest`
+	ClaimWideTree    ClaimKind = "wide-tree"    // `go test ./x/...`
 )
 
 // Claim is one name a ticket body asserts exists. Which fields are set
@@ -86,7 +88,8 @@ func ExtractClaims(body string, topDirs []string) []Claim {
 	}
 	for _, s := range all {
 		text := stripFences(s.Content)
-		for _, m := range inlineSpanRe.FindAllStringSubmatch(text, -1) {
+		local := claimpath.DropOtherRepoLines(text)
+		for _, m := range inlineSpanRe.FindAllStringSubmatch(local, -1) {
 			for _, c := range commandSpanClaims(strings.TrimSpace(m[1])) {
 				c.Section = s.Name
 				claims = append(claims, c)
@@ -102,10 +105,19 @@ func ExtractClaims(body string, topDirs []string) []Claim {
 		prose := inlineSpanRe.ReplaceAllString(text, " ")
 		claims = append(claims, proseClaims(prose, s.Name)...)
 		claims = append(claims, rawTestClaims(text, s.Name)...)
-		claims = append(claims, headingClaims(text, s.Name, topDirs)...)
+		claims = append(claims, headingClaims(local, s.Name, topDirs)...)
 		claims = append(claims, bannedClaims(s.Content, s.Name)...)
 	}
+	if claims = slices.DeleteFunc(claims, outsideCheckout); len(claims) == 0 {
+		return nil
+	}
 	return claims
+}
+
+// outsideCheckout reports a file that no checkout is expected to hold: a
+// generated one, or a ticket-store file named without a directory.
+func outsideCheckout(c Claim) bool {
+	return c.File == "ticket.md" || c.File == "project.json" || slices.Contains(strings.Split(c.File, "/"), "generated")
 }
 
 var headingSpanRe = regexp.MustCompile(`^#{2,4} \S`)
@@ -221,8 +233,8 @@ func classifySpan(span string, topDirs []string) (Claim, bool) {
 	case run != nil:
 		return Claim{Kind: ClaimTestPattern, Text: span, Pattern: run[1] + run[2]}, true
 	}
-	// The skip rule is about paths only.
-	if strings.Contains(span, " ") || slices.ContainsFunc(claimSkipMarkers, func(m string) bool { return strings.Contains(span, m) }) {
+	// Paths only. "<>" stays out of claimSkipMarkers: a draft entry with one is an unchecked literal.
+	if strings.ContainsAny(span, " <>") || slices.ContainsFunc(claimSkipMarkers, func(m string) bool { return strings.Contains(span, m) }) {
 		return Claim{}, false
 	}
 	if m := fileLineRe.FindStringSubmatch(span); m != nil && hasKnownExt(m[1]) {
@@ -234,7 +246,8 @@ func classifySpan(span string, topDirs []string) (Claim, bool) {
 	if isPathSpan(span, topDirs) {
 		return Claim{Kind: ClaimPath, Text: span, File: span}, true
 	}
-	if !strings.Contains(span, "/") && hasKnownExt(span) {
+	// A leading "_" or "." means a suffix with no stem, not a file's name.
+	if !strings.Contains(span, "/") && !strings.HasPrefix(span, "_") && !strings.HasPrefix(span, ".") && hasKnownExt(span) {
 		return Claim{Kind: ClaimBareFile, Text: span, File: span}, true
 	}
 	return Claim{}, false

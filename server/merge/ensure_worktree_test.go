@@ -26,13 +26,13 @@ func TestEnsureFeatureWorktree_ConcurrentCallersAllSucceedAndShareOneWorktree(t 
 	errs := make(chan error, callers)
 	var wg sync.WaitGroup
 	for range callers {
-		wg.Go(func() { errs <- m.ensureFeatureWorktree("proj", "epic-a", repo) })
+		wg.Go(func() { errs <- m.EnsureFeatureWorktree("proj", "epic-a", repo) })
 	}
 	wg.Wait()
 	close(errs)
 	for err := range errs {
 		if err != nil {
-			t.Errorf("ensureFeatureWorktree: %v", err)
+			t.Errorf("EnsureFeatureWorktree: %v", err)
 		}
 	}
 	if _, err := os.Stat(reg.WorktreeDir("proj") + "/epic-a"); err != nil {

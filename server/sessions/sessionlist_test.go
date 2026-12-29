@@ -227,6 +227,37 @@ func TestClosedChats_ConversationBelongsToItsLastChat(t *testing.T) {
 	}
 }
 
+func TestClosedChats_RemovedChatKeepsItsOlderConversation(t *testing.T) {
+	t.Parallel()
+	r, removed, firstConv := newChatRig(t, "removed one")
+	secondConv := agentfake.NewConversationID(t)
+	r.move(t, removed, firstConv, secondConv)
+	r.stop(t, removed)
+	removeChat(r.ctx, t, r.h, removed, false)
+	taker, takerConv := r.chat(t, wire.CreateSessionRequest{Name: "taker"})
+	r.move(t, taker, takerConv, secondConv)
+	// The target already had a record, so move can return before the takeover.
+	if !servertest.Poll(10*time.Second, func() bool {
+		rec, err := conversations.Read(r.h.ConversationsDir, secondConv)
+		return err == nil && rec.ChatID == takerConv
+	}) {
+		t.Fatal("the taker never took the second conversation")
+	}
+	r.claudeFile(t, firstConv, claudeSaid("u1", "from the first"))
+	got := r.closed(t)
+	if !slices.Equal(chatIDs(got), []string{firstConv}) || !slices.Equal(got[0].Conversations, []string{firstConv}) {
+		t.Fatalf("closed = %+v, want the removed chat with its first conversation", got)
+	}
+	if texts := messageTexts(r.transcript(t, firstConv)); !slices.Equal(texts, []string{"from the first"}) {
+		t.Errorf("transcript = %q", texts)
+	}
+	registerProj(t, r.h)
+	_, meta := restoreRemoved(r.ctx, t, r.h, wire.SessionResumeRequest{ID: firstConv})
+	if meta["conversation_id"] != firstConv {
+		t.Errorf("restored conversation = %v, want %s", meta["conversation_id"], firstConv)
+	}
+}
+
 func TestClosedChats_ReasonOnlyWithoutAConversationFile(t *testing.T) {
 	t.Parallel()
 	r, claude, claudeConv := newChatRig(t, "claude")

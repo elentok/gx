@@ -55,6 +55,11 @@ func addServerRepairCmds(parent *cobra.Command, d Deps) {
 	}
 
 	verb("merge", "merge <project:epic/NN>", "merge a stuck ticket's commits onto the feature branch and mark it done", cobra.ExactArgs(1), func(c *cobra.Command) {
+		c.Long = c.Short + ".\n\n" +
+			"If the change already landed inside another commit C on the feature branch, confirm\n" +
+			"that C holds the whole change, then run `merge <project:epic/NN> --from C^ --to C`.\n" +
+			"It picks nothing and marks the ticket done. If a conflicted merge is pending, run\n" +
+			"`merge --abort` first."
 		c.Flags().StringVar(&req.From, "from", "", "exclusive base of an explicit commit range (requires --to)")
 		c.Flags().StringVar(&req.To, "to", "", "tip of an explicit commit range (requires --from)")
 		c.Flags().BoolVar(&req.IgnoreLiveTab, "ignore-live-tab", false, "merge without checking the iteration's agent session, and leave it running")

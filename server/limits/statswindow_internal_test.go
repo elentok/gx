@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/limitburn"
 	"github.com/elentok/gx/server/wire/statspage"
 )
 
@@ -61,7 +62,7 @@ func TestBuildLimitBurn_ForecastIgnoresTheRange(t *testing.T) {
 	}
 	for _, day := range []int{29, 31, 35} { // Sunday, Tuesday, Saturday
 		now := time.Date(2026, 11, day, 12, 0, 0, 0, time.Local)
-		var first *wire.LimitForecast
+		var first *limitburn.LimitForecast
 		for _, n := range []int{statspage.StatsRangeTwoWeeks, statspage.StatsRangeMonth, statspage.StatsRangeQuarter} {
 			win := NewStatsWindow(n, now)
 			got := buildLimitBurn(samples, &samples[len(samples)-1], win, now)

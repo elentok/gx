@@ -15,7 +15,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/fixturectl"
 )
 
-// Large: only a running scheduler shows the queue passing over Claude tickets under a blocked login while Codex still runs.
+// Large: a blocked login could still launch Claude tickets or also stop Codex; only a running scheduler shows it.
 func TestClaudeLogin_BlockedShapesHoldClaudeWork(t *testing.T) {
 	t.Parallel()
 	for shape, state := range map[string]claudelogin.ClaudeLoginState{
@@ -63,7 +63,7 @@ func TestClaudeLogin_BlockedShapesHoldClaudeWork(t *testing.T) {
 	}
 }
 
-// Large: only a real server over the fixture's fake claude and keychain shows that the no-subscription shape leaves claude_login out.
+// Large: an API key setup could still show claude_login; only a real server reading the fake claude and keychain shows it.
 func TestClaudeLogin_NoSubscriptionShapeShowsNoLogin(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "claude-login", nil, "--shape", "no-subscription")
@@ -83,7 +83,7 @@ func TestClaudeLogin_NoSubscriptionShapeShowsNoLogin(t *testing.T) {
 
 // api-key goes last: it stops all later login checks, as auth-method missing
 // does in the logged-out shape.
-// Large: only a live server shows that each control action reaches the fake claude and the periodic login check picks it up.
+// Large: a control action could not reach the fake claude or the periodic check miss it; only a live server shows it.
 func TestClaudeLogin_ControlActionsChangeTheRunningServer(t *testing.T) {
 	t.Parallel()
 	r := start(t, "claude-login")

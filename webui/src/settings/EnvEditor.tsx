@@ -48,6 +48,16 @@ export const RestartNote = () => (
 
 export const NEW = "+new"
 
+/** A mock part name must be unique; the first row of a state keeps the bare name the mocks use. */
+export function partNamer() {
+  const used = new Map<string, number>()
+  return (state: string) => {
+    const n = (used.get(state) ?? 0) + 1
+    used.set(state, n)
+    return n === 1 ? state : `${state}-${n}`
+  }
+}
+
 /**
  * The text of one env row. A skip reason marks it as skipped: chip, struck text and
  * the reason line. A `value` of undefined means the entry has no "=".
@@ -97,6 +107,7 @@ export function EnvEditor({ entry, pending, save, errorText, invalid, clearError
   const v = entry.set ? entry.value : entry.default
   const items = Array.isArray(v) ? v.map(String) : []
   const keyed = withKeys(items, String)
+  const partName = partNamer()
   const draft = useEnvDraft(clearError)
   const { open, openRow: openDraft } = draft
 
@@ -167,7 +178,9 @@ export function EnvEditor({ entry, pending, save, errorText, invalid, clearError
               type="button"
               {...rowStyle}
               data-mock-part={
-                skip ? (item.includes("=") ? "skipped-refused" : "skipped-no-equals") : undefined
+                skip
+                  ? partName(item.includes("=") ? "skipped-refused" : "skipped-no-equals")
+                  : undefined
               }
               onClick={() => openRow(key, item)}
             >

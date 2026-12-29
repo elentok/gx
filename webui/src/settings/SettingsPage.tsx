@@ -71,6 +71,7 @@ import {
   SearchBox,
 } from "../page/settings/parts"
 import type { WriteSetting } from "./SettingsRow"
+import { focusContent } from "./focusContent"
 import { RetiredKeysNotice } from "./RetiredKeysNotice"
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -145,79 +146,81 @@ export function SettingsHomeView({
     <Frame>
       <Box data-mock-part="page">
         <PageHeader title="Settings" icon={<PageIcon kind="settings" />} />
-        <Box mt="2">
-          <ScopePicker projects={projects} project={project} onScope={onScope} />
-        </Box>
-        <SearchBox value={query} onChange={setQuery} />
-        {searching ? (
-          hits.length === 0 ? (
-            <EmptyState title="No settings match">
-              Nothing in {project === undefined ? "global settings" : `project ${project}`} matches
-              “{query.trim()}”.
-            </EmptyState>
-          ) : (
-            <SectionResults
-              hits={hits}
-              categories={categories}
-              renderHit={(e, slug) => (
-                <LinkRow
-                  key={e.key}
-                  href={sectionHref(slug, project)}
-                  label={entryLabel(e)}
-                  detail={e.description}
-                />
-              )}
-            />
-          )
-        ) : (
-          <>
-            {categories.map((c) => (
-              <Group key={c.name} label={c.name}>
-                {c.sections.map((s) => (
+        <Box data-settings-content display="contents">
+          <Box mt="2">
+            <ScopePicker projects={projects} project={project} onScope={onScope} />
+          </Box>
+          <SearchBox value={query} onChange={setQuery} />
+          {searching ? (
+            hits.length === 0 ? (
+              <EmptyState title="No settings match">
+                Nothing in {project === undefined ? "global settings" : `project ${project}`}{" "}
+                matches “{query.trim()}”.
+              </EmptyState>
+            ) : (
+              <SectionResults
+                hits={hits}
+                categories={categories}
+                renderHit={(e, slug) => (
                   <LinkRow
-                    key={s.slug}
-                    href={sectionHref(s.slug, project)}
-                    label={s.name}
-                    detail={
-                      changed.get(s.name) ? <CountChip n={changed.get(s.name) ?? 0} /> : undefined
-                    }
-                  />
-                ))}
-              </Group>
-            ))}
-            {project === undefined && <ClaudeGroup />}
-            {project === undefined && (
-              <Group label="Account" part="account-group">
-                <LinkRow
-                  href={LOGINS_HREF}
-                  label="Web logins"
-                  detail={
-                    loginCount === undefined
-                      ? undefined
-                      : `${loginCount} ${loginCount === 1 ? "device" : "devices"}`
-                  }
-                />
-                <LinkRow href={`${SETTINGS_HREF}/password`} label="Password" />
-                {totpOn && (
-                  <LinkRow
-                    href={`${SETTINGS_HREF}/authenticator`}
-                    label={authenticatorMissing ? "Add authenticator" : "Authenticator"}
+                    key={e.key}
+                    href={sectionHref(slug, project)}
+                    label={entryLabel(e)}
+                    detail={e.description}
                   />
                 )}
-                <LinkRow href={`${SETTINGS_HREF}/certificate`} label="Certificate" />
-                <chakra.button
-                  type="button"
-                  data-mock-part="sign-out"
-                  onClick={onSignOut}
-                  {...rowProps}
-                  color="tone.deadlocked.fg"
-                >
-                  Sign out of this device
-                </chakra.button>
-              </Group>
-            )}
-          </>
-        )}
+              />
+            )
+          ) : (
+            <>
+              {categories.map((c) => (
+                <Group key={c.name} label={c.name}>
+                  {c.sections.map((s) => (
+                    <LinkRow
+                      key={s.slug}
+                      href={sectionHref(s.slug, project)}
+                      label={s.name}
+                      detail={
+                        changed.get(s.name) ? <CountChip n={changed.get(s.name) ?? 0} /> : undefined
+                      }
+                    />
+                  ))}
+                </Group>
+              ))}
+              {project === undefined && <ClaudeGroup />}
+              {project === undefined && (
+                <Group label="Account" part="account-group">
+                  <LinkRow
+                    href={LOGINS_HREF}
+                    label="Web logins"
+                    detail={
+                      loginCount === undefined
+                        ? undefined
+                        : `${loginCount} ${loginCount === 1 ? "device" : "devices"}`
+                    }
+                  />
+                  <LinkRow href={`${SETTINGS_HREF}/password`} label="Password" />
+                  {totpOn && (
+                    <LinkRow
+                      href={`${SETTINGS_HREF}/authenticator`}
+                      label={authenticatorMissing ? "Add authenticator" : "Authenticator"}
+                    />
+                  )}
+                  <LinkRow href={`${SETTINGS_HREF}/certificate`} label="Certificate" />
+                  <chakra.button
+                    type="button"
+                    data-mock-part="sign-out"
+                    onClick={onSignOut}
+                    {...rowProps}
+                    color="tone.deadlocked.fg"
+                  >
+                    Sign out of this device
+                  </chakra.button>
+                </Group>
+              )}
+            </>
+          )}
+        </Box>
       </Box>
     </Frame>
   )
@@ -587,20 +590,22 @@ function SectionPage({
                 <PageHeader title={section} icon={<PageIcon kind="settings" />} />
               </Box>
             </Box>
-            <Text data-testid="breadcrumb" mt="2" px="3" fontSize="sm" color="text.muted">
-              {category}
-            </Text>
-            <SectionBody
-              entries={settings.data.entries}
-              categories={settings.data.categories}
-              project={project}
-              section={section}
-              pendingRestart={settings.data.pending_restart}
-              repoChecksFile={settings.data.project?.repo_checks_file}
-              notificationKinds={settings.data.notification_kinds}
-              notificationChannels={settings.data.notification_channels}
-              onWrite={onWrite}
-            />
+            <Box data-settings-content display="contents">
+              <Text data-testid="breadcrumb" mt="2" px="3" fontSize="sm" color="text.muted">
+                {category}
+              </Text>
+              <SectionBody
+                entries={settings.data.entries}
+                categories={settings.data.categories}
+                project={project}
+                section={section}
+                pendingRestart={settings.data.pending_restart}
+                repoChecksFile={settings.data.project?.repo_checks_file}
+                notificationKinds={settings.data.notification_kinds}
+                notificationChannels={settings.data.notification_channels}
+                onWrite={onWrite}
+              />
+            </Box>
           </Box>
         </Frame>
       ) : (
@@ -742,6 +747,7 @@ function ProjectPage({
       keys={settings.data?.project?.retired_keys ?? []}
       href={sectionHref(pullRequests.slug, project)}
       onWrite={onWrite}
+      onRemoved={focusContent}
     />
   )
   if (!wide && section) {

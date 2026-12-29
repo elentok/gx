@@ -53,7 +53,9 @@ func (s *Merger) syncTrunk(root queue.RootRef, notify bool) bool {
 		return false
 	}
 	s.stampAndDequeueMerged(root, e, repo, target, unlock)
-	if notify {
+	// The log is read here, not on entry: a person can mark the epic merged while
+	// a watcher poll or a retry is already on its way.
+	if notify && !hasEntry(e.Path, prflow.KindMarkedMerged) {
 		s.notifyEpicOutcome(root.Project, dir, ralphloop.OneIteration{Epic: e.Name, Ticket: one}, e, true)
 	}
 	return true

@@ -192,6 +192,39 @@ func (c *transport) send(ctx context.Context, path, contentType string, body []b
 	return json.NewDecoder(resp.Body).Decode(res)
 }
 
+// postNoContent posts body as JSON, or nothing for a nil body, to a route that
+// answers 204.
+func (c *transport) postNoContent(ctx context.Context, path string, body any) error {
+	if err := c.checkWrite(); err != nil {
+		return err
+	}
+	var payload io.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		payload = bytes.NewReader(data)
+	}
+	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://gx"+path, payload)
+	if err != nil {
+		return err
+	}
+	if body != nil {
+		hreq.Header.Set("Content-Type", "application/json")
+	}
+	c.setOrigin(hreq)
+	resp, err := c.http.Do(hreq)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("server returned %s for %s", resp.Status, path)
+	}
+	return nil
+}
+
 // unknownRouteError is a 404 on a POST: the server is older than the route.
 type unknownRouteError struct{ error }
 

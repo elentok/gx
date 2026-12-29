@@ -146,7 +146,9 @@ test.describe("74. Question sheet layout (+75)", () => {
     // At 744px (tablet) the footer keeps full labels on one line and Send is its right-most item.
     // Layout widths are what jsdom cannot see.
     await page.setViewportSize({ width: 744, height: 900 })
-    await expect(send).toBeVisible()
+    // The old layout can outlive the resize, so wait until Send sits below the old 600px viewport:
+    // boxes read across the two layouts compare to nothing.
+    await expect.poll(async () => (await send.boundingBox())!.y).toBeGreaterThan(600)
     // Send is a single line.
     const labels = [[send, 1]] as const
     for (const [l, lines] of labels) {

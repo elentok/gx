@@ -498,7 +498,11 @@ type Line struct {
 	Usage          Usage
 	// messageID is the API response an assistant line belongs to, if it names one.
 	messageID string
+	requestID string
 }
+
+// RequestID is the API request of an assistant line, empty if it names none.
+func (l Line) RequestID() string { return l.requestID }
 
 // MessageID is the API response an assistant line belongs to, empty if it
 // names none.

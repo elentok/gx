@@ -100,8 +100,8 @@ const (
 	projectSchemaID = "https://raw.githubusercontent.com/elentok/gx/main/docs/project-schema.json"
 )
 
-// ConfigSchema renders docs/config-schema.json. Excluded keys stay valid with
-// no type constraint, so files that hold them still validate in an editor.
+// ConfigSchema renders docs/config-schema.json. Excluded keys stay valid in an
+// editor: one without a SchemaHint has no type constraint.
 func (r *Registry) ConfigSchema(defaults Defaults) []byte {
 	root := newSchemaNode()
 	for _, e := range r.entries {
@@ -115,9 +115,19 @@ func (r *Registry) ConfigSchema(defaults Defaults) []byte {
 		root.set(e.Key, s)
 	}
 	for _, x := range Exclusions() {
-		if !x.Project {
-			root.set(x.Key, map[string]any{"description": x.Reason})
+		if x.Project {
+			continue
 		}
+		leaf := map[string]any{"description": x.Reason}
+		if h := x.Schema; h != nil {
+			leaf["description"] = h.Description + " (" + x.Reason + ")"
+			leaf["type"] = h.JSONType
+			leaf["exclusiveMinimum"] = h.ExclusiveMinimum
+			if v, ok := defaults(x.Key); ok {
+				leaf["default"] = v
+			}
+		}
+		root.set(x.Key, leaf)
 	}
 	return render(root, configSchemaID, "gx config", "")
 }

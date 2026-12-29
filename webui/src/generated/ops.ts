@@ -1084,16 +1084,20 @@ export interface AddProjectResult {
    */
   taken_ticket_only?: boolean;
 }
-export const AddRefusedBadName = "bad-name";
-export const AddRefusedReservedName = "reserved-name";
-export const AddRefusedNameTaken = "name-taken";
-export const AddRefusedNotRepo = "not-a-repo";
+export const ProjectRefusedBadName = "bad-name";
+export const ProjectRefusedReservedName = "reserved-name";
+export const ProjectRefusedNameTaken = "name-taken";
+export const ProjectRefusedNotRepo = "not-a-repo";
+/**
+ * Refusal reasons shared by project add, remove and set-path.
+ */
+export type ProjectRefused = typeof ProjectRefusedBadName | typeof ProjectRefusedReservedName | typeof ProjectRefusedNameTaken | typeof ProjectRefusedNotRepo;
 export const AddRefusedBadVCS = "bad-vcs";
 export const AddRefusedRelativePath = "relative-path";
 /**
- * Refusal reasons of a project add.
+ * Refusal reasons of a project add only.
  */
-export type AddRefused = typeof AddRefusedBadName | typeof AddRefusedReservedName | typeof AddRefusedNameTaken | typeof AddRefusedNotRepo | typeof AddRefusedBadVCS | typeof AddRefusedRelativePath;
+export type AddRefused = typeof AddRefusedBadVCS | typeof AddRefusedRelativePath;
 
 //////////
 // source: restart.go

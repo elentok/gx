@@ -104,7 +104,7 @@ func TestDirtyLand_CleanRestoreLandsWithoutAPauseAndKeepsTheLocalContent(t *test
 	f.AssertStamps(t, true)
 }
 
-// Large: the squash could lose the uncommitted file, which needs a real dirty trunk and a real merge.
+// Large: a dirty-trunk landing could skip the squash or lose the local edit, which needs a real dirty trunk and a real merge.
 func TestDirtyLand_SquashesTheBranchAndKeepsTheUncommittedFile(t *testing.T) {
 	t.Parallel()
 	f := dirtyLandFixtureWith(t, map[string]servertest.TicketOpts{"01": {}, "02": {}}, false, nil)
@@ -192,7 +192,7 @@ func TestDirtyLand_PruneDropsAnOldBackupAndKeepsAFreshOne(t *testing.T) {
 	}
 }
 
-// Large: a target other than trunk could skip the dirty landing, which needs a second real checkout.
+// Large: the dirty landing could work only when the trunk is main, which needs a real checkout of another trunk branch.
 func TestDirtyLand_CheckedOutTargetOtherThanTrunkLandsToo(t *testing.T) {
 	t.Parallel()
 	f := dirtyLandFixture(t, false, func(f *schedFixture) {

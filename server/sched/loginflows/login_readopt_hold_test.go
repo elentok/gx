@@ -63,7 +63,8 @@ func (g resumeRig) assertOneLoginHeld(t *testing.T) {
 
 var readoptError = claudeauth.AgentError{Key: "e1", Name: "authentication_error", Status: 401}
 
-// Large: a hold starting after an unreachable holder, then releasing, needs a real server and recovery.
+// Large: an unreachable holder could use up the error, so the re-adopted agent gets no hold; only the real
+// server re-adopts the session and waits again.
 func TestClaudeLoginHoldStartsAfterAnUnreachableHolder(t *testing.T) {
 	t.Parallel()
 	g, failed := readoptRig(t, 200*time.Millisecond)
@@ -108,7 +109,8 @@ func TestClaudeLoginOpenHoldSurvivesAReadopt(t *testing.T) {
 	})
 }
 
-// Large: the retry count surviving a re-adopt needs a real server and several failed continues.
+// Large: a re-adopt could reset the spent tries, so a failing agent gets "continue" without limit; only the
+// real server carries the hold into the new wait.
 func TestClaudeLoginOpenHoldKeepsItsRetriesAcrossAReadopt(t *testing.T) {
 	t.Parallel()
 	g, failed := readoptRig(t, 200*time.Millisecond)

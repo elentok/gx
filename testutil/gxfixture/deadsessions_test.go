@@ -216,7 +216,7 @@ func TestRestartSessions_OptInResumesEachSessionOnce(t *testing.T) {
 	}
 }
 
-// Large: the dead-many scenario is read by no other test, and a large count of dead sessions must all settle Exited.
+// Large: a restart over many dead sessions could leave some not Exited; only a real server recovering them all shows it.
 func TestDeadMany(t *testing.T) {
 	began := time.Now()
 	r := start(t, "dead-many")

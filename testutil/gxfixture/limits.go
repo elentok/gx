@@ -90,6 +90,6 @@ func checkShape(sc scenario, shape string) (string, error) {
 }
 
 // seedLimits writes the limits state file the server loads at start.
-func (f *fixture) seedLimits(shape string) error {
-	return limits.SeedState(f.stateD, limitseed.ReportShapes[shape](time.Now()))
+func (f *fixture) seedLimits(shape string, now time.Time) error {
+	return limits.SeedState(f.stateD, limitseed.ReportShapes[shape](now))
 }

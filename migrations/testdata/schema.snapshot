@@ -149,6 +149,7 @@ struct mockreview.Round
   Told []mockreview.Group json:"told,omitempty"
   ToldRepairs []string json:"told_repairs,omitempty"
   Finished bool json:"finished,omitempty"
+  Reopening bool json:"reopening,omitempty"
   FixTickets []string json:"fix_tickets,omitempty"
 struct mockreview.Group
   ID string json:"id"

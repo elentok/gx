@@ -1,6 +1,7 @@
 package mockreview
 
 import (
+	"fmt"
 	"io"
 	"log/slog"
 	"path/filepath"
@@ -75,7 +76,8 @@ func fixVerify(fix string) typedticket.Spec {
 		Name:          "verify-fix",
 		ContextWindow: func(tickets.Epic) int { return fixVerifyContextWindow },
 		BlockedBy:     []schema.TicketID{schema.TicketID(fix)},
-		BodyArgs:      []any{fix},
-		BodyFormat:    "\n# %[1]s — Verify fix %[3]s: %[2]s\n\n## What to build\n\nTicket %[3]s fixed the build after the mock review and reported that the fix changes behaviour.\n\nDo not read the spec: the expected behaviour is in ticket %[3]s. Only when that is unclear, read only the spec lines about the changed behaviour. Judge the fix only, not the other stories of the Slice.\n\n1. Check the changed behaviour in a running gx.\n2. Review that fix's commits only: those whose subject starts with `%[2]s/%[3]s:`. Make no code review ticket.\n3. Run `gx check --auto`.\n\n## Test seams\n\nnone — verify ticket.\n\n## Acceptance criteria\n\n- [ ] The changed behaviour of ticket %[3]s works in a running gx\n- [ ] The commits of ticket %[3]s are reviewed\n- [ ] Any finding opened as a child ticket\n",
+		Body: func(id, epicName string) string {
+			return fmt.Sprintf("\n# %[1]s — Verify fix %[3]s: %[2]s\n\n## What to build\n\nTicket %[3]s fixed the build after the mock review and reported that the fix changes behaviour.\n\nDo not read the spec: the expected behaviour is in ticket %[3]s. Only when that is unclear, read only the spec lines about the changed behaviour. Judge the fix only, not the other stories of the Slice.\n\n1. Check the changed behaviour in a running gx.\n2. Review that fix's commits only: those whose subject starts with `%[2]s/%[3]s:`. Make no code review ticket.\n3. Run `gx check --auto`.\n\n## Test seams\n\nnone — verify ticket.\n\n## Acceptance criteria\n\n- [ ] The changed behaviour of ticket %[3]s works in a running gx\n- [ ] The commits of ticket %[3]s are reviewed\n- [ ] Any finding opened as a child ticket\n", id, epicName, fix)
+		},
 	}
 }

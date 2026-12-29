@@ -18,7 +18,8 @@ write is your pass file.
    command.
    - A claim of one of these kinds is checked this way: a number with its bundle (every part is the
      shipped or offered set, and a total equals the sum of the listed parts); an "earlier decision"
-     (a Resolution line of a closed ticket matches it); a "because" clause (a source shows the cause,
+     (a Resolution line of a closed ticket matches it, and a claim that cites as the Person's decision
+     a line that is only the Agent's choice is `wrong`: a "Decided by default" line is one); a "because" clause (a source shows the cause,
      and data that contradicts it makes the claim wrong); a statement about what a gx verb does
      (`gx <verb> --help` says it).
    - A claim about a filtered field is `verified` only when you opened the code that writes the field

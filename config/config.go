@@ -336,8 +336,7 @@ func parseWith(data []byte, dataDir func() (string, error)) (Config, error) {
 		if raw.Budget.ClaudeSpendWarnBelow != nil {
 			cfg.Budget.ClaudeSpendWarnBelow = *raw.Budget.ClaudeSpendWarnBelow
 		}
-		cfg.Budget.CostOrangeLimit = rawLimit(raw.Budget.CostOrangeLimit, cfg.Budget.CostOrangeLimit)
-		cfg.Budget.CostRedLimit = rawLimit(raw.Budget.CostRedLimit, cfg.Budget.CostRedLimit)
+		cfg.Budget.CostOrangeLimit, cfg.Budget.CostRedLimit = resolveCostLimits(raw.Budget.CostOrangeLimit, raw.Budget.CostRedLimit)
 		cfg.Budget = clampBudget(cfg.Budget)
 	}
 	if raw.Notifications != nil && raw.Notifications.Telegram != nil {

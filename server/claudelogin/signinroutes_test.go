@@ -202,12 +202,11 @@ func TestClaudeLoginRoutesCancelAfterTheLoginIsSaved(t *testing.T) {
 	w := startSignInWeb(t, fake, "ok")
 	cookie := servertest.Login(t, w.h.StateDir, w.base)
 	fake.Update(func(s *claudefake.State) { s.StatusHang = true })
-	before := len(statusCalls(fake))
 
 	w.call(t, cookie, signInPath+"start", "{}")
 	w.waitSignIn(t, cookie, loginwire.ClaudeSignInStateLink)
 	w.call(t, cookie, signInPath+"code", `{"code":"`+signInCode+`"}`)
-	servertest.WaitFor(t, wait, "the held check", func() bool { return len(statusCalls(fake)) > before })
+	servertest.WaitFor(t, wait, "the saved login", w.h.Server.ClaudeLogin().SignIns().SavedUnchecked)
 
 	got := w.call(t, cookie, signInPath+"cancel", "{}")
 	refused(t, got, loginwire.ReasonSignInSaved)

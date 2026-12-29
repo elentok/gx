@@ -74,14 +74,13 @@ import {
   hasNoFractionYet,
   isLive,
   isReadyForReview,
-  isReadyToQueue,
   isRemovedDone,
-  isStopping,
   followUpsTone,
   needsYouTone,
   ringArc,
   ringProgress,
   ringTone,
+  statusTone,
 } from "./ring"
 
 function ringLabel(row: EpicListRow): string {
@@ -153,8 +152,7 @@ const footerActions = (row: EpicListRow): CardAction[] => {
       (a) => a.kind === CardActionRebaseTryAgain || a.kind === CardActionRebaseResume,
     )
   }
-  // Queue is on the epic page of a stopping epic.
-  const all = (row.actions ?? []).filter((a) => !(isStopping(row) && a.kind === CardActionQueue))
+  const all = row.actions ?? []
   const create = all.find((a) => a.kind === CardActionCreatePR)
   // Create PR stands alone: the server sends Open epic beside it.
   if (create) return [create]
@@ -488,25 +486,7 @@ export function EpicCard({
                 {" · "}
               </>
             )}
-            <Text
-              as="span"
-              data-testid="status"
-              color={
-                row.rebase_state === "failed"
-                  ? "tone.paused.fg"
-                  : row.rebase_state || isStopping(row)
-                    ? "tone.waiting.fg"
-                    : isReadyForReview(row)
-                      ? "tone.done.fg"
-                      : removedDone
-                        ? "tone.waiting.fg"
-                        : row.pr && !tone
-                          ? "kind.design.fg"
-                          : isReadyToQueue(row)
-                            ? "tone.running.fg"
-                            : `kind.${kind}.fg`
-              }
-            >
+            <Text as="span" data-testid="status" color={statusTone(row)}>
               {row.stopping?.length ? stoppingStatus(row.stopping) : row.status_words}
             </Text>
           </Text>

@@ -71,11 +71,12 @@ const (
 	askChatLabel    = "Chat about this"
 )
 
-// ParseAskDialog reads the AskUserQuestion dialog off the screen rows. ok is
-// false for any layout it cannot read with certainty: no tab bar, an unknown
-// footer, rows hidden behind ↑/↓ scroll markers, no ❯ row in view, or a broken
-// preview box. Only a review screen may have no footer, and then its "Cancel"
-// row must be the last.
+// ParseAskDialog reads the AskUserQuestion dialog off the screen rows. It reads
+// the tab-bar layouts and the titled single-question layout, which has an
+// "Ask · <title>" row in place of the tab bar. ok is false for any layout it
+// cannot read with certainty: an unknown footer, rows hidden behind ↑/↓ scroll
+// markers, no ❯ row in view, or a broken preview box. Only a review screen may
+// have no footer, and then its "Cancel" row must be the last.
 func ParseAskDialog(rows []string) (d AskDialog, ok bool) {
 	rows = CutPanel(rows)
 	lines := make([]string, len(rows))
@@ -83,17 +84,23 @@ func ParseAskDialog(rows []string) (d AskDialog, ok bool) {
 		lines[i] = askClean(r)
 	}
 
-	bar, end, footed := askFrame(lines)
-	if bar < 0 {
-		return d.parseTitled(lines)
-	}
-	if !d.readTabs(lines[bar]) {
+	bar, end, footed, titled := askFrame(lines)
+	switch {
+	case bar < 0:
+		return AskDialog{}, false
+	case titled:
+		// The title becomes the one synthetic tab.
+		d.Tabs = []AskTab{{Label: strings.TrimSpace(strings.TrimPrefix(lines[bar], askTitlePrefix))}}
+	case !d.readTabs(lines[bar]):
 		return AskDialog{}, false
 	}
 
 	body := lines[bar+1 : end]
 	switch footer := Normalize(lines[end:]...); {
-	// First: a preview may hold any text, the review title or ↑ rows included.
+	// The review and preview variants of the titled layout are not known.
+	case titled:
+		ok = askListInView(body) && d.readQuestion(body)
+	// Before the rest: a preview may hold any text, the review title or ↑ rows included.
 	case footed && strings.Contains(footer, askNotesHint):
 		ok = d.readPreview(rows[bar+1:end], body, footer)
 	case !askListInView(body):
@@ -113,36 +120,6 @@ const (
 	askTitlePrefix  = "Ask · "
 	askTitledFooter = "↑/↓ to navigate · Enter to select"
 )
-
-// parseTitled reads the single-question layout with no tab bar: a rule, an
-// "Ask · <title>" row, the question and the list, then the arrow footer. The
-// title becomes the one synthetic tab. Multi-question and review variants of
-// this layout are not known, so anything else stays unreadable.
-func (d *AskDialog) parseTitled(lines []string) (AskDialog, bool) {
-	end := len(lines) - 1
-	for ; end >= 0 && !strings.HasPrefix(lines[end], askTitledFooter); end-- {
-	}
-	if end < 0 || !strings.Contains(Normalize(lines[end:]...), "Esc to cancel") {
-		return AskDialog{}, false
-	}
-	title := -1
-	for i := end - 1; i > 0; i-- {
-		if above := prevText(lines, i); strings.HasPrefix(lines[i], askTitlePrefix) && above >= 0 && isRule(lines[above]) {
-			title = i
-			break
-		}
-	}
-	if title < 0 {
-		return AskDialog{}, false
-	}
-	body := lines[title+1 : end]
-	if !askListInView(body) || !d.readQuestion(body) || d.Cursor == "" {
-		return AskDialog{}, false
-	}
-	d.Tabs = []AskTab{{Label: strings.TrimSpace(strings.TrimPrefix(lines[title], askTitlePrefix))}}
-	d.ID = d.id()
-	return *d, true
-}
 
 // AskDialogText is the normalized text from the screen's lowest question tab bar
 // down, or "" with none. Unlike ParseAskDialog it accepts any layout below the
@@ -177,11 +154,21 @@ func askClean(row string) string {
 	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(row), "│"))
 }
 
-// askFrame finds the dialog's tab bar row (-1 when there is none) and the end
-// of its body. A footed dialog ends at its footer. A review screen with no
-// footer ends at its "2. Cancel" row, and its tab bar is the one right above
-// the title: the scrollback above may quote another.
-func askFrame(lines []string) (bar, end int, footed bool) {
+// askFrame finds the row that heads the dialog (-1 when it finds no dialog) and
+// the end of its body. That row is the tab bar or, when titled, the title row of
+// the layout with no tab bar, which is looked for only when no tab bar is found.
+func askFrame(lines []string) (bar, end int, footed, titled bool) {
+	if bar, end, footed = askTabFrame(lines); bar >= 0 {
+		return bar, end, footed, false
+	}
+	bar, end = askTitledFrame(lines)
+	return bar, end, true, true
+}
+
+// askTabFrame finds the tab bar. A footed dialog ends at its footer. A review
+// screen with no footer ends at its "2. Cancel" row, and its tab bar is the one
+// right above the title: the scrollback above may quote another.
+func askTabFrame(lines []string) (bar, end int, footed bool) {
 	last := prevText(lines, len(lines))
 	if last >= 0 {
 		if label, _, ok := readOption(lines[last], 2); ok && label == "Cancel" {
@@ -205,6 +192,25 @@ func askFrame(lines []string) (bar, end int, footed bool) {
 		return -1, 0, false
 	}
 	return slices.IndexFunc(lines[:end], isTabBar), end, true
+}
+
+// askTitledFrame finds the titled layout: a rule, an "Ask · <title>" row, the
+// question and the list, then the arrow footer.
+func askTitledFrame(lines []string) (title, end int) {
+	for end = len(lines) - 1; end >= 0; end-- {
+		if strings.HasPrefix(lines[end], askTitledFooter) {
+			break
+		}
+	}
+	if end < 0 || !strings.Contains(Normalize(lines[end:]...), "Esc to cancel") {
+		return -1, 0
+	}
+	for i := end - 1; i > 0; i-- {
+		if above := prevText(lines, i); strings.HasPrefix(lines[i], askTitlePrefix) && above >= 0 && isRule(lines[above]) {
+			return i, end
+		}
+	}
+	return -1, 0
 }
 
 // prevText is the index of the last non-empty line before i, or -1.

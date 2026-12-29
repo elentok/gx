@@ -36,13 +36,22 @@ func (c *Checks) Save(req wire.SaveChecksRequest) (wire.SaveChecksResult, error)
 	switch req.Target {
 	case wire.SaveTargetProjectJSON:
 		res, err := saveChecksToProjectJSON(dir, pf, req)
-		c.projects.cache().Invalidate()
-		return res, err
+		if err != nil {
+			// The write may have changed the file before it failed.
+			c.projects.cache().Invalidate()
+			return res, err
+		}
+		changed(c.projects)
+		return res, nil
 	case wire.SaveTargetRepo:
 		if pf.VCS != nil && *pf.VCS == config.VCSNone {
 			return refuseSave(wire.ReasonVCSNone, req.Project+" has no VCS; save to project.json")
 		}
-		return c.SaveToRepo(dir, req)
+		res, err := c.SaveToRepo(dir, req)
+		if err == nil && !res.Refused {
+			changed(c.projects)
+		}
+		return res, err
 	}
 	return refuseSave(wire.ReasonBadTarget, "target must be "+wire.SaveTargetRepo+" or "+wire.SaveTargetProjectJSON)
 }

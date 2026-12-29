@@ -543,6 +543,32 @@ describe("SettingsShellView in a project", () => {
     expect(getByRole("button", { name: /Ralph loop\s*1$/ })).toBeTruthy()
   })
 
+  // "gx mock save" refuses a page where two rendered parts share a name.
+  it("renders no mock part name twice in a section with several rows", () => {
+    const row = (key: string, over: Partial<SettingsEntry>) =>
+      p(key, "Project", {
+        category: "Project",
+        global_key: key,
+        global_value: "main",
+        restart: true,
+        notice: "Takes effect on the next run.",
+        description: `- About ${key}.`,
+        ...over,
+      })
+    const rows = [
+      row("trunk", { set: true, value: "develop" }),
+      row("landing", { set: true, value: "on-done" }),
+      row("delivery", {}),
+      row("auto-pr", {}),
+    ]
+    const { container } = renderProject("Project", undefined, rows)
+    const names = [...container.querySelectorAll("[data-mock-part]")].map((e) =>
+      e.getAttribute("data-mock-part"),
+    )
+    expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([])
+    expect(names).toContain("inherits-global-delivery")
+  })
+
   it("shows no chip on the Repository group or the Project entry for set identity keys", () => {
     const shown = projectEntries
       .filter((e) => e.key !== "trunk" && e.key !== "landing")

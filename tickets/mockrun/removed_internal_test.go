@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/elentok/gx/mockapprovals"
 	"github.com/elentok/gx/tickets/mockreview"
 )
 
@@ -26,9 +27,14 @@ func TestRemovedParts_AKeptMissingPartIsTheRemovalAnswer(t *testing.T) {
 	}
 	o := RepairOptions{Options: Options{TicketPath: filepath.Join(epic, "issues", "01-a.md")}, State: "down"}
 
-	removed, err := o.removedParts(nil, mock)
+	removals, err := mockapprovals.LoadEpicRemovals(epic)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	if err != nil || !removed("strip") || removed("pill") {
-		t.Errorf("removed strip = %v, pill = %v, %v; want only strip", removed("strip"), removed("pill"), err)
+	removed := o.removedParts(removals, mock)
+
+	if !removed("strip") || removed("pill") {
+		t.Errorf("removed strip = %v, pill = %v; want only strip", removed("strip"), removed("pill"))
 	}
 }

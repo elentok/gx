@@ -130,10 +130,19 @@ async (settleMedia, leftOut = []) => {
       skip ? match : `[data-mock-ps-${name.toLowerCase()}]`,
     )
 
+  // iOS Safari reads only the prefixed property, and Chrome serializes it without the prefix.
+  const prefixed = (style) => {
+    const value = style.getPropertyValue("text-size-adjust")
+    const important = style.getPropertyPriority("text-size-adjust") ? " !important" : ""
+    return value === "" ? "" : `-webkit-text-size-adjust: ${value}${important};`
+  }
+
   // Chrome drops the var() text of a shorthand that a longhand overrides, so cssText holds
   // `padding-right: ;`. The raw text is gone from the CSSOM, so fill each empty declaration from a
   // matching element's computed value.
-  const declarations = (style, selector) => {
+  const declarations = (style, selector) =>
+    [serialized(style, selector), prefixed(style)].filter(Boolean).join(" ")
+  const serialized = (style, selector) => {
     const names = [...style]
     if (!names.some((p) => style.getPropertyValue(p) === "")) return style.cssText
     let el = null
@@ -307,6 +316,12 @@ async (settleMedia, leftOut = []) => {
   const scrolled = scrollX !== 0 || scrollY !== 0
   // The root's value rules the viewport, and an inline !important beats the app's smooth scrolling.
   if (scrolled) clone.style.setProperty("scroll-behavior", "auto", "important")
+
+  // After the last CSSOM write above, which serializes the whole attribute again.
+  for (const el of [clone, ...clone.querySelectorAll("[style]")]) {
+    const extra = el.style && prefixed(el.style)
+    if (extra) el.setAttribute("style", el.getAttribute("style").replace(/;?\s*$/, "; ") + extra)
+  }
 
   // Asked of the clone, so a box that was dropped above does not count.
   const boxes = clone.querySelector("[data-mock-scroll-left], [data-mock-scroll-top]") !== null

@@ -6,6 +6,7 @@ import (
 	"github.com/elentok/gx/recovery"
 	"github.com/elentok/gx/server/epics"
 	"github.com/elentok/gx/server/merge"
+	"github.com/elentok/gx/server/merge/rebase"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/schedules"
@@ -13,6 +14,25 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 )
+
+// mergeParts is Server's merge code, embedded to keep server.go within its
+// size limit.
+type mergeParts struct {
+	// rec repairs merge state at startup and on each rescan.
+	rec *merge.Reconciler
+	// landing lands over a dirty trunk and handles trunk conflicts.
+	landing *merge.Landing
+	// merger merges epics and recovers merges a crash cut short.
+	merger *merge.Merger
+	// rebaser rebases epics onto main.
+	rebaser *rebase.Rebaser
+}
+
+func buildMerge(s *Server) {
+	d := s.mergeDeps()
+	s.rec, s.landing, s.merger = merge.New(d)
+	s.rebaser = rebase.New(d, s.merger)
+}
 
 // mergeDeps reads the fields the merge types copy; call it once they are set.
 func (s *Server) mergeDeps() merge.Deps {
@@ -23,6 +43,9 @@ func (s *Server) mergeDeps() merge.Deps {
 		Harness: s.harness, Sessions: s.sessions, BetweenArchives: betweenArchives(s),
 		SavedLoginHold: savedLoginHold(s),
 		StopForRebase:  func(t runs.TrackedRun) error { return s.budget.Stopper().StopForRebase(t) },
+		RecoverRebase:  func(projectDir, epicPath string) (bool, error) { return s.rebaser.Recover(projectDir, epicPath) },
+		// s.prWatch is built after the merge types, so read it on each call.
+		KickPRWatch: func() { s.prWatch.Kick() },
 	}
 }
 
@@ -46,6 +69,10 @@ func betweenArchives(s *Server) func(func() error) error {
 func (s *Server) Merger() *merge.Merger { return s.merger }
 
 func (s *Server) Reconciler() *merge.Reconciler { return s.rec }
+
+// RebaserOf gives tests the rebase actions; a function, as Server is at its
+// method limit.
+func RebaserOf(s *Server) *rebase.Rebaser { return s.rebaser }
 
 // TicketOps gives tests the ticket operations (ResumeAs, ResumeAsWeb, ...).
 func (s *Server) TicketOps() *ticketops.Ops { return s.ops }

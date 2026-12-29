@@ -40,6 +40,12 @@ Give the narrow test command for each seam. In a project that uses `gx brief`:
 - `gx brief -C webui tsc`
 - `gx brief -C webui playwright <file> <flow numbers>`
 
+Name the packages in a test command, never `/...` over a large tree.
+
+No test seam or acceptance criterion asks for a whole run of a slow package: name the tests with
+`-run`. A package is slow when the project's docs say so or one run of it takes more than 2 minutes.
+The end-of-ticket `gx check` stays the only package-wide run.
+
 Never write `npx`, `pnpm exec` or a raw `go test`. For a Playwright seam, tell the agent to load the
 `gx-playwright-tests` skill and the project's own end-to-end rules. For a package or file near a size
 limit, name its cap.
@@ -81,6 +87,9 @@ criteria":
 
 One mark covers later mentions. A name that a blocker marks as created is also fine. Write a literal
 double opening brace as `\{{`.
+
+Word a placeholder as prose (for example "the new test file of the package"), not as a code span.
+Mark every test and file the ticket creates.
 
 ## No person-only work
 

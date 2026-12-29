@@ -59,7 +59,11 @@ func (t *tui) cancel() error {
 	}
 	if t.bgAgent {
 		t.bgAgent = false
+		t.exitWarnFrom = time.Now().Add(t.warnAfter)
 		t.exitWarnUntil = time.Now().Add(exitWarnWindow)
+		if t.warnAfter > 0 {
+			t.redrawAfter(t.warnAfter)
+		}
 		t.redrawAfter(exitWarnWindow)
 	}
 	if t.pid.Status == StatusIdle {
@@ -125,7 +129,7 @@ func (t *tui) handleControl(c Control) error {
 	case ActionToolUse:
 		return t.startToolCalls(c.ToolCalls)
 	case ActionBackgroundAgent:
-		t.bgAgent = true
+		t.bgAgent, t.warnAfter = true, c.WarnAfter
 		return nil
 	case ActionAskQuestion:
 		return t.askQuestion(c.Ask)
@@ -392,7 +396,7 @@ func (t *tui) draw() {
 		if t.trustYes {
 			no, yes = "  No, exit", "❯ Yes, I trust this folder"
 		}
-		rows = []string{"Accessing workspace:", "", t.pid.Cwd, "", "Quick safety check: Is this a project you created or one you trust?", "", no, yes}
+		rows = []string{"Trust this folder?", "", t.pid.Cwd, "", "Files here can run code without asking. Learn more", "", no, yes, "", "enter to confirm · esc to cancel"}
 	case t.local.dialog != "":
 		rows = t.local.dialogRows()
 	case t.local.compact != nil && t.pid.Status == StatusBusy:
@@ -433,8 +437,8 @@ func (t *tui) draw() {
 	if footer != "" && t.pid.Status == StatusIdle {
 		rows = append(rows, footer)
 	}
-	if time.Now().Before(t.exitWarnUntil) {
-		rows = append(rows, "Background agents stopped", "  Press Ctrl-C again to exit")
+	if now := time.Now(); !now.Before(t.exitWarnFrom) && now.Before(t.exitWarnUntil) {
+		rows = append(rows, "Background agents stopped", "  ctrl+c again to exit")
 	}
 	if t.opts.mouse {
 		rows = append(rows, fmt.Sprintf("wheel up %d down %d", t.wheelUp, t.wheelDown))

@@ -40,6 +40,8 @@ and of the rerun in the follow-up. Skip the two steps.
    - It fails the same way there: a **pre-existing failure**.
    - It passes there: a **branch fault**.
    - `the test does not exist on the base`: a **branch fault**.
+   - `new on the branch, not run on the base: <package>`: its tests did not run there. A test in
+     that package never passes on the base: it is a **branch fault**.
    - Exit 2: the base run did not happen. Fix that before you sort the test.
 
 ## What to do
@@ -63,6 +65,10 @@ A red caused by an earlier ticket on this branch, in files this ticket did not t
 count it raised, is not yours: file it as a follow-up, as for a flake below, and carry on. It stays
 open until the verify ticket.
 
+A follow-up for a failing test, filed from here or from
+[Many failures at once](#many-failures-at-once), cites the date and time of the failing run in its
+`## Evidence`.
+
 For every failure this ticket does not own:
 
 - **Flake or pre-existing failure:** file it with [gx-follow-up](gx-follow-up/SKILL.md), with the
@@ -83,7 +89,11 @@ For a run with more than 10 failing tests. No per-test reruns. The ownership che
    the follow-ups first and runs at `git merge-base <target> HEAD`.
 2. Tests that also fail on the base are **pre-existing failures**. File one grouped follow-up with
    [gx-follow-up](gx-follow-up/SKILL.md) that names the set.
+   A test in a package the run names as `new on the branch` did not run on the base. It never
+   counts as passing there: it is a **branch fault**, not load-only, and a handover does not list it
+   as passing on base.
 3. Tests that pass on the base: rerun that set once at low workers (for example `--workers=2`).
    - Now pass: **load-only** failures. Note them in one grouped follow-up.
    - Still fail: **branch faults**. Fix them or report them as the branch's problem.
-4. Finish with `gx tickets set --check-failures` naming the one grouped follow-up.
+4. Finish with `gx tickets set --known-failures` naming the grouped follow-up(s). Together they must
+   name every failing test in their title or `## Problem` section.

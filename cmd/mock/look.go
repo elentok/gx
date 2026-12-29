@@ -16,7 +16,10 @@ func newLook(d Deps) *cobra.Command {
 look.tsv into <dir> and print the rows outside tolerance. Each part prints its
 8 worst rows (missing or extra, then colour, font and text, then size and
 spacing, then position) and a count of the rest; --rows prints every row.
-look.tsv always holds all of them. The mock opens in a
+look.tsv always holds all of them. The file keeps the rows
+of states that earlier runs into <dir> compared: running a state again replaces
+its rows, and with --part only the rows of those parts, which marks the state
+as filtered. The mock opens in a
 second tab. With no --state, compare every state. With --part alone, compare
 the states that hold the selected parts.
 

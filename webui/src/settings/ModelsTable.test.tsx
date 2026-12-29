@@ -1,4 +1,5 @@
-import { act, fireEvent, within } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { press, tick } from "../shell/press.testutil"
 import { MemoryRouter } from "react-router"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { closeConfirm, currentConfirm } from "../actions/confirmRequest"
@@ -179,7 +180,7 @@ describe("Models table", () => {
     expect(onWrite).toHaveBeenCalledWith([
       { key: "agents.claude.light.model", value: "claude-sonnet-5-5" },
     ])
-    expect(dialog()).toBeNull()
+    await waitFor(() => expect(dialog()).toBeNull())
     expect(within(dialog() ?? document.body).queryByRole("button", { name: "Save" })).toBeNull()
   })
 
@@ -189,7 +190,7 @@ describe("Models table", () => {
     fireEvent.click(within(dialog()!).getByRole("radio", { name: "Default" }))
     await act(async () => {})
     expect(onWrite).toHaveBeenCalledWith([{ key: "agents.claude.strongest.model", value: "" }])
-    expect(dialog()).toBeNull()
+    await waitFor(() => expect(dialog()).toBeNull())
   })
 
   it("an effort step writes the effort key only and keeps the picker open", async () => {
@@ -225,6 +226,36 @@ describe("Models table", () => {
       ).toBe(!canStep)
     },
   )
+
+  it("a second press on the cell button closes the picker and it stays closed", async () => {
+    render(models)
+    await open("agents.claude.light.model")
+    const button = within(cell("agents.claude.light.model")).getAllByRole("button")[0]
+    await press(button)
+    await waitFor(() => expect(dialog()).toBeNull())
+    await tick()
+    expect(dialog()).toBeNull()
+    expect(button.getAttribute("aria-expanded")).toBe("false")
+  })
+
+  it.each<[string, () => unknown]>([
+    ["Escape", () => fireEvent.keyDown(dialog()!, { key: "Escape" })],
+    ["a press outside", () => press(document.body)],
+  ])("%s closes the picker", async (_, dismiss) => {
+    render(models)
+    await open("agents.claude.light.model")
+    await tick()
+    await dismiss()
+    await waitFor(() => expect(dialog()).toBeNull())
+  })
+
+  it("opens one dialog named Choose model outside the table", async () => {
+    const { getByTestId } = render(models)
+    await open("agents.claude.light.model")
+    const found = screen.getAllByRole("dialog", { name: "Choose model" })
+    expect(found).toHaveLength(1)
+    expect(getByTestId("group-Claude").contains(found[0])).toBe(false)
+  })
 
   describe("unknown names", () => {
     const filter = () => dialog()!.querySelector<HTMLInputElement>("[name=model-filter]")!
@@ -366,7 +397,7 @@ describe("Models table", () => {
     await open("agents.claude.light.model")
     fireEvent.click(within(dialog()!).getByRole("radio", { name: /Sonnet 5\.5/ }))
     await act(async () => write.resolve({}))
-    expect(dialog()).toBeNull()
+    await waitFor(() => expect(dialog()).toBeNull())
   })
 
   it("search shows Models keys as ordinary rows with the full key path", () => {

@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -156,6 +158,104 @@ func TestSessions_ShareTheClientsTransport(t *testing.T) {
 			t.Errorf("the server saw %d stop requests, want 0", len(*origins))
 		}
 	})
+}
+
+type changedRequest struct {
+	method, path, origin, contentType, body string
+}
+
+// changedServer answers the handshake with h and both "changed" routes with
+// status, recording each ping.
+func changedServer(t *testing.T, h wire.Handshake, status int) (*apiclient.Client, *[]changedRequest) {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "gxc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "s.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []changedRequest
+	record := func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+		}
+		got = append(got, changedRequest{r.Method, r.URL.Path, r.Header.Get(wire.OriginHeader), r.Header.Get("Content-Type"), string(body)})
+		w.WriteHeader(status)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/handshake", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(h)
+	})
+	mux.HandleFunc("/v1/tickets/changed", record)
+	mux.HandleFunc("/v1/presentations/changed", record)
+	srv := &http.Server{Handler: mux}
+	go srv.Serve(ln)
+	t.Cleanup(func() { srv.Close() })
+	return apiclient.New(sock), &got
+}
+
+func TestChanged_PostsWithTheOriginAndAcceptsNoContent(t *testing.T) {
+	c, got := changedServer(t, wire.Handshake{APIVersion: wire.APIVersion, Build: "b"}, http.StatusNoContent)
+	c.AsTUI()
+
+	if err := c.Tickets.Changed(context.Background(), "gx:epic/1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Presentations.Changed(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []changedRequest{
+		{http.MethodPost, "/v1/tickets/changed", wire.OriginTUI, "application/json", `{"address":"gx:epic/1"}`},
+		{http.MethodPost, "/v1/presentations/changed", wire.OriginTUI, "", ""},
+	}
+	if !slices.Equal(*got, want) {
+		t.Errorf("requests = %+v, want %+v", *got, want)
+	}
+}
+
+func TestChanged_OtherStatusNamesThePath(t *testing.T) {
+	c, _ := changedServer(t, wire.Handshake{APIVersion: wire.APIVersion, Build: "b"}, http.StatusNotFound)
+
+	errTickets := c.Tickets.Changed(context.Background(), "gx:epic/1")
+	errPresentations := c.Presentations.Changed(context.Background())
+
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{errTickets, "server returned 404 Not Found for /v1/tickets/changed"},
+		{errPresentations, "server returned 404 Not Found for /v1/presentations/changed"},
+	} {
+		if tc.err == nil || tc.err.Error() != tc.want {
+			t.Errorf("Changed = %v, want %q", tc.err, tc.want)
+		}
+		if apiclient.IsUnknownRoute(tc.err) {
+			t.Errorf("%v counts as an unknown route", tc.err)
+		}
+	}
+}
+
+func TestChanged_ReadOnlyClientSendsNothing(t *testing.T) {
+	c, got := changedServer(t, wire.Handshake{APIVersion: wire.APIVersion + 1, Build: "b"}, http.StatusNoContent)
+	if _, err := c.Negotiate(context.Background(), "b"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := c.Tickets.Changed(context.Background(), "gx:epic/1"); !errors.Is(err, apiclient.ErrReadOnly) {
+		t.Errorf("Tickets.Changed = %v, want ErrReadOnly", err)
+	}
+	if err := c.Presentations.Changed(context.Background()); !errors.Is(err, apiclient.ErrReadOnly) {
+		t.Errorf("Presentations.Changed = %v, want ErrReadOnly", err)
+	}
+	if len(*got) != 0 {
+		t.Errorf("the server saw %+v, want no requests", *got)
+	}
 }
 
 func TestTicketUnmute_PostsTheAddressAndReturnsTheResult(t *testing.T) {

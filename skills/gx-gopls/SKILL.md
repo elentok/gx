@@ -37,6 +37,8 @@ Get the position from `documentSymbol` or `rg -n`.
 For what `LSP` cannot do. Positions are `file:line:col` (1-based).
 
 - Rename: `gopls rename -d file.go:LINE:COL NewName` previews a diff. Use `-w` instead of `-d` to apply.
+  A rename of a const, func or type across many files is one `gopls rename -w` call; run
+  `go build ./...` after it.
 - Package symbols: `gopls symbols file.go`.
 - Dependencies of a package: `go list -deps ./pkg` or `go list -f '{{.Imports}}' ./pkg`.
 - Compile check: `go build ./...` or `go vet ./...`.

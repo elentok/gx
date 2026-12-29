@@ -52,6 +52,7 @@ func save[Req any](store string, publish func(event, address string), address fu
 					return err
 				}
 				saved.Answered, saved.Total = Answered(*last)
+				saved.AnsweredGroups = answeredGroups(*last)
 				return nil
 			})
 		}()

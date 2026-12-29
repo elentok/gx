@@ -219,8 +219,10 @@ describe("retired-key notice", () => {
     set: true,
     value: key,
   })
-  const settingsOf = (retired: string[]) => {
+  const settingsOf = (retired: string[], checks: boolean) => {
     const entries = [entry("pr.first"), entry("pr.second")]
+    // The Checks editor draws no marked settings row.
+    if (checks) entries.push({ ...entry("checks"), section: "Checks", set: false })
     return {
       project: { name: "gx", retired_keys: retired },
       entries,
@@ -232,7 +234,7 @@ describe("retired-key notice", () => {
   }
   const setup = (
     path: string,
-    { device = "desktop" as "desktop" | "phone", retired = true } = {},
+    { device = "desktop" as "desktop" | "phone", retired = true, checks = false } = {},
   ) => {
     let keys = retired ? ["skills.pr-text"] : []
     const write = deferred<{ refused?: boolean; message?: string }>()
@@ -257,7 +259,7 @@ describe("retired-key notice", () => {
                   element={
                     <SettingsPage
                       fetchAuth={auth}
-                      fetchSettings={async () => settingsOf(keys)}
+                      fetchSettings={async () => settingsOf(keys, checks)}
                       postChanges={postChanges}
                     />
                   }
@@ -319,6 +321,20 @@ describe("retired-key notice", () => {
     const row = await findByRole("link", { name: /^Pull requests/ })
     await waitFor(() => expect(document.activeElement).toBe(row))
   })
+
+  it.each(["desktop", "phone"] as const)(
+    "with no marked row focuses the first control of the content on %s",
+    async (device) => {
+      const { remove, write, getAllByRole, queryByTestId } = setup("/settings/p/gx/s/checks", {
+        device,
+        checks: true,
+      })
+      fireEvent.click(await remove())
+      await act(async () => write.resolve({}))
+      await waitFor(() => expect(queryByTestId("retired-key-notice")).toBeNull())
+      expect(document.activeElement).toBe(getAllByRole("button", { name: "default" })[0])
+    },
+  )
 
   it("toasts a refusal and keeps the notice", async () => {
     const { remove, write, findByText, getByTestId } = setup(SECTION)

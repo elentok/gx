@@ -67,8 +67,8 @@ nothing, did not build, the test only skipped, or no test matched the name.`,
 			if err != nil {
 				return err
 			}
-			o.Args = brief.GoTest{}.NarrowArgs([]string{"-count=1", pkg}, args[0])
-			if code := sortFailure(d, o, args[0], pkg, base, c.OutOrStdout()); code != brief.ExitPass {
+			o.Args = sortArgs(pkg, args[0])
+			if code := sortFailure(d, o, pkg, args[0], base, c.OutOrStdout()); code != brief.ExitPass {
 				return &cmdbase.ExitError{Code: code}
 			}
 			return nil
@@ -90,29 +90,59 @@ type tally struct {
 	zero string
 }
 
-// zeroReason says why a run did not run the test, from the run's log.
-func zeroReason(outcome brief.Outcome, test, pkg string) string {
-	generic := fmt.Sprintf("check the package argument %q (passed to go test relative to the run directory, so -C changes it) "+
-		"and the test name (a test or subtest name such as TestX or TestX/sub, no package prefix)", pkg)
-	data, err := os.ReadFile(outcome.LogPath)
-	if err != nil {
-		return generic
-	}
-	log := string(data)
+// sortArgs are the go test args of a run of test in pkg.
+func sortArgs(pkg, test string) []string {
+	return brief.GoTest{}.NarrowArgs([]string{"-count=1", pkg}, test)
+}
+
+// zeroRun is why a run did not run the test.
+type zeroRun int
+
+const (
+	zeroUnknown zeroRun = iota
+	zeroNoPackage
+	zeroNotBuilt
+	zeroSkipped
+	zeroNoMatch
+)
+
+// classifyZeroRun tests for a missing package first: go test reports a missing
+// directory as a failed build too.
+func classifyZeroRun(log string, outcome brief.Outcome, test string) zeroRun {
 	has := func(subs ...string) bool {
 		return slices.ContainsFunc(subs, func(s string) bool { return strings.Contains(log, s) })
 	}
 	switch {
 	case has("directory not found", "matched no packages", "no Go files", "[no test files]", "cannot find package", "no required module provides"):
-		return fmt.Sprintf("package %q matched no package with test files; it is passed to go test relative to the run directory, so -C changes it", pkg)
-	case has("[build failed]", "[setup failed]"):
-		return fmt.Sprintf("package %q did not build; read the log", pkg)
+		return zeroNoPackage
+	case slices.ContainsFunc(outcome.Failures, func(u brief.Unit) bool { return u.Kind == brief.KindBuildFailed }):
+		return zeroNotBuilt
 	case outcome.Skipped > 0:
-		return fmt.Sprintf("%s only skipped", test)
+		return zeroSkipped
 	case has("no tests to run") || parentRan(outcome, test):
+		return zeroNoMatch
+	}
+	return zeroUnknown
+}
+
+// zeroReason says why a run did not run the test, from the run's log.
+func zeroReason(outcome brief.Outcome, pkg, test string) string {
+	reason := zeroUnknown
+	if data, err := os.ReadFile(outcome.LogPath); err == nil {
+		reason = classifyZeroRun(string(data), outcome, test)
+	}
+	switch reason {
+	case zeroNoPackage:
+		return fmt.Sprintf("package %q matched no package with test files; it is passed to go test relative to the run directory, so -C changes it", pkg)
+	case zeroNotBuilt:
+		return fmt.Sprintf("package %q did not build; read the log", pkg)
+	case zeroSkipped:
+		return fmt.Sprintf("%s only skipped", test)
+	case zeroNoMatch:
 		return fmt.Sprintf("no test matched the name %q; use a test or subtest name such as TestX or TestX/sub, without a package prefix", test)
 	}
-	return generic
+	return fmt.Sprintf("check the package argument %q (passed to go test relative to the run directory, so -C changes it) "+
+		"and the test name (a test or subtest name such as TestX or TestX/sub, no package prefix)", pkg)
 }
 
 // parentRan reports whether test is a subtest name whose top-level test ran.
@@ -122,7 +152,7 @@ func parentRan(outcome brief.Outcome, test string) bool {
 }
 
 // runTally runs the test sortRuns times. An error means there is no verdict.
-func runTally(o brief.Options, test, pkg string) (tally, error) {
+func runTally(o brief.Options, pkg, test string) (tally, error) {
 	var t tally
 	failed := false
 	for range sortRuns {
@@ -140,7 +170,7 @@ func runTally(o brief.Options, test, pkg string) (tally, error) {
 		if ran {
 			t.ran++
 		} else {
-			t.zero = zeroReason(outcome, test, pkg)
+			t.zero = zeroReason(outcome, pkg, test)
 		}
 		for name, ms := range outcome.TestDurations {
 			if strings.HasSuffix(name, "."+test) {
@@ -186,7 +216,7 @@ func slowLimit(d Deps, dir string) time.Duration {
 }
 
 // sortFailure runs the test described by o and prints the verdict to out.
-func sortFailure(d Deps, o brief.Options, test, pkg, ref string, out io.Writer) int {
+func sortFailure(d Deps, o brief.Options, pkg, test, ref string, out io.Writer) int {
 	stop, release := stopOnSignal(d.Signals)
 	defer release()
 	o.Stop = stop
@@ -196,7 +226,7 @@ func sortFailure(d Deps, o brief.Options, test, pkg, ref string, out io.Writer) 
 		return brief.ExitCantRun
 	}
 	printKnownFollowUps(out, d, o.Dir, brief.TestNames(test))
-	branch, err := runTally(o, test, pkg)
+	branch, err := runTally(o, pkg, test)
 	if err != nil {
 		return cantRun(err)
 	}
@@ -241,7 +271,7 @@ func sortFailure(d Deps, o brief.Options, test, pkg, ref string, out io.Writer) 
 		}
 	}()
 	o.Dir, o.BaseRef = checkout.Dir, ref
-	base, err := runTally(o, test, pkg)
+	base, err := runTally(o, pkg, test)
 	switch {
 	case err != nil:
 		return cantRun(err)

@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/elentok/gx/server/epics/removal"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
@@ -17,7 +18,7 @@ import (
 func (s *Epics) listStateOf(project string, e tickets.Epic) (state wire.EpicListState, queued, queueable bool) {
 	root := queue.RootRef{Project: project, Epic: e.Name}
 	queued = s.Queue.RootQueued(root)
-	queueable = queue.EpicQueueable(e, queued, s.Queue.Removed(root))
+	queueable = queue.EpicQueueable(e, queued, removal.InfoOf(s.Queue, s.Runs, root, e).Removed)
 	state = epicListState(e, queued, queueable, EpicStateFor(root, e, s.Delivery(project), s.Runs.StartedAtOf))
 	return state, queued, queueable
 }

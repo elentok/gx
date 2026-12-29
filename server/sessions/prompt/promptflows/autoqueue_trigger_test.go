@@ -52,7 +52,7 @@ func TestAutoQueueTrigger_ReachingBranchWithTheSwitchOnCountsDownThenQueues(t *t
 	}
 }
 
-// Large: only a live server shows the branch trigger starting nothing while the switch stays off.
+// Large: reaching Branch with the switch off could still queue the epic; needs the live server's rescan and a real countdown window.
 func TestAutoQueueTrigger_SwitchNeverTurnedOnQueuesNothing(t *testing.T) {
 	t.Parallel()
 	f, store := startReadyMap(t, mapCase{step: "spec", implStatus: "open"})
@@ -60,7 +60,7 @@ func TestAutoQueueTrigger_SwitchNeverTurnedOnQueuesNothing(t *testing.T) {
 	noCountdownFor(t, f)
 }
 
-// Large: only a live server with a queued epic shows the trigger starting no second countdown.
+// Large: an already queued epic reaching Branch could get a countdown and a banner; needs the live server's queue, rescan and a real countdown window.
 func TestAutoQueueTrigger_AnAlreadyQueuedEpicStartsNoCountdown(t *testing.T) {
 	t.Parallel()
 	f, store := startReadyMap(t, mapCase{step: "spec", implStatus: "open"})
@@ -78,7 +78,7 @@ func TestAutoQueueTrigger_AnAlreadyQueuedEpicStartsNoCountdown(t *testing.T) {
 	}
 }
 
-// Large: only a live server shows a draft epic reaching branch without starting a countdown.
+// Large: a draft epic could be queued when its map reaches Branch; needs the live server's rescan and a real countdown window.
 func TestAutoQueueTrigger_ADraftEpicStartsNoCountdown(t *testing.T) {
 	t.Parallel()
 	f, store := startReadyMap(t, mapCase{step: "spec", implStatus: "draft"})
@@ -87,7 +87,7 @@ func TestAutoQueueTrigger_ADraftEpicStartsNoCountdown(t *testing.T) {
 	noCountdownFor(t, f)
 }
 
-// Large: only a real server start over a design already at branch shows no countdown on boot.
+// Large: a restart could treat a design already at Branch as newly arrived and queue it; needs a real server restart.
 func TestAutoQueueTrigger_ADesignAtBranchWhenTheServerStartsGetsNoCountdown(t *testing.T) {
 	t.Parallel()
 	f, store := startReadyMap(t, mapCase{step: "branch", implStatus: "draft"})

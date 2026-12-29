@@ -61,7 +61,7 @@ func (r *running) readyTicket(t *testing.T, res followuplist.FollowUpResult) (st
 	return files[0], ticket
 }
 
-// Large: batching and the harness split span four judge runs and a harness switch in one server.
+// Large: follow-ups from different harnesses could land in one batch; only judge runs around a real harness switch show it.
 func TestJudgeBatch_FollowUpsJoinATicketAndNoBatchMixesHarnesses(t *testing.T) {
 	t.Parallel()
 	r := startBatch(t)
@@ -103,7 +103,7 @@ func (r *running) placePair(t *testing.T, first, second string) (string, string)
 	return alpha, r.waitResult(t, "bravo").Ticket
 }
 
-// Large: the shared-cause rule joins tickets only across two real judge runs in one server.
+// Large: a second judge run could miss the shared cause on a filed ticket and open another; a batcher test skips that reload.
 func TestJudgeBatch_ASharedCauseAloneJoinsTheTicket(t *testing.T) {
 	t.Parallel()
 	r := startBatch(t)
@@ -115,7 +115,7 @@ func TestJudgeBatch_ASharedCauseAloneJoinsTheTicket(t *testing.T) {
 	}
 }
 
-// Large: the folder rule joins tickets only across two real judge runs in one server.
+// Large: a second judge run could miss the shared folder of a filed ticket and open another; a batcher test skips that reload.
 func TestJudgeBatch_ASharedFolderAloneJoinsTheTicket(t *testing.T) {
 	t.Parallel()
 	r := startBatch(t)

@@ -29,18 +29,22 @@ func TestRebaseOnMain_PushShapesHaveTheirRepoTicketAndOriginState(t *testing.T) 
 	}
 
 	// merge-type: a claimed merge ticket and a feature worktree with an uncommitted file.
-	wts, _ := run(repo, "worktree", "list", "--porcelain")
-	var wtDir, mergeWT string
-	for line := range strings.SplitSeq(wts, "\n") {
-		if p, ok := strings.CutPrefix(line, "worktree "); ok {
-			wtDir = p
-		}
-		if line == "branch refs/heads/merge-type" {
-			mergeWT = wtDir
+	found, err := git.FindRepo(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wts, err := git.ListWorktrees(*found)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mergeWT string
+	for _, wt := range wts {
+		if wt.Branch == "merge-type" {
+			mergeWT = wt.Path
 		}
 	}
 	if mergeWT == "" {
-		t.Fatalf("merge-type has no feature worktree in:\n%s", wts)
+		t.Fatalf("merge-type has no feature worktree in: %+v", wts)
 	}
 	if dirty, err := run(mergeWT, "status", "--porcelain"); err != nil || !strings.Contains(dirty, "uncommitted.txt") {
 		t.Errorf("merge-type worktree status = %q, %v; want uncommitted.txt", dirty, err)

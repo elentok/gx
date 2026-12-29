@@ -18,7 +18,7 @@ func closed(done <-chan struct{}) bool {
 	}
 }
 
-// Large: a unit test cannot see the done signal firing before the started login test has finished.
+// Large: done could close while the login test still runs, which needs a real hung test process.
 func TestClaudeLoginAgentErrorDoneWaitsForTheTest(t *testing.T) {
 	fake := claudefake.New(t)
 	h := start(t, fake, onlyReports)

@@ -12,9 +12,10 @@ Read this when `gx check` fails, or before the first run when you already know a
   ticket-owned or of unknown ownership. This includes mixed failures. Use the evidence already in
   hand and go straight to the check without ownership lookups or a base rebuild.
 
-When the `test` kind is skipped with `guards failed`, the finish gate refuses the run. Fix
-ticket-owned guard failures and rerun. If evidence becomes available that shows every remaining
-guard failure is outside the ticket's changes, rerun with `gx check --tests-on-red-guards`.
+When the `test` kind is skipped with `guards failed` or `lint failed`, the finish gate refuses the
+run. Fix ticket-owned guard and lint failures and rerun. If evidence becomes available that shows
+every remaining failure is outside the ticket's changes, rerun with
+`gx check --tests-on-red-guards`.
 
 ## Failures that are not yours
 

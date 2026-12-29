@@ -115,9 +115,8 @@ func TestPausedScenario_OneTicketPerRecoveryPath(t *testing.T) {
 }
 
 // roundTypes is the event type of each pause round in the ticket's log.
-func roundTypes(t *testing.T, stateDir, project, epic, id string) []string {
+func roundTypes(t *testing.T, root, project, epic, id string) []string {
 	t.Helper()
-	root := filepath.Dir(filepath.Dir(stateDir))
 	paths, _ := filepath.Glob(filepath.Join(root, "data", "gx", "tickets", project, epic, "issues", id+"-*.md"))
 	if len(paths) != 1 {
 		t.Fatalf("ticket files for %s = %v", id, paths)
@@ -147,14 +146,14 @@ func TestPausedScenario_EachPauseHasTheRoundOfItsKind(t *testing.T) {
 		"08": ticketlog.EventPauseRepair,
 		"09": ticketlog.EventPauseRepair,
 	} {
-		if got := roundTypes(t, r.StateDir(), "demo", "paused-epic", id); !slices.Equal(got, []string{want}) {
+		if got := roundTypes(t, r.Root(), "demo", "paused-epic", id); !slices.Equal(got, []string{want}) {
 			t.Errorf("%s rounds = %v, want [%s]", id, got, want)
 		}
 	}
 	if d := r.Detail(t, pausedEpic+"09"); d.Recommendation == nil || d.Recommendation.Verb != wire.ActionRetry {
 		t.Errorf("09 recommendation = %+v, want retry", d.Recommendation)
 	}
-	repo := filepath.Join(filepath.Dir(filepath.Dir(r.StateDir())), "repo")
+	repo := r.Repo()
 	if out, err := exec.Command("git", "-C", repo, "rev-parse", "--verify", "ralph-loop/paused-epic-item-05").CombinedOutput(); err != nil {
 		t.Errorf("05 has no iteration branch: %v\n%s", err, out)
 	}

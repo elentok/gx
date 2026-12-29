@@ -4,24 +4,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 )
 
 const Retention = 14 * 24 * time.Hour
-
-// LockFile creates and exclusively locks the file at path until unlock.
-func LockFile(path string) (unlock func(), err error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
-	if err != nil {
-		return nil, err
-	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
-		f.Close()
-		return nil, err
-	}
-	return func() { f.Close() }, nil
-}
 
 // Sweep removes logs and index files past Retention, ignoring errors.
 func Sweep(logDir string, now time.Time) {

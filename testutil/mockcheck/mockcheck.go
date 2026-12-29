@@ -71,8 +71,12 @@ const minPNGBytes = 200
 // same part. One that names only `data-mock-state` allows any built selector.
 //
 // It returns problems and one confirmation per validated image or helper
-// citation, so silence is never a pass. Blank lines are skipped.
+// citation, so silence is never a pass. Blank lines are skipped, and a text
+// with no other line is itself a problem.
 func Validate(text string) (problems, viewed []string) {
+	if strings.TrimSpace(text) == "" {
+		return []string{"no result lines"}, nil
+	}
 	for i, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
@@ -87,15 +91,30 @@ func Validate(text string) (problems, viewed []string) {
 	return problems, viewed
 }
 
-// HasPass reports whether any result line carries a `pass` verdict.
-func HasPass(text string) bool {
+// Summary counts the result lines by verdict. Lines with no known verdict are
+// not counted; Validate reports them.
+func Summary(text string) (pass, fail, unchecked int) {
 	for line := range strings.SplitSeq(text, "\n") {
 		_, rest, ok := strings.Cut(line, ":")
-		if v, _, _ := strings.Cut(strings.TrimSpace(rest), " "); ok && v == "pass" {
-			return true
+		if !ok {
+			continue
+		}
+		switch v, _, _ := strings.Cut(strings.TrimSpace(rest), " "); v {
+		case "pass":
+			pass++
+		case "fail":
+			fail++
+		case "unchecked":
+			unchecked++
 		}
 	}
-	return false
+	return pass, fail, unchecked
+}
+
+// HasPass reports whether any result line carries a `pass` verdict.
+func HasPass(text string) bool {
+	pass, _, _ := Summary(text)
+	return pass > 0
 }
 
 func validateLine(line string) (viewed, problems []string) {

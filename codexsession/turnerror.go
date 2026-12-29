@@ -59,15 +59,15 @@ func resetPassed(limit RateLimit, now time.Time) bool {
 // completion clears it, so ok=false means the session is not in an error.
 // A model_not_found turn that ended at or before switchedAt is a rolled-back
 // switch's failure and does not count; a zero switchedAt skips that rule.
-func LastTurnErrorIn(home, cwd, sessionID string, switchedAt time.Time) (reading TurnErrorReading, ok bool, err error) {
-	read := func(path, cwd, sessionID string) (TurnErrorReading, bool, error) {
-		return readTurnError(path, cwd, sessionID, switchedAt)
+func LastTurnErrorIn(home, cwd, sessionID string, switchedAt time.Time, opts ...ReadOption) (reading TurnErrorReading, ok bool, err error) {
+	read := func(path string, want rolloutMatch) (TurnErrorReading, bool, error) {
+		return readTurnError(path, want, switchedAt)
 	}
-	return scanSession(home, cwd, sessionID, read, lastFile)
+	return scanPreferred(home, cwd, sessionID, opts, read, lastFile)
 }
 
-func readTurnError(path, cwd, sessionID string, switchedAt time.Time) (reading TurnErrorReading, ok bool, err error) {
-	err = scanRollout(path, cwd, sessionID, func(line sessionLine) {
+func readTurnError(path string, want rolloutMatch, switchedAt time.Time) (reading TurnErrorReading, ok bool, err error) {
+	err = scanRollout(path, want, func(line sessionLine) {
 		if line.Type != "event_msg" {
 			return
 		}

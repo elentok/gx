@@ -15,7 +15,7 @@ import (
 	"github.com/elentok/gx/tickets/schema"
 )
 
-// Large: the start order and old records only show across a real server upgrade.
+// Large: an upgrade could start newer judges first or rewrite old records and sessions; only a real server upgrade shows it.
 func TestJudgeUpgrade_HeldJudgesStartOldestFirstAndTheOldRecordsSurvive(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "judge", nil, "--shape", "upgrade")

@@ -4,6 +4,7 @@ import { useConnectionContext, useConnectionState } from "../connection"
 import type { SessionChatResponse, SessionInfo } from "../generated/server"
 import { FileLinkProvider } from "../files/FileLinkContext"
 import { hasChat, roundKeyOf, roundOf, waitingOf } from "./chat"
+import { workingCardSlot } from "../page/design/workingCardSlot"
 import { ChatMessages } from "../page/design/ChatCore"
 import type { WorkingStep } from "../page/design/WorkingRow"
 import { BlockingCard } from "../page/design/BlockingCard"
@@ -151,18 +152,18 @@ function ChatTail({
               setFocus({ index })
             }}
             autoSwitches={autoSwitches}
-            step={step}
-            activity={showTasks ? chat : undefined}
-            // The Questions view already shows the question, so the card does not say it again.
-            waiting={
-              questions
+            workingCard={workingCardSlot(session.id, {
+              step,
+              activity: showTasks ? chat : undefined,
+              // The Questions view already shows the question, so the card does not say it again.
+              waiting: questions
                 ? undefined
                 : waitingOf(chat, () => {
                     onQuestions(true)
                     // A new object each time, so a second Answer focuses again.
                     setFocus({ index: 0 })
-                  })
-            }
+                  }),
+            })}
           />
         </Box>
       )}

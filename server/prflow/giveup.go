@@ -41,7 +41,8 @@ func (w *Watcher) giveUp(t Target, n giveUpNote) error {
 }
 
 // ResetBlock clears the epic's stored pause and logs a Try again reset, so the
-// attempt counts start from it. The detail says why it was reset.
+// attempt counts start from it. The detail says why it was reset; an empty one
+// is the Person's Try again.
 func ResetBlock(epicDir, detail string) error {
 	if err := Append(epicDir, Entry{Kind: KindTryAgainReset, Detail: detail}); err != nil {
 		return err

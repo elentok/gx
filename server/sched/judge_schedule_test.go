@@ -101,7 +101,7 @@ const (
 	judge3 = "proj:one-offs/03"
 )
 
-// Large: a unit test cannot see a live judge limit edit applying while the one-off limit is ignored.
+// Large: a live judge-limit edit could be ignored, or running judges could use up the one-off cap, which only the running scheduler's claim passes show.
 func TestJudgeSchedule_JudgeLimitIsLiveAndIgnoresTheOneOffLimit(t *testing.T) {
 	t.Parallel()
 	h, _, ctx := judgeHarness(t, oneOffJudges("01", "02", "03", "04", "05"), map[string]string{"proj": `,"vcs":"none"`}, func(c *server.Config) {
@@ -142,7 +142,7 @@ func TestJudgeSchedule_ProjectAndGlobalLimitsCapJudges(t *testing.T) {
 	settled(t, h, want...)
 }
 
-// Large: a unit test cannot see judges taking slots before queued tickets in the real scheduler order.
+// Large: a queued ticket could take a free slot ahead of an older judge, which only the real scheduler's claim order as slots open shows.
 func TestJudgeSchedule_JudgesStartBeforeQueuedTicketsOldestFirst(t *testing.T) {
 	t.Parallel()
 	const ticket = "proj:epic-a/01"
@@ -188,7 +188,7 @@ func TestJudgeSchedule_SoftBudgetHoldsJudges(t *testing.T) {
 	waitRuns(t, h, judge1)
 }
 
-// Large: a unit test cannot see a usage limit holding judges back and releasing them with the clock.
+// Large: a second judge could start during a usage limit or stay held after it lifts, which needs the real run hold and claim loop working together.
 func TestJudgeSchedule_UsageLimitHoldsJudges(t *testing.T) {
 	t.Parallel()
 	h, fake, ctx := judgeHarness(t, oneOffJudges("01", "02"), map[string]string{"proj": `,"vcs":"none"`}, func(c *server.Config) {
@@ -255,7 +255,7 @@ func raiseJudgeCap(h *servertest.Harness, n int) {
 
 var noVCS = map[string]string{"proj": `,"vcs":"none"`, "other": `,"vcs":"none"`}
 
-// Large: a unit test cannot see the claim order of several projects under the judge cap.
+// Large: a newer or non-urgent judge of one project could jump the line under the cap, which only real claim passes over several projects show.
 func TestJudgeSchedule_UrgentFirstAcrossProjectsOldestFirstInEachClass(t *testing.T) {
 	t.Parallel()
 	const newerUrgent = "other:one-offs/03"
@@ -299,7 +299,7 @@ func TestJudgeSchedule_AJudgeWithoutAnUrgentFollowUpCountsAsNormal(t *testing.T)
 	settled(t, h, judge1, judge2, urgent)
 }
 
-// Large: a unit test cannot see a mark that changes while the scheduler holds a judge.
+// Large: the scheduler could keep a held judge's old urgent mark and claim the wrong one next, which needs mark edits between real claim passes.
 func TestJudgeSchedule_UrgentMarkOfAHeldJudgeAppliesAtTheNextClaim(t *testing.T) {
 	t.Parallel()
 	const judge4 = "proj:one-offs/04"
@@ -358,7 +358,7 @@ func TestJudgePace_HoldsAnUrgentJudge(t *testing.T) {
 	settled(t, h, judge2)
 }
 
-// Large: a unit test cannot see a judge added to a running scheduler overtake a waiting one.
+// Large: an urgent judge queued late could wait behind an older one, which needs a running scheduler that already holds a waiting judge.
 func TestJudgeSchedule_ALaterJudgeOfAnUrgentFollowUpStartsFirst(t *testing.T) {
 	t.Parallel()
 	const later = "proj:one-offs/03"

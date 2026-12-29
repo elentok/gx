@@ -116,7 +116,8 @@ func (a *askedQueueAgent) detail(t *testing.T) wire.TicketDetail {
 	return d
 }
 
-// Large: the card list, the session answer and the ticket page only agree with a live queue agent that is paused on an ask.
+// Large: a chat card answer could miss the running agent or leave the ticket page unanswered; only a live queue agent paused
+// on an ask ties the two views together.
 func TestTicketAskCard_QueueAgentListsOnlyTheCardAndAnswersItThroughTheTicketAnswer(t *testing.T) {
 	t.Parallel()
 	a := startAskedQueueAgent(t, false)

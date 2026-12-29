@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/server/epics/removal"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
@@ -67,7 +68,7 @@ func TestPRStates_SummaryListAndNeedsYou(t *testing.T) {
 					t.Errorf("words = %q, want %q", got, tc.wantWords)
 				}
 			}
-			n, ok := (&Epics{Deps: Deps{AutoFFMerge: func(string, tickets.Epic) bool { return true }}}).loopNeedsYou(root, e, list, tc.name == "removed, finished text")
+			n, ok := (&Epics{Deps: Deps{AutoFFMerge: func(string, tickets.Epic) bool { return true }}}).loopNeedsYou(root, e, list, removal.Info{Removed: tc.name == "removed, finished text"})
 			if ok != (tc.wantSect == wire.SectionNeedsYou) || n.Pill != tc.wantPill && ok && tc.wantPill != "" {
 				t.Errorf("needs you = %+v (%v), want pill %q", n, ok, tc.wantPill)
 			}

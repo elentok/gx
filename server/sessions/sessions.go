@@ -272,7 +272,7 @@ func (mg *Manager) saveNewSession(meta *Meta, unique bool) (string, error) {
 			return "", errSessionNameTaken
 		}
 	}
-	id, dir, err := mg.makeSessionDir()
+	id, dir, err := makeSessionDir(mg.cfg.SessionsDir)
 	if err != nil {
 		return "", err
 	}
@@ -295,8 +295,8 @@ func freeSessionName(project string, list []wire.SessionInfo) string {
 // makeSessionDir claims a fresh short id by creating its dir. The id stays
 // short because holder.sock lives in the dir and unix socket paths are
 // length-limited.
-func (mg *Manager) makeSessionDir() (id, dir string, err error) {
-	if err := os.MkdirAll(mg.cfg.SessionsDir, 0o700); err != nil {
+func makeSessionDir(root string) (id, dir string, err error) {
+	if err := os.MkdirAll(root, 0o700); err != nil {
 		return "", "", err
 	}
 	for range 8 {
@@ -305,7 +305,7 @@ func (mg *Manager) makeSessionDir() (id, dir string, err error) {
 			return "", "", err
 		}
 		id = hex.EncodeToString(b[:])
-		dir = filepath.Join(mg.cfg.SessionsDir, id)
+		dir = filepath.Join(root, id)
 		err = os.Mkdir(dir, 0o700)
 		if !errors.Is(err, fs.ErrExist) {
 			return id, dir, err
@@ -593,6 +593,22 @@ func (mg *Manager) ListSessions() ([]wire.SessionInfo, error) {
 	out := make([]wire.SessionInfo, len(metas))
 	for i, m := range metas {
 		out[i] = mg.SessionInfo(m)
+	}
+	return out, nil
+}
+
+// DesignSessions is ListSessions narrowed to the Design sessions of the map at
+// address, so no info is built for the others.
+func (mg *Manager) DesignSessions(address string) ([]wire.SessionInfo, error) {
+	metas, err := mg.ListSessionMetas()
+	if err != nil {
+		return nil, err
+	}
+	var out []wire.SessionInfo
+	for _, m := range metas {
+		if m.IsDesign() && oneoff.EpicAddress(m.Ticket) == address {
+			out = append(out, mg.SessionInfo(m))
+		}
 	}
 	return out, nil
 }

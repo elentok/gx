@@ -3,7 +3,6 @@ package merge
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strconv"
 
 	"github.com/elentok/gx/git/history"
@@ -208,7 +207,7 @@ func alreadyApplied(d MergeDeps, lp MergeParams) (bool, error) {
 	names := []string{lp.FeatureBranch}
 	if a, ok := tickets.AddressOfPath(lp.TicketPath, lp.TicketID); ok {
 		// TicketPath is <scratch dir>/<epic>/issues/<file>.
-		scratchDir := filepath.Dir(filepath.Dir(filepath.Dir(lp.TicketPath)))
+		scratchDir := tickets.ProjectDirOf(lp.TicketPath)
 		epic, err := FindEpic(scratchDir, a.Epic)
 		if err != nil {
 			return false, fmt.Errorf("reading the epic names of ticket %s: %w", lp.TicketID, err)

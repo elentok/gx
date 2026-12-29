@@ -154,7 +154,7 @@ func Merge(in MergeInput, d deps.Deps) (MergeResult, string, error) {
 		Session:         session,
 	})
 	if err != nil {
-		return MergeResult{}, "", err
+		return MergeResult{}, "", emptyRangeRefusal(d, featurePath, rng, err)
 	}
 
 	out := MergeResult{Outcome: jsonOutcome(res.Outcome), SHA: res.SHA, TrailerValue: res.TrailerValue, MetricsStamped: res.MetricsStamped}
@@ -435,6 +435,19 @@ func mergeSourceRange(in MergeInput, d deps.Deps, featurePath, epic, identifier 
 		return merge.SourceRange{}, fmt.Errorf("resolving merge-base of %s and %s: %w", branch, epic, err)
 	}
 	return merge.SourceRange{Base: base, Tip: branch}, nil
+}
+
+// emptyRangeRefusal replaces the merge core's error for a range with no
+// commits. It runs only after the core failed: a recorded SHA that is still
+// reachable reports already-applied even when the range is empty.
+func emptyRangeRefusal(d deps.Deps, featurePath string, rng merge.SourceRange, err error) error {
+	if _, ambiguous := errors.AsType[*merge.AmbiguousMergeError](err); ambiguous {
+		return err
+	}
+	if n, countErr := d.CommitsAhead(featurePath, rng.Base, rng.Tip); countErr != nil || n != 0 {
+		return err
+	}
+	return &RefusalError{Reason: ReasonEmptyRange, Message: fmt.Sprintf("the range %s..%s holds no commits; if the change already landed inside another commit C on the feature branch, mark the ticket done with --from C^ --to C", rng.Base, rng.Tip)}
 }
 
 // preflightMerge is the three-way marker/cherry-pick check.

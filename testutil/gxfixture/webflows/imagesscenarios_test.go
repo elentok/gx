@@ -12,7 +12,8 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 )
 
-// Large: the images attached to a map are read by no flow.
+// Large: the seed could attach the wrong number of images to the map, or leave no live session;
+// only a started fixture shows it, and no flow reads them.
 func TestDesignImages_ListsTheMapsAttachedImages(t *testing.T) {
 	t.Parallel()
 	r := start(t, "design-images")
@@ -30,7 +31,8 @@ func TestDesignImages_ListsTheMapsAttachedImages(t *testing.T) {
 	}
 }
 
-// Large: the images listed from real Claude and Codex chats are read by no flow.
+// Large: a real Claude or Codex chat could lose images or placeholders between disk and the server's chat;
+// only real sessions show it, and no flow reads them.
 func TestAgentsImages_ClaudeAndCodexChatsListSavedImages(t *testing.T) {
 	t.Parallel()
 	r := start(t, "agents-images")

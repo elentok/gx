@@ -18,6 +18,8 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
   re-exported by `server.ts`)
 - `server/scratchpad/`: the Scratchpad, one plain-text note per server as a JSON file in the state dir
   (`Store` with revision check, web-only read and save routes; a damaged file is never overwritten)
+- `server/wire/limitburn/`: wire types of a usage limit's burn, chip and forecast (generated to
+  `webui/src/generated/limitburn.ts`, re-exported by `server.ts`; imports nothing from `server`)
 - `server/wire/ops/`: data-only wire types (schedules, cleanup, settings page, restart, web info, design drafts,
   Scratchpad),
   generated to `webui/src/generated/ops.ts`, re-exported by `server.ts`;
@@ -85,6 +87,8 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
   at the `session-watches-close` shutdown step
   - `server/sessions/sessmeta/`: `Meta`, the record a session's state dir keeps (`sessions.Meta`
     is an alias), and `SwitchTarget`
+  - `server/sessions/sessionroute/`: the decode handler and the Queue agent and plain chat refusals
+    the session routes share
   - `server/sessions/focus/`: `FocusReports`, which clients are connected and what they have on screen
   - `server/sessions/switchstate/`: the running and failed hand switches (`States`)
   - `server/sessions/webflows/`: test-only: web session create and focus, commands, grilling
@@ -148,6 +152,9 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
   `Landing` (dirty-trunk merge, stash-merge, trunk conflicts),
   `Reconciler` (parent-defect and late-finish `OnRescan` steps); routes `epics/merge`, `epics/stash-merge`.
   The merge guard's `closeAndWait` stays with root shutdown
+  - `server/merge/rebase/`: `Rebaser`, rebase on main: actions, hooks, progress, run-log events,
+    restart recovery and the `epics/rebase*` routes. It imports `server/merge`, never the reverse:
+    recovery reaches `merge` through `Deps.RecoverRebase`
   - `server/merge/mergetest/`: shared fixtures:
     `Fixture`, `PauseRoot`, `AssertRootQueued`, `EpicMD`, `AssertStamps`, `FinishCommitless`
   - `server/merge/mergeflows/`: end-to-end merge tests
@@ -211,6 +218,7 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
   - `tickets/ticketgit`: trunk resolution, repo opening, epic spec path, iteration-branch parsing
     (imports `tickets`, never the reverse)
   - `tickets/ticketspec`: publish side (lint-claims, manifest, verify plan, publish checks, estimates)
+  - `tickets/ticketspec/flowcatalog`: the e2e flow numbers lint-claims checks against (`Load`, `Nearest`)
 - `apiclient/`: server client:
   six sub-clients (`Sessions`, `Tickets`, `Admin`, `Reads`, `Queue`, `Web`) on one transport.
   Call `c.Sessions.Stop(...)`; a new method goes on its area's sub-client, and `Client` keeps only transport calls

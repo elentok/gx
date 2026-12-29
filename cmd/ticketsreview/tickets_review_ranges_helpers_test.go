@@ -27,11 +27,21 @@ func commitForTicket(t *testing.T, repo, ticket string, files map[string]string)
 	}
 }
 
-// rangeBundle runs the command and returns index.md and, per range number, the
-// sorted files that range's diff files hold.
-func rangeBundle(t *testing.T, repo string) (index string, ranges map[string][]string) {
+// checkLineCounts fails unless the last part of index.md's line counts is want,
+// where each "DIR/" stands for the bundle directory.
+func checkLineCounts(t *testing.T, index, out, want string) {
 	t.Helper()
-	out := filepath.Join(t.TempDir(), "bundle")
+	want = "\n## Line counts\n\n" + strings.ReplaceAll(want, "DIR/", out+string(filepath.Separator)) + "\n\n## "
+	if !strings.Contains(index, want) {
+		t.Errorf("index.md missing %q:\n%s", want, index)
+	}
+}
+
+// rangeBundle runs the command and returns index.md, the bundle directory and,
+// per range number, the sorted files that range's diff files hold.
+func rangeBundle(t *testing.T, repo string) (index, out string, ranges map[string][]string) {
+	t.Helper()
+	out = filepath.Join(t.TempDir(), "bundle")
 	if _, err := runIn(t, repo, "tickets", "review-bundle", "proj:epic", "--out", out); err != nil {
 		t.Fatal(err)
 	}
@@ -60,5 +70,5 @@ func rangeBundle(t *testing.T, repo string) (index string, ranges map[string][]s
 	for n := range ranges {
 		slices.Sort(ranges[n])
 	}
-	return string(data), ranges
+	return string(data), out, ranges
 }

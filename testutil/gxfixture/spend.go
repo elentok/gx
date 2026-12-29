@@ -58,8 +58,7 @@ func checkNow(day string, sc scenario) error {
 }
 
 // seedSpend writes the budget ledger the server loads at start.
-func (f *fixture) seedSpend(shape string) error {
-	now := time.Now()
+func (f *fixture) seedSpend(shape string, now time.Time) error {
 	if f.spendDay != "" {
 		// checkNow has checked the format. Noon is clear of any daylight-saving change.
 		day, _ := time.ParseInLocation(time.DateOnly, f.spendDay, time.Local)

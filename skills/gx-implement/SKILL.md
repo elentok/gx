@@ -54,6 +54,11 @@ Then, while working:
 - **Make one Edit per contiguous region, not one per line.** Group close changes into one Edit.
   **Send file edits to one file one after another, never in parallel.** Run a test only after the
   edits it covers have applied, not in the same batch.
+- **A change with many callers:** for a pure rename, run one `gopls rename -w` (preview with `-d`,
+  see [gx-gopls](../gx-gopls/SKILL.md)). For a signature change, list the callers once with gopls
+  references or `rg -n -A3`, so multi-line calls show. Read each call before its Edit, edit file by
+  file, and never use `replace_all` on a text a multi-line call can share. `sed -i`, `perl -pi` and
+  ad-hoc scripts stay banned.
 - **Prefer the project's LSP tooling to grepping**. A references lookup answers in 3 lines what a
   grep returns kilobytes for.
 - **Delegate any survey wider than ~3 files** to a subagent - you keep the conclusion, not the file
@@ -145,10 +150,13 @@ known narrowing. Other bugs and unfinished work do not belong here. Record one w
 - miss a requested shape or placement ("in one place" ends up in two);
 - skip or substitute a ticket instruction;
 - write another test form than the ticket's Decisions or seams name (table test, server-level test);
-- leave an unresolved product bug you hit, with what you tried (or file it with
-  [gx-follow-up](../gx-follow-up/SKILL.md), `unattended`);
+- leave an unresolved product bug you hit (see below);
 - have a script your ticket ships that cannot run in this session (say, a login you lack): name it
   and the reason, then finish. Do not pause or ask.
+
+An unresolved product bug you hit and did not fix must be filed as a follow-up: load
+[gx-follow-up](../gx-follow-up/SKILL.md), `unattended`. It also gets an entry, with what you tried.
+The entry gives that follow-up's address.
 
 Write the entry and say so before finishing, never only in the final message, which code review
 and collect tickets cannot see.
@@ -198,13 +206,36 @@ that test the changed behaviour, each with a scoped `-run`. Do not extend a shar
 shared `rows` array; use a local `setup` option.
 
 While working, typecheck (Go: `go build ./...`; web: `gx brief -C <web dir> tsc`) and run single
-test files (web: `gx brief -C <web dir> vitest <path>`).
+test files (web: `gx brief -C <web dir> vitest <path>`). When the ticket adds a server route and the
+project's `.ai/index.md` has an "Adding a server route" section, read it first and run the tests it
+names.
 
 Run Go tests with `gx brief go-test`, not raw `go test`. While iterating, always pass
 `-timeout 60s` and `-run <pattern>` to `gx brief go-test`, and run one package per call.
 
-Run `gx check --kind guards` after each batch of edits, and after growing a near-limit package or
-adding a wait. `.ai/index.md` lists the guards.
+**Slow suite.** A suite or package is slow when the project's docs say so or one run takes more than
+2 minutes, by the ticket's own figure or by the first run you see. A whole slow package follows the
+rule in [Required changed-file check](#required-changed-file-check), not this list.
+
+- While working, and for any check before the change or red run, run only the new or affected cases
+  or subtests. A `-run` pattern that matches the whole suite is not narrow.
+- Run the whole suite once, at the end, on the finished diff, even when the ticket says to run the
+  same command before the change.
+- When that run fails, fix, rerun only the failing cases until green, then run the whole suite once
+  more.
+- After a later edit, rerun the affected cases. Rerun the whole suite only when the edit can change
+  the result of other cases.
+- The full run does not use the 60s `-timeout`. Give the shell call 600000 ms; if it still moves to
+  the background, follow
+  [A check that outlasts the shell limit](../gx-local-tracker.md#a-check-that-outlasts-the-shell-limit).
+
+Run `gx check --kind format,lint,guards` after each batch of edits and before running tests
+(seconds), and always after you add lines to a package near its size limit, or add a wait. It rewrites
+files when it formats, so re-read a rewritten file before you edit it. Exit 3 (no applicable checks) is
+not a failure. This run does not replace the required changed-file `gx check`. `.ai/index.md` lists
+the guards.
+
+A red-first run names one test (one `-t` name or `-run` pattern), not all new tests.
 
 ### Required changed-file check
 
@@ -214,12 +245,23 @@ check. This includes a clean ticket worktree where gx selects changes from the m
 Start with plain `gx check`. When you already know of a red guard or test, or a run fails, read
 [red-checks.md](red-checks.md).
 
+After a typecheck or lint failure, fix it and rerun `gx check --kind typecheck,lint` until it passes,
+then run the full changed-file check once. Run both kinds, because a fix for one can break the other.
+The narrow run does not replace the full check, and test or guard failures of the same run keep their
+rules. In TypeScript, prefix a parameter that must stay but is unused with `_`.
+
 `gx check` is the only whole-package run, so run no slow package first. Run it in the foreground,
 unpiped, with a 600000 ms time limit (Tool names table in
 [gx-local-tracker](../gx-local-tracker.md)). If it still moves to the background, follow
 [A check that outlasts the shell limit](../gx-local-tracker.md#a-check-that-outlasts-the-shell-limit).
 For any background `gx check`, `--full` included, end your turn and wait for the completion notice:
 no Monitor and no polling.
+
+This holds even when the ticket text asks for the whole package. When `gx check` runs that package
+(its log names the packages it tested), its green run meets the criterion. When it does not, run
+only the tests of the changed behaviour with `-run`, and record the narrower run under
+`## Spec deviations` without asking. A slow suite that is smaller than a package, which the check
+skips and the ticket names, still gets its one full run.
 
 A ticket finishes only after a green `gx check`, or with
 `gx tickets set <addr> --iteration-status finished --check-failures <follow-ups>` naming one
@@ -231,8 +273,8 @@ Never run `gx check --full`; ticket agents run changed-file `gx check`. The full
 epic's verify ticket, the proof and the person.
 
 A new or changed test that waits on time or concurrency gets
-[repeat runs](../gx-test-guidelines/SKILL.md#repeat-runs) before commit, through `gx brief`, after
-`gx check --kind format,lint`. Playwright flows follow [E2e work](e2e.md#e2e-work-one-order).
+[repeat runs](../gx-test-guidelines/SKILL.md#repeat-runs) before commit, through `gx brief`.
+Playwright flows follow [E2e work](e2e.md#e2e-work-one-order).
 
 Before `--iteration-status finished`, check each new or changed test against
 [gx-test-guidelines](../gx-test-guidelines/SKILL.md) and its framework skill. Speed up one that

@@ -134,6 +134,10 @@ func TestLoadWindowCheckRules(t *testing.T) {
 		"cannot pass as written", "do not rerun it", "no new part repeats the same wording")
 }
 
+func TestVerifyEpicUncheckedNeedsUndrivable(t *testing.T) {
+	checkVerifyEpicAnchors(t, "cannot be driven", "code read alone", "is a cap-stop leftover to rerun")
+}
+
 // gx-design runs this skill in a subagent, which cannot ask a person about the seams.
 func TestToSpecRecordsSeams(t *testing.T) {
 	checkAnchors(t, "gx-to-spec/SKILL.md", "record each one, with its reason, under `## Testing Decisions`")
@@ -377,6 +381,12 @@ func TestGxUICheckBlocksWorkersByDefault(t *testing.T) {
 	checkAnchors(t, "gx-playwright-cli/references/running-code.md", "## Run a script file", "`--raw`")
 	checkAnchors(t, "gx-playwright-cli/SKILL.md", "(references/running-code.md#run-a-script-file)", "`require`")
 	checkAnchors(t, "gx-ui-check/SKILL.md", "(../gx-playwright-cli/references/running-code.md#run-a-script-file)", "`require`")
+	checkAnchors(t, "gx-prototype/MOCK.md", "playwright-cli --raw run-code --filename=")
+	checkAnchors(t, "gx-playwright-cli/SKILL.md", "playwright-cli --raw run-code --filename=script.js")
+	checkAnchors(t, "gx-playwright-cli/references/running-code.md", "playwright-cli --raw run-code --filename=./my-script.js")
+	checkAnchors(t, "gx-playwright-cli/references/video-recording.md", "playwright-cli --raw run-code --filename your-script.js")
+	checkAnchors(t, "gx-ui-check/MOCK-TERMINAL.md", "`--raw` before `run-code`")
+	checkAnchors(t, "gx-ui-check/SKILL.md", "playwright-cli --raw -s=<session> run-code --filename=")
 }
 
 func TestSingleFlowRunRoute(t *testing.T) {
@@ -384,6 +394,20 @@ func TestSingleFlowRunRoute(t *testing.T) {
 		checkAnchors(t, path, "gx brief -C webui playwright <file> <flow numbers>", "pnpm run e2e -- <filter>", "unreliable")
 		if strings.Contains(normalizeSpace(readFile(t, path)), "Playwright's `-g <flow>`") {
 			t.Errorf("%s still tells people to pass -g to make web-e2e", path)
+		}
+	}
+}
+
+// A piped or polled e2e run hangs an agent, so every text it reads gives the one way to wait.
+func TestBackgroundE2eWaitRule(t *testing.T) {
+	checkAnchors(t, "../.claude/skills/gx-only-e2es/SKILL.md",
+		"Never pipe an e2e run", "neither `gx brief` nor `make web-e2e`", "wait for the completion notice")
+	checkAnchors(t, "gx-local-tracker.md",
+		"A background command that ends by itself", "completion notice only",
+		"| wait for a condition in a process that keeps running | Monitor |")
+	for _, path := range []string{"gx-ui-check/SKILL.md", "../webui/e2e/CATALOG.md"} {
+		if strings.Contains(normalizeSpace(readFile(t, path)), "make web-e2e ARGS") {
+			t.Errorf("%s still offers make web-e2e ARGS", path)
 		}
 	}
 }
@@ -458,7 +482,7 @@ func TestNewE2eFlowsApprovalRule(t *testing.T) {
 	checkAnchors(t, gxOnlySkill, "## New e2e flows", "`maxFlows` unchanged", "45 s", "raises the cap by 0")
 	checkAnchors(t, gxOnlySkill, "## Flow time budget", "60 s", "6 fixture starts", "--repeat-each 3 --workers 1")
 	checkAnchors(t, "gx-to-tickets/writer-checks.md", "60 s", "fixture starts")
-	checkAnchors(t, "gx-to-tickets/writer.md", "New e2e flows: N", "extend", "describe title", "Never ask to raise `maxFlows`")
+	checkAnchors(t, "gx-to-tickets/writer.md", "New e2e flows: N", "extend", "describe title", "Never ask to raise `maxFlows`", "title justifies a raise")
 }
 
 func TestUnrelatedFlakyFlowRule(t *testing.T) {
@@ -557,10 +581,19 @@ func TestTestGuidelinesKeepGxOnlyRulesInIndex(t *testing.T) {
 	checkAnchors(t, "../.ai/index.md", "GOMAXPROCS", "claudeenv.In(home)", "envguard/envguard_test.go")
 }
 
+// A new CLI spawn in a fixture test fails the spawn guard, so agents and writers learn it first.
+func TestFixtureTestsUseInProcessClient(t *testing.T) {
+	checkAnchors(t, "../.ai/index.md", "`apiclient.New(r.Socket)`, never `r.Gx` or `r.TryGx`")
+	checkAnchors(t, "gx-go-tests/SKILL.md", "through the in-process client, not the CLI binary")
+	checkAnchors(t, "gx-to-tickets/writer.md", "names no CLI invocation")
+	checkAnchors(t, "../.ai/index.md", "`testutil.MustGitExported`", "`testutil.RepoLog`", "`testutil.TempEmptyBareRepo`")
+	checkAnchors(t, "gx-go-tests/SKILL.md", "A shared test helper that runs git is a spawn too")
+}
+
 // Each portable Go test rule has one home, the Go tests skill. The index keeps the gx helpers.
 func TestPortableGoRulesLiveInGoTestsSkill(t *testing.T) {
 	checkAnchors(t, "../.ai/index.md", "skills/gx-go-tests/SKILL.md", "skills/gx-test-guidelines/SKILL.md",
-		"shortTempDir", "cmdtest.ShortTempDir", "servertest", "scripts/proc-cap", "GX_PROC_HEADROOM", "800")
+		"shortTempDir", "cmdtest.ShortTempDir", "servertest", "scripts/proc-cap", "GX_PROC_HEADROOM", "800", "`$PWD/scripts/proc-cap`", "path must be absolute")
 	checkAnchors(t, "gx-go-tests/SKILL.md", "connect: invalid argument")
 	index := normalizeSpace(readFile(t, "../.ai/index.md"))
 	for _, gone := range []string{"t.TempDir", `-exec "$PWD/scripts/proc-cap"`} {

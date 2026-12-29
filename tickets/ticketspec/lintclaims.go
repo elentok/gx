@@ -14,6 +14,8 @@ import (
 	"github.com/elentok/gx/tickets/archivewrite"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketspec/claimpath"
+	"github.com/elentok/gx/tickets/ticketspec/flowcatalog"
+	"github.com/elentok/gx/tickets/ticketspec/repowalk"
 )
 
 // LintEntry is one ticket the claim lint reads: a manifest entry (Name is its
@@ -63,7 +65,7 @@ func NewLintEnv(root string, command func(words, flags []string) []CommandProble
 		Root:      root,
 		Command:   command,
 		GoTests:   LoadGoTestNames(root),
-		Flows:     LoadFlowCatalog(root),
+		Flows:     flowcatalog.Load(root),
 		TopDirs:   TopLevelDirs(root),
 		Basenames: LoadBasenames(root),
 	}
@@ -288,6 +290,10 @@ func claimProblems(c Claim, env LintEnv) []claimProblem {
 		return []claimProblem{{c.Text + ": " + c.Reason, nil}}
 	case ClaimRawTest:
 		return []claimProblem{{c.Text + ": raw test command in a scoped run: write `gx brief go-test` or `gx brief -C webui vitest`", nil}}
+	case ClaimWideTree:
+		if msg := repowalk.WideTreeProblem(c.Section, filepath.Join(env.Root, c.File), skipWalkDirs); msg != "" {
+			return []claimProblem{{c.Text + ": " + msg, nil}}
+		}
 	}
 	return nil
 }
@@ -296,8 +302,8 @@ func fileProblems(c Claim, env LintEnv) []claimProblem {
 	path := claimpath.Resolve(env.Root, c.File)
 	data, err := os.ReadFile(path)
 	// On a case-insensitive filesystem (macOS) the read succeeds against the clashing name.
-	if err == nil && !hasExactName(path) {
-		if clash := caseClash(path); clash != "" {
+	if err == nil && !claimpath.HasExactName(path) {
+		if clash := claimpath.CaseClash(path); clash != "" {
 			return []claimProblem{{c.Text + ": differs only by case from existing " + clash, nil}}
 		}
 	}
@@ -305,12 +311,17 @@ func fileProblems(c Claim, env LintEnv) []claimProblem {
 		if info, serr := os.Stat(path); serr == nil && info.IsDir() && c.Kind == ClaimPath {
 			return nil
 		}
+		if c.Kind == ClaimPath && !hasKnownExt(c.File) && claimpath.HasModule(env.Root, c.File) {
+			return nil
+		}
 		// Never plannable: a file that collides by case breaks the build on a
 		// case-insensitive filesystem however the ticket words it.
-		if clash := caseClash(path); clash != "" {
+		if clash := claimpath.CaseClash(path); clash != "" {
 			return []claimProblem{{c.Text + ": differs only by case from existing " + clash, nil}}
 		}
-		return []claimProblem{{claimpath.NoSuchFile(c.Text, c.File, env.Basenames), created(c.File)}}
+		// Marking the function of a new file marks the file too.
+		byFile, byFunc := created(c.File), created(c.Func)
+		return []claimProblem{{claimpath.NoSuchFile(c.Text, c.File, env.Basenames), func(s string) bool { return byFile(s) || byFunc(s) }}}
 	}
 	if c.Kind == ClaimFileFunc && strings.HasSuffix(c.File, ".go") {
 		if _, _, ok := FindGoDecl(data, c.Func); !ok {
@@ -343,72 +354,14 @@ func headingProblems(c Claim, env LintEnv) []claimProblem {
 	return []claimProblem{{c.Text + ": no such heading in " + file, created(c.Text)}}
 }
 
-// hasExactName reports whether the path's directory lists its base name with exactly that case.
-func hasExactName(path string) bool {
-	entries, err := os.ReadDir(filepath.Dir(path))
-	if err != nil {
-		return true
-	}
-	want := filepath.Base(path)
-	for _, e := range entries {
-		if e.Name() == want {
-			return true
-		}
-	}
-	return false
-}
-
-// tsFamilyExts are the extensions TypeScript treats as one namespace: it rejects
-// two files whose names differ only in case (TS1149) whatever their extension.
-var tsFamilyExts = map[string]bool{".ts": true, ".tsx": true, ".js": true, ".jsx": true, ".mts": true, ".cts": true}
-
-// caseClash returns the name of a sibling of the missing path that matches its
-// full base name case-insensitively but not exactly (foo.tsx beside Foo.tsx), or
-// that differs only by stem case when both are in the TS/JS family (taskCommand.ts
-// beside TaskCommand.tsx), or "".
-func caseClash(path string) string {
-	entries, err := os.ReadDir(filepath.Dir(path))
-	if err != nil {
-		return ""
-	}
-	want := filepath.Base(path)
-	wantExt := filepath.Ext(want)
-	wantStem := strings.TrimSuffix(want, wantExt)
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || name == want {
-			continue
-		}
-		if strings.EqualFold(name, want) {
-			return name
-		}
-		ext := filepath.Ext(name)
-		stem := strings.TrimSuffix(name, ext)
-		if tsFamilyExts[wantExt] && tsFamilyExts[ext] && stem != wantStem && strings.EqualFold(stem, wantStem) {
-			return name
-		}
-	}
-	return ""
-}
-
 // LoadBasenames maps every file name anywhere under root to the repo paths that
 // have it.
 func LoadBasenames(root string) map[string][]string {
 	names := map[string][]string{}
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			if skipWalkDirs[d.Name()] && p != root {
-				return filepath.SkipDir
-			}
-			return nil
-		}
+	repowalk.Files(root, skipWalkDirs, func(p string, d fs.DirEntry) {
 		if rel, err := filepath.Rel(root, p); err == nil {
 			names[d.Name()] = append(names[d.Name()], filepath.ToSlash(rel))
 		}
-		return nil
 	})
 	return names
 }
@@ -422,7 +375,7 @@ func testPatternProblem(pattern string, tests []string) string {
 	if slices.ContainsFunc(tests, re.MatchString) {
 		return ""
 	}
-	return "matches no Test function"
+	return "matches no Test function (if the ticket creates it, put one of " + strings.Join(creationWords, ", ") + " within " + strconv.Itoa(markerReach) + " words before the name, in What to build or Acceptance criteria)"
 }
 
 func flowProblems(c Claim, env LintEnv) []claimProblem {
@@ -435,7 +388,8 @@ func flowProblems(c Claim, env LintEnv) []claimProblem {
 		return []claimProblem{{fmt.Sprintf("%s: flow %d is already in the catalog", c.Text, c.Flow), nil}}
 	case !c.New && !taken:
 		re := regexp.MustCompile(fmt.Sprintf(`(?i)new flow %d\b`, c.Flow))
-		return []claimProblem{{fmt.Sprintf("%s: flow %d is not in the catalog", c.Text, c.Flow), re.MatchString}}
+		return []claimProblem{{fmt.Sprintf("%s: flow %d is not in the catalog (write `new flow %[2]d` in What to build or Acceptance criteria if this ticket or a blocker adds it); nearest catalog flows: %s",
+			c.Text, c.Flow, flowcatalog.Nearest(env.Flows, c.Flow)), re.MatchString}}
 	}
 	return nil
 }
@@ -446,15 +400,6 @@ var (
 
 	goTestFuncRe = regexp.MustCompile(`(?m)^func (Test\w*)\(`)
 	skipWalkDirs = map[string]bool{".git": true, "node_modules": true, ".worktrees": true, "vendor": true}
-
-	// A flow's bold title starts with its number, sometimes after a file name;
-	// every "N." inside it is a flow the entry holds.
-	flowTitleRe  = regexp.MustCompile("\\*\\*(?:`[^`\n]+`:? )?(\\d+\\.(?:\\s[^*]*)?)\\*\\*")
-	flowNumberRe = regexp.MustCompile(`\b(\d+)\.(?:\s|$)`)
-	// Absorbed flows are listed in "(+63, 28)" or "(and 62. Name)", some of
-	// them in a step line outside any title.
-	flowAbsorbedRe     = regexp.MustCompile(`\((?:\+|and )\d+[^()]*\)`)
-	flowAbsorbedItemRe = regexp.MustCompile(`(?:\(and |\(\+|\+|, )(\d+)\b`)
 )
 
 // LoadGoTestNames returns the Test function names in the repo's Go test files,
@@ -462,18 +407,9 @@ var (
 func LoadGoTestNames(root string) []string {
 	var names []string
 	found := false
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			if skipWalkDirs[d.Name()] && p != root {
-				return filepath.SkipDir
-			}
-			return nil
-		}
+	repowalk.Files(root, skipWalkDirs, func(p string, _ fs.DirEntry) {
 		if !strings.HasSuffix(p, "_test.go") {
-			return nil
+			return
 		}
 		found = true
 		if data, err := os.ReadFile(p); err == nil {
@@ -481,35 +417,9 @@ func LoadGoTestNames(root string) []string {
 				names = append(names, string(m[1]))
 			}
 		}
-		return nil
 	})
 	if found && names == nil {
 		names = []string{}
 	}
 	return names
-}
-
-// LoadFlowCatalog returns the flow numbers in webui/e2e/CATALOG.md, or nil when
-// the catalog does not exist.
-func LoadFlowCatalog(root string) map[int]bool {
-	data, err := os.ReadFile(filepath.Join(root, "webui", "e2e", "CATALOG.md"))
-	if err != nil {
-		return nil
-	}
-	text := string(data)
-	flows := map[int]bool{}
-	add := func(re *regexp.Regexp, s string) {
-		for _, m := range re.FindAllStringSubmatch(s, -1) {
-			n, _ := strconv.Atoi(m[1])
-			flows[n] = true
-		}
-	}
-	for _, m := range flowTitleRe.FindAllStringSubmatch(text, -1) {
-		add(flowNumberRe, m[1])
-	}
-	// A code span such as `(+1 more)` quotes UI text, not a flow.
-	for _, group := range flowAbsorbedRe.FindAllString(inlineSpanRe.ReplaceAllString(text, " "), -1) {
-		add(flowAbsorbedItemRe, group)
-	}
-	return flows
 }

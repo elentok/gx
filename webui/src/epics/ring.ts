@@ -57,6 +57,17 @@ export const isRemovedDone = (row: EpicListRow) =>
 export const followUpsTone = (row: EpicListRow): Tone =>
   row.state_pill === "Needs you" ? "waiting" : "running"
 
+/** The colour token of a card's status words. */
+export function statusTone(row: EpicListRow): string {
+  if (row.rebase_state === "failed") return "tone.paused.fg"
+  if (row.rebase_state || isStopping(row)) return "tone.waiting.fg"
+  if (isReadyForReview(row)) return "tone.done.fg"
+  if (isRemovedDone(row)) return "tone.waiting.fg"
+  if (row.pr && row.section !== SectionNeedsYou) return "kind.design.fg"
+  if (isReadyToQueue(row)) return "tone.running.fg"
+  return `kind.${RING_KIND[row.card_kind ?? CardKindImplementation]}.fg`
+}
+
 export function ringTone(row: EpicListRow): Tone {
   // The mock draws the same teal ring in every state; only the pill and border turn amber.
   if (row.card_kind === CardKindFollowUps && row.state_pill) return "running"

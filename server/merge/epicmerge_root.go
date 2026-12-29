@@ -124,7 +124,7 @@ func (s *Merger) RetryHeldMerge(root queue.RootRef, e tickets.Epic, epics []tick
 		return
 	}
 	s.guards.HeldMerges.Set(root.String(), false)
-	one := ralphloop.OneIteration{Epic: root.Epic, Ticket: lowestTicket(e)}
+	one := ralphloop.OneIteration{Epic: root.Epic, Ticket: LowestTicket(e)}
 	s.guards.GoSettle(func() { s.CompleteRootIfDone(root, one) })
 }
 
@@ -255,7 +255,8 @@ func (s *Merger) mergeEpic(root queue.RootRef, one ralphloop.OneIteration, repo 
 	if merged {
 		d.outcome = outcomeMerged
 	}
-	removed, err := s.queue.RemoveRoot(root)
+	// e may be stale: keep new work (Try again) on an unmerged epic queued.
+	removed, err := queue.RemoveRootIf(s.queue, root, func() bool { return merged || schedule.AllDone(tickets.LoadEpicAt(e.Path)) })
 	if err != nil {
 		s.log.Warn("dequeue completed root", "root", root, "err", err)
 	} else if removed {

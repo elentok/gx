@@ -54,6 +54,7 @@ var (
 	webSessionWrite        = rigs.WebSessionWrite
 	sessionToken           = rigs.SessionToken
 	startGrillingSessionIn = rigs.StartGrillingSessionIn
+	wantEntry              = rigs.PastedEntry
 )
 
 // sentHas reports whether the fake program was sent text as a submitted line.

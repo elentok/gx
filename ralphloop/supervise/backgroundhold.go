@@ -9,7 +9,6 @@ import (
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
-	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/ticketops"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/transcript"
@@ -304,10 +303,12 @@ func pauseBackgroundTaskHold(p LaunchParams, sessionID string, tasks []transcrip
 		subject = "its background terminal"
 	}
 	reason := fmt.Sprintf("%s still waited on %s after %s", p.Label, subject, holdCap())
+	event := p.PauseEvent(sessionID)
+	event.TaskID = named
 	ticketops.PauseTicket(p.EventSink(), ticketops.PauseRequest{
 		ScratchDir: p.ScratchDir, EpicName: p.EpicName, Ticket: p.Ticket, Path: p.TicketPath,
 		Type: events.Paused, Kind: events.BackgroundTaskGate, Reason: reason,
-		Event: runlog.Event{Agent: p.Agent, Pane: p.Pane, AgentSession: sessionID, Cwd: p.SessionCwd, TaskID: named, LaunchedAt: p.LaunchedAt},
+		Event: event,
 	})
 	return &BlockedPausedError{Reason: reason}
 }

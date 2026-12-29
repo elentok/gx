@@ -1,7 +1,55 @@
 import { appendFileSync } from "node:fs"
-import type { Page, Route } from "@playwright/test"
+import type { Locator, Page, Route } from "@playwright/test"
 import type { SessionInfo } from "../src/generated/server"
-import { expect, type Fixture } from "./fixture"
+import { expect, nav, type Fixture } from "./fixture"
+
+export const composerMenuButton = (page: Page) => page.getByRole("button", nav("Composer menu"))
+
+export const openComposerMenu = async (page: Page) => {
+  await composerMenuButton(page).click()
+  const menu = page.getByRole("menu")
+  await expect(menu).toBeVisible()
+  return menu
+}
+
+export const closeComposerMenu = (page: Page) =>
+  expect(async () => {
+    await page.keyboard.press("Escape")
+    await expect(page.getByRole("menu")).toHaveCount(0, { timeout: 1_000 })
+  }).toPass({ timeout: 10_000 })
+
+type AutoSwitch = "Auto-advance" | "Auto-queue"
+
+/** The composer menu's switches are checkbox items whose name is the label and then its description. */
+const autoSwitch = (menu: Locator, name: AutoSwitch, checked?: boolean) =>
+  menu.getByRole("menuitemcheckbox", { name: new RegExp(`^${name}`), checked })
+
+/** Sets the switch to `state`; a switch already there is left alone, so a retry is safe. */
+export const setAuto = async (page: Page, name: AutoSwitch, state: "on" | "off") => {
+  const menu = await openComposerMenu(page)
+  // A failure must not leave the menu open: the next press on the button would shut it.
+  try {
+    const item = autoSwitch(menu, name)
+    await expect(item).toBeVisible()
+    if ((await item.isChecked()) !== (state === "on")) await item.click()
+  } finally {
+    await closeComposerMenu(page)
+  }
+}
+
+export const expectAuto = async (
+  page: Page,
+  name: AutoSwitch,
+  state: "on" | "off",
+  { timeout }: { timeout?: number } = {},
+) => {
+  const menu = await openComposerMenu(page)
+  try {
+    await expect(autoSwitch(menu, name, state === "on")).toBeVisible({ timeout })
+  } finally {
+    await closeComposerMenu(page)
+  }
+}
 
 export const sessions = async (fixture: Fixture) =>
   JSON.parse(await fixture.cli("agents", "list", "--json")) as SessionInfo[]
@@ -143,6 +191,15 @@ export async function turnOnComposer(page: Page) {
 
 /** The Working card. */
 export const WORKING_CARD = "[data-mock-part='working-card']"
+
+/** Open the card with its chevron (it starts as one line), the way a person reaches every row. */
+export async function expandCard(scope: Page | Locator) {
+  const chevron = scope.getByRole("button", { name: /^(Expand|Collapse) tasks$/ })
+  await expect(chevron).toBeVisible()
+  if ((await chevron.getAttribute("aria-expanded")) !== "true") await chevron.click()
+  await expect(chevron).toHaveAccessibleName("Collapse tasks")
+  await expect(chevron).toHaveAttribute("aria-expanded", "true")
+}
 
 /** The Questions and Chat switch a chat with an open card shows. */
 export const viewSwitch = (page: Page) => page.getByRole("group", { name: "View" })

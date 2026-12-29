@@ -5,6 +5,7 @@ import (
 
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/bgtx"
+	"github.com/elentok/gx/testutil/gxfixture/imageseed"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 )
 
@@ -21,7 +22,7 @@ func nextPromptScenario() scenario {
 	// The working chat and the Design read a ring and a cost, as a real one does after a reply.
 	sc.Sessions = []spec.SessionSpec{
 		{Project: project, Prompt: "Plan the upload retry with me. " + agentfake.ChatSlowMarker, BgSeed: spec.ComposerSonnetUsage("next-chat")},
-		{Project: project, Prompt: "hello", Images: true},
+		{Project: project, Prompt: "hello", ImageSet: imageseed.ChatImages},
 	}
 	sc.DesignSeeds = map[string]func(time.Time, bgtx.Paths) bgtx.Seed{project + ":design-epic": spec.ComposerSonnetUsage("next-design")}
 	return sc

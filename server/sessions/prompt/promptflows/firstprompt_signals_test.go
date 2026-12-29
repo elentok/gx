@@ -46,7 +46,7 @@ func startTUIPromptSession(t *testing.T) string {
 // Story 4, pid-file idle: the prompt starts on the pid file's report, once.
 // One test func holds the four first-prompt flows: the package is at its
 // Test-func limit.
-// Large: only a real pid-file and idle signal from the agent process shows the first prompt starting exactly once.
+// Large: the first prompt could be typed twice or never on a pid-file or OSC idle signal, or mixed with a client's draft; needs a fake agent process on a real pty.
 func TestFirstPromptSignal(t *testing.T) {
 	t.Parallel()
 	t.Run("PidFileIdleStartsThePromptOnce", pidFileIdleStartsThePromptOnce)

@@ -203,7 +203,12 @@ test.each([
   fireEvent.keyDown(buttons[1], { key: "Enter" })
   fireEvent.keyDown(buttons[1], { key: " " })
   expect(seen).toEqual([25.4, 25.4, 25.4])
-  expect(screen.getAllByTestId("spend-bar-slot")).toHaveLength(4)
+  const slots = screen.getAllByTestId("spend-bar-slot")
+  expect(slots).toHaveLength(4)
+  for (const inert of [slots[2], slots[3]]) {
+    expect(inert.getAttribute("tabindex")).toBeNull()
+    expect(inert.getAttribute("aria-label")).toBeNull()
+  }
 })
 
 test("a spike bar has a triangle and a tooltip line, and keeps its colours", () => {

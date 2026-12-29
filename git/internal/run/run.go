@@ -2,11 +2,15 @@ package run
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
+	"time"
 )
 
 // RunError is returned when a git command exits with a non-zero status.
@@ -37,7 +41,14 @@ type RunOptions struct {
 	Stdout, Stderr io.Writer
 	// AllowExit lists non-zero exit codes that count as success.
 	AllowExit map[int]bool
+	// Context, when set, stops git and every process it started once it is done.
+	// A context that is already done starts nothing.
+	Context context.Context
 }
+
+// cancelWaitDelay bounds the wait for a cancelled git's output pipes, which a
+// child that ignores the signal keeps open.
+const cancelWaitDelay = 3 * time.Second
 
 // Run executes git in dir with exactly env as its environment and returns
 // trimmed stdout and stderr. Returns a *RunError if the command exits non-zero.
@@ -66,6 +77,13 @@ func RunRaw(dir string, env []string, args ...string) (stdout []byte, stderr str
 // runCore is the one place gx starts a git child.
 func runCore(dir string, env []string, o RunOptions, outBuf, errBuf *bytes.Buffer, args []string) error {
 	cmd := exec.Command("git", args...)
+	if o.Context != nil {
+		cmd = exec.CommandContext(o.Context, "git", args...)
+		// ssh, receive-pack and hooks outlive a signal sent to git alone.
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
+		cmd.WaitDelay = cancelWaitDelay
+	}
 	cmd.Dir = dir
 	cmd.Env = env
 	if o.Stdin != nil {
@@ -82,7 +100,9 @@ func runCore(dir string, env []string, o RunOptions, outBuf, errBuf *bytes.Buffe
 }
 
 func wrapRunErr(runErr error, dir string, args []string, stdout, stderr string, allow map[int]bool) error {
-	if runErr == nil {
+	// ErrWaitDelay means git itself succeeded and only a child it left behind,
+	// such as a persistent ssh master, still holds a pipe.
+	if runErr == nil || errors.Is(runErr, exec.ErrWaitDelay) {
 		return nil
 	}
 	exitErr, ok := runErr.(*exec.ExitError)

@@ -75,6 +75,13 @@ func TestLook_TolerancesAndRows(t *testing.T) {
 		{"matrix difference", "transform", "matrix(1, 0, 0, 1, 0, 0)", "matrix(1.02, 0, 0, 1, 0, 0)", "diff"},
 		{"font fallback", "font-family", "'Open Sans', serif", "\"open sans\", sans-serif", "ok"},
 		{"escaped value", "text", "This\\path\tand\nnewline", "Other text", "diff"},
+		{"ages differ", "text", "gx · filed 36s ago", "gx · filed 45s ago", "ok"},
+		{"age unit differs", "text", "59s ago", "1m ago", "ok"},
+		{"printed age forms", "text", "2h 5m ago, 3 DAYS AGO, <1m ago, 2w ago", "3d 4h ago, 2 min ago, 1 h ago, 6m ago", "ok"},
+		{"word beside an age", "text", "filed 36s ago", "asked 36s ago", "diff"},
+		{"age against no age", "text", "filed 36s ago", "filed", "diff"},
+		{"aged width", "box", "40px 20px", "46px 20px", "ok"},
+		{"aged height", "box", "40px 20px", "40px 30px", "diff"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -86,6 +93,9 @@ func TestLook_TolerancesAndRows(t *testing.T) {
 			}
 			mock, built := lookTestValues(), lookTestValues()
 			mock[tc.property], built[tc.property] = tc.expected, tc.actual
+			if strings.HasPrefix(tc.name, "aged ") {
+				mock["text"], built["text"] = "9s ago", "12s ago"
+			}
 			b := Browser{Run: func(_ string, _ ...string) ([]byte, []byte, error) {
 				part := func(values map[string]string) map[string]any {
 					return map[string]any{"status": "present", "values": values}
@@ -185,6 +195,10 @@ func TestPairNodes(t *testing.T) {
 		{"different tag", []lookNode{node("span", "a")}, []lookNode{node("div", "a")}, "pair span[1]"},
 		{"different tag, same look", []lookNode{node("span", "")}, []lookNode{node("div", "")}, "pair span[1]"},
 		{"different tag and look", []lookNode{node("span", "a")}, []lookNode{node("div", "")}, "missing span[1], extra div[1]"},
+		{"changed ages pair with their own line",
+			[]lookNode{node("p", "filed 5s ago"), node("p", "asked 9s ago")},
+			[]lookNode{node("p", "new"), node("p", "filed 12s ago"), node("p", "asked 1m ago")},
+			"extra p[1], pair p[1], pair p[2]"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -235,6 +249,30 @@ func TestElementRowValues(t *testing.T) {
 	if SameDifference(stored, added("Archive all")) {
 		t.Error("a stored present/absent approval matches a new element row")
 	}
+
+	if !SameDifference(added("filed 36s ago"), added("filed 2 MIN ago")) {
+		t.Error("element rows that differ only by age do not match")
+	}
+	if SameDifference(added("filed 36s ago"), added("asked 36s ago")) {
+		t.Error("element rows with different words beside an age match")
+	}
+	text := mockreview.Difference{Part: "card", Property: "div[1] text", MockValue: "filed 36s ago", BuiltValue: "asked 36s ago"}
+	later := text
+	later.MockValue, later.BuiltValue = "filed 1h 2m ago", "asked 3d ago"
+	if !SameDifference(text, later) {
+		t.Error("a stored text difference does not match the same one at another age")
+	}
+
+	aged := func(words, box string) []lookNode {
+		node := button(words)
+		node.Values["box"] = box
+		return []lookNode{node}
+	}
+	report := lookReport{counts: map[string]int{}}
+	report.compareNodes("s", "card", "", aged("9s ago", "40px 20px"), aged("12s ago", "46px 20px"))
+	if len(report.differences) != 0 {
+		t.Errorf("an aged element's width gave rows: %+v", report.differences)
+	}
 }
 
 // elementRow is the one difference that comparing the two lists writes.
@@ -247,6 +285,23 @@ func elementRow(t *testing.T, mock, built []lookNode) mockreview.Difference {
 	}
 	row := report.differences[0]
 	return mockreview.Difference{Part: row.part, Property: row.property, MockValue: row.expected, BuiltValue: row.actual}
+}
+
+// Only the browser tests run the script, so a fragment left out of it would
+// pass gx check.
+func TestLookScript_FillsEveryPlaceholder(t *testing.T) {
+	script, err := lookJob{}.script()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(script, "withFixedTimes") {
+		t.Error("script has no withFixedTimes")
+	}
+	for _, left := range []string{"__FIXED_TIMES__", "__SETTLE__", "__JOB__"} {
+		if strings.Contains(script, left) {
+			t.Errorf("script still holds %s", left)
+		}
+	}
 }
 
 func TestLookOutputCapsRowsPerPart(t *testing.T) {

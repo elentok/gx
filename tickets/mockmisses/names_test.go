@@ -224,6 +224,29 @@ func TestMisses_Names(t *testing.T) {
 			files: map[string]string{"01.html": twoStateHTML},
 			check: "- States: `nope` at `390px`\n- Parts this ticket builds: banner\n- {root}/demo/mocks/01.html, busy, 390px, parts: busy-part\n",
 		},
+		{
+			name:  "dotted part the mock has",
+			files: map[string]string{"01.html": `<div data-mock-state="s"><b data-mock-part="title-row-a.b"></b></div>`},
+			check: "- {root}/demo/mocks/01.html, s, 390px, parts: title-row-a.b.\n",
+		},
+		{
+			name:  "dotted part the mock does not have",
+			files: map[string]string{"01.html": twoStateHTML},
+			check: "- {root}/demo/mocks/01.html, busy, 390px, parts: busy-part, title-row-a.b.\n",
+			want:  []string{"names a part title-row-a.b that mock {root}/demo/mocks/01.html does not have in state busy"},
+		},
+		{
+			name:  "state found in a later file without a path",
+			files: map[string]string{"01.html": namesMockHTML, "02.html": twoStateHTML},
+			check: "- Mock file: `{root}/demo/mocks/01.html`\n- Mock file: `{root}/demo/mocks/02.html`\n- States: `queued-nowhere` at `390px`; `hold-phone` at `390px`\n- States: `busy` at `390px`, `calm` at `390px`\n",
+			want:  []string{"names a state queued-nowhere that mock {root}/demo/mocks/01.html, {root}/demo/mocks/02.html does not have"},
+		},
+		{
+			name:  "per-state width with a note",
+			files: map[string]string{"01.html": twoStateHTML},
+			check: "- {root}/demo/mocks/01.html, busy, `390px` (phone), parts: calm-part\n",
+			want:  []string{"names a part calm-part that mock {root}/demo/mocks/01.html does not have in state busy"},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -265,6 +288,20 @@ func TestUnits(t *testing.T) {
 				{"/p/demo/mocks/01.html", "down", "390", []string{"a", "b"}},
 				{"/p/demo/mocks/01.html", "up", "1280", []string{"a"}},
 			},
+		},
+		{
+			name:  "dotted parts in both line forms",
+			check: "- /p/demo/mocks/01.html, down, 390px, parts: page, title-row-docs-store.push-remote.",
+			want:  []Unit{{"/p/demo/mocks/01.html", "down", "390", []string{"page", "title-row-docs-store.push-remote"}}},
+		},
+		{
+			name:  "dotted parts in the old form",
+			check: "- Mock file: `/p/demo/mocks/01.html`\n- States: `hold-phone` at `390px`\n- Parts this ticket builds: page, title-row-docs-store.push-remote.",
+			want:  []Unit{{"/p/demo/mocks/01.html", "hold-phone", "390", []string{"page", "title-row-docs-store.push-remote"}}},
+		},
+		{
+			name:  "per-state width with a note is no unit",
+			check: "- /p/demo/mocks/01.html, down, `390px` (phone), parts: a",
 		},
 		{
 			name:  "old two-line form",

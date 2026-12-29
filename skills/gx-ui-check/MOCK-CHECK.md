@@ -27,6 +27,29 @@ gx mock check steps cannot work. That is not a tool failure and not a question f
   longer used.
 - The project's own e2e suite is not a mock check. It stays in gx-verify.
 
+## Run it yourself
+
+- Run the mock check yourself (a fresh subagent is fine). Never ask a person whether to skip it,
+  and never skip it for budget or time. An unchecked state blocks `finished`, unless a mock check
+  rule says otherwise.
+- Do not write "not run" or "no browser session" under `## Spec deviations` before you tried the
+  setup steps (`gxfixture start`, `gx mock shot`).
+- For a re-check after a fix, send a follow-up message to the same sub-agent when the harness can.
+  A fresh one rebuilds everything.
+
+## Open the built page
+
+These hold whenever you open the built page yourself.
+
+- Open the page the ticket names in its `page (<state>): <page name>` line, and do the click it names.
+  With no page line, pick the page by name from the fixture's `pages` ([FIXTURE.md](FIXTURE.md)).
+  Never loop over session ids.
+- Before the first check, confirm that each listed part has its `data-mock-part` hook in the web
+  sources. An implement ticket adds a missing one before the check starts; a verify ticket never
+  edits code.
+- After opening a page, wait for the part (or state) selector to be visible before any shot or look:
+  `playwright-cli run-code "async page => await page.locator('<selector>').waitFor()"`.
+
 ## Web mocks
 
 In a project with the gx fixture, gx runs the screen check of a web mock. Run
@@ -42,6 +65,10 @@ it, and so does a stale one or a state that failed to open. After a web edit, ru
 - **A state does not open.** Fix the build. When a click is out of date (for example a renamed
   button), correct that state with `gx tickets mock clicks <addr> --mock <file> --state <s> --clicks '<json list>'`
   and check again.
+- **Two rendered parts have one name** (`two rendered parts are named "<name>"`). This is a build
+  error, also when the ticket does not list the name. Give each rendered part its own name in the
+  source and run the check again. The first element keeps the plain name; the sidebar rows add `--2`,
+  `--3` to later ones.
 - **The mock cannot show a part** (the stored mock lacks it, hides it or shows it twice). Ask nothing
   about a part the mock cannot show: do not edit the stored mock, and finish. The check records the
   part `unchecked` and the mock review settles it.
@@ -54,7 +81,8 @@ it, and so does a stale one or a state that failed to open. After a web edit, ru
   A proof is a commit on main or a written decision (`--help` lists the forms). The repair compares
   the whole state, also the parts the ticket does not list. Run the repair with a shell time limit
   of 600000 ms. A refused run lists the differences that still need a proof, so give them in the
-  next run. The repair refuses:
+  next run. A proof that can never count is refused before the build, and that refusal lists no
+  differences. The repair refuses:
   - a state the ticket does not check;
   - a state that cannot be run or does not open;
   - a state with no difference;
@@ -82,6 +110,8 @@ under `## Spec deviations` and finish without asking. It does not block `finishe
 - A difference in wording inside a `data-mock-sample` element is not a failure. Compare its layout
   and style as usual.
 - A time length, a clock time and a date are not compared.
+- A relative age (`36s ago`, `2h 5m ago`) matches any other age, and an element that differs only by
+  age keeps its height check but not its width. The words around it still compare.
 - Measure, do not judge by eye. `gx mock look` records the mock's and the built page's box size,
   padding, gap, font size and colour for each part and each child inside it. A difference of more
   than 1px, or any different colour, label text style or icon, is a `fail`. Two runs must give the

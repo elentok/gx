@@ -22,7 +22,7 @@ func (f fx) rateLimit(t *testing.T) {
 
 func (f fx) wantWaiting(t *testing.T, text string) {
 	t.Helper()
-	if next := f.storedNext(t); next == nil || next["text"] != text || next["held"] == true {
+	if next := f.StoredNext(t); next == nil || next["text"] != text || next["held"] == true {
 		t.Errorf("stored Next prompt = %v, want %q waiting", next, text)
 	}
 }
@@ -30,8 +30,8 @@ func (f fx) wantWaiting(t *testing.T, text string) {
 func TestNextGaps_ARestartKeepsTheWaitingNextPromptAndIdleSendsItOnce(t *testing.T) {
 	t.Parallel()
 	f := start(t)
-	f.goWorking(t)
-	f.sendNext(t, "later")
+	f.GoWorking(t)
+	f.SendNext(t, "later")
 	f.H.Restart(t)
 	servertest.WaitForHolder(t, f.H.SessionsDir+"/"+f.ID)
 	f.wantWaiting(t, "later")
@@ -48,8 +48,8 @@ func TestNextGaps_ARestartKeepsTheWaitingNextPromptAndIdleSendsItOnce(t *testing
 func TestNextGaps_ARateLimitedSessionKeepsTheNextPromptUntilIdle(t *testing.T) {
 	t.Parallel()
 	f := start(t)
-	f.goWorking(t)
-	f.sendNext(t, "later")
+	f.GoWorking(t)
+	f.SendNext(t, "later")
 	f.rateLimit(t)
 	f.wantWaiting(t, "later")
 	if got := servertest.Submitted(t, f.Conv); strings.Contains(got, "later") {
@@ -71,11 +71,11 @@ func TestNextGaps_SendNextIsRefusedWhenRateLimitedOrStarting(t *testing.T) {
 		t.Parallel()
 		f := start(t)
 		f.rateLimit(t)
-		res := f.webPost(t, "/v1/sessions/prompt", wire.SessionPromptRequest{ID: f.ID, Text: "x", SendNext: true})
+		res := f.WebPost(t, "/v1/sessions/prompt", wire.SessionPromptRequest{ID: f.ID, Text: "x", SendNext: true})
 		if !res.Refused || res.Reason != wire.ReasonSessionNotIdle {
 			t.Errorf("rate-limited = %+v, want %s", res, wire.ReasonSessionNotIdle)
 		}
-		if next := f.storedNext(t); next != nil {
+		if next := f.StoredNext(t); next != nil {
 			t.Errorf("stored %v", next)
 		}
 	})
@@ -95,7 +95,7 @@ func TestNextGaps_SendNextIsRefusedWhenRateLimitedOrStarting(t *testing.T) {
 		if err := os.WriteFile(path, meta, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		res := f.webPost(t, "/v1/sessions/prompt", wire.SessionPromptRequest{ID: "seeded-starting", Text: "x", SendNext: true})
+		res := f.WebPost(t, "/v1/sessions/prompt", wire.SessionPromptRequest{ID: "seeded-starting", Text: "x", SendNext: true})
 		if !res.Refused || res.Reason != wire.ReasonSessionNotIdle {
 			t.Errorf("starting = %+v, want %s", res, wire.ReasonSessionNotIdle)
 		}
@@ -108,11 +108,11 @@ func TestNextGaps_SendNextIsRefusedWhenRateLimitedOrStarting(t *testing.T) {
 func TestNextGaps_ACrashExitKeepsTheNextPromptAndANewSessionHasNone(t *testing.T) {
 	t.Parallel()
 	f := start(t)
-	if f.storedNext(t) != nil {
+	if f.StoredNext(t) != nil {
 		t.Error("a new session has a stored Next prompt")
 	}
-	f.goWorking(t)
-	f.sendNext(t, "later")
+	f.GoWorking(t)
+	f.SendNext(t, "later")
 	if err := agentfake.SendProgramControl(f.Conv, agentfake.Control{Action: agentfake.ActionExit, Code: 1}); err != nil {
 		t.Fatal(err)
 	}
@@ -131,8 +131,8 @@ func TestNextGaps_ACrashExitKeepsTheNextPromptAndANewSessionHasNone(t *testing.T
 func TestNextGaps_AFailedNextPromptDeliveryShowsTheSendFailedCardAndKeepsTheHistory(t *testing.T) {
 	t.Parallel()
 	f := fx{rigs.StartPromptSessionWith(t, 300*time.Millisecond, servertest.WithEnv(agentfake.ProgramClearNeverEnv+"=1"))}
-	f.goWorking(t)
-	f.sendNext(t, "later")
+	f.GoWorking(t)
+	f.SendNext(t, "later")
 	f.idle(t)
 	card := servertest.WaitForSession(f.Ctx, t, f.H, f.Evs, f.ID, func(s wire.SessionInfo) bool { return s.Actionable.Reason != "" }).Actionable
 	if card.Kind != wire.DeliverySendFailed || len(card.Action) != 1 || card.Action[0] != "later" {

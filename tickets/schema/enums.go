@@ -2,6 +2,7 @@ package schema
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/elentok/gx/events"
 )
@@ -79,9 +80,35 @@ type UrgentMark struct {
 	Reason string       `yaml:"reason,omitempty"`
 }
 
-// AgentUrgentMark is an agent's mark, with its one-line reason.
+// NewAgentUrgentMark is an agent's mark with reason trimmed, or the zero mark
+// and false when the reason is blank.
+func NewAgentUrgentMark(reason string) (UrgentMark, bool) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return UrgentMark{}, false
+	}
+	return UrgentMark{State: UrgentStateUrgent, By: UrgentByAgent, Reason: reason}, true
+}
+
+// AgentUrgentMark is NewAgentUrgentMark for the fixed reasons of tests and
+// fixture seeds: it panics on a blank one. Product code does not call it.
 func AgentUrgentMark(reason string) UrgentMark {
-	return UrgentMark{State: UrgentStateUrgent, By: UrgentByAgent, Reason: reason}
+	mark, ok := NewAgentUrgentMark(reason)
+	if !ok {
+		panic("an agent's urgent mark needs a reason")
+	}
+	return mark
+}
+
+// CompareUrgent sorts urgent first.
+func CompareUrgent(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return -1
+	}
+	return 1
 }
 
 // PersonUrgentMark is the Person's mark.

@@ -62,7 +62,58 @@ func checkSnapshot(stored, got string) error {
 	return fmt.Errorf("the ticket schema changed but the snapshot did not.\n"+
 		"Add a new named step to the registry (migrations/steps.go), then update the snapshot "+
 		"with `go test ./migrations -run TestSchemaSnapshot -update-schema-snapshot`.\n"+
-		"Never rename or reuse a released step name.\n--- stored\n%s--- current\n%s", stored, got)
+		"Never rename or reuse a released step name.\n"+
+		"Changed lines (- stored, + current):\n%s", lineDiff(stored, got))
+}
+
+// lineDiff lists the lines only stored (-) or only got (+) holds, by longest
+// common subsequence. A group of changed struct fields follows its struct line.
+func lineDiff(stored, got string) string {
+	a, b := strings.SplitAfter(stored, "\n"), strings.SplitAfter(got, "\n")
+	common := make([][]int, len(a)+1) // common[i][j] is that of a[i:] and b[j:]
+	for i := range common {
+		common[i] = make([]int, len(b)+1)
+	}
+	for i := len(a) - 1; i >= 0; i-- {
+		for j := len(b) - 1; j >= 0; j-- {
+			if a[i] == b[j] {
+				common[i][j] = common[i+1][j+1] + 1
+			} else {
+				common[i][j] = max(common[i+1][j], common[i][j+1])
+			}
+		}
+	}
+	var out strings.Builder
+	var aStruct, bStruct, shown string // shown is the struct line of this group
+	change := func(mark, line string, header *string) {
+		switch {
+		case strings.HasPrefix(line, "struct "):
+			*header, shown = line, line
+		case strings.HasPrefix(line, "  ") && shown != *header:
+			shown = *header
+			out.WriteString(" ")
+			out.WriteString(shown)
+		}
+		out.WriteString(mark)
+		out.WriteString(line)
+	}
+	for i, j := 0, 0; i < len(a) || j < len(b); {
+		switch {
+		case i < len(a) && j < len(b) && a[i] == b[j]:
+			if strings.HasPrefix(a[i], "struct ") {
+				aStruct, bStruct = a[i], a[i]
+			}
+			shown = ""
+			i, j = i+1, j+1
+		case j == len(b) || i < len(a) && common[i+1][j] >= common[i][j+1]:
+			change("-", a[i], &aStruct)
+			i++
+		default:
+			change("+", b[j], &bStruct)
+			j++
+		}
+	}
+	return out.String()
 }
 
 func TestSchemaSnapshot(t *testing.T) {
@@ -83,13 +134,31 @@ func TestSchemaSnapshot(t *testing.T) {
 }
 
 func TestSchemaSnapshot_FailureNamesNextAction(t *testing.T) {
-	err := checkSnapshot(schemaSnapshot()+"enum extra: x\n", schemaSnapshot())
-	if err == nil {
-		t.Fatal("a changed schema passed")
-	}
-	for _, want := range []string{"new named step", "update the snapshot"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("message lacks %q: %v", want, err)
+	const stored = "struct a.One\n  A int \n  B int \nstruct a.Two\n  C int \n  D int \nenum kind: x y\n"
+	for _, tc := range []struct {
+		name, got     string
+		want, without []string
+	}{
+		{"enum", strings.Replace(stored, "x y", "x z", 1),
+			[]string{"\n-enum kind: x y\n", "\n+enum kind: x z\n"}, []string{"A int", "struct a.Two"}},
+		{"struct field", strings.Replace(stored, "D int", "D string", 1),
+			[]string{"\n struct a.Two\n-  D int \n+  D string \n"}, []string{"C int", "struct a.One", "enum kind"}},
+		{"added struct", stored + "struct a.Three\n  E int \n",
+			[]string{"\n+struct a.Three\n+  E int \n"}, []string{"D int", " struct a.Three\n+"}},
+	} {
+		err := checkSnapshot(stored, tc.got)
+		if err == nil {
+			t.Fatalf("%s: a changed schema passed", tc.name)
+		}
+		for _, want := range append(tc.want, "new named step", "update the snapshot", "-update-schema-snapshot", "Never rename or reuse") {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%s: message lacks %q: %v", tc.name, want, err)
+			}
+		}
+		for _, without := range tc.without {
+			if strings.Contains(err.Error(), without) {
+				t.Errorf("%s: message holds %q: %v", tc.name, without, err)
+			}
 		}
 	}
 }

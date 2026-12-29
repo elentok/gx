@@ -1,4 +1,4 @@
-import { chakra, Popover, Portal, Text } from "@chakra-ui/react"
+import { chakra, Text } from "@chakra-ui/react"
 import { useMemo, useState } from "react"
 import { tierOptions, type Harness } from "../../agents/tierOptions"
 import type { ProjectWorktrees } from "../../generated/server"
@@ -7,8 +7,7 @@ import { ModelPopover } from "../shell/ModelPopover"
 import { fetchHarnessModels, type FetchHarnessModels } from "../../shell/modelPickerOpen"
 import { buildPickerList, effortFor, resolveTierModel } from "../../shell/modelPickerList"
 import { useModels } from "../../shell/useModels"
-import { holdScratchpadEscape } from "../../scratchpad/mark"
-import { useIsTopLayer } from "../../ui/modal/layers"
+import { PickerAnchor } from "../../shell/PickerAnchor"
 import { useDevice } from "../../useWide"
 import { DEFAULT_TIER, TIERS, type TierId } from "../../tiers"
 import type { LaunchDefaults } from "../../design/chatDraftDefaults"
@@ -19,39 +18,44 @@ import {
   type LaunchSettings,
 } from "../../design/launchState"
 
+/** What kind of draft the picker is on. */
+export type DraftPickerMode =
+  | { kind: "chat" }
+  /** `projectHarness` shows while the draft holds no harness; a chat stores its own. */
+  | { kind: "design"; projectHarness: Harness; tier: TierId }
+  /** The held tier shows as rows below Default. A model row or the harness resets it to the default tier. */
+  | { kind: "new-session"; tier: TierId; onTier: (tier: TierId) => void }
+
 /** A chat draft's model button and its shared picker: the model name only, with harness tabs inside. */
 export function DraftModelPicker({
   settings,
   tree,
   defaults,
   onChange,
-  projectHarness,
-  tier: tierId,
-  tierPick,
+  mode,
   fetchModels = fetchHarnessModels,
 }: {
   settings: LaunchSettings
   tree: ProjectWorktrees | undefined
   defaults: LaunchDefaults
   onChange: (patch: Partial<LaunchSettings>) => void
-  /** Design drafts: the harness shown while the draft holds none. Omitted for Chat, which stores its own. */
-  projectHarness?: Harness
-  tier?: TierId
-  /** New session: the held tier, shown as rows below Default. A model row or the harness resets it to the default tier. */
-  tierPick?: { tier: TierId; onTier: (tier: TierId) => void }
+  mode: DraftPickerMode
   fetchModels?: FetchHarnessModels
 }) {
+  const projectHarness = mode.kind === "design" ? mode.projectHarness : undefined
+  const tierPick = mode.kind === "new-session" ? mode : undefined
   const harness: Harness =
     settings.harness === "codex" || (!settings.harness && projectHarness === "codex")
       ? "codex"
       : "claude"
   const phone = useDevice() === "phone"
   const [open, setOpen] = useState(false)
-  // A layer while open, so Escape closes this popover and not the sheet around it.
-  useIsTopLayer(open)
   const models = useModels(harness, fetchModels, open)
-  const heldTier = tierPick?.tier ?? tierId
-  const tier = tierLaunch(tree, harness, defaults, { tier: heldTier, chat: !projectHarness })
+  // New session takes the chat effort rule too.
+  const tier = tierLaunch(tree, harness, defaults, {
+    tier: mode.kind === "chat" ? undefined : mode.tier,
+    chat: mode.kind !== "design",
+  })
   // Names resolve against the list without the picked model, so a pinned alias keeps its row's name.
   const tierList = useMemo(
     () => buildPickerList(models ?? undefined, { harness, model: "" }),
@@ -83,15 +87,18 @@ export function DraftModelPicker({
     : undefined
   const text = shownId ? String(modelShortName(shownId, harness)) : "Model"
   return (
-    <Popover.Root
+    <PickerAnchor
       open={open}
-      onOpenChange={(e) => setOpen(e.open)}
-      onEscapeKeyDown={holdScratchpadEscape}
+      onOpen={() => setOpen(true)}
+      onClose={() => setOpen(false)}
       positioning={{ placement: "bottom-start", gutter: 8 }}
-      lazyMount
-      unmountOnExit
-    >
-      <Popover.Trigger asChild>
+      contentProps={{
+        w: "min(300px, calc(100vw - 32px))",
+        // Uncapped, the New session list is too tall to open below its button on desktop; its rows scroll.
+        maxH:
+          tierPick && !phone ? "min(362px, var(--available-height))" : "var(--available-height)",
+      }}
+      trigger={
         <chakra.button
           type="button"
           aria-label={`Open model picker: ${text}`}
@@ -111,58 +118,46 @@ export function DraftModelPicker({
             {text}
           </Text>
         </chakra.button>
-      </Popover.Trigger>
-      <Portal>
-        <Popover.Positioner>
-          <Popover.Content
-            bg="surface.raised"
-            borderWidth="1px"
-            borderColor="border"
-            borderRadius="box"
-            boxShadow="lg"
-            color="text"
-            w="min(300px, calc(100vw - 32px))"
-            // Uncapped, the New session list is too tall to open below its button on desktop; its rows scroll.
-            maxH={
-              tierPick && !phone ? "min(362px, var(--available-height))" : "var(--available-height)"
-            }
-            p="0"
-            css={{ "--popover-bg": "colors.surface.raised" }}
-          >
-            <ModelPopover
-              list={list}
-              tagCurrent={false}
-              focusFilter
-              unavailable={models === null}
-              selectedId={tierHeld ? null : pinnedId || null}
-              tierRows={tierRows}
-              onTier={(id) => {
-                tierPick?.onTier(id as TierId)
-                onChange({ model: "", effort: "" })
-                setOpen(false)
-              }}
-              effort={settings.effort || (settings.model && !tierHeld ? "" : tier.effort)}
-              topRow={{
-                label: "Default",
-                dim: topModel ? String(modelShortName(topModel, harness)) : undefined,
-              }}
-              topId={topModel || undefined}
-              effortFor={(r, w) => effortFor(r, w, harness)}
-              harness={harness}
-              onHarness={(h) => {
-                tierPick?.onTier(DEFAULT_TIER)
-                onChange(harnessReset(h))
-              }}
-              onEffort={(e) => onChange(effortPatch(settings, e, tier.model))}
-              onApply={(pick) => {
-                tierPick?.onTier(DEFAULT_TIER)
-                onChange(pick === "top" ? { model: "", effort: "" } : { model: pick.id })
-                setOpen(false)
-              }}
-            />
-          </Popover.Content>
-        </Popover.Positioner>
-      </Portal>
-    </Popover.Root>
+      }
+    >
+      <ModelPopover
+        insideDialog
+        list={list}
+        tagCurrent={false}
+        focusFilter
+        unavailable={models === null}
+        selectedId={tierHeld ? null : pinnedId || null}
+        tiers={
+          tierRows && {
+            rows: tierRows,
+            onPick: (id) => {
+              tierPick?.onTier(id as TierId)
+              onChange({ model: "", effort: "" })
+              setOpen(false)
+            },
+          }
+        }
+        effort={{
+          value: settings.effort || (settings.model && !tierHeld ? "" : tier.effort),
+          forRow: (r, w) => effortFor(r, w, harness),
+          onChange: (e) => onChange(effortPatch(settings, e, tier.model)),
+          topId: topModel || undefined,
+        }}
+        topRow={{
+          label: "Default",
+          dim: topModel ? String(modelShortName(topModel, harness)) : undefined,
+        }}
+        harness={harness}
+        onHarness={(h) => {
+          tierPick?.onTier(DEFAULT_TIER)
+          onChange(harnessReset(h))
+        }}
+        onApply={(pick) => {
+          tierPick?.onTier(DEFAULT_TIER)
+          onChange(pick === "top" ? { model: "", effort: "" } : { model: pick.id })
+          setOpen(false)
+        }}
+      />
+    </PickerAnchor>
   )
 }

@@ -97,7 +97,7 @@ func TestChatQuestionPush_LateDialogCardSendsOnePush(t *testing.T) {
 	}
 }
 
-// Large: one push per block across real status changes and an Esc needs a live session.
+// Large: a new status message could push twice, or a new block push nothing; only real status changes of a live session show it.
 func TestChatQuestionPush_PermissionCardPushesOncePerBlock(t *testing.T) {
 	t.Parallel()
 	r := startPushRig(t, nil, nil)
@@ -133,7 +133,7 @@ func TestChatQuestionPush_SameScreenQuestionPushesAgainInANewBlock(t *testing.T)
 
 // The hook registers the question before the session reports Blocked, and the
 // push must not wait for that report.
-// Large: the push racing the Blocked report needs a real held hook request.
+// Large: the push could wait for a Blocked report and never go; only a real held hook request with no report shows it.
 func TestChatQuestionPush_HeldDialogPushesWhenItRegisters(t *testing.T) {
 	t.Parallel()
 	r := startPushRig(t, nil, nil)
@@ -153,7 +153,7 @@ func TestChatQuestionPush_HeldDialogPushesWhenItRegisters(t *testing.T) {
 	}
 }
 
-// Large: a mark left on disk by a restart matters only with the real gate file and a live ask.
+// Large: a restart could resend a question already pushed; only the real gate file and a live ask show it.
 func TestChatQuestionPush_AMarkedCardIsNeverResent(t *testing.T) {
 	t.Parallel()
 	var id string
@@ -170,7 +170,7 @@ func TestChatQuestionPush_AMarkedCardIsNeverResent(t *testing.T) {
 	}
 }
 
-// Large: the focus report suppressing the push needs the real server, TUI client and ask.
+// Large: a question already on screen could still be pushed; only the real server, a TUI focus report and a live ask show it.
 func TestChatQuestionPush_NotSentWhileOpenOnScreen(t *testing.T) {
 	t.Parallel()
 	r := startPushRig(t, nil, nil)
@@ -185,7 +185,7 @@ func TestChatQuestionPush_NotSentWhileOpenOnScreen(t *testing.T) {
 
 // A Fix agent is not a plain chat: a question dialog on its screen lists a
 // dialog card (here the hookless fallback's) but sends no Question push.
-// Large: the Fix session rule shows only with a real dialog card and chat flush.
+// Large: a Fix agent's dialog could send a Question push; only a real dialog card and chat flush show it.
 func TestChatQuestionPush_FixSessionListsDialogCardAndSendsNoPush(t *testing.T) {
 	t.Parallel()
 	r := startPushRigAs(t, wire.CreateSessionRequest{FixOf: "proj"}, nil, nil)
@@ -199,7 +199,7 @@ func TestChatQuestionPush_FixSessionListsDialogCardAndSendsNoPush(t *testing.T) 
 	}
 }
 
-// Large: the design link suppressing the push needs the real chat flush.
+// Large: a Design session's question could be pushed by this path too; only a live ask and the real chat flush show it.
 func TestChatQuestionPush_DesignSessionsSendNone(t *testing.T) {
 	t.Parallel()
 	for name, link := range map[string]wire.LinkSessionRequest{

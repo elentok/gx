@@ -29,7 +29,7 @@ func writeClearedRunEnd(t *testing.T, f *grillingFixture) {
 	writeAssistantMessage(t, cleared, runEndText)
 }
 
-// Large: only repeated real run ends and countdowns show the fifth no-input send being refused.
+// Large: the five-send cap could fail and a design keep continuing itself with no person; needs repeated run ends from a fake agent and real countdowns.
 func TestAutoAdvance_StopsAfterFiveSendsWithNoInput(t *testing.T) {
 	t.Parallel()
 	f := startAdvancing(t, storeWithMapStep(t, "spec"))
@@ -126,7 +126,7 @@ func setSwitch(t *testing.T, f *grillingFixture, on bool) {
 	}
 }
 
-// Large: only a live session shows flipping the switch on over a raised continue starting the countdown.
+// Large: switching on over a raised Continue could start no countdown and send nothing; needs the live server, a real timer and a fake agent to type into.
 func TestAutoAdvance_SwitchingOnOverARaisedContinueStartsTheCountdown(t *testing.T) {
 	t.Parallel()
 	f := startAdvancing(t, storeWithMapStep(t, "spec"))

@@ -77,9 +77,37 @@ function referencedConfigs(api, root) {
   return [...configs]
 }
 
-function report(project, entries, { SymbolFlags }, { SyntaxKind: Kind }, is) {
+function report(project, entries, sync, ast, is) {
+  const resolver = createResolver(project, sync, ast, is)
+  const routes = collectRoutes(resolver, entries)
+  if (!routes.size) refuse(`no routes found in ${projectDir}.` + readTheCode)
+  const matched = routes.get(route)
+  if (!matched) {
+    const known = [...routes.keys()].sort().join("\n  ")
+    refuse(`unknown route "${route}". Known patterns:\n  ${known}`)
+  }
+  return renderPage(resolver, matched, route)
+}
+
+const isLibrary = (path) => path.includes("/node_modules/") || path.endsWith(".d.ts")
+
+const walk = (node, visit) => {
+  if (visit(node) === false) return
+  node.forEachChild((child) => void walk(child, visit))
+}
+
+const fileOf = (node) => node.getSourceFile().fileName
+const keyOf = (node) => `${fileOf(node)}:${node.pos}`
+const partOf = (decl) => ({
+  key: keyOf(decl),
+  name: decl.name?.text ?? basename(fileOf(decl)).replace(/\.[^.]+$/, ""),
+  file: relative(cwd, fileOf(decl)),
+  decl,
+})
+
+// Answers what the names and elements of the project stand for.
+function createResolver(project, { SymbolFlags }, { SyntaxKind: Kind }, is) {
   const { checker, program } = project
-  const isLibrary = (path) => path.includes("/node_modules/") || path.endsWith(".d.ts")
 
   const unwrap = (node) => {
     while (
@@ -94,11 +122,6 @@ function report(project, entries, { SymbolFlags }, { SyntaxKind: Kind }, is) {
       node = node.expression
     }
     return node
-  }
-
-  const walk = (node, visit) => {
-    if (visit(node) === false) return
-    node.forEachChild((child) => void walk(child, visit))
   }
 
   const symbolOf = (id) =>
@@ -217,15 +240,6 @@ function report(project, entries, { SymbolFlags }, { SyntaxKind: Kind }, is) {
     }
     return isFunction(node) ? lazyTargets(node, "Component", new Set()) : []
   }
-
-  const fileOf = (node) => node.getSourceFile().fileName
-  const keyOf = (node) => `${fileOf(node)}:${node.pos}`
-  const partOf = (decl) => ({
-    key: keyOf(decl),
-    name: decl.name?.text ?? basename(fileOf(decl)).replace(/\.[^.]+$/, ""),
-    file: relative(cwd, fileOf(decl)),
-    decl,
-  })
 
   const jsxTag = (node) =>
     node.kind === Kind.JsxElement
@@ -353,6 +367,32 @@ function report(project, entries, { SymbolFlags }, { SyntaxKind: Kind }, is) {
     return unwrapComponent([...inner.values()][0], routerFile, seen)
   }
 
+  return {
+    program,
+    Kind,
+    is,
+    unwrap,
+    isFunction,
+    jsxTag,
+    declOf,
+    importedName,
+    components,
+    routeLazy,
+    reach,
+    pagesOf,
+  }
+}
+
+// A memory router is a test double wherever the app has a real one, so a later
+// pass runs only when the ones before it found no route.
+const routerPasses = [
+  { factories: ["createBrowserRouter", "createHashRouter"], readsTags: true },
+  { factories: ["createMemoryRouter", "createStaticRouter"], readsTags: false },
+]
+
+// The routes of the app, by pattern.
+function collectRoutes(resolver, entries) {
+  const { program, Kind, is, unwrap, isFunction, jsxTag, declOf, importedName } = resolver
   const routes = new Map()
 
   const returned = (fn) => {
@@ -489,68 +529,66 @@ function report(project, entries, { SymbolFlags }, { SyntaxKind: Kind }, is) {
   }
 
   const sources = [...reached.values()]
-  // A memory router is a test double wherever the app has a real one.
-  for (const routers of [
-    ["createBrowserRouter", "createHashRouter", "Routes"],
-    ["createMemoryRouter", "createStaticRouter"],
-  ]) {
+  for (const { factories, readsTags } of routerPasses) {
+    // A file with only a <Routes> tag names no factory.
+    const names = readsTags ? [...factories, "Routes"] : factories
     for (const source of sources) {
-      if (!routers.some((name) => source.text.includes(name))) continue
+      if (!names.some((name) => source.text.includes(name))) continue
       walk(source, (node) => {
-        if (routers.includes("Routes") && routerTag(node) === "Routes") {
+        if (readsTags && routerTag(node) === "Routes") {
           collect(node, "", new Set(), [])
           return false
         }
         if (node.kind !== Kind.CallExpression || !is.isIdentifier(node.expression)) return
-        if (routers.includes(importedName(node.expression, reactRouter))) {
+        if (factories.includes(importedName(node.expression, reactRouter))) {
           collect(node.arguments[0], "", new Set(), [])
         }
       })
     }
     if (routes.size) break
   }
-  if (!routes.size) refuse(`no routes found in ${projectDir}.` + readTheCode)
+  return routes
+}
 
-  const matched = routes.get(route)
-  if (!matched) {
-    const known = [...routes.keys()].sort().join("\n  ")
-    refuse(`unknown route "${route}". Known patterns:\n  ${known}`)
-  }
-  // The components the routes render, and the parts inside them.
-  const rendered = (list) => {
-    const own = new Map()
-    const roots = []
-    for (const { element, component, lazy, file, pattern } of list) {
-      let found = []
-      if (lazy) {
-        found = routeLazy(lazy)
-        if (!found.length) {
-          const where = relative(cwd, file)
-          refuse(`cannot follow the lazy route "${pattern}" in ${where}.` + readTheCode)
-        }
-        roots.push(...found)
-      } else if (element) {
-        roots.push(element)
-        found = pagesOf(element, file)
-      } else if (is.isIdentifier(component)) {
-        found = components(declOf(component))
-        roots.push(component)
+// The components the routes render, and the parts inside them.
+function rendered(resolver, list) {
+  const { is, declOf, components, routeLazy, reach, pagesOf } = resolver
+  const own = new Map()
+  const roots = []
+  for (const { element, component, lazy, file, pattern } of list) {
+    let found = []
+    if (lazy) {
+      found = routeLazy(lazy)
+      if (!found.length) {
+        const where = relative(cwd, file)
+        refuse(`cannot follow the lazy route "${pattern}" in ${where}.` + readTheCode)
       }
-      for (const decl of found) own.set(keyOf(decl), partOf(decl))
+      roots.push(...found)
+    } else if (element) {
+      roots.push(element)
+      found = pagesOf(element, file)
+    } else if (is.isIdentifier(component)) {
+      found = components(declOf(component))
+      roots.push(component)
     }
-    const parts = reach(roots)
-    for (const key of own.keys()) parts.delete(key)
-    const sorted = [...parts.values()].sort(
-      (a, b) => a.name.localeCompare(b.name) || a.file.localeCompare(b.file),
-    )
-    return { own: [...own.values()], parts: sorted }
+    for (const decl of found) own.set(keyOf(decl), partOf(decl))
   }
-  const partLines = (parts, indent) => [
-    indent + (parts.length ? "parts:" : "parts: none"),
-    ...parts.map((part) => `${indent}  ${part.name}  ${part.file}`),
-  ]
+  const parts = reach(roots)
+  for (const key of own.keys()) parts.delete(key)
+  const sorted = [...parts.values()].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.file.localeCompare(b.file),
+  )
+  return { own: [...own.values()], parts: sorted }
+}
 
-  const page = rendered(matched)
+const partLines = (parts, indent) => [
+  indent + (parts.length ? "parts:" : "parts: none"),
+  ...parts.map((part) => `${indent}  ${part.name}  ${part.file}`),
+]
+
+// The text for a route: its page, then the layouts around it.
+function renderPage(resolver, matched, route) {
+  const page = rendered(resolver, matched)
   const lines = [`route ${route}`]
   for (const own of page.own) lines.push(`page ${own.name}  ${own.file}`)
   if (!page.own.length) lines.push("page: no component of this project")
@@ -558,7 +596,7 @@ function report(project, entries, { SymbolFlags }, { SyntaxKind: Kind }, is) {
 
   const layouts = matched.flatMap((match) => match.layouts)
   if (!layouts.length) return [...lines, "frame: none"].join("\n") + "\n"
-  const frame = rendered(layouts)
+  const frame = rendered(resolver, layouts)
   lines.push("frame:")
   for (const own of frame.own) lines.push(`  layout ${own.name}  ${own.file}`)
   if (!frame.own.length) lines.push("  layout: no component of this project")

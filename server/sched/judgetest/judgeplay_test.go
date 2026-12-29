@@ -178,7 +178,7 @@ func TestJudgePlay_FakeClaudeReadsEveryPartAndHearsTheSubmitRefusal(t *testing.T
 	wantSubmits(t, events, submit{closeResult, "not the current judge"})
 }
 
-// Large: a judge could submit before its looks or accept a bad result, which needs a real judge agent process speaking to the real tool server.
+// Large: the tool server could accept a bad result or refuse the good one after it, which needs a real judge agent process calling the real tool server.
 func TestJudgePlay_LooksFirstHoldsThenSubmitsEachResultInTurn(t *testing.T) {
 	t.Parallel()
 	hold := filepath.Join(t.TempDir(), "hold")

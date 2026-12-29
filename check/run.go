@@ -35,9 +35,12 @@ const DefaultArgLimit = 100_000
 // tailLines is how many log lines a failing kind prints.
 const tailLines = 20
 
-// SkipGuardsFailed is why a changed or since run skips test. The finish gate
-// matches it in a record.
-const SkipGuardsFailed = "guards failed"
+// SkipGuardsFailed and SkipLintFailed are why a changed or since run skips
+// test; guards win when both are red. The finish gate matches them in a record.
+const (
+	SkipGuardsFailed = "guards failed"
+	SkipLintFailed   = "lint failed"
+)
 
 // Status is one kind's outcome.
 type Status string
@@ -64,7 +67,8 @@ type Options struct {
 	Mode       Mode
 	Since      string   // the ref for ModeSince
 	Kinds      []string // empty means all
-	// TestsOnRedGuards runs test although guards failed; the run still fails.
+	// TestsOnRedGuards runs test although guards or lint failed; the run still
+	// fails.
 	TestsOnRedGuards bool
 	// ArgLimit overrides DefaultArgLimit; a test sets it small to force batches.
 	ArgLimit int
@@ -128,7 +132,8 @@ type KindResult struct {
 	// Failures name the failing tests of a failing gx default as brief renders
 	// them (`package.TestName`).
 	Failures []string
-	// Unfinished maps a failure's name to its started-and-never-finished line.
+	// Unfinished maps a failure's name to the note lines under it, such as its
+	// started-and-never-finished tests, joined by newlines.
 	Unfinished map[string]string
 	// Causes are the first error lines of the failures; Render prints the
 	// most common one when many tests fail.
@@ -267,21 +272,33 @@ func Run(opts Options) (Result, error) {
 		r.treeErr = err.Error()
 	}
 	r.shareTree()
-	// Guards take seconds and tests minutes, so an incremental run reports the
-	// guards before it spends time on tests.
-	guardsAt := -1
-	if opts.Mode == ModeChanged || opts.Mode == ModeSince {
-		guardsAt = slices.Index(ordered, kindGuards)
+	// Guards and lint take seconds and tests minutes, so an incremental run
+	// finishes them before it spends time on tests.
+	incremental := opts.Mode == ModeChanged || opts.Mode == ModeSince
+	gate := func(k string) bool { return incremental && (k == kindGuards || k == kindLint) }
+	for i, k := range ordered {
+		if gate(k) {
+			wg.Go(func() { results[i] = runKind(k) })
+		}
 	}
-	if guardsAt >= 0 {
-		results[guardsAt] = r.runKind(kindGuards)
-		r.skipTests = results[guardsAt].Status == StatusFail && !opts.TestsOnRedGuards
+	wg.Wait()
+	if !opts.TestsOnRedGuards {
+		failed := func(kind string) bool {
+			i := slices.Index(ordered, kind)
+			return gate(kind) && i >= 0 && results[i].Status == StatusFail
+		}
+		switch {
+		case failed(kindGuards):
+			r.skipTests = SkipGuardsFailed
+		case failed(kindLint):
+			r.skipTests = SkipLintFailed
+		}
 		if r.fullRunner != nil {
 			r.fullRunner.skipTests = r.skipTests
 		}
 	}
 	for i, k := range ordered {
-		if k != "format" && i != guardsAt {
+		if k != "format" && !gate(k) {
 			wg.Go(func() { results[i] = runKind(k) })
 		}
 	}
@@ -367,8 +384,9 @@ type runner struct {
 	env                   []string
 	ticketStore           string
 	loadAvg               func() float64
+	reruns                map[rerunKey]rerunResult
 	loadStart, loadEnd    float64
-	skipTests             bool       // for red guards; set before the parallel kinds start
+	skipTests             string     // why test is skipped; set before the parallel kinds start
 	affected              bool       // an --affected run: the test kind runs its affected command
 	progress              io.Writer  // receives the affected pick before the tests run
 	affectedPkgs          []string   // the packages (and vitest files) the affected default picked
@@ -406,13 +424,17 @@ func (r *runner) runKind(kind string) KindResult {
 			cmd = c.Affected
 		}
 	}
-	if kind == kindTest && r.skipTests {
+	if kind == kindTest && r.skipTests != "" {
 		cmd := "gx check --tests-on-red-guards"
 		if r.since != "" {
 			cmd += " --since " + r.since
 		}
-		res.Notes = append(res.Notes, "tests were skipped; fix the guard first if the red is yours, otherwise run: "+cmd)
-		return skip(SkipGuardsFailed)
+		red := "guard"
+		if r.skipTests == SkipLintFailed {
+			red = "lint"
+		}
+		res.Notes = append(res.Notes, "tests were skipped because "+r.skipTests+"; fix the "+red+" first if the red is yours, otherwise run: "+cmd)
+		return skip(r.skipTests)
 	}
 	useDefault := !ok || cmd == ""
 
@@ -459,8 +481,11 @@ func (r *runner) runKind(kind string) KindResult {
 		res.Unfinished = withUnfinished(nil, units)
 	}
 	if kind == kindTest {
-		r.retryFailures(&res)
-		r.enforceSlow(&res, c.Limits.Slow)
+		// Sampled once, on first need, so that both steps judge a test the same
+		// way although the re-runs change the load.
+		high := sync.OnceValue(func() bool { return HighLoad(r.loadAvg()) })
+		r.retryFailures(&res, c.Limits.Slow, high)
+		r.enforceSlow(&res, c.Limits.Slow, high)
 		if r.mode == ModeFull {
 			r.enforceSuite(&res, c.Limits.Suite)
 			r.enforceBudget(&res)
@@ -504,7 +529,7 @@ func (r *runner) runShell(kind, cmd string, logFile io.Writer, res *KindResult) 
 
 // enforceSlow fails the kind when a test timed by a `gx brief` call of this run
 // took longer than its tool's slow limit.
-func (r *runner) enforceSlow(res *KindResult, slow SlowLimits) {
+func (r *runner) enforceSlow(res *KindResult, slow SlowLimits, high func() bool) {
 	if len(slow) == 0 {
 		return
 	}
@@ -530,9 +555,9 @@ func (r *runner) enforceSlow(res *KindResult, slow SlowLimits) {
 				continue
 			}
 			msg := fmt.Sprintf("slow test %s took %.2fs, over the %s limit", name, d.Seconds(), limit)
-			if r.rerunUnderLimit(l, name, limit) {
+			if high() && r.rerun(l, name).underLimit(limit) {
 				note := "machine under high load; under the time limit when re-run alone"
-				if res.Status == StatusFail && slices.Contains(l.Failed, name) {
+				if res.Status == StatusFail && slices.Contains(l.Failed, name) && !slices.Contains(res.Flaky, name) {
 					note += "; the failure still counts"
 				}
 				res.Warnings = append(res.Warnings, msg+" ("+note+")")
@@ -550,8 +575,14 @@ func (r *runner) enforceSlow(res *KindResult, slow SlowLimits) {
 	slices.Sort(res.Warnings)
 	res.Status = StatusFail
 	res.Tail = append(res.Tail, msgs...)
-	if f, err := os.OpenFile(res.Log, os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
-		fmt.Fprintln(f, strings.Join(msgs, "\n"))
+	appendToLog(res.Log, msgs)
+}
+
+// appendToLog adds lines to a kind's log. The log is only for reading later, so
+// a failed write does not fail the check.
+func appendToLog(log string, lines []string) {
+	if f, err := os.OpenFile(log, os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+		fmt.Fprintln(f, strings.Join(lines, "\n"))
 		f.Close()
 	}
 }
@@ -563,18 +594,19 @@ func checkLogUnits(log string) []brief.Unit {
 	if err != nil || !brief.IsCheckLog(data) {
 		return nil
 	}
-	return brief.ParseCheckLog(data)
+	units, _ := brief.CheckFailures(data)
+	return units
 }
 
-// withUnfinished adds to m (nil allowed) the started-and-never-finished line of
-// each failure that has one, under the failure's name.
+// withUnfinished adds to m (nil allowed) the note lines of each failure that has
+// some, under the failure's name.
 func withUnfinished(m map[string]string, units []brief.Unit) map[string]string {
 	for _, u := range units {
-		if l := u.UnfinishedLine(); l != "" {
+		if lines := u.NoteLines(); lines != nil {
 			if m == nil {
 				m = map[string]string{}
 			}
-			m[u.String()] = l
+			m[u.String()] = strings.Join(lines, "\n")
 		}
 	}
 	return m
@@ -583,31 +615,6 @@ func withUnfinished(m map[string]string, units []brief.Unit) map[string]string {
 // rerunKindSuffix marks the index line of a slow test's re-run: same check run
 // (so the soak skips it like the run's own lines), a kind no result reads.
 const rerunKindSuffix = "-rerun"
-
-// rerunUnderLimit runs one slow test of a `gx brief` call again, alone, when
-// the machine is under high load, and reports whether it then passed under
-// limit. Without high load, or for a tool that cannot narrow, it reports false.
-func (r *runner) rerunUnderLimit(l brief.IndexEntry, name string, limit time.Duration) bool {
-	if !HighLoad(r.loadAvg()) {
-		return false
-	}
-	tool, ok := brief.ToolByName(l.Tool)
-	if !ok {
-		return false
-	}
-	_, test := tool.SplitTestName(name)
-	if test == "" {
-		return false
-	}
-	args := tool.NarrowArgs(l.Args, test)
-	if args == nil {
-		return false
-	}
-	kind := l.CheckKind + rerunKindSuffix
-	exit, outcome := brief.RunOutcome(tool, brief.Options{Dir: l.Dir, Args: args, DataDir: r.dataDir, StateDir: r.stateDir, Out: io.Discard, Env: r.childEnv(kind), CheckRun: r.runID, CheckKind: kind, Attempt: max(l.Attempt, 1) + 1})
-	ms, ok := outcome.TestDurations[name]
-	return exit == brief.ExitPass && ok && time.Duration(ms)*time.Millisecond <= limit
-}
 
 // enforceSuite fails a passing full test run that took longer than limit. On a
 // loaded machine it only warns.

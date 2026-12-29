@@ -144,7 +144,7 @@ func TestClaudeLoginLineDropsForATicketAPersonMovedOn(t *testing.T) {
 	r.waitLoginRow(t, false)
 }
 
-// Large: the hold only shows across a real pause, a waiting recovery and a login unblock that releases the remedy.
+// Large: a remedy could run while the Claude login is blocked, or never after the unblock; only a real pause and login check show it.
 func TestClaudeLoginHoldsTheRemedyUntilUnblocked(t *testing.T) {
 	t.Parallel()
 	r := startBlockedRecovery(t, 200*time.Millisecond, false)

@@ -52,7 +52,7 @@ func (r *running) detail(t *testing.T, address string) (d wire.EpicDetail) {
 	return d
 }
 
-// Large: only pr-flow-ci-failing is read by a flow, and the rest need a scripted PR.
+// Large: a scripted PR could give wrong card words or checks, or a merge stamp; only a live server polling the fake gh shows it.
 func TestPRFlowScenarios_CardsShowTheScriptedPR(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -337,6 +337,24 @@ func (r *running) assertQueuedFirst(t *testing.T) {
 	}
 }
 
+// removeBeforeCreatePR takes the epic off the paused queue without Create PR:
+// after a first press the page offers no second one.
+func (r *running) removeBeforeCreatePR(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	res, err := r.api().Queue.Add(ctx, stageEpic+"/01", "")
+	write(t, res, err)
+	res, err = r.api().Queue.Remove(ctx, stageEpic+"/01")
+	write(t, res, err)
+	r.waitFor(t, "the epic removed", func() bool { return r.stageDetail(t, stageEpic).Removed })
+
+	d := r.stageDetail(t, stageEpic)
+	hasText := slices.ContainsFunc(d.Rows, func(row wire.EpicDetailRow) bool { return row.Type == "pr-text" })
+	if d.State != wire.EpicStateAwaitingPR || hasText {
+		t.Fatalf("detail = %+v, want Awaiting PR with no pr-text ticket", d)
+	}
+}
+
 func TestPRFlow_CreatePRGoesThroughTheStagesToADraft(t *testing.T) {
 	t.Parallel()
 	for name, removed := range map[string]bool{"never queued": false, "removed from the queue": true} {
@@ -345,12 +363,7 @@ func TestPRFlow_CreatePRGoesThroughTheStagesToADraft(t *testing.T) {
 			r := startImplemented(t, "pr-flow-awaiting")
 			r.pauseBehindOther(t)
 			if removed {
-				r.createPR(t)
-				res, err := r.api().Queue.Remove(context.Background(), stageEpic)
-				write(t, res, err)
-				if d := r.stageDetail(t, stageEpic); !d.Removed {
-					t.Fatalf("detail = %+v, want the epic removed", d)
-				}
+				r.removeBeforeCreatePR(t)
 			}
 			r.createPR(t)
 			r.assertQueuedFirst(t)

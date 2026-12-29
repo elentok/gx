@@ -8,11 +8,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/events"
 	rlmerge "github.com/elentok/gx/ralphloop/merge"
+	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/merge"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -33,6 +37,27 @@ func TestLateFinish_MergesLateCommit(t *testing.T) {
 			t.Error("live agent not stopped after merging")
 		}
 	})
+}
+
+// Dropping the backup is the trunk-conflict ticket's after-done hook, so the ref
+// shows whether the adoption ran it.
+// Large: an adoption could skip the hook, which needs a real agent run.
+func TestLateFinish_RunsTheAfterDoneHook(t *testing.T) {
+	t.Parallel()
+	p := pauseZeroCommit(t, true)
+	repo := filepath.Dir(strings.TrimSpace(gitOut(t, p.WtPath, "rev-parse", "--path-format=absolute", "--git-common-dir")))
+	const ref = "refs/gx/backup/late"
+	gitOut(t, repo, "update-ref", ref, "HEAD")
+	if err := epicstamp.StampEpicFields(filepath.Join(p.Store, "proj/epic-a"), map[string]any{"trunk_conflict_backup": ref}); err != nil {
+		t.Fatal(err)
+	}
+	late := p.FinishedLate(true)
+	p.Report(t, func(tk *schema.Ticket) {
+		late(tk)
+		tk.Type = schema.TypeTrunkConflict
+	})
+	p.Adopted(t)
+	waitFor(t, func() bool { return gitOut(t, repo, "for-each-ref", ref) == "" })
 }
 
 // Every pause whose Retry prompts a live agent must be adoptable, or a retried
@@ -128,6 +153,53 @@ func TestLateFinish_AgentGoneStillAdopts(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Large: a pause logged without its runner could stay paused, which needs a real agent run in each mode.
+func TestLateFinish_AdoptsPauseWithoutRunner(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name       string
+		commitless bool
+		want       string
+	}{
+		{"merge", false, "merged "},
+		{"commitless", true, "closed commitless"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runnerShapes(t, func(t *testing.T, headless bool) {
+				p := pauseZeroCommit(t, headless)
+				logGatePauseWithoutRunner(t, &p)
+				if !tc.commitless {
+					commitAgentWork(t, p.WtPath)
+				}
+				finished := p.FinishedLate(tc.commitless)
+				p.Report(t, func(tk *schema.Ticket) {
+					finished(tk)
+					tk.PauseReason = schema.PauseBackgroundTaskGate
+				})
+				if reason := p.Adopted(t); !strings.Contains(reason, tc.want) {
+					t.Errorf("reason = %q, want %q", reason, tc.want)
+				}
+			})
+		})
+	}
+}
+
+// logGatePauseWithoutRunner appends the background-task-gate pause as run logs
+// hold it from before the event named its runner and label.
+func logGatePauseWithoutRunner(t *testing.T, p *rigs.ZeroCommitPaused) {
+	t.Helper()
+	dir := filepath.Join(p.Store, "proj")
+	ev := runlog.Event{
+		Type: string(events.Paused), Kind: string(events.BackgroundTaskGate), Ticket: "01", TaskID: "task-1",
+		Agent: p.Pause.Agent, AgentSession: p.Pause.AgentSession, Cwd: p.Pause.Cwd, LaunchedAt: p.Pause.LaunchedAt,
+	}
+	if err := runlog.AppendEvent(dir, "epic-a", ev); err != nil {
+		t.Fatal(err)
+	}
+	p.Pause, _ = runlog.LatestPauseEvent(dir, "epic-a", "01")
 }
 
 // resume and relaunch adopt a late finish before acting, launch nothing, and

@@ -97,21 +97,48 @@ func TestTokenPoll_ChangedRolloutIsCollectedAgain(t *testing.T) {
 	}
 }
 
-func touchTicketFile(t *testing.T, f *tokenFixture) {
+// editTicket rewrites one ticket file of epic-a.
+func editTicket(t *testing.T, f *tokenFixture, edit func(string) string) {
 	t.Helper()
 	for _, p := range storeFiles(t, f.store) {
-		if strings.HasSuffix(p, ".md") && strings.Contains(p, "epic-a") {
+		if strings.HasSuffix(p, ".md") && strings.Contains(p, "epic-a") && filepath.Base(filepath.Dir(p)) == "issues" {
 			body, err := os.ReadFile(p)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(p, append(body, "\n\nnote\n"...), 0o644); err != nil {
+			if err := os.WriteFile(p, []byte(edit(string(body))), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			return
 		}
 	}
 	t.Fatal("no ticket file in the store")
+}
+
+// addSessionID changes an input of the attribution.
+func addSessionID(t *testing.T, f *tokenFixture) {
+	t.Helper()
+	editTicket(t, f, func(s string) string { return strings.Replace(s, "---\n", "---\nsession_ids: [late]\n", 1) })
+}
+
+func TestTokenPoll_OnlyAChangedAttributionInputRebuildsTheEvidence(t *testing.T) {
+	t.Parallel()
+	f := newTokenFixture(t, "epic-a")
+	var spy collectSpy
+	spy.install(f)
+	poll := f.h.Server.Limits()
+	poll.PollTokensAt(pollDay1)
+
+	editTicket(t, f, func(s string) string { return s + "\n\nnote\n" })
+	poll.PollTokensAt(pollDay1)
+	if ev, _ := spy.counts(); ev != 1 {
+		t.Fatalf("evidence builds = %d, want 1 after a ticket body note", ev)
+	}
+	addSessionID(t, f)
+	poll.PollTokensAt(pollDay1)
+	if ev, _ := spy.counts(); ev != 2 {
+		t.Fatalf("evidence builds = %d, want 2 after the ticket gained a session id", ev)
+	}
 }
 
 func TestTokenPoll_GrownRolloutKeepsTheCachedEvidenceAndSkipsTheRewrites(t *testing.T) {
@@ -164,7 +191,7 @@ func TestTokenPoll_FailedRewriteRetriesTheEvidenceNextTick(t *testing.T) {
 	poll.PollTokensAt(pollDay1)
 
 	// The evidence input changes while the project list cannot be read.
-	touchTicketFile(t, f)
+	addSessionID(t, f)
 	if err := os.Chmod(f.store, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -193,23 +220,7 @@ func TestTokenPoll_ChangedTicketFileIsCollectedAgain(t *testing.T) {
 	poll.PollTokensAt(pollDay1)
 
 	// An attribution input changes; the rollout does not.
-	var ticket string
-	for _, p := range storeFiles(t, f.store) {
-		if strings.HasSuffix(p, ".md") && strings.Contains(p, "epic-a") {
-			ticket = p
-			break
-		}
-	}
-	if ticket == "" {
-		t.Fatal("no ticket file in the store")
-	}
-	body, err := os.ReadFile(ticket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(ticket, append(body, "\n\nnote\n"...), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	addSessionID(t, f)
 	poll.PollTokensAt(pollDay1)
 	if ev, _ := spy.counts(); ev != 2 {
 		t.Fatalf("evidence builds = %d, want 2 after a ticket file changed", ev)
@@ -236,20 +247,7 @@ func TestTokenPoll_LateStepEvidenceStepsStoredCodexRecords(t *testing.T) {
 	}
 
 	steps.Store("x", "implementation")
-	var ticket string
-	for _, p := range storeFiles(t, f.store) {
-		if strings.HasSuffix(p, ".md") && strings.Contains(p, "epic-a") {
-			ticket = p
-			break
-		}
-	}
-	body, err := os.ReadFile(ticket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(ticket, append(body, "\n\nnote\n"...), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	addSessionID(t, f)
 	l.PollTokensAt(pollDay1)
 	recs, err = spendStore(t, f.h.StateDir).RootRecords("x")
 	if err != nil || len(recs) != 1 || recs[0].Step != "implementation" {

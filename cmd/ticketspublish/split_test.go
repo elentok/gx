@@ -70,8 +70,8 @@ func TestPublishSplit(t *testing.T) {
 	noDir(t, project, "e-impl")
 }
 
-func TestPublish_ThreeSlicesLoadTheManifestOnce(t *testing.T) {
-	d, _ := splitPublish(t, `slices:
+func TestPublish_ThreeSlicesWriteOneTicketEach(t *testing.T) {
+	d, project := splitPublish(t, `slices:
   - {epic: e-impl-1, title: First, delivers: one}
   - {epic: e-impl-2, title: Second, delivers: two}
   - {epic: e-impl-3, title: Third, delivers: three}
@@ -80,12 +80,13 @@ tickets:
   - {slug: b, type: implement, body: b.md, slice: 2}
   - {slug: c, type: implement, body: c.md, slice: 3}
 `)
-	publishContextLoads = 0
 	if err := execute(t, []string{"tickets", "publish", "mine:e-impl"}, d); err != nil {
 		t.Fatalf("publish: %v\n%s", err, publishOut(d))
 	}
-	if publishContextLoads != 1 {
-		t.Errorf("manifest loads = %d, want 1", publishContextLoads)
+	for epic, files := range map[string]string{"e-impl-1": "01-a.md", "e-impl-2": "01-b.md", "e-impl-3": "01-c.md"} {
+		if got := strings.Join(issueNames(t, project, epic), " "); got != files {
+			t.Errorf("%s holds %q, want %q", epic, got, files)
+		}
 	}
 }
 

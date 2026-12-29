@@ -1,6 +1,7 @@
 import { Box, Text } from "@chakra-ui/react"
 import { exactMoney } from "../ui/stat-card/format"
-import { entryLabel, type SplitBy, spikeTimes } from "./spendBars"
+import type { Split } from "../generated/statsspend"
+import { entryLabel, spikeTimes } from "./spendBars"
 import type { Geometry } from "./spendGeometry"
 
 const rangeClock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })
@@ -50,7 +51,7 @@ export function Tooltip({
   daily: boolean
   range: boolean
   reading: number | undefined
-  split: SplitBy
+  split: Split
   labels?: Record<string, string>
 }) {
   const { x, W } = geo

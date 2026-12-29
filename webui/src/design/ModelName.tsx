@@ -1,6 +1,7 @@
 import { chakra } from "@chakra-ui/react"
 import type { SessionInfo } from "../generated/server"
 import { switchFocusTarget } from "../agents/promptFocus"
+import { MODEL_BUTTON_ATTR } from "../shell/modelButton"
 import { openModelPicker } from "../shell/modelPickerOpen"
 import { headerButtonStyle } from "./headerButton"
 import { LinkButton } from "./LinkButton"
@@ -24,14 +25,12 @@ export function ModelName({
   return (
     <LinkButton
       data-testid="model-name-button"
-      data-model-button={session.id}
+      {...{ [MODEL_BUTTON_ATTR]: session.id }}
       aria-label={`Open model picker: ${text}`}
       font="inherit"
       color="inherit"
       minW="0"
       style={headerButtonStyle}
-      // A blur of the message box shrinks it, which moves this button away before the release.
-      onMouseDown={(e) => e.preventDefault()}
       onClick={() => openModelPicker({ session, focusAfter: switchFocusTarget(session.id) })}
     >
       {/* The button is a flex box, which cannot show an ellipsis itself; its text can. */}

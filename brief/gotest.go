@@ -13,6 +13,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/elentok/gx/brief/argnames"
+	"github.com/elentok/gx/brief/gooutput"
+	"github.com/elentok/gx/brief/gopkgs"
 )
 
 // defaultTimeout replaces go's 10m: ./server alone outlasts that under the
@@ -94,6 +98,7 @@ type goTestEvent struct {
 	ImportPath  string  // build-output and build-fail events
 	FailedBuild string  // package fail event of a package that did not build
 	Elapsed     float64 // seconds
+	HangKill    string  // the limit, on the hang watcher's appended fail event
 }
 
 type goPkg struct {
@@ -101,6 +106,7 @@ type goPkg struct {
 	output      []string // package-level output
 	failedBuild string
 	failed      bool
+	ended       bool     // go reported a result for the package
 	open        []string // tests whose latest run or cont has no later result or pause
 	tests       []string // failed tests, in failure order
 	testOutput  map[string][]string
@@ -136,16 +142,35 @@ func (p *goPkg) unfinished() string {
 	return strings.Join(slices.DeleteFunc(slices.Clone(p.open), func(t string) bool { return hasFailingSubtest(p.open, t) }), ", ")
 }
 
+// cutOff reports whether the hang kill of a test in package hung ended p before
+// it could finish. A package with no open test counts only when the signal shows
+// or go never reported it, so that its own failure keeps its report.
+func (p *goPkg) cutOff(hung string) bool {
+	switch {
+	case hung == "" || p.failedBuild != "":
+		return false
+	case len(p.open) > 0:
+		return true
+	case p.name == hung:
+		return false
+	}
+	// proc-cap turns a SIGINT into status 130.
+	return !p.ended || p.failed && slices.ContainsFunc(p.output, func(l string) bool {
+		return l == "exit status 130" || l == "signal: interrupt"
+	})
+}
+
 func (p *goPkg) text(test string) goTestText {
 	return goTestText{p.testOutput[test], p.testErrors[test], p.testLogs[test]}
 }
 
-const goTimeoutPanic = "panic: test timed out"
+const goTimeoutPanic = gooutput.TimeoutPanic
 
 // Parse counts finished tests and packages from the -json stream and collects
 // the failure units; lines that are not JSON are ignored.
 func (GoTest) Parse(out []byte, _ int) Outcome {
 	tests, skipped := 0, 0
+	var skippedTests []gooutput.Skip
 	var ran []string
 	var durations map[string]int64
 	var parents []string
@@ -163,6 +188,9 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 	buildText := map[string][]string{}
 	finished := map[string]bool{}
 	var logs []Unit
+	// Apart from order, which follows each package's first test or output.
+	var started []string
+	hungPkg, cutOffLine := "", ""
 	addLogs := func(p *goPkg, test string) {
 		if l := p.testLogs[test]; len(l) > 0 {
 			logs = append(logs, Unit{Location: p.name, Name: test, Text: joinCollapsed(l)})
@@ -174,6 +202,8 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 			continue
 		}
 		switch ev.Action {
+		case "start":
+			started = append(started, ev.Package)
 		case "build-output":
 			buildText[ev.ImportPath] = append(buildText[ev.ImportPath], strings.TrimRight(ev.Output, "\n"))
 		case "run":
@@ -206,8 +236,11 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 			}
 		case "skip":
 			// A skip with no test is a package without test files.
-			if ev.Test != "" {
+			if ev.Test == "" {
+				pkg(ev.Package).ended = true
+			} else {
 				skipped++
+				skippedTests = append(skippedTests, gooutput.NewSkip(ev.Package, ev.Test, DropNoise(pkg(ev.Package).testOutput[ev.Test])))
 				pkg(ev.Package).setOpen(ev.Test, false)
 				addLogs(pkg(ev.Package), ev.Test)
 			}
@@ -216,7 +249,16 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 		case "pass", "fail":
 			p := pkg(ev.Package)
 			p.setOpen(ev.Test, false)
+			if ev.HangKill != "" {
+				hungPkg = ev.Package
+				cutOffLine = cutOffPrefix + "the run was killed when " + Unit{Location: ev.Package, Name: ev.Test}.String() + " ran longer than " + ev.HangKill
+				// A hung subtest's parents run only through it.
+				for a := parentTest(ev.Test); a != ""; a = parentTest(a) {
+					p.setOpen(a, false)
+				}
+			}
 			if ev.Test == "" {
+				p.ended = true
 				finished[ev.Package] = true
 				if ev.Action == "fail" {
 					p.failed = true
@@ -245,12 +287,22 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 		delete(durations, parent)
 	}
 
+	// A package killed before its first test has only its start event.
+	if hungPkg != "" {
+		for _, name := range started {
+			pkg(name)
+		}
+	}
+
 	var failures []Unit
 	var timedOut []string
 	timeoutFailures := 0
 	for _, p := range order {
 		before := len(failures)
-		stuck := goTimeoutUnits(p.name, p.timeout, p.testOutput)
+		var stuck []Unit
+		for _, s := range gooutput.StuckTests(p.timeout, p.testOutput, DropNoise) {
+			stuck = append(stuck, Unit{Location: p.name, Name: s.Test, Text: joinCollapsed(s.Text)})
+		}
 		leaves := len(stuck)
 		failures = append(failures, stuck...)
 		for _, t := range p.tests {
@@ -283,6 +335,8 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 		switch {
 		case p.failedBuild != "":
 			failures = append(failures, Unit{Location: p.name, Name: p.name, Text: joinCollapsed(buildText[p.failedBuild]), Kind: KindBuildFailed})
+		case p.cutOff(hungPkg):
+			failures = append(failures, Unit{Location: p.name, Name: p.name, Text: joinCollapsed(p.output), Kind: KindPackageFailed, Detail: Detail{CutOff: cutOffLine, Unfinished: p.unfinished()}})
 		case p.failed && leaves == 0:
 			// The package failed without a failing test, such as a panic in TestMain.
 			failures = append(failures, Unit{Location: p.name, Name: p.name, Text: joinCollapsed(p.output), Kind: KindPackageFailed, Unfinished: p.unfinished()})
@@ -298,11 +352,12 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 		}
 	}
 	return Outcome{
-		Units:    tests,
-		Summary:  fmt.Sprintf("%d tests in %d packages", tests, len(finished)),
-		Failures: failures,
-		Tests:    ran,
-		Skipped:  skipped,
+		Units:        tests,
+		Summary:      fmt.Sprintf("%d tests in %d packages", tests, len(finished)),
+		Failures:     failures,
+		Tests:        ran,
+		Skipped:      skipped,
+		SkippedTests: skippedTests,
 
 		TimedOut:      strings.Join(timedOut, ", "),
 		OtherFailures: len(failures) - timeoutFailures,
@@ -352,95 +407,6 @@ func joinCollapsed(lines []string) string {
 	return strings.Join(out, "\n")
 }
 
-var (
-	// goRunningTest matches a line of the panic's "running tests:" list, such
-	// as `\t\tTestFoo/sub (1s)`.
-	goRunningTest = regexp.MustCompile(`^\s+(Test\S*|Fuzz\S*|Example\S*) \(`)
-	// goStackFile matches the file line under a stack frame.
-	goStackFile = regexp.MustCompile(`^\s+(\S+\.go:\d+)`)
-)
-
-// maxStuckOutputLines keeps room in a timeout unit for the project frames.
-const maxStuckOutputLines = 5
-
-// lastOwnOutput is the end of what a stuck test printed before the panic.
-func lastOwnOutput(lines []string) []string {
-	if i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, goTimeoutPanic) }); i >= 0 {
-		lines = lines[:i]
-	}
-	lines = slices.DeleteFunc(DropNoise(lines), func(l string) bool { return strings.TrimSpace(l) == "" })
-	return lines[max(0, len(lines)-maxStuckOutputLines):]
-}
-
-// goTimeoutUnits turns a timed-out package's output into one failure per stuck
-// test (timeout line, last output, project frames); nil when it did not time out.
-func goTimeoutUnits(pkg string, lines []string, testOutput map[string][]string) []Unit {
-	if len(lines) == 0 {
-		return nil
-	}
-	var stuck []string
-	inList := false
-	for _, l := range lines[1:] {
-		if strings.TrimSpace(l) == "running tests:" {
-			inList = true
-			continue
-		}
-		if m := goRunningTest.FindStringSubmatch(l); inList && m != nil {
-			stuck = append(stuck, m[1])
-		} else if inList {
-			break
-		}
-	}
-	if len(stuck) == 0 {
-		return nil
-	}
-	// Each goroutine is a block of lines that starts with "goroutine N [".
-	var blocks [][]string
-	for _, l := range lines {
-		if strings.HasPrefix(l, "goroutine ") {
-			blocks = append(blocks, nil)
-		}
-		if len(blocks) > 0 {
-			blocks[len(blocks)-1] = append(blocks[len(blocks)-1], l)
-		}
-	}
-	var units []Unit
-	for _, t := range stuck {
-		top, _, _ := strings.Cut(t, "/")
-		text := append([]string{lines[0]}, lastOwnOutput(testOutput[t])...)
-		for _, b := range blocks {
-			if !slices.ContainsFunc(b, func(l string) bool { return strings.Contains(l, "."+top+"(") }) {
-				continue
-			}
-			text = append(text, projectFrames(b)...)
-		}
-		units = append(units, Unit{Location: pkg, Name: t, Text: joinCollapsed(text)})
-	}
-	return units
-}
-
-// projectFrames returns "file.go:12 pkg.Func" for each goroutine frame outside
-// the standard library (no dot in its first path element) and the module cache.
-func projectFrames(block []string) []string {
-	var out []string
-	for i := 0; i+1 < len(block); i++ {
-		fn := block[i]
-		m := goStackFile.FindStringSubmatch(block[i+1])
-		if m == nil || strings.HasPrefix(fn, "\t") || strings.HasPrefix(fn, "created by ") {
-			continue
-		}
-		first, _, _ := strings.Cut(fn, "/")
-		if !strings.Contains(first, ".") || !strings.Contains(fn, "/") || strings.Contains(block[i+1], "/pkg/mod/") {
-			continue
-		}
-		if j := strings.LastIndex(fn, "("); j > 0 {
-			fn = fn[:j]
-		}
-		out = append(out, m[1]+" "+fn)
-	}
-	return out
-}
-
 // isGoTestNoise reports the framing lines go test -v prints around a test's
 // output: "=== RUN" and "--- PASS" and the like.
 func isGoTestNoise(l string) bool {
@@ -457,7 +423,8 @@ func hasFailingSubtest(failed []string, name string) bool {
 // top-level tests of all failures.
 //
 // A package that failed with no test to name runs whole: the line then has no
-// generated -run, keeps the caller's own, and lists every failing package.
+// generated -run, keeps the caller's own, and lists every failing package. So
+// does a cut-off package, whose tests that had not started never ran.
 func (GoTest) RerunArgs(args []string, failures []Unit) []string {
 	var names, pkgs []string
 	whole := false
@@ -471,7 +438,7 @@ func (GoTest) RerunArgs(args []string, failures []Unit) []string {
 		switch {
 		case u.Kind == KindTest:
 			addTop(u.Name)
-		case u.Kind == KindPackageFailed && u.Unfinished != "":
+		case u.Kind == KindPackageFailed && u.Unfinished != "" && u.CutOff == "":
 			for _, t := range strings.Split(u.Unfinished, ", ") {
 				addTop(t)
 			}
@@ -488,20 +455,11 @@ func (GoTest) RerunArgs(args []string, failures []Unit) []string {
 		return nil
 	}
 	rest, tail := splitArgs(args)
-	rest = append(append(withoutPositionals(rest, goValueFlags), pkgs...), tail...)
+	rest = append(append(withoutPositionals(rest, gopkgs.ValueFlags), pkgs...), tail...)
 	if whole {
 		return rest
 	}
 	return withRunPattern(rest, "^("+strings.Join(names, "|")+")$")
-}
-
-// goValueFlags take their value as the next argument when written without "=".
-var goValueFlags = []string{
-	"run", "skip", "count", "timeout", "parallel", "p", "cpu", "tags", "exec",
-	"bench", "benchtime", "mod", "o", "coverpkg", "covermode", "coverprofile",
-	"ldflags", "gcflags", "asmflags", "toolexec", "overlay", "shuffle", "vet", "fuzz",
-	"fuzztime", "fuzzminimizetime", "blockprofile", "cpuprofile", "memprofile", "mutexprofile",
-	"outputdir", "trace", "pkgdir", "modfile", "C",
 }
 
 // withoutPositionals drops the arguments that are neither flags nor a flag's
@@ -559,8 +517,12 @@ func (GoTest) RunFilter(args []string) string {
 // A fresh checkout is all go test needs.
 func (GoTest) prepareBase(Options) error { return nil }
 
-// MissingOnBase reports nothing: go test args name no test files.
-func (GoTest) MissingOnBase(string, string, []string) ([]string, bool) { return nil, false }
+// MissingOnBase names packages, not test files: go test args hold no files.
+// A missing package is dropped from the run, as go test cannot be handed it.
+func (GoTest) MissingOnBase(callerDir, baseDir string, args []string) argnames.Absent {
+	names, all := gopkgs.MissingOnBase(callerDir, baseDir, args)
+	return argnames.Absent{Names: names, All: all, Message: newOnBranchMessage, Args: gopkgs.Drop(args, names)}
+}
 
 func (g GoTest) ArgNames(args []string) []string { return TestNames(g.RunFilter(args)) }
 

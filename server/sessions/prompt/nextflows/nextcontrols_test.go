@@ -1,10 +1,8 @@
 package nextflows_test
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -29,82 +27,9 @@ func start(t *testing.T) fx {
 	return fx{rigs.StartPromptSession(t, longGrace)}
 }
 
-func (f fx) webPost(t *testing.T, route string, body any) wire.SessionResult {
-	t.Helper()
-	b, err := json.Marshal(body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, out := servertest.WebPostJSON(t, f.Base+route, string(b), f.Ck, "", servertest.JSONPost(f.Base))
-	var res wire.SessionResult
-	if err := json.Unmarshal([]byte(out), &res); err != nil {
-		t.Fatalf("%s = %s: %v", route, out, err)
-	}
-	return res
-}
-
 func (f fx) nextOp(t *testing.T, op string) wire.SessionResult {
 	t.Helper()
-	return f.webPost(t, "/v1/sessions/next-prompt", ops.NextPromptRequest{ID: f.ID, Op: op})
-}
-
-func (f fx) sendNext(t *testing.T, text string, ids ...string) {
-	t.Helper()
-	f.webPost(t, "/v1/sessions/prompt", wire.SessionPromptRequest{ID: f.ID, Text: text, Images: ids, SendNext: true})
-}
-
-func (f fx) goWorking(t *testing.T) {
-	t.Helper()
-	servertest.Report(t, f.Conv, agentfake.Control{State: "working"})
-	servertest.WaitForSession(f.Ctx, t, f.H, f.Evs, f.ID, func(s wire.SessionInfo) bool {
-		return s.Status.State == wire.SessionWorking && !s.Status.Background
-	})
-}
-
-func (f fx) storedNext(t *testing.T) map[string]any {
-	t.Helper()
-	next, _ := servertest.ReadMeta(t, f.H, f.ID)["next_prompt"].(map[string]any)
-	return next
-}
-
-// holdNext marks the stored Next prompt held.
-func (f fx) holdNext(t *testing.T) {
-	t.Helper()
-	path := filepath.Join(f.H.SessionsDir, f.ID, "meta.json")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var meta map[string]any
-	if err := json.Unmarshal(data, &meta); err != nil {
-		t.Fatal(err)
-	}
-	next, ok := meta["next_prompt"].(map[string]any)
-	if !ok {
-		t.Fatal("no Next prompt to hold")
-	}
-	next["held"] = true
-	if data, err = json.Marshal(meta); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// upload saves n images to the session and returns their ids and paths.
-func (f fx) upload(t *testing.T, n int) (ids, paths []string) {
-	t.Helper()
-	png := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 8)...)
-	for range n {
-		res, err := f.H.Client.Sessions.AddImage(f.Ctx, f.ID, png)
-		if err != nil || res.Refused {
-			t.Fatalf("upload = %+v, %v", res, err)
-		}
-		ids = append(ids, res.ID)
-		paths = append(paths, filepath.Join(f.H.SessionsDir, f.ID, "images", res.Name))
-	}
-	return ids, paths
+	return f.WebPost(t, "/v1/sessions/next-prompt", ops.NextPromptRequest{ID: f.ID, Op: op})
 }
 
 func (f fx) sent(t *testing.T) []drafthistory.Item {
@@ -126,9 +51,9 @@ func (f fx) waitSent(t *testing.T, want int) []drafthistory.Item {
 // the edge leaves a held prompt alone.
 func (f fx) heldAtIdle(t *testing.T, text string) {
 	t.Helper()
-	f.goWorking(t)
-	f.sendNext(t, text)
-	f.holdNext(t)
+	f.GoWorking(t)
+	f.SendNext(t, text)
+	f.HoldNext(t)
 	servertest.Report(t, f.Conv, agentfake.Control{State: "idle"})
 	servertest.WaitForSession(f.Ctx, t, f.H, f.Evs, f.ID, func(s wire.SessionInfo) bool { return s.Status.Promptable() })
 }
@@ -137,17 +62,17 @@ func TestNextControls_EditReturnsTheDraftAndKeepsTheImages(t *testing.T) {
 	t.Parallel()
 	for _, held := range []bool{false, true} {
 		f := start(t)
-		ids, paths := f.upload(t, 2)
-		f.goWorking(t)
-		f.sendNext(t, "later", ids...)
+		ids, paths := f.Upload(t, 2)
+		f.GoWorking(t)
+		f.SendNext(t, "later", ids...)
 		if held {
-			f.holdNext(t)
+			f.HoldNext(t)
 		}
 		res := f.nextOp(t, ops.NextOpEdit)
 		if res.Refused || res.Next == nil || res.Next.Text != "later" || strings.Join(res.Next.Images, ",") != strings.Join(ids, ",") {
 			t.Fatalf("edit (held=%v) = %+v", held, res)
 		}
-		if res.Session == nil || res.Session.Next != nil || f.storedNext(t) != nil {
+		if res.Session == nil || res.Session.Next != nil || f.StoredNext(t) != nil {
 			t.Errorf("Next prompt left after edit: %+v", res.Session)
 		}
 		for _, p := range paths {
@@ -164,13 +89,13 @@ func TestNextControls_EditReturnsTheDraftAndKeepsTheImages(t *testing.T) {
 func TestNextControls_CancelRemovesTheDraftAndItsImages(t *testing.T) {
 	t.Parallel()
 	f := start(t)
-	ids, paths := f.upload(t, 2)
-	f.goWorking(t)
-	f.sendNext(t, "later", ids...)
+	ids, paths := f.Upload(t, 2)
+	f.GoWorking(t)
+	f.SendNext(t, "later", ids...)
 	if res := f.nextOp(t, ops.NextOpCancel); res.Refused || res.Session == nil || res.Session.Next != nil {
 		t.Fatalf("cancel = %+v", res)
 	}
-	if f.storedNext(t) != nil {
+	if f.StoredNext(t) != nil {
 		t.Error("Next prompt stored after cancel")
 	}
 	for _, p := range paths {
@@ -186,8 +111,8 @@ func TestNextControls_CancelRemovesTheDraftAndItsImages(t *testing.T) {
 func TestNextControls_EditAndCancelAfterTheTakeAreRefused(t *testing.T) {
 	t.Parallel()
 	f := start(t)
-	f.goWorking(t)
-	f.sendNext(t, "later")
+	f.GoWorking(t)
+	f.SendNext(t, "later")
 	servertest.Report(t, f.Conv, agentfake.Control{State: "idle"})
 	servertest.WaitForSubmitted(t, f.Conv, `"later"`+"\n")
 	for _, op := range []string{ops.NextOpEdit, ops.NextOpCancel, ops.NextOpSendNow} {
@@ -208,7 +133,7 @@ func TestNextControls_SendNowSendsOnceAndASecondIsRefused(t *testing.T) {
 		t.Fatalf("send now = %+v", res)
 	}
 	servertest.WaitForSubmitted(t, f.Conv, `"now please"`+"\n")
-	if f.storedNext(t) != nil {
+	if f.StoredNext(t) != nil {
 		t.Error("Next prompt left after send now")
 	}
 	if res := f.nextOp(t, ops.NextOpSendNow); !res.Refused || res.Reason != ops.ReasonNextNone {
@@ -223,10 +148,10 @@ func TestNextControls_AStoredRenameNextPromptRenamesTheSession(t *testing.T) {
 	t.Parallel()
 	for _, held := range []bool{false, true} {
 		f := start(t)
-		f.goWorking(t)
-		f.sendNext(t, "/rename new")
+		f.GoWorking(t)
+		f.SendNext(t, "/rename new")
 		if held {
-			f.holdNext(t)
+			f.HoldNext(t)
 			servertest.Report(t, f.Conv, agentfake.Control{State: "idle"})
 			servertest.WaitForSession(f.Ctx, t, f.H, f.Evs, f.ID, func(s wire.SessionInfo) bool { return s.Status.Promptable() })
 			if res := f.nextOp(t, ops.NextOpSendNow); res.Refused {
@@ -273,27 +198,27 @@ func TestNextControls_SendNowRefusals(t *testing.T) {
 	t.Run("working with a turn running", func(t *testing.T) {
 		t.Parallel()
 		f := start(t)
-		f.goWorking(t)
-		f.sendNext(t, "later")
-		f.holdNext(t)
+		f.GoWorking(t)
+		f.SendNext(t, "later")
+		f.HoldNext(t)
 		if res := f.nextOp(t, ops.NextOpSendNow); !res.Refused || res.Reason != wire.ReasonSessionNotIdle {
 			t.Errorf("send now = %+v, want %s", res, wire.ReasonSessionNotIdle)
 		}
-		if next := f.storedNext(t); next["text"] != "later" || next["held"] != true {
+		if next := f.StoredNext(t); next["text"] != "later" || next["held"] != true {
 			t.Errorf("Next prompt changed: %v", next)
 		}
 	})
 	t.Run("blocked", func(t *testing.T) {
 		t.Parallel()
 		f := start(t)
-		f.goWorking(t)
-		f.sendNext(t, "later")
-		f.holdNext(t)
+		f.GoWorking(t)
+		f.SendNext(t, "later")
+		f.HoldNext(t)
 		f.BlockOn(t, []string{"Run ls?", "1. Yes", "2. No"})
 		if res := f.nextOp(t, ops.NextOpSendNow); !res.Refused || res.Reason != wire.ReasonSessionNotIdle {
 			t.Errorf("send now = %+v, want %s", res, wire.ReasonSessionNotIdle)
 		}
-		if next := f.storedNext(t); next["text"] != "later" || next["held"] != true {
+		if next := f.StoredNext(t); next["text"] != "later" || next["held"] != true {
 			t.Errorf("Next prompt changed: %v", next)
 		}
 	})
@@ -307,12 +232,12 @@ func TestNextControls_SendNowRefusals(t *testing.T) {
 	t.Run("waiting, not held", func(t *testing.T) {
 		t.Parallel()
 		f := start(t)
-		f.goWorking(t)
-		f.sendNext(t, "later")
+		f.GoWorking(t)
+		f.SendNext(t, "later")
 		if res := f.nextOp(t, ops.NextOpSendNow); !res.Refused || res.Reason != ops.ReasonNextNotHeld {
 			t.Errorf("send now = %+v, want %s", res, ops.ReasonNextNotHeld)
 		}
-		if next := f.storedNext(t); next["text"] != "later" {
+		if next := f.StoredNext(t); next["text"] != "later" {
 			t.Errorf("Next prompt changed: %v", next)
 		}
 	})

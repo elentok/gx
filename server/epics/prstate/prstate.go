@@ -24,7 +24,7 @@ func IsBlockKind(kind string) bool {
 // Blocked reports whether e is complete and unmerged with a PR-flow pause
 // stored on it.
 func Blocked(e tickets.Epic) bool {
-	return e.RebaseState == "" && e.HoldsLoopWork() && e.MergedAt.IsZero() && IsBlockKind(e.MergeBlockKind) && remaining(e) == ""
+	return !e.IsRebasing() && e.HoldsLoopWork() && e.MergedAt.IsZero() && IsBlockKind(e.MergeBlockKind) && remaining(e) == ""
 }
 
 // Notice is the text of the epic page's red PR notice, "" for none: a PR pause's

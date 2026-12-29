@@ -23,7 +23,8 @@ func stepBack(t *testing.T, r *running, id string) []statsspend.Window {
 	return out
 }
 
-// Large: stepping back past the cut 5h window must still land on the right older window; needs the served history.
+// Large: stepping back past a cut 5h window could skip or overlap a window, or not return;
+// only the windows built from seeded readings on a running server show the chain.
 func TestSpendPageHistory_Claude5hStepsBackThroughTheCutWindow(t *testing.T) {
 	r := startWith(t, "spend-page", nil, "--shape", "history")
 	defer r.Stop(t)
@@ -93,7 +94,7 @@ func TestSpendPageHistory_Claude5hStepsBackThroughTheCutWindow(t *testing.T) {
 	}
 }
 
-// Large: the Codex weekly limit must not get an extra window; only the served history shows it.
+// Large: the Codex weekly limit could gain the extra cut window other limits get; only two seeded servers compared show it.
 func TestSpendPageHistory_CodexWeeklyGetsNoExtraWindow(t *testing.T) {
 	r := startWith(t, "spend-page", nil, "--shape", "history")
 	defer r.Stop(t)

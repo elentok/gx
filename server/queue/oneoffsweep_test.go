@@ -45,9 +45,13 @@ func waitForFile(t *testing.T, path string, present bool) {
 func startSweep(t *testing.T, store string) *servertest.Harness {
 	t.Helper()
 	servertest.SetProjectRepo(t, store, "proj", testutil.TempRepo(t))
-	return servertest.StartWithStore(t, store, func(c *server.Config) {
+	h := servertest.StartWithStore(t, store, func(c *server.Config) {
 		c.PollInterval = 50 * time.Millisecond
 	})
+	// No rescan, so no sweep, runs until the store watch is armed, which under
+	// load can take as long as a test's own wait.
+	<-h.Server.StartupDone()
+	return h
 }
 
 // newSweeper is a sweep with no server, so a test supplies the clock.
@@ -463,7 +467,7 @@ func TestSweep_BrokenOneOffsKeepTheRootQueued(t *testing.T) {
 	}
 }
 
-// Large: racing submits could lose an item, which needs real concurrent submits and the sweep.
+// Large: the sweep could drop the live one-off's queue entry between submits and cancels; only the real rescan loop beside them shows it.
 func TestSweep_RacingSubmitsNeverLoseTheQueueItem(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()

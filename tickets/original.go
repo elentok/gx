@@ -2,6 +2,8 @@ package tickets
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -75,19 +77,17 @@ func IsTerminalStatus(status string) bool {
 	return status == string(schema.StatusDone) || status == string(schema.StatusCancelled)
 }
 
-// LoadOneOffs loads the project's one-offs epic and its archive. A missing epic
-// comes back as the zero Epic.
+// LoadOneOffs loads the project's one-offs epic and its archive, and no other
+// epic, so the cross-epic ListedBranch is not set. A missing epic comes back as
+// the zero Epic.
 func LoadOneOffs(projectDir string) (live, archived Epic, err error) {
-	epics, err := Load(projectDir)
-	if err != nil {
-		return Epic{}, Epic{}, err
-	}
-	for _, e := range epics {
-		switch e.Name {
-		case OneOffsEpic:
-			live = e
-		case ArchivedOneOffsEpic:
-			archived = e
+	for name, epic := range map[string]*Epic{OneOffsEpic: &live, ArchivedOneOffsEpic: &archived} {
+		info, err := os.Stat(filepath.Join(projectDir, name))
+		if err != nil && !os.IsNotExist(err) {
+			return Epic{}, Epic{}, err
+		}
+		if err == nil && info.IsDir() {
+			*epic = LoadEpic(projectDir, name)
 		}
 	}
 	return live, archived, nil

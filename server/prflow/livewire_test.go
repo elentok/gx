@@ -62,7 +62,8 @@ func TestLiveWire_ChipSurvivesARestartThenFollowsThePR(t *testing.T) {
 	}
 }
 
-// Large: a unit test cannot see the merged PR's activity reaching the live wire newest first end to end.
+// Large: the epic detail could drop a merged PR's activity or still report the PR unmerged; only the running server's
+// response after a watcher pass shows it.
 func TestLiveWire_MergedPRCarriesItsActivityNewestFirst(t *testing.T) {
 	f, _ := mergedRig(t)
 	f.Tick(t)

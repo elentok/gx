@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/server/sessions/chat/filecache"
 	"github.com/elentok/gx/transcript"
 )
 
@@ -59,13 +60,12 @@ func (c *Chat) codexArchive(id string, meta Meta) (string, bool) {
 }
 
 // codexRollout finds the rollout of a session's conversation, like
-// ClaudeTranscript does for Claude. Codex moves and compresses old rollouts, so
-// a cached path whose file is gone is looked up again.
+// ClaudeTranscript does for Claude.
 func (c *Chat) codexRollout(id string, meta Meta) (string, bool) {
 	if meta.ConversationID == "" {
 		return "", false
 	}
-	resolve := func() (string, bool) {
+	return resolveExisting(&c.transcripts, meta.ConversationID, func() (string, bool) {
 		return c.transcripts.Resolve(meta.ConversationID, meta.Status.State, c.clock(), c.cfg.TranscriptMissTTL, func() (string, bool) {
 			path, ok, err := c.lookupRollout(meta.ConversationID, meta.RunTicket)
 			if err != nil {
@@ -74,11 +74,16 @@ func (c *Chat) codexRollout(id string, meta Meta) (string, bool) {
 			}
 			return path, ok
 		})
-	}
+	})
+}
+
+// resolveExisting looks a cached path up again when its file is gone: both
+// harnesses move or delete old files, and reading the stale path fails forever.
+func resolveExisting(cache *filecache.TranscriptPaths, conversationID string, resolve func() (string, bool)) (string, bool) {
 	path, ok := resolve()
 	if ok {
 		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-			c.transcripts.Forget(meta.ConversationID)
+			cache.Forget(conversationID)
 			return resolve()
 		}
 	}
@@ -106,30 +111,32 @@ func (c *Chat) ClaudeTranscript(id string, meta Meta) (string, bool) {
 	if conversationID == "" {
 		return "", false
 	}
-	return c.transcripts.Resolve(conversationID, meta.Status.State, time.Now(), c.cfg.TranscriptMissTTL, func() (string, bool) {
-		projects, err := harness.ClaudeProjectsDirIn(c.cfg.Env)
-		if err != nil {
-			c.log.Warn("claude projects dir", "session", id, "err", err)
-			return "", false
-		}
-		// One stat of the expected slug dir; the glob over every project dir
-		// is only for a session launched from a different cwd.
-		expected := expectedTranscript(projects, meta)
-		if _, err := os.Stat(expected); err == nil {
-			return expected, true
-		}
-		paths, err := transcript.FindByIDIn(projects, conversationID)
-		if err != nil {
-			c.log.Warn("find transcript", "session", id, "err", err)
-			return "", false
-		}
-		if len(paths) > 1 {
-			c.log.Warn("several transcripts", "session", id, "conversation", conversationID, "count", len(paths))
-		}
-		if len(paths) != 1 {
-			return "", false
-		}
-		return paths[0], true
+	return resolveExisting(&c.transcripts, conversationID, func() (string, bool) {
+		return c.transcripts.Resolve(conversationID, meta.Status.State, time.Now(), c.cfg.TranscriptMissTTL, func() (string, bool) {
+			projects, err := harness.ClaudeProjectsDirIn(c.cfg.Env)
+			if err != nil {
+				c.log.Warn("claude projects dir", "session", id, "err", err)
+				return "", false
+			}
+			// One stat of the expected slug dir; the glob over every project dir
+			// is only for a session launched from a different cwd.
+			expected := expectedTranscript(projects, meta)
+			if _, err := os.Stat(expected); err == nil {
+				return expected, true
+			}
+			paths, err := transcript.FindByIDIn(projects, conversationID)
+			if err != nil {
+				c.log.Warn("find transcript", "session", id, "err", err)
+				return "", false
+			}
+			if len(paths) > 1 {
+				c.log.Warn("several transcripts", "session", id, "conversation", conversationID, "count", len(paths))
+			}
+			if len(paths) != 1 {
+				return "", false
+			}
+			return paths[0], true
+		})
 	})
 }
 

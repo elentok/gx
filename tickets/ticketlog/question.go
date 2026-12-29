@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -22,6 +23,9 @@ const (
 	QuestionOptions = "options"
 	QuestionText    = "text"
 )
+
+// ApproveOptionID is the option id of an options question that approves.
+const ApproveOptionID = "approve"
 
 const (
 	questionFence = "```gx-question"
@@ -189,8 +193,31 @@ func ParseQuestionBlock(block string) (Question, error) {
 	return q, nil
 }
 
-// unknownKeyRe reads the key out of yaml.v3's "field X not found" error.
-var unknownKeyRe = regexp.MustCompile(`field (\S+) not found in type`)
+// unknownKeyRe reads the key and the Go type out of yaml.v3's "field X not
+// found" error: the type tells an option's key from a block key.
+var unknownKeyRe = regexp.MustCompile(`field (\S+) not found in type (\S+)`)
+
+func unknownKeyError(key, goType string) error {
+	if strings.HasSuffix(goType, ".QuestionOption") {
+		hint := ""
+		if key == "difference" || key == "unit" {
+			hint = fmt.Sprintf("; put `%s` at the top level of the block", key)
+		}
+		return fmt.Errorf("invalid gx-question YAML: `%s` is not an option key (allowed: id, label, consequence)%s", key, hint)
+	}
+	hint := "allowed: type, yes, no, options, recommended, links, difference, unit, fork"
+	switch key {
+	case "question", "prompt", "title":
+		hint = "the question text goes in the card above the block (the `❓ **Qn**` line, or the `## Question` summary), not inside it"
+	}
+	return fmt.Errorf("invalid gx-question YAML: `%s` is not a block key (%s)", key, hint)
+}
+
+// canApprove says whether an answer to b can approve a difference or a unit.
+func canApprove(b questionBlock) bool {
+	return b.Type == QuestionYesNo || b.Type == QuestionOptions &&
+		slices.ContainsFunc(b.Options, func(o QuestionOption) bool { return o.ID == ApproveOptionID })
+}
 
 // mapWhereStringExpected returns the top-level yes/no key that holds a map, or "".
 func mapWhereStringExpected(block string) string {
@@ -217,12 +244,7 @@ func applyBlock(q *Question, block string, strict bool) error {
 			return fmt.Errorf("invalid gx-question YAML: `%s` must be a string, not a map (write `%s: \"one line\"`, with no nested `consequence:` key): %w", key, key, err)
 		}
 		if m := unknownKeyRe.FindStringSubmatch(err.Error()); m != nil {
-			hint := "allowed: type, yes, no, options, recommended, links"
-			switch m[1] {
-			case "question", "prompt", "title":
-				hint = "the question text goes in the card above the block (the `❓ **Qn**` line, or the `## Question` summary), not inside it"
-			}
-			return fmt.Errorf("invalid gx-question YAML: `%s` is not a block key (%s)", m[1], hint)
+			return unknownKeyError(m[1], m[2])
 		}
 		return fmt.Errorf("invalid gx-question YAML: %w (a value holding `: ` or ` #` breaks it: wrap the label, consequence, yes and no values in double quotes)", err)
 	}
@@ -249,6 +271,9 @@ func applyBlock(q *Question, block string, strict bool) error {
 		}
 	default:
 		return fmt.Errorf("unknown question type %q", b.Type)
+	}
+	if strict && (b.Difference != "" || b.Unit != "") && b.Fork != "chain" && !canApprove(b) {
+		return errors.New("`difference:` and `unit:` go only on a question that can approve: only on `type: yes-no`, or `type: options` with an option whose id is `approve`")
 	}
 	if err := checkLinks(b.Links); err != nil {
 		return err

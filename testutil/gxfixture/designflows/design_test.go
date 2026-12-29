@@ -24,7 +24,7 @@ import (
 func TestDesignScenario_HasATimedDoneTicket(t *testing.T) {
 	t.Parallel()
 	v := readView(t, "design")
-	data := issueFiles(t, v.StateDir(), "demo", "design-epic")["03-timed.md"]
+	data := issueFiles(t, v.Root(), "demo", "design-epic")["03-timed.md"]
 	for _, want := range []string{"status: done\n", "claimed_at: 2026-01-01T10:00:00Z\n", "done_at: 2026-01-01T10:02:30Z\n"} {
 		if !strings.Contains(data, want) {
 			t.Errorf("timed ticket lacks %q:\n%s", want, data)
@@ -34,7 +34,7 @@ func TestDesignScenario_HasATimedDoneTicket(t *testing.T) {
 
 func TestDesignScenario_StampsTheMapsDesignStart(t *testing.T) {
 	t.Parallel()
-	root := filepath.Dir(filepath.Dir(readView(t, "design").StateDir()))
+	root := readView(t, "design").Root()
 	meta, err := os.ReadFile(filepath.Join(root, "data", "gx", "tickets", "demo", "design-epic", "ticket.md"))
 	if err != nil {
 		t.Fatal(err)

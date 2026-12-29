@@ -31,7 +31,8 @@ claim cards; check each claim box in the step that takes its reply, as the claim
 `docs/specs/<epic>.md` as each finding resolves, as [amend-spec.md](amend-spec.md) says.
 Check each finding off with
 `gx tickets section <project:epic> "Review findings" -`. Write a one-line resolution after each
-checked finding. Add the marker `(stories/scope changed)` when the fix added or removed user
+checked finding. The line names the search terms used for
+[amend-spec.md](amend-spec.md). Add the marker `(stories/scope changed)` when the fix added or removed user
 stories or changed scope. Do not `/clear` between rounds. When every finding is checked, go back
 to "Detecting the next step", unless the mock rule below ends the run.
 

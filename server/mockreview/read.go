@@ -34,10 +34,12 @@ func isWaiting(e tickets.Epic) bool {
 
 // shownRound is the round the Person sees: the one waiting for them, else the
 // last finished one. The ticket alone cannot tell the two apart: a finish may
-// leave it paused. The round is empty for a waiting review of only updates.
+// leave it paused. A finish that stopped before it reopened the ticket still
+// waits, so that the Person can repeat it. The round is empty for a waiting
+// review of only updates.
 func shownRound(e tickets.Epic, data reviewdata.Data) (reviewdata.Round, wirereview.State) {
 	n := len(data.Rounds)
-	if isWaiting(e) && (n == 0 || !data.Rounds[n-1].Finished) {
+	if isWaiting(e) && (n == 0 || !data.Rounds[n-1].Finished || data.Rounds[n-1].Reopening) {
 		if n == 0 {
 			return reviewdata.Round{}, wirereview.StateWaiting
 		}
@@ -61,6 +63,26 @@ func shownRepairs(data reviewdata.Data, round reviewdata.Round) []reviewdata.Rep
 	return out
 }
 
+// pendingRound is the last round when it is recorded but not yet shown: gx
+// pauses the review ticket only after the Agent reports finished, and the Agent
+// reads its group ids before that.
+func pendingRound(data reviewdata.Data, state wirereview.State) *wirereview.PendingRound {
+	n := len(data.Rounds)
+	if state == wirereview.StateWaiting || n == 0 || data.Rounds[n-1].Finished {
+		return nil
+	}
+	round := data.Rounds[n-1]
+	updates := len(shownRepairs(data, round))
+	if len(round.Groups) == 0 && updates == 0 {
+		return nil
+	}
+	pending := &wirereview.PendingRound{Groups: []wirereview.PendingGroup{}, Updates: updates}
+	for _, g := range round.Groups {
+		pending.Groups = append(pending.Groups, wirereview.PendingGroup{ID: g.ID, Title: g.Title, Screens: len(g.Screens)})
+	}
+	return pending
+}
+
 func readReview(e tickets.Epic, address string) (wirereview.Review, error) {
 	review := wirereview.Review{State: wirereview.StateNone, FixTickets: []string{}, Groups: []wirereview.Group{}, Repairs: []wirereview.Repair{}}
 	data, err := reviewdata.Load(e.Path)
@@ -69,6 +91,7 @@ func readReview(e tickets.Epic, address string) (wirereview.Review, error) {
 	}
 	round, state := shownRound(e, data)
 	review.State = state
+	review.Pending = pendingRound(data, state)
 	for _, s := range openScreens(e, data) {
 		open := wirereview.OpenScreen{File: s.Screen.File, State: s.Screen.State, Width: s.Screen.Width}
 		for _, d := range s.Differences {
@@ -107,6 +130,7 @@ func wireGroup(data reviewdata.Data, round reviewdata.Round, g reviewdata.Group,
 		ID: g.ID, Title: g.Title, Reason: g.Reason, Recommendation: g.Recommendation,
 		Answer: wireAnswer(answerOf(round, g.ID, nil)), Screens: []wirereview.Screen{},
 		Each: slices.Contains(round.Each, g.ID), FixTickets: append([]string{}, g.FixTickets...),
+		Answered: isAnswered(round, g),
 	}
 	for i, s := range g.Screens {
 		screen := wirereview.Screen{

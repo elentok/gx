@@ -24,7 +24,7 @@ const (
 )
 
 // V1Model is the Codex model the model list marks v1.
-const V1Model = "gpt-5.6-codex"
+const V1Model = "gpt-5.4-codex"
 
 // Seed is the scenario's PostStart hook. It marks V1Model only once the Designs
 // are open, because a v1 model refuses a Design's start.

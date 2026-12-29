@@ -23,6 +23,7 @@ import (
 	"github.com/elentok/gx/selfbuild"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
+	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/renderdata"
 	designslices "github.com/elentok/gx/tickets/slices"
 	"github.com/elentok/gx/tickets/ticketspec"
@@ -240,6 +241,10 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 	if err := checkSplit(plan, o.Design, root); err != nil {
 		return err
 	}
+	mocks, _, err := d.mockChecker(o.Cwd, o.EpicArg)
+	if err != nil {
+		return err
+	}
 	// A held name refuses here, before any file is written.
 	split := plan.Split()
 	if o.Design != "" {
@@ -249,6 +254,7 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 	}
 	finder := newCallerFinder(root, co.Commit, o.Env, o.NoLSP)
 	finder.epic = logEpic(o.Project, o.Design, o.EpicArg)
+	defer finder.close()
 	misses, callers := draftMisses(&plan, root, finder)
 	for i := range plan.Tickets {
 		plan.Tickets[i].Callers = callers
@@ -277,12 +283,18 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 				break
 			}
 		}
-		bodies[t.BodyFileName()] = ticketspec.RenderDraftBody(t, plan.Scenario, parts)
+		bodies[t.BodyFileName()], _ = ticketspec.ExpandSkillPaths(root, ticketspec.RenderDraftBody(t, plan.Scenario, parts))
 		skeletons[t.BodyFileName()] = ticketspec.RenderDraftBody(t, plan.Scenario, ticketspec.WriterParts{})
 		rows = append(rows, ticketspec.ManifestRow{Slug: t.Slug, Type: t.Type, BlockedBy: t.BlockedBy, Slice: sliceOf[t.Slug], Window: t.Window, Body: t.BodyFileName()})
 	}
 	// Only the generated text is linted: writer text may name things it plans.
 	misses = append(claimMisses(&plan, root, skeletons), misses...)
+	// gx renders "## Mock check" from the plan, so no writer can fix such a miss.
+	for _, t := range plan.Tickets {
+		for _, m := range mockmisses.Misses(mocks.ProjectDir, mocks.MapName, skeletons[t.BodyFileName()], mocks.Removed) {
+			misses = append(misses, t.Slug+": "+m)
+		}
+	}
 
 	existing, err := os.ReadFile(o.ManifestPath)
 	if err != nil && !os.IsNotExist(err) {

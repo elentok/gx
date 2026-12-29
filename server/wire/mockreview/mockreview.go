@@ -80,6 +80,8 @@ type Finished struct {
 type Saved struct {
 	Answered int `json:"answered"`
 	Total    int `json:"total"`
+	// AnsweredGroups are the IDs of the groups Answered counts.
+	AnsweredGroups []string `json:"answered_groups"`
 }
 
 // Review is the waiting round of an epic's mock review, else its last finished
@@ -98,6 +100,22 @@ type Review struct {
 	Repairs  []Repair `json:"repairs"`
 	// Open is the differences nobody approved, with or without a round.
 	Open []OpenScreen `json:"open,omitempty"`
+	// Pending is the recorded round the Person cannot see yet.
+	Pending *PendingRound `json:"pending,omitempty"`
+}
+
+// PendingRound is an unfinished round that does not wait for the Person.
+type PendingRound struct {
+	Groups []PendingGroup `json:"groups"`
+	// Updates is the number of repairs the round records.
+	Updates int `json:"updates"`
+}
+
+// PendingGroup is one recorded group of a PendingRound.
+type PendingGroup struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Screens int    `json:"screens"`
 }
 
 // OpenScreen is one screen's open differences.
@@ -127,9 +145,11 @@ type Group struct {
 	// Failed is true when a screen of the group has no build to keep.
 	Failed bool `json:"failed"`
 	// Each is the "Answer each screen" switch.
-	Each    bool     `json:"each"`
-	Answer  *Answer  `json:"answer,omitempty"`
-	Screens []Screen `json:"screens"`
+	Each bool `json:"each"`
+	// Answered is true when the review's count includes the group.
+	Answered bool     `json:"answered"`
+	Answer   *Answer  `json:"answer,omitempty"`
+	Screens  []Screen `json:"screens"`
 	// FixTickets are the group's, once the review is finished.
 	FixTickets []string `json:"fix_tickets"`
 }

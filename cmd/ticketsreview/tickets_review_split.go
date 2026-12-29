@@ -11,80 +11,73 @@ import (
 	"github.com/elentok/gx/tickets/typedticket"
 )
 
-// rangeTrailerTickets maps each of the epic's tickets that has a
-// Ralph-Loop-Ticket trailer commit in the review range to the files of those
-// commits.
-func rangeTrailerTickets(root string, env []string, base string, epic tickets.Epic) (map[string][]string, error) {
-	commits, err := history.TrailerCommitsIn(root, base+"..HEAD", merge.TicketTrailerKey)
+// rangeCommit is one commit of the review range.
+type rangeCommit struct {
+	sha     string
+	tickets []string // ids of the epic's tickets its ticket lines name
+	files   []string // a move lists both paths; a merge only its conflict resolutions
+}
+
+// rangeCommits lists the commits of the review range, oldest first, and the
+// epic's tickets that a Ralph-Loop-Ticket trailer of one of them names.
+func rangeCommits(root string, env []string, base string, epic tickets.Epic) ([]rangeCommit, map[string]bool, error) {
+	trailers, err := history.TrailerCommitsIn(root, base+"..HEAD", merge.TicketTrailerKey)
 	if err != nil {
-		return nil, err
-	}
-	// One log for every commit's files; \x01 starts each commit's record.
-	log, _, err := git.RunRaw(root, env, "log", "--name-only", "-z", "--no-renames", "--format=%x01%H", base+"..HEAD", "--")
-	if err != nil {
-		return nil, err
-	}
-	files := map[string][]string{}
-	for record := range strings.SplitSeq(string(log), "\x01") {
-		sha, names, _ := strings.Cut(record, "\x00")
-		files[sha] = strings.FieldsFunc(strings.TrimPrefix(names, "\n"), func(r rune) bool { return r == 0 })
+		return nil, nil, err
 	}
 	names := merge.EpicNames(epic)
 	ids := map[string][]string{}
-	for _, c := range commits {
+	committed := map[string]bool{}
+	for _, c := range trailers {
 		for _, v := range c.Values {
 			if id, ok := merge.TicketIDIn(v, names); ok {
-				ids[id] = append(ids[id], files[c.SHA]...)
+				ids[c.SHA] = append(ids[c.SHA], id)
+				committed[id] = true
 			}
 		}
 	}
-	return ids, nil
+	// One log for every commit's files; \x01 starts each commit's record.
+	log, _, err := git.RunRaw(root, env, "log", "--reverse", "--topo-order", "--name-only", "-z", "--no-renames",
+		"--diff-merges=remerge", "--format=%x01%H", base+"..HEAD", "--")
+	if err != nil {
+		return nil, nil, err
+	}
+	var commits []rangeCommit
+	for record := range strings.SplitSeq(string(log), "\x01") {
+		sha, files, _ := strings.Cut(record, "\x00")
+		if sha == "" {
+			continue
+		}
+		commits = append(commits, rangeCommit{
+			sha:     sha,
+			tickets: ids[sha],
+			files:   strings.FieldsFunc(strings.TrimPrefix(files, "\n"), func(r rune) bool { return r == 0 }),
+		})
+	}
+	return commits, committed, nil
 }
 
-// splitParentLines lists each split parent with no commit of its own and its
-// direct code-changing children. A split parent is a code-changing ticket with
-// a code-changing child. It has no commit of its own when it is commitless and
-// no trailer commit in the range names it.
-func splitParentLines(address string, e tickets.Epic, trailers map[string][]string) []string {
-	code := typedticket.CodeChangingTickets(e)
+// leftOutTickets is the identifiers of the code-changing tickets with no commit
+// to review: commitless, and named by no trailer commit in the range. They get
+// no digest entry and do not count toward M.
+func leftOutTickets(e tickets.Epic, committed map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	for _, tk := range typedticket.CodeChangingTickets(e) {
+		if tk.Commitless && !committed[tk.Identifier] {
+			out[tk.Identifier] = true
+		}
+	}
+	return out
+}
+
+// leftOutLines lists leftOutTickets in ticket order.
+func leftOutLines(address string, e tickets.Epic, committed map[string]bool) []string {
+	leftOut := leftOutTickets(e, committed)
 	var lines []string
-	for _, p := range code {
-		if children := commitlessSplitChildren(code, p, trailers); len(children) > 0 {
-			addrs := make([]string, len(children))
-			for i, c := range children {
-				addrs[i] = fmt.Sprintf("%s/%s", address, c)
-			}
-			lines = append(lines, fmt.Sprintf("- %s/%s: %s", address, p.Identifier, strings.Join(addrs, ", ")))
+	for _, tk := range typedticket.CodeChangingTickets(e) {
+		if leftOut[tk.Identifier] {
+			lines = append(lines, fmt.Sprintf("- %s/%s", address, tk.Identifier))
 		}
 	}
 	return lines
-}
-
-// commitlessSplitChildren is the identifiers of p's direct code-changing
-// children when p is a split parent with no commit of its own, else nil.
-// splitParentLines and the digests both use it, so they cannot disagree.
-func commitlessSplitChildren(code []tickets.Ticket, p tickets.Ticket, trailers map[string][]string) []string {
-	if _, committed := trailers[p.Identifier]; !p.Commitless || committed {
-		return nil
-	}
-	var children []string
-	for _, c := range code {
-		if c.Parent != nil && *c.Parent == p.Identifier {
-			children = append(children, c.Identifier)
-		}
-	}
-	return children
-}
-
-// commitlessSplitParents is the identifiers of the split parents with no commit
-// of their own; they get no digest entry.
-func commitlessSplitParents(e tickets.Epic, trailers map[string][]string) map[string]bool {
-	code := typedticket.CodeChangingTickets(e)
-	parents := map[string]bool{}
-	for _, p := range code {
-		if len(commitlessSplitChildren(code, p, trailers)) > 0 {
-			parents[p.Identifier] = true
-		}
-	}
-	return parents
 }

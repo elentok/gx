@@ -34,7 +34,8 @@ closed `spec-round-` ticket, as the rules below say, before you dispatch. This r
 the 2-round cap. The writer decides the other entries. With "none" or nothing on the list, dispatch at once. Otherwise, or after the round, dispatch a subagent (model from `gx agent model worker`) to read [gx-to-spec](../gx-to-spec/SKILL.md) and follow it. Seed it with
 the map body (Destination, Decisions so far), the map epic and the address of every closed map
 ticket. List the addresses with `gx tickets show <project:epic> --brief`; do not paste ticket
-bodies into the brief.
+bodies into the brief. Paste the short block of [gx-shell-rules.md](../gx-shell-rules.md) into it
+as is.
 Also seed it with the list of stored mocks under `<root>/<map-slug>/mocks/`. `<map-slug>` is the
 map's bare epic slug, with no `project:` part: `<root>` already ends in the project folder.
 The stored mocks are the files directly in `mocks`, never `picks`.
@@ -52,8 +53,9 @@ first and follows [gx-to-spec](../gx-to-spec/SKILL.md) for what it may skip. Clo
 are still read in full.
 The spec is where the map's gaps first show, so tell the subagent to sort
 every fact the map never decided:
-- **Implementer's choice** (a name, a config key, an internal marker only): the spec says the
-  implementer picks it, and moves on.
+- **Implementer's choice** (a name, a config key, an internal marker only, never a layout,
+  spacing, placement, Tab order or focus choice): the spec says the implementer picks it, and
+  moves on.
 - **Design question**: only a choice on the [asking list](asking.md#when-to-ask). That includes each
   scope exclusion the spec would add that no map decision or closed ticket made, when it leaves out
   a part of the request. An extra or a harmless rare case goes under "Left out" with no question
@@ -86,6 +88,19 @@ Also tell it:
   shown in more than one place, naming the one existing rule it reuses (for example `isAnswered`);
   what tells the Person why each button that can be disabled is off (a phone with the keyboard
   open too). An item the map never decided is sorted by the bullets above.
+- When the design adds a control or replaces a control (picker, menu, switch, stepper, form): for a
+  replaced one, list the old control's behaviour as read from the code (file and function), each item
+  marked kept, changed or dropped. Give a rule for where focus returns after it closes or applies,
+  what tells the Person why it or an option is disabled, which keys it takes and which clash with a
+  focused input or a control around it, and what it shows when empty, unknown or at the default. A
+  change, drop or state the map never decided is a design question with a suggested answer.
+- A choice that changes layout, spacing, placement, Tab order or focus is a check, decided by no
+  bullet above. Before writing it, read the stored mock state that shows the part and the renderer
+  code that draws it (with no stored mock, the renderer only), and record it in Code areas as a
+  claim with file and function. When the mock cannot hold the choice (another gap, no such element,
+  another focus order) or the renderer disagrees with the mock, the subagent writes no spec and
+  returns it as a design question with a suggested answer. When the mock already shows it and the
+  renderer matches, it cites the mock state and does not ask.
 - Each measured number a story or scope line relies on is re-measured now, or cited from a source
   made fresh in this session (name and date). Otherwise it is "not measured", and no story or scope
   decision rests on it.
@@ -109,6 +124,21 @@ with every other line word for word. With no other line, use
 `gx tickets section --clear <project:epic> "Out of scope"`. This is the one allowed replace of that
 section.
 
+**Choice check.** You, not the spec subagent, run this after every draft the writer writes,
+redrafts included, before you give the Person the spec link and before you set the design step to
+`spec`. Compare each entry in the spec's `## Self-decided design questions` section, and each choice
+the writer reported in its reply, with the "When to ask" list of the
+[asking rules](asking.md#when-to-ask). Judge each one yourself, whatever the writer marked: an
+unmarked entry that matches is asked. Not asked: a choice a closed map ticket already answers, words
+an approved mock already shows, the wording of a `data-mock-sample` element, and a choice marked
+"normally asked" under the third-draft rule below (that rule's three kinds are still asked, in a
+further round even past the cap). Handle every other match as a design question the writer returned:
+grill the Person in this same session, with the drafted choice as the suggested answer, and record
+the round as a closed `spec-round-` ticket, which counts toward the 2-round cap. When an answer
+differs from the drafted choice, dispatch the writer again under the redraft rules below, the
+context-window check included. When every answer confirms the draft, keep the draft, mark each asked
+entry as answered by that ticket, and go on.
+
 You, not the spec subagent, hand the spec to the person: give its path as a `gx files url <path>` link, and never start an HTTP server.
 
 If it returns design questions with suggested answers, grill the person in this same session
@@ -120,8 +150,9 @@ is fine where the harness allows it. The returned questions are raw input: rewri
   answers) plus a Decisions so far line, appended as the Close operation in
   [gx-tracker-maps.md](../gx-tracker-maps.md) says. The next dispatch names these tickets
   with the other closed ones, so the writer reads the answers there. The `spec-round-` prefix is
-  only for a round on design questions the spec writer returned. A grilling round on anything
-  else, `## Not yet specified` questions included, never uses it.
+  only for a round on design questions the spec writer returned, or on writer choices the Choice
+  check asks. A grilling round on anything else, `## Not yet specified` questions included, never
+  uses it.
 - **2-round cap.** Count the `spec-round-` tickets, so the count survives `/clear`,
   auto-advance and detours. A detour never resets it. A question too big for one round becomes
   the next round.
@@ -143,7 +174,7 @@ is fine where the harness allows it. The returned questions are raw input: rewri
   without a redraft: the next run matches step 3 and resumes the map. The held question follows
   [Sourced facts](../gx-grilling/SKILL.md#sourced-facts).
 - A spec never carries open design questions to the review.
-- Set `--design-step spec` only after the draft is written.
+- Set `--design-step spec` only after the draft is written and the Choice check is done.
 - After the spec is written, add its choices and the ones the subagent reported to the
   [choice list](asking.md#the-choice-list).
 - In a map with `initiative:`, after the spec is written follow [Item states](SKILL.md#item-states). The

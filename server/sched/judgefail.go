@@ -117,6 +117,7 @@ func (l *Launcher) settleStoppedJudge(rc runContext, addr tickets.Address) (take
 	}
 	l.takeDown(rc)
 	if !claimed {
+		l.Registry.Delete(rc.ticketAddr)
 		return true
 	}
 	if stop.Kind != events.BudgetKilled {
@@ -126,6 +127,8 @@ func (l *Launcher) settleStoppedJudge(rc runContext, addr tickets.Address) (take
 	if err := l.reopenJudge(addr, rc.one.Ticket.Path); err != nil {
 		l.Log.Warn("reopen budget-stopped judge", "ticket", rc.ticketAddr, "err", err)
 	}
+	l.Registry.Delete(rc.ticketAddr)
+	l.Events.Publish(wire.EventTicketChanged, rc.ticketAddr)
 	return true
 }
 
@@ -136,7 +139,9 @@ func noLongerWanted(ticketPath string) bool {
 	return err == nil && (t.Status == schema.StatusCancelled || t.Type == schema.TypeJudge && t.Status != schema.StatusClaimed)
 }
 
-// takeDown removes the agent, registry entry and branchless worktree of a run.
+// takeDown removes the agent and branchless worktree of a run. The caller
+// deletes the registry entry, after any reopen: a Judge holds its slot until it
+// is queued again, or the next Judge takes the slot and the retry waits.
 func (l *Launcher) takeDown(rc runContext) {
 	if err := rc.deps.Runner.Stop(rc.run.Session); err != nil && !errors.Is(err, agentrunner.ErrNotFound) {
 		l.Log.Warn("stop withdrawn agent", "ticket", rc.ticketAddr, "err", err)
@@ -145,14 +150,13 @@ func (l *Launcher) takeDown(rc runContext) {
 	if err := rc.mode.DiscardBranchless(rc.deps, rc.one, rc.wt); err != nil {
 		l.Log.Warn("discard withdrawn worktree", "ticket", rc.ticketAddr, "err", err)
 	}
-	// Before any reopen: the claim loop may take the ticket again at once.
-	l.Registry.Delete(rc.ticketAddr)
 }
 
-// failEndedJudge counts the attempt of a run already taken down.
+// failEndedJudge counts the attempt of a stopped run, then frees its slot.
 func (l *Launcher) failEndedJudge(rc runContext, addr tickets.Address, reason string) {
 	if err := l.JudgeAttemptFailed(rc.one.ScratchDir, addr, rc.one.Ticket.Path, reason, rc.run); err != nil {
 		l.Log.Warn("pause failed judge", "ticket", rc.ticketAddr, "err", err)
 	}
+	l.Registry.Delete(rc.ticketAddr)
 	l.Events.Publish(wire.EventIterationFailed, rc.ticketAddr)
 }

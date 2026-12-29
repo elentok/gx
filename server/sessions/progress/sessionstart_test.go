@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/wire"
 	wireprogress "github.com/elentok/gx/server/wire/progress"
 )
 
@@ -78,6 +79,26 @@ func TestProgress_SessionStart(t *testing.T) {
 		if got := c.list(t, c.id); (got == nil) != tc.removed {
 			t.Errorf("%+v: list = %+v", tc, got)
 		}
+	}
+}
+
+// A chat that got a Session ticket is no longer a plain chat, and /clear still
+// leaves its list out of date.
+func TestProgress_SessionStartLinkedTicket(t *testing.T) {
+	t.Parallel()
+	c := stoppedChat(t)
+	c.declare(t, "claude", "old")
+	servertest.EditMeta(t, c.h, c.id, func(meta map[string]any) { meta["ticket"] = "demo:epic/01" })
+
+	c.sessionStart(t, "new", "clear")
+
+	if got := c.list(t, c.id); got != nil {
+		t.Errorf("list = %+v, want none", got)
+	}
+	// The ticket was read: a report is now refused.
+	res, err := c.h.Client.Sessions.FinishProgress(c.ctx, c.id)
+	if err != nil || res.Reason != wire.ReasonSessionNotPlain {
+		t.Errorf("finish = %+v, %v; want %s", res, err, wire.ReasonSessionNotPlain)
 	}
 }
 

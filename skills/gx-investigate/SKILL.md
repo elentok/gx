@@ -283,6 +283,11 @@ write `## Findings`, report, and run no recovery verb.
     "Already merged"). Use it when the diff of the ticket's change is already on the feature branch
     inside another commit, so a pick only conflicts. Check the diff first: it marks the ticket done
     without picking anything.
+  - Inside commit C → when `merge` conflicts, or is refused with `empty_range`, because the
+    change is already on the feature branch inside another commit C: confirm that C holds the whole
+    change, then run `gx server tickets merge <project:epic/NN> --json` with `--from C^ --to C`. It
+    picks nothing and marks the ticket done. If a conflicted merge is pending, run `merge --abort`
+    first, or the new merge is refused with `merge_conflict_pending`.
 - `draft` / `open` → nothing ran; neither ending applies.
 
 **Every failure stops and reports.** Name the reason code and the human's next gesture as the web

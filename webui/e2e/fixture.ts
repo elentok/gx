@@ -1001,7 +1001,10 @@ export const toasts = (page: Page) =>
 
 /** Closes every toast on screen, as a user would before clicking a control the toast covers. */
 export async function dismissToasts(page: Page) {
-  const close = toasts(page).locator("[data-part='close-trigger']")
+  // A toast with action buttons has a Dismiss button in place of the close trigger.
+  const close = toasts(page)
+    .locator("[data-part='close-trigger']")
+    .or(toasts(page).getByRole("button", { name: "Dismiss", exact: true }))
   // A toast can arrive, or leave on its own, while this runs, so the whole block retries.
   await expect(async () => {
     for (const closer of await close.all()) await closer.click({ timeout: 1_000 })

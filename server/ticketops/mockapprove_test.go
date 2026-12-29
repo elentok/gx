@@ -119,6 +119,34 @@ func TestMockApprove_UnresolvedCitationIsRefusedAndWritesNothing(t *testing.T) {
 	}
 }
 
+func TestMockApprove_MissingFieldsNameTheFirstInOrder(t *testing.T) {
+	t.Parallel()
+	// Each case blanks its flag and every later one.
+	tests := []struct {
+		flag string
+		mut  func(*mockapprove.Request)
+	}{
+		{"--mock", func(r *mockapprove.Request) { r.Mock, r.State, r.Part, r.Property = "", "", "", "" }},
+		{"--state", func(r *mockapprove.Request) { r.State, r.Part, r.Property = "", "", "" }},
+		{"--part", func(r *mockapprove.Request) { r.Part, r.Property = "", "" }},
+		{"--property", func(r *mockapprove.Request) { r.Property = "" }},
+	}
+	for _, c := range tests {
+		t.Run(c.flag, func(t *testing.T) {
+			t.Parallel()
+			f := newApproveFix(t)
+			// Repeated because a random order can name the right flag by chance.
+			for range 50 {
+				res := f.approve(t, c.mut)
+				if want := c.flag + " is required"; !res.Refused || res.Reason != mockapprove.ReasonFields || res.Message != want {
+					t.Fatalf("result = %+v, want message %q", res, want)
+				}
+			}
+			f.wantWrote(t, 0, 0)
+		})
+	}
+}
+
 func TestMockApprove_TargetWithTrackedRunIsRefused(t *testing.T) {
 	t.Parallel()
 	f := newApproveFix(t)

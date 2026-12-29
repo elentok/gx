@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/tickets/mockmisses"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -22,8 +23,8 @@ const RecoveryHeading = "Recovery plan"
 
 // Marker is what a child records for the next add.
 type Marker struct {
-	// Inherited holds the "<file>|<state>" keys the child got from its parent.
-	Inherited []string
+	// Inherited holds the states the child got from its parent.
+	Inherited []mockmisses.StateKey
 	// NoProgress is how many links in a row checked nothing.
 	NoProgress int
 	// Linked is when the child was made.
@@ -41,7 +42,7 @@ type Input struct {
 	// add is the first link of a chain.
 	Parent Marker
 	// Unsettled holds the parent's states that are still unchecked now.
-	Unsettled []string
+	Unsettled []mockmisses.StateKey
 	// Body is the fork body.
 	Body string
 }
@@ -84,9 +85,9 @@ func Section(m Marker) string {
 // MayHandToReview reports whether a ticket with this marker may hand its states
 // to the mock review: the chain has a no-progress link, and every state it
 // inherited is still unsettled.
-func (m Marker) MayHandToReview(unsettled []string) bool {
+func (m Marker) MayHandToReview(unsettled []mockmisses.StateKey) bool {
 	return m.NoProgress > 0 && len(m.Inherited) > 0 &&
-		!slices.ContainsFunc(m.Inherited, func(s string) bool { return !slices.Contains(unsettled, s) })
+		!slices.ContainsFunc(m.Inherited, func(s mockmisses.StateKey) bool { return !slices.Contains(unsettled, s) })
 }
 
 // HandToReviewCommand is the command that hands the states of the ticket at addr
@@ -105,7 +106,7 @@ func Parse(body string) Marker {
 		}
 		switch key {
 		case "inherited":
-			m.Inherited = append(m.Inherited, val)
+			m.Inherited = append(m.Inherited, mockmisses.ParseStateKey(val))
 		case "no-progress":
 			m.NoProgress, _ = strconv.Atoi(val)
 		case "linked":

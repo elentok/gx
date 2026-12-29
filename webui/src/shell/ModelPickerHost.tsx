@@ -1,22 +1,24 @@
-import { chakra, Popover, Portal, Text } from "@chakra-ui/react"
+import { chakra, Text } from "@chakra-ui/react"
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { ClaudeGateNote } from "../page/claude/ClaudeGateNote"
 import { useClaudeGate } from "../claude/useClaudeGate"
 import { useConnectionContext, useConnectionState } from "../connection"
-import { currentConfirm, openConfirm } from "../actions/confirmRequest"
+import { openConfirm } from "../actions/confirmRequest"
 import { blockedNote, TOKEN_COST_WARNING } from "../page/design/modelSwitch"
 import { postSwitchSession, stateToken } from "../design/open"
 import { CodexRoleWorker, type SessionInfo, type SessionResult } from "../generated/server"
 import { SETTINGS_HREF } from "../hrefs"
 import { LatestModelBanner } from "./LatestModelBanner"
+import { findModelButton } from "./modelButton"
 import { Button } from "../ui/button/Button"
 import { Modal } from "../ui/modal/Modal"
 import { refusalText, useWrite } from "../useWrite"
 import { CodexPickDialog } from "./CodexPickDialog"
 import { ModelPopover } from "../page/shell/ModelPopover"
+import { PickerAnchor } from "./PickerAnchor"
+import { PickerFooter, PickerRefusal } from "./PickerFooter"
 import { buildPickerList, effortFor } from "./modelPickerList"
 import { useModels } from "./useModels"
-import { holdScratchpadEscape } from "../scratchpad/mark"
 import {
   closeModelPicker,
   codexRefusal,
@@ -125,11 +127,6 @@ function SessionPicker({
   const canSwitch = changed && !blocked && !pending
   const switched = useRef(false)
   const focusAfter = () => (switched.current ? (focusAfterSwitch?.() ?? null) : null)
-  // A click in the confirm is outside the picker, and so is its Escape: the confirm answers those alone.
-  const close = () => {
-    if (!currentConfirm()) closeModelPicker()
-  }
-
   const send = () => {
     if (!picked) return
     void run(
@@ -195,11 +192,12 @@ function SessionPicker({
         insideDialog
         list={list}
         selectedId={id}
-        effort={wanted}
-        effortFor={(row, w) => effortFor(row, w, harness)}
+        effort={{
+          value: wanted,
+          forRow: (row, w) => effortFor(row, w, harness),
+          onChange: (next) => id && setStaged({ id, effort: next }),
+        }}
         onApply={(pick, next) => pick !== "top" && setStaged({ id: pick.id, effort: next })}
-        onEffort={(next) => id && setStaged({ id, effort: next })}
-        onClose={close}
         applyFocus={focusAfter}
         unavailable={!models}
         disabled={blocked}
@@ -214,50 +212,17 @@ function SessionPicker({
         footer={
           <>
             {shownRefusal && (
-              <Text
-                role="alert"
-                mx="3.5"
-                mb="2.5"
-                px="2.5"
-                py="2"
-                borderRadius="control"
-                fontSize="sm"
-                color="tone.paused.fg"
-                bg="tone.paused.bg"
-              >
+              <PickerRefusal mx="3.5" mb="2.5">
                 {refusalText(shownRefusal)}
-              </Text>
+              </PickerRefusal>
             )}
-            <chakra.div data-mock-part="switch-bar" borderTopWidth="1px" borderColor="hairline">
-              <chakra.div
-                display="flex"
-                alignItems="center"
-                justifyContent="flex-end"
-                gap="2"
-                px="3"
-                py="2.5"
-              >
-                {gate && <ClaudeGateNote gate={gate} />}
-                <Button type="button" size="sm" emphasis="secondary" onClick={closeModelPicker}>
-                  {blocked ? "Close" : "Cancel"}
-                </Button>
-                <Button type="submit" size="sm" tone="running" disabled={!canSwitch}>
-                  Switch
-                </Button>
-              </chakra.div>
-              {!changed && !blocked && (
-                <Text
-                  data-mock-part="disabled-reason"
-                  fontSize="xs"
-                  color="text.dim"
-                  textAlign="right"
-                  px="3"
-                  pb="2.5"
-                >
-                  Pick another model or effort
-                </Text>
-              )}
-            </chakra.div>
+            <PickerFooter
+              dismissLabel={blocked ? "Close" : "Cancel"}
+              submitLabel="Switch"
+              canSubmit={canSwitch}
+              reason={!changed && !blocked ? "Pick another model or effort" : null}
+              before={gate && <ClaudeGateNote gate={gate} />}
+            />
           </>
         }
       />
@@ -266,7 +231,6 @@ function SessionPicker({
   return (
     <PickerShell
       anchor={anchor}
-      title="Choose model"
       onSubmit={submit}
       body={body}
       finalFocus={() => focusAfter() ?? anchor}
@@ -310,29 +274,45 @@ function WorkerModelDialog({ refused }: { refused: CodexRefusal }) {
 /** A sheet without an anchor, a popover over the session's model button with one. */
 function PickerShell({
   anchor,
-  title,
   onSubmit,
   body,
   finalFocus,
 }: {
-  finalFocus?: () => HTMLElement | null
+  finalFocus: () => HTMLElement | null
   anchor: HTMLElement | null
-  title: string
   onSubmit: (e?: FormEvent) => void
   body: ReactNode
 }) {
-  if (!anchor) {
-    return (
-      <Modal
-        label={title}
-        onClose={closeModelPicker}
-        bg="transparent"
-        borderWidth="0"
-        p="0"
-        gap="2"
-        w="full"
-        maxW="320px"
-      >
+  return (
+    <PickerAnchor
+      sheet={!anchor}
+      onClose={closeModelPicker}
+      positioning={{
+        placement: "top-start",
+        // A tall list must shrink to fit above the button, never flip down over the page.
+        flip: false,
+        gutter: POPOVER_GUTTER,
+        fitViewport: true,
+        overflowPadding: 8,
+        // The popover sits above the whole header band, so the band stays visible.
+        getAnchorRect: () =>
+          (anchor?.closest("[data-mock-part=session-header]") ?? anchor)?.getBoundingClientRect() ??
+          null,
+      }}
+      finalFocus={finalFocus}
+    >
+      {anchor ? (
+        <chakra.form
+          onSubmit={onSubmit}
+          display="flex"
+          flexDirection="column"
+          minH="0"
+          borderRadius="box"
+          overflowY="auto"
+        >
+          {body}
+        </chakra.form>
+      ) : (
         <chakra.form
           data-mock-part="model-switcher-sheet"
           onSubmit={onSubmit}
@@ -347,65 +327,7 @@ function PickerShell({
         >
           {body}
         </chakra.form>
-      </Modal>
-    )
-  }
-  return (
-    <Popover.Root
-      open
-      onOpenChange={(e) => !e.open && closeModelPicker()}
-      onEscapeKeyDown={holdScratchpadEscape}
-      // A focus move (the composer takes focus when a switch settles) must not close it: the
-      // person opened it a moment ago. A click or Escape still does.
-      onFocusOutside={(e) => e.preventDefault()}
-      positioning={{
-        placement: "top-start",
-        // A tall list must shrink to fit above the button, never flip down over the page.
-        flip: false,
-        gutter: POPOVER_GUTTER,
-        fitViewport: true,
-        overflowPadding: 8,
-        // The popover sits above the whole header band, so the band stays visible.
-        getAnchorRect: () =>
-          (anchor.closest("[data-mock-part=session-header]") ?? anchor).getBoundingClientRect(),
-      }}
-      finalFocusEl={finalFocus ?? (() => anchor)}
-    >
-      <Portal>
-        <Popover.Positioner>
-          <Popover.Content
-            role="dialog"
-            aria-label={title}
-            bg="surface.raised"
-            borderWidth="1px"
-            borderColor="border"
-            borderRadius="box"
-            boxShadow="lg"
-            color="text"
-            w="min(300px, calc(100vw - 16px))"
-            display="flex"
-            flexDirection="column"
-            p="0"
-          >
-            <chakra.form
-              onSubmit={onSubmit}
-              display="flex"
-              flexDirection="column"
-              minH="0"
-              borderRadius="box"
-              overflowY="auto"
-            >
-              {body}
-            </chakra.form>
-          </Popover.Content>
-        </Popover.Positioner>
-      </Portal>
-    </Popover.Root>
+      )}
+    </PickerAnchor>
   )
 }
-
-/** The header model button of one session, found by its id so another session's button never counts. */
-const findModelButton = (sessionId: string) =>
-  [...document.querySelectorAll<HTMLElement>("[data-model-button]")].find(
-    (el) => el.dataset.modelButton === sessionId,
-  ) ?? null

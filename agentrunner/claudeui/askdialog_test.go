@@ -535,7 +535,15 @@ func TestParseAskDialogTitledSingle(t *testing.T) {
 	drop := func(match func(string) bool) []string {
 		return slices.DeleteFunc(slices.Clone(base), match)
 	}
+	title := slices.IndexFunc(base, func(r string) bool { return strings.Contains(r, "Ask · ") })
+	require.True(t, title > 0)
+	rule := title - 1
+	for strings.TrimSpace(base[rule]) == "" {
+		rule--
+	}
 	for name, rows := range map[string][]string{
+		"no title row":  slices.Delete(slices.Clone(base), title, title+1),
+		"no rule above": slices.Delete(slices.Clone(base), rule, rule+1),
 		"no cursor row": drop(func(r string) bool { return strings.HasPrefix(r, "  ❯ ") }),
 		"scroll marker": append(slices.Clone(base[:5]), append([]string{"  ↓ more"}, base[5:]...)...),
 		"unknown footer": append(slices.Clone(base[:len(base)-1]),

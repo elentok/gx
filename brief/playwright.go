@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/brief/argnames"
 	"github.com/elentok/gx/brief/childproc"
 	"github.com/elentok/gx/brief/snapshot"
 )
@@ -30,7 +31,8 @@ const playwrightUsage = `usage: gx brief -C webui playwright [file.e2e.ts[:line]
   Select a flow by title with -g; other bare text is refused.
   List flow titles: gx brief -C webui playwright --list disk.e2e.ts
   A run that names no test file is refused; --all runs the whole suite.
-  --snapshot prints every failure's page snapshot, not only a locator timeout's.`
+  --snapshot prints every failure's page snapshot, not only a locator timeout's.
+  -v prints what each test wrote to stdout and stderr.`
 
 // buildWeb is a variable so tests do not run make.
 var buildWeb = func(env []string, root string, stop <-chan struct{}) error {
@@ -102,7 +104,8 @@ func (Playwright) Plan(env []string, dir string, args []string) (Invocation, err
 	if !all && !slices.Contains(args, "--list") && !slices.ContainsFunc(args, playwrightFileArg.MatchString) {
 		return Invocation{}, errors.New("brief: name a test file (gx brief -C webui playwright disk.e2e.ts 76), or pass --all to run the whole suite")
 	}
-	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--all" || a == "--snapshot" })
+	// -v is brief's own flag (print console output); Playwright refuses it.
+	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--all" || a == "--snapshot" || a == "-v" })
 	bin, err := findNodeBin(dir, "playwright")
 	if err != nil {
 		return Invocation{}, err
@@ -153,6 +156,26 @@ func (Playwright) ReadReport(path string) (durations map[string]int64, runs map[
 		runs[sp.key] += sp.runs
 	}
 	return durations, runs
+}
+
+// ReadLogs returns one unit per test of the JSON report at path that wrote to
+// stdout or stderr, holding what all its results wrote.
+func (Playwright) ReadLogs(path string) []Unit {
+	var logs []Unit
+	lines := map[string][]string{}
+	for _, sp := range readSpecs(path) {
+		if len(sp.output) == 0 {
+			continue
+		}
+		if _, seen := lines[sp.key]; !seen {
+			logs = append(logs, Unit{Location: sp.file, Name: sp.name})
+		}
+		lines[sp.key] = append(lines[sp.key], sp.output...)
+	}
+	for i := range logs {
+		logs[i].Text = StripANSI(joinCollapsed(lines[logs[i].String()]))
+	}
+	return logs
 }
 
 // ReadContexts returns each failing test's error-context.md text, by file path
@@ -219,6 +242,22 @@ type reportSpec struct {
 	ms          float64  // the longest single result
 	runs        int      // results
 	attachments []string // paths of error-context.md files
+	output      []string // the lines the results wrote to stdout and stderr
+}
+
+type reportChunk struct{ Text string }
+
+// chunkLines joins chunks before splitting them: a write can end mid-line.
+func chunkLines(chunks []reportChunk) []string {
+	var b strings.Builder
+	for _, c := range chunks {
+		b.WriteString(c.Text)
+	}
+	text := strings.TrimRight(b.String(), "\n")
+	if text == "" {
+		return nil
+	}
+	return strings.Split(text, "\n")
 }
 
 // readSpecs lists the tests of the JSON report at path; nil if unreadable.
@@ -239,6 +278,8 @@ func readSpecs(path string) []reportSpec {
 				Results []struct {
 					Duration    float64
 					Attachments []struct{ Name, Path string }
+					Stdout      []reportChunk
+					Stderr      []reportChunk
 				}
 			}
 		}
@@ -258,6 +299,8 @@ func readSpecs(path string) []reportSpec {
 				for _, res := range t.Results {
 					r.ms = max(r.ms, res.Duration)
 					r.runs++
+					r.output = append(r.output, chunkLines(res.Stdout)...)
+					r.output = append(r.output, chunkLines(res.Stderr)...)
 					for _, a := range res.Attachments {
 						if a.Name == "error-context" && a.Path != "" {
 							r.attachments = append(r.attachments, a.Path)
@@ -627,15 +670,17 @@ func (Playwright) prepareBase(o Options) error {
 	return buildMissingDist(o.Env, dir, o.Stop)
 }
 
-func (Playwright) MissingOnBase(callerDir, baseDir string, args []string) ([]string, bool) {
+func (Playwright) MissingOnBase(callerDir, baseDir string, args []string) argnames.Absent {
 	callerDir, _ = playwrightRunDir(callerDir, args)
 	baseDir, _ = playwrightRunDir(baseDir, args)
 	// A playwright file may be named relative to the test dir.
-	return missingFiles(callerDir, baseDir, testFileArgs(args, playwrightFileMarker), "", "e2e")
+	return keepArgs(args, argnames.Missing(callerDir, baseDir, argnames.TestFiles(args, playwrightFileMarker), "", "e2e"))
 }
 
 func (Playwright) ArgNames(args []string) []string {
-	return nodeArgNames(args, []string{playwrightFileMarker}, "-g", "--grep")
+	// The error is a bare number mixed with -g, which the run itself reports.
+	_, flows, _ := splitFlowNumbers(args)
+	return append(nodeArgNames(args, []string{playwrightFileMarker}, "-g", "--grep"), flows...)
 }
 
 func (Playwright) FailedNames(failures []Unit) []string { return nodeFailedNames(failures) }

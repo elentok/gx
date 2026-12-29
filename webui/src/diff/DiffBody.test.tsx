@@ -45,14 +45,14 @@ const PATCH = `diff --git a/a.go b/a.go
 `
 
 test("passes the patch and the view to Pierre", () => {
-  const { rerender } = render(<DiffBody patch={PATCH} view="split" path="a.go" />)
+  const { rerender } = render(<DiffBody patch={PATCH} view="split" />)
   expect(props.last).toMatchObject({ patch: PATCH, options: { diffStyle: "split" } })
-  rerender(<DiffBody patch={PATCH} view="unified" path="a.go" />)
+  rerender(<DiffBody patch={PATCH} view="unified" />)
   expect(props.last).toMatchObject({ options: { diffStyle: "unified" } })
 })
 
 test("maps the theme and accent tokens in one :host block at 12.5px and 19px", () => {
-  render(<DiffBody patch={PATCH} view="split" path="a.go" wrap />)
+  render(<DiffBody patch={PATCH} view="split" wrap />)
   const options = props.last?.options as { unsafeCSS: string; theme: string }
   expect(options.unsafeCSS).toBe(UNSAFE_CSS)
   expect(options.theme).toBe("gx")
@@ -102,13 +102,12 @@ test("registers the theme once with the token defaults", () => {
 })
 
 test("draws annotation rows only for the line that holds one", () => {
-  const { rerender } = render(<DiffBody patch={PATCH} view="split" path="a.go" />)
+  const { rerender } = render(<DiffBody patch={PATCH} view="split" />)
   expect(props.last?.lineAnnotations).toEqual([])
   rerender(
     <DiffBody
       patch={PATCH}
       view="split"
-      path="a.go"
       annotations={[{ side: "deletions", line: 4, render: () => "box" }]}
     />,
   )
@@ -123,7 +122,6 @@ test("draws a saved card under its last line and a purple bar on every covered l
     <DiffBody
       patch={PATCH}
       view="split"
-      path="a.go"
       annotations={[{ side: "additions", line: 5, from: 4, render: () => card }]}
     />,
   )
@@ -140,6 +138,37 @@ test("draws a saved card under its last line and a purple bar on every covered l
   expect(renderAnnotation({ side: "additions", lineNumber: 5 })).toHaveLength(1)
   expect(renderAnnotation({ side: "deletions", lineNumber: 5 })).toHaveLength(0)
 })
+
+// Pierre draws a unified context row once, from the new side: `data-line` is its new number and
+// `data-alt-line` its old one.
+const UNIFIED_ROWS = `<div data-unified>
+  <i id="ctx" data-line="12" data-alt-line="10" data-line-type="context"></i>
+  <i id="del" data-line="11" data-line-type="change-deletion"></i>
+  <i id="add" data-line="11" data-line-type="change-addition"></i>
+  <i id="gap" data-line="14" data-alt-line="12" data-line-type="context-expanded"></i>
+</div>`
+
+test.each([
+  { side: "deletions", from: 10, line: 12, rows: [["ctx"], ["del"], ["gap"]] },
+  { side: "additions", from: 10, line: 12, rows: [[], ["add"], ["ctx"]] },
+] as const)(
+  "a unified $side Comment marks the rows of its own numbering",
+  ({ side, from, line, rows }) => {
+    render(
+      <DiffBody
+        patch={PATCH}
+        view="unified"
+        annotations={[{ side, from, line, render: () => "card" }]}
+      />,
+    )
+    const dom = document.createElement("div")
+    dom.innerHTML = UNIFIED_ROWS
+    const marked = barRules().map((rule) =>
+      [...dom.querySelectorAll(rule.slice(0, rule.indexOf(" {")))].map((el) => el.id),
+    )
+    expect(marked).toEqual(rows)
+  },
+)
 
 // Cursor drawing. Rows of PATCH, in cursor order: 0 ctx new 3, 1 deleted old 4, 2 added new 4, 3 ctx new 5.
 const rows = buildModel([{ file: "a.go", part: 0, patch: PATCH }])
@@ -164,42 +193,40 @@ const tintRules = () => cssLines().filter((l) => l.includes("background-color") 
 test.each(["split", "unified"] as const)(
   "%s view passes no selectedLines, with or without a cursor",
   (view) => {
-    const { rerender } = render(<DiffBody patch={PATCH} view={view} path="a.go" />)
+    const { rerender } = render(<DiffBody patch={PATCH} view={view} />)
     expect(props.last?.options).not.toHaveProperty("selectedLines")
-    rerender(<DiffBody patch={PATCH} view={view} path="a.go" cursor={cursorAt(1)} />)
+    rerender(<DiffBody patch={PATCH} view={view} cursor={cursorAt(1)} />)
     expect(props.last?.options).not.toHaveProperty("selectedLines")
     expect(props.last?.options).toMatchObject({ enableLineSelection: true })
-    rerender(<DiffBody patch={PATCH} view={view} path="a.go" cursor={cursorAt(3, 0)} />)
+    rerender(<DiffBody patch={PATCH} view={view} cursor={cursorAt(3, 0)} />)
     expect(props.last?.options).not.toHaveProperty("selectedLines")
   },
 )
 
 test("no cursor means no selection handlers and no bar", () => {
-  render(<DiffBody patch={PATCH} view="split" path="a.go" wrap />)
+  render(<DiffBody patch={PATCH} view="split" wrap />)
   expect(optionsOf().unsafeCSS).toBe(UNSAFE_CSS)
   expect(props.last?.options).not.toHaveProperty("enableLineSelection")
 })
 
 test("the bar is drawn on the cursor row in Unified and Split, and moves with the cursor", () => {
-  const { rerender } = render(
-    <DiffBody patch={PATCH} view="unified" path="a.go" cursor={cursorAt(1)} />,
-  )
+  const { rerender } = render(<DiffBody patch={PATCH} view="unified" cursor={cursorAt(1)} />)
   expect(barRules()).toHaveLength(1)
   expect(barRules()[0]).toContain(
     '[data-unified] [data-line="4"][data-line-type="change-deletion"]',
   )
-  rerender(<DiffBody patch={PATCH} view="unified" path="a.go" cursor={cursorAt(2)} />)
+  rerender(<DiffBody patch={PATCH} view="unified" cursor={cursorAt(2)} />)
   expect(barRules()[0]).toContain(
     '[data-unified] [data-line="4"][data-line-type="change-addition"]',
   )
-  rerender(<DiffBody patch={PATCH} view="split" path="a.go" cursor={cursorAt(1)} />)
+  rerender(<DiffBody patch={PATCH} view="split" cursor={cursorAt(1)} />)
   expect(barRules()[0]).toContain('[data-deletions] [data-line="4"]')
-  rerender(<DiffBody patch={PATCH} view="split" path="a.go" cursor={cursorAt(2)} />)
+  rerender(<DiffBody patch={PATCH} view="split" cursor={cursorAt(2)} />)
   expect(barRules()[0]).toContain('[data-additions] [data-line="4"]')
 })
 
 test("a range on the new side tints only new-side cells in Split view", () => {
-  render(<DiffBody patch={PATCH} view="split" path="a.go" cursor={cursorAt(3, 2)} />)
+  render(<DiffBody patch={PATCH} view="split" cursor={cursorAt(3, 2)} />)
   const tint = tintRules().join("\n")
   expect(tint).toContain('[data-additions] [data-line="4"]')
   expect(tint).toContain('[data-additions] [data-line="5"]')
@@ -213,7 +240,6 @@ test("a range on the old side tints only old-side cells in Split view", () => {
     <DiffBody
       patch={patch}
       view="split"
-      path="a.go"
       cursor={{ rows: two, head: 1, anchor: 0, part: 0, select: vi.fn() }}
     />,
   )
@@ -226,7 +252,7 @@ test("a range on the old side tints only old-side cells in Split view", () => {
 test("every move of a mouse drag updates the cursor, and the tint follows", () => {
   const select = vi.fn()
   const { rerender } = render(
-    <DiffBody patch={PATCH} view="split" path="a.go" cursor={cursorAt(0, null, select)} />,
+    <DiffBody patch={PATCH} view="split" cursor={cursorAt(0, null, select)} />,
   )
   const drag = (end: number) =>
     optionsOf().onLineSelectionChange?.({ start: 3, end, side: "additions", endSide: "additions" })
@@ -234,7 +260,7 @@ test("every move of a mouse drag updates the cursor, and the tint follows", () =
   drag(5)
   expect(select).toHaveBeenNthCalledWith(1, 0, 2)
   expect(select).toHaveBeenNthCalledWith(2, 0, 3)
-  rerender(<DiffBody patch={PATCH} view="split" path="a.go" cursor={cursorAt(3, 0, select)} />)
+  rerender(<DiffBody patch={PATCH} view="split" cursor={cursorAt(3, 0, select)} />)
   expect(tintRules().join("\n")).toContain('[data-additions] [data-line="5"]')
   optionsOf().onLineSelectionEnd?.(null)
   expect(select).toHaveBeenCalledTimes(2)
@@ -246,7 +272,6 @@ const expandWith = (over: Partial<Parameters<typeof DiffBody>[0]>) => {
     <DiffBody
       patch={PATCH}
       view="split"
-      path="a.go"
       cursor={cursorAt(2)}
       expandRef={expandRef}
       loadBlobs={async () => {
@@ -300,27 +325,23 @@ const scrollTest = (name: string, body: () => void | Promise<void>) =>
   })
 
 scrollTest("a drawn row is scrolled with block nearest, and the virtualizer is left alone", () => {
-  render(<DiffBody patch={PATCH} view="split" path="a.go" large cursor={cursorAt(2)} />)
+  render(<DiffBody patch={PATCH} view="split" large cursor={cursorAt(2)} />)
   expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" })
   expect(virtualizer.scrollTo).not.toHaveBeenCalled()
 })
 
 scrollTest("step 2 runs after every move, also when the row is drawn already", () => {
-  const { rerender } = render(
-    <DiffBody patch={PATCH} view="split" path="a.go" large cursor={cursorAt(2)} />,
-  )
+  const { rerender } = render(<DiffBody patch={PATCH} view="split" large cursor={cursorAt(2)} />)
   expect(scrollIntoView).toHaveBeenCalledTimes(1)
   const root = document.querySelector("diffs-container")?.shadowRoot
   if (root) root.innerHTML += '<div data-additions><span data-line="5"></span></div>'
-  rerender(<DiffBody patch={PATCH} view="split" path="a.go" large cursor={cursorAt(3)} />)
+  rerender(<DiffBody patch={PATCH} view="split" large cursor={cursorAt(3)} />)
   expect(scrollIntoView).toHaveBeenCalledTimes(2)
 })
 
 scrollTest("a row that is not drawn gets step 1 first, then step 2 once it exists", async () => {
   drawn.html = ""
-  const view = render(
-    <DiffBody patch={PATCH} view="split" path="a.go" large cursor={cursorAt(3)} />,
-  )
+  const view = render(<DiffBody patch={PATCH} view="split" large cursor={cursorAt(3)} />)
   // In Split, the deleted and added line share a screen row, so row 3 is on screen row 2.
   expect(virtualizer.scrollTo).toHaveBeenCalledWith({ top: 100 + 2 * 19 })
   expect(scrollIntoView).not.toHaveBeenCalled()
@@ -330,16 +351,16 @@ scrollTest("a row that is not drawn gets step 1 first, then step 2 once it exist
 })
 
 scrollTest("no cursor means no scroll", () => {
-  render(<DiffBody patch={PATCH} view="split" path="a.go" large />)
+  render(<DiffBody patch={PATCH} view="split" large />)
   expect(scrollIntoView).not.toHaveBeenCalled()
   expect(virtualizer.scrollTo).not.toHaveBeenCalled()
 })
 
 test("Wrap off pads the sideways scroll by the gutter width, and Wrap on does not", () => {
-  const { rerender } = render(<DiffBody patch={PATCH} view="split" path="a.go" />)
+  const { rerender } = render(<DiffBody patch={PATCH} view="split" />)
   expect(optionsOf().unsafeCSS).toContain(
     "scroll-padding-left: var(--diffs-column-number-width, 0px)",
   )
-  rerender(<DiffBody patch={PATCH} view="split" path="a.go" wrap />)
+  rerender(<DiffBody patch={PATCH} view="split" wrap />)
   expect(optionsOf().unsafeCSS).not.toContain("scroll-padding-left")
 })

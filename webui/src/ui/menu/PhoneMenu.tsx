@@ -229,6 +229,8 @@ export function PhoneMenu({ trigger, items, onClosed, onOpenChange, closeSignal 
     <>
       {cloneElement(trigger as ReactElement<Record<string, unknown>>, {
         id: triggerId,
+        // Without it a trigger inside a form submits the form.
+        type: "button",
         "aria-haspopup": "menu",
         "aria-expanded": !!anchor,
         onClick: (e: MouseEvent<HTMLElement>) => {

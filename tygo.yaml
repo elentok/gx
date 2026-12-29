@@ -21,6 +21,7 @@ packages:
       export * from './epicslice';
       export * from './stopping';
       export * from './rebaseprogress';
+      export * from './limitburn';
       export * from './claudeusage';
       export * from './costwire';
       export * from './mentalhealth';
@@ -32,6 +33,7 @@ packages:
       import type { EpicSlice, Retro, SliceMembership } from './epicslice';
       import type { StoppingTicket } from './stopping';
       import type { RebaseOffer, RebasePanel, RebasePreview, RebaseProgress } from './rebaseprogress';
+      import type { LimitBurnChip, LimitForecast } from './limitburn';
       import type { ViewDiff } from './diffwire';
       import type { MigrationFailure, MigrationProgress } from './migrationstate';
       import type { SessionSubagent } from './subagent';
@@ -54,7 +56,6 @@ packages:
       - fixagent.go
       - healthreport.go
       - index.go
-      - limitburn.go
       - limitsstore.go
       - projectinfo.go
       - queue.go
@@ -89,13 +90,15 @@ packages:
       rebaseprogress.RebaseOffer: "RebaseOffer"
       rebaseprogress.RebasePreview: "RebasePreview"
       rebaseprogress.RebasePanel: "RebasePanel"
+      limitburn.LimitBurnChip: "LimitBurnChip"
+      limitburn.LimitForecast: "LimitForecast"
       agent.ContextLevel: '"green" | "yellow" | "orange" | "red"'
       agent.Tier: '"light" | "worker" | "strongest"'
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/statspage"
     output_path: "webui/src/generated/statspage.ts"
     frontmatter: |
-      import type { LimitBurnDay, LimitForecast } from './server';
+      import type { LimitBurnDay, LimitForecast } from './limitburn';
       import type { StatsDesigns } from './statsdesigns';
       import type { StatsSpend } from './spendlimit';
       import type { Usage } from './claudeusage';
@@ -103,8 +106,8 @@ packages:
     include_files:
       - statspage.go
     type_mappings:
-      wire.LimitBurnDay: "LimitBurnDay"
-      wire.LimitForecast: "LimitForecast"
+      limitburn.LimitBurnDay: "LimitBurnDay"
+      limitburn.LimitForecast: "LimitForecast"
       statsdesigns.StatsDesigns: "StatsDesigns"
       spendlimit.StatsSpend: "StatsSpend"
       claudeusage.Usage: "Usage"
@@ -126,6 +129,11 @@ packages:
     include_files:
       - rebaseprogress.go
       - panel.go
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/limitburn"
+    output_path: "webui/src/generated/limitburn.ts"
+    include_files:
+      - limitburn.go
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/closedchat"
     output_path: "webui/src/generated/closedchat.ts"

@@ -52,6 +52,7 @@ type ExplainerDeps struct {
 type Explainer struct {
 	ExplainerDeps
 	verdicts verdictLog
+	answers  answered.Cache
 }
 
 // NewExplainer builds an Explainer over d.
@@ -144,7 +145,7 @@ func (x *Explainer) ClaimHoldIn(memo *harnesschoice.PathMemo, project string, t 
 	var known, noSession bool
 	unanswered := func() bool {
 		if !known {
-			noSession, known = answered.Session(t) == "", true
+			noSession, known = x.answers.Session(t) == "", true
 		}
 		return noSession
 	}

@@ -1,6 +1,9 @@
 package codexsession
 
 import (
+	"errors"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -24,8 +27,10 @@ func writeCodexHome(t *testing.T, name, contents string) string {
 func TestRolloutByID(t *testing.T) {
 	t.Parallel()
 	const (
-		name     = "rollout-2026-08-01T10-00-00-abc.jsonl"
+		id       = "00000000-0000-4000-8000-000000000001"
+		name     = "rollout-2026-08-01T10-00-00-" + id + ".jsonl"
 		active   = "sessions/2026/08/01/" + name
+		later    = "sessions/2026/08/02/" + name
 		archived = "archived_sessions/" + name
 	)
 	for _, tc := range []struct {
@@ -39,6 +44,8 @@ func TestRolloutByID(t *testing.T) {
 		{"archived and compressed", []string{archived + ".zst"}, archived + ".zst", true},
 		{"active compressed beats archived plain", []string{archived, active + ".zst"}, active + ".zst", false},
 		{"active plain beats archived", []string{archived, active}, active, false},
+		{"plain beats compressed in one folder", []string{active + ".zst", active}, active, false},
+		{"first in walk order", []string{later, active}, active, false},
 		{"no rollout", nil, "", false},
 	} {
 		t.Run(tc.state, func(t *testing.T) {
@@ -51,11 +58,37 @@ func TestRolloutByID(t *testing.T) {
 			if tc.want != "" {
 				want = filepath.Join(home, tc.want)
 			}
-			got, gotArchived, ok, err := RolloutByID(home, "abc")
+			got, gotArchived, ok, err := RolloutByID(home, id)
 			if err != nil || got != want || gotArchived != tc.wantArchived || ok != (want != "") {
 				t.Errorf("RolloutByID = %q, %v, %v, %v; want %q, archived %v", got, gotArchived, ok, err, want, tc.wantArchived)
 			}
+			all, err := RolloutsByID(home)
+			if err != nil || all[id] != want {
+				t.Errorf("RolloutsByID = %q, %v; want %q", all[id], err, want)
+			}
 		})
+	}
+}
+
+func TestRolloutsByID_UnreadableTreeKeepsTheOther(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every folder")
+	}
+	const id = "00000000-0000-4000-8000-000000000001"
+	home := t.TempDir()
+	locked := filepath.Join(home, "sessions")
+	if err := os.Mkdir(locked, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+	archived := filepath.Join(home, "archived_sessions", "rollout-x-"+id+".jsonl")
+	touch(t, archived)
+	touch(t, filepath.Join(home, "archived_sessions", "notes.jsonl"))
+
+	all, err := RolloutsByID(home)
+	if !errors.Is(err, fs.ErrPermission) || !maps.Equal(all, map[string]string{id: archived}) {
+		t.Errorf("RolloutsByID = %v, %v; want only %q and a permission error", all, err, archived)
 	}
 }
 

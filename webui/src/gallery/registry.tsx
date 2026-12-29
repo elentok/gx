@@ -785,6 +785,7 @@ export const galleryEntries: GalleryEntry[] = [
             keys={["skills.pr-text"]}
             href="#/settings/p/gx/s/pull-requests"
             onWrite={async () => ({})}
+            onRemoved={() => {}}
           />
         ),
       },

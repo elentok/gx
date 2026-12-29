@@ -36,8 +36,10 @@ test("75. Read a session", async ({ page, start }) => {
   // Header fields and the chat.
   await go(page, `#/agents/${idle.id}`)
   const header = page.getByRole("banner").or(page.locator("header")).last()
+  // A wide header shows the state as its mark alone; a narrow one also names it (asserted at 360px below).
   await expect(header.getByRole("img", { name: idle.status.state, exact: true })).toBeVisible()
-  await expect(header.getByText(new RegExp(`^${idle.status.state}$`, "i"))).toBeVisible()
+  const namedState = header.getByText(new RegExp(`· ${idle.status.state} ·`, "i"))
+  await expect(namedState).toHaveCount(0)
   await expect(header.getByText(idle.dir)).toBeVisible()
   await expect(header.getByText(idle.harness, { exact: true })).toHaveCount(0)
   await expect(titleHeading(page)).toContainText(idle.name || idle.id)
@@ -61,7 +63,8 @@ test("75. Read a session", async ({ page, start }) => {
   await expect(page.getByRole("menu", nav("More actions"))).toHaveCount(0)
   const ticketed = list.find((s) => s.ticket && s.harness === "claude")!
   await go(page, `#/agents/${ticketed.id}`)
-  await expect(header.getByText(ticketed.ticket!, { exact: true })).toBeVisible()
+  // The ticket ends the subtitle line.
+  await expect(header.getByText(new RegExp(`· ${ticketed.ticket}$`))).toBeVisible()
   await go(page, `#/agents/${idle.id}`)
   await expect(page.getByText("hello", { exact: true })).toBeVisible()
   await expect(page.getByText(REPLY)).toBeVisible()
@@ -104,6 +107,7 @@ test("75. Read a session", async ({ page, start }) => {
   await expect(page.getByText(REPLY).last()).toBeInViewport()
   await page.setViewportSize({ width: 360, height: 560 })
   await expect(page.getByText(REPLY).last()).toBeInViewport()
+  await expect(namedState).toBeVisible()
   await page.setViewportSize({ width: 1280, height: 560 })
   await expect(page.getByText(REPLY).last()).toBeInViewport()
 
@@ -231,7 +235,7 @@ test("75. Tools in flight and Interrupt", async ({ page, start }) => {
   const isWorking = async (id: string) =>
     (await sessions(toolsFixture)).find((s) => s.id === id)!.status.state === "working"
   await expect(confirm).toHaveCount(0)
-  // The tooltip naming Esc, wide and phone, is in InterruptControl.test.tsx.
+  // The tooltip naming Esc, wide and phone, is in StopControl.test.tsx.
 
   // Esc closes the command palette first; no confirm opens.
   await page.keyboard.press("ControlOrMeta+p")

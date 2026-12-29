@@ -1,11 +1,9 @@
 package sessions_test
 
 import (
-	"context"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
-	"github.com/elentok/gx/skills"
 	"github.com/elentok/gx/testutil/agentfake"
 	"testing"
 )
@@ -48,30 +46,5 @@ func TestDeadSession_StartKeepsSavedUnread(t *testing.T) {
 				t.Errorf("banners went from %d to %d, want none from the start", before, after)
 			}
 		})
-	}
-}
-
-func TestSnapshot_CarriesTheRecordedSkillsInstallProblem(t *testing.T) {
-	t.Parallel()
-	h := servertest.Start(t)
-	ctx := context.Background()
-
-	snap, err := h.Client.Snapshot(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if snap.SkillsInstallProblem != "" {
-		t.Fatalf("problem with no record = %q, want none", snap.SkillsInstallProblem)
-	}
-
-	// `gx server start` may record it while the server already runs.
-	if err := skills.WriteProblem(skills.StatusPath(h.StateDir), "install refused"); err != nil {
-		t.Fatal(err)
-	}
-	if snap, err = h.Client.Snapshot(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if snap.SkillsInstallProblem != "install refused" {
-		t.Errorf("problem = %q, want %q", snap.SkillsInstallProblem, "install refused")
 	}
 }

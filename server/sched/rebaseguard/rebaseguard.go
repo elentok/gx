@@ -21,7 +21,7 @@ func Check(epicsOf func(project string) ([]tickets.Epic, error), ticket tickets.
 		return nil
 	}
 	for _, e := range epics {
-		if filepath.Base(e.Path) == ticket.Epic && e.RebaseState != "" {
+		if filepath.Base(e.Path) == ticket.Epic && e.IsRebasing() {
 			return ErrRefused
 		}
 	}

@@ -3206,7 +3206,6 @@ describe("the epic page while a rebase onto main runs", () => {
     show({
       state: "running",
       total: 1,
-      old_base_tickets: ["06"],
       rebase_panel: {
         state: PanelFinished,
         title: "Last rebase on main",

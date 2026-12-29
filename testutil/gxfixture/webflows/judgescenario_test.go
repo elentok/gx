@@ -62,7 +62,8 @@ func (r *running) judgeCounts(t *testing.T) judgeCounts {
 	return c
 }
 
-// Large: the judging, waiting and results counts and the Ready summary are asserted nowhere else.
+// Large: the server could read the seeded judges into wrong counts, marks or statuses, or move them on a tick;
+// only a running server shows it.
 func TestJudgeScenario_BoardHoldsEveryState(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "judge", nil)
@@ -80,6 +81,10 @@ func TestJudgeScenario_BoardHoldsEveryState(t *testing.T) {
 	}
 	if got := r.urgentMarks(t, judgeseed.Project); !maps.Equal(got, wantMarks) {
 		t.Errorf("urgent marks = %v, want %v", got, wantMarks)
+	}
+	wantOther := map[string]schema.UrgentMark{"2001": schema.PersonUrgentMark()}
+	if got := r.urgentMarks(t, judgeseed.OtherProject); !maps.Equal(got, wantOther) {
+		t.Errorf("%s urgent marks = %v, want %v", judgeseed.OtherProject, got, wantOther)
 	}
 
 	meta, err := os.ReadFile(filepath.Join(r.Root(), "data", "gx", "tickets", judgeseed.Project, judgeseed.ReadyEpic, "ticket.md"))
