@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.64.2 - 2026-12-29
+
+### Features
+
+- You can now jot things down in a Scratchpad, one auto-saved note shared across pages and devices, opened with Cmd+O or Ctrl+O.
+- You can now find stopped or removed chats on a new Closed chats page, search and read them, and restore them.
+- You can now attach a pull request you opened by hand to its epic, so gx watches it like its own.
+
+### Changes
+
+- The epic page now shows one "PR activity" card with a single "PR #N" button, plus Try again and the CI notice.
+- Implement agents now get shorter instructions, so they read less before their first edit; run `gx skills install` to get them.
+
+### Fixes
+
+- Chats continued from another folder no longer lose token counts, context usage or turn errors.
+- Opening a PR no longer fails with a push error when two attempts for the same epic run at once.
+
 ## v0.64.1 - 2026-12-28
 
 ### Breaking
