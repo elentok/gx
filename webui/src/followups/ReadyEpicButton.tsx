@@ -42,8 +42,8 @@ export function ReadyEpicButton({ epics }: { epics: ReadyEpicCount[] }) {
       }
       items={epics.map((e) => ({
         value: e.address,
-        label: e.project,
-        hint: String(e.follow_ups),
+        label: `${e.project} · ${e.address.slice(e.address.indexOf(":") + 1)}`,
+        hint: e.full ? `${e.follow_ups} · Full` : String(e.follow_ups),
         inlineHint: true,
         onSelect: () => navigate(`/e/${e.address}`),
       }))}

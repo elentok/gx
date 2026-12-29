@@ -10,6 +10,7 @@ import (
 
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/tickets/readyepic"
 )
 
 // WriteEpicFiles writes <store>/proj/<epic>/ticket.md and one issue file per
@@ -30,6 +31,26 @@ func WriteEpicFiles(t *testing.T, store, epic, ticketMD string, issues map[strin
 		if err := os.WriteFile(filepath.Join(dir, "issues", name), []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// PublishReadyFollowUp publishes one follow-up of the project "proj", which
+// leaves it an open Ready epic.
+func PublishReadyFollowUp(t *testing.T, store string) {
+	t.Helper()
+	_, _, err := readyepic.Publish(readyepic.Request{
+		ConversationsDir: t.TempDir(), ProjectDir: filepath.Join(store, "proj"), Project: "proj",
+		From:    readyepic.FollowUp{Address: "proj:follow-ups/01", Evidence: "e"},
+		Harness: "claude",
+		Parts: []readyepic.Part{{
+			Title:    "Fix it",
+			Body:     "## What to build\n\nBuild it.\n\n## Test seams\n\n- none\n\n## Where to look\n\n- a.go\n\n## Acceptance criteria\n\n- [ ] works\n",
+			Estimate: 2000,
+			Files:    []string{"a.go"},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 

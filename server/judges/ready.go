@@ -14,11 +14,15 @@ import (
 	"github.com/elentok/gx/tickets/readyepic"
 )
 
-func (p *publisher) fixBatch(project string) readybatch.Limits {
-	fb := config.DefaultFixBatchConfig()
+func (p *publisher) fixBatchConfig(project string) config.FixBatchConfig {
 	if p.d.FixBatch != nil {
-		fb = p.d.FixBatch(project)
+		return p.d.FixBatch(project)
 	}
+	return config.DefaultFixBatchConfig()
+}
+
+func (p *publisher) fixBatch(project string) readybatch.Limits {
+	fb := p.fixBatchConfig(project)
 	return readybatch.Limits{MaxFollowUps: fb.MaxFollowUps, MaxWork: fb.MaxWorkTokens}
 }
 
@@ -58,13 +62,13 @@ func (f *FollowUps) ReleaseBlockers(project string) {
 		return
 	}
 	pf, _ := config.ReadProjectFile(root)
-	if err := readyepic.Recompute(project, root, noGit(pf), false, f.pub.epicBlocker(project, false)); err != nil && f.d.Log != nil {
+	if err := readyepic.Recompute(project, root, noGit(pf), readyepic.NewWaits{}, f.pub.epicBlocker(project, false)); err != nil && f.d.Log != nil {
 		f.d.Log.Warn("release ready epic blockers", "project", project, "err", err)
 	}
 }
 
-// ready publishes the parts of a ready result as tickets in the project's open
-// Ready epic, then closes the follow-up at loc as promoted, saving its result in
+// ready publishes the parts of a ready result as tickets in one of the project's
+// Ready epics, then closes the follow-up at loc as promoted, saving its result in
 // the same step. When the close fails the new tickets are removed again. The
 // callers hold j.mu or scanMu, so the epic blockers are set without a rescan:
 // they rescan once the lock is free.
@@ -91,12 +95,13 @@ func (p *publisher) ready(rec record, loc tickets.Location, commit, harness stri
 			Address: from.String(), Commit: commit, Files: cited,
 			Decisions: result.Decisions, Evidence: result.Evidence,
 		},
-		Harness: harness,
-		Ratio:   ratio,
-		Cause:   result.SameCause,
-		Limits:  p.fixBatch(from.Project),
-		Parts:   parts,
-		NoGit:   noGit(pf), EpicBlocker: p.epicBlocker(from.Project, true),
+		Harness:   harness,
+		Ratio:     ratio,
+		Cause:     result.SameCause,
+		Limits:    p.fixBatch(from.Project),
+		EpicLimit: p.fixBatchConfig(from.Project).MaxEpicTickets,
+		Parts:     parts,
+		NoGit:     noGit(pf), EpicBlocker: p.epicBlocker(from.Project, true),
 	})
 	if err != nil {
 		return err

@@ -1,14 +1,17 @@
 package webflows
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/elentok/gx/server/wire/followuplist"
 	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
 	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -124,6 +127,34 @@ func TestJudgeBatch_ASharedFolderAloneJoinsTheTicket(t *testing.T) {
 
 	if alpha == "" || bravo != alpha {
 		t.Errorf("tickets = %q and %q, want one", alpha, bravo)
+	}
+}
+
+// Large: a second judge run could miss the neighbouring folder of a filed ticket and open another; a batcher test skips that reload.
+func TestJudgeBatch_NeighbouringFoldersShareATicket(t *testing.T) {
+	t.Parallel()
+	r := startBatch(t)
+
+	var placed []string
+	for i, file := range []string{"server/judges/a.go", "server/projects/b.go", "webui/c.go", "server/d.go"} {
+		tag := fmt.Sprintf("tag%d", i)
+		r.fileFollowUp(t, judgeseed.Demo, tag, "ready files="+file+" estimate=2000")
+		placed = append(placed, r.waitResult(t, tag).Ticket)
+	}
+
+	if placed[0] == "" || placed[1] != placed[0] || placed[3] != placed[0] || placed[2] == placed[0] {
+		t.Errorf("tickets = %q, want the first, second and fourth in one and the third in another", placed)
+	}
+	epics, err := tickets.LoadResolved(judgeseed.Demo, r.demoDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ready := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == "ready-follow-ups" })
+	if ready < 0 {
+		t.Fatalf("no ready-follow-ups epic in %d epics", len(epics))
+	}
+	if got := epics[ready].BlockedBy; len(got) != 0 {
+		t.Errorf("Ready epic blocked_by = %q, want none", got)
 	}
 }
 

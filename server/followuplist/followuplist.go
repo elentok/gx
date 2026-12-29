@@ -38,6 +38,8 @@ type Lister struct {
 	Judges       Judges
 	// WaitingOn lists the source epics that still hold a judge back.
 	WaitingOn func(sources []string) []string
+	// EpicLimit is a project's Ready epic ticket limit. Nil means no epic is full.
+	EpicLimit func(project string) int
 	// Pace returns the Judge pace's asker for one List call.
 	Pace func() judgepace.Asker
 	Log  *slog.Logger
@@ -109,9 +111,17 @@ func (l *Lister) build(q wirelist.FollowUpQuery, withResults bool) (wirelist.Fol
 				results = append(results, p)
 			}
 		}
-		out.ReadyEpics = append(out.ReadyEpics, readyCounts(project, epics)...)
+		limit := 0
+		if l.EpicLimit != nil {
+			limit = l.EpicLimit(project)
+		}
+		out.ReadyEpics = append(out.ReadyEpics, readyCounts(project, epics, limit)...)
 	}
 	slices.Sort(out.Projects)
+	// Stable, so each project keeps its oldest-first order.
+	slices.SortStableFunc(out.ReadyEpics, func(a, b wirelist.ReadyEpicCount) int {
+		return cmp.Compare(a.Project, b.Project)
+	})
 	for _, g := range [][]wirelist.FollowUpRow{out.Asking, out.Failed, out.Judging} {
 		slices.SortFunc(g, oldestFirst)
 	}
@@ -322,11 +332,13 @@ func readyTicketOf(addr tickets.Address, t tickets.Ticket, epics []tickets.Epic)
 	return "", false
 }
 
-// readyCounts lists a project's Ready epic that is not queued yet, with the
-// distinct follow-ups its ready tickets came from. A project with none has no entry.
-func readyCounts(project string, epics []tickets.Epic) []wirelist.ReadyEpicCount {
+// readyCounts lists a project's Ready epics that are not queued yet, oldest
+// first, with the distinct follow-ups their ready tickets came from.
+func readyCounts(project string, epics []tickets.Epic, limit int) []wirelist.ReadyEpicCount {
 	var out []wirelist.ReadyEpicCount
-	for _, e := range epics {
+	byAge := slices.Clone(epics)
+	slices.SortStableFunc(byAge, func(a, b tickets.Epic) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	for _, e := range byAge {
 		if !e.ReadyFollowUps || !e.QueuedAt.IsZero() {
 			continue
 		}
@@ -340,7 +352,7 @@ func readyCounts(project string, epics []tickets.Epic) []wirelist.ReadyEpicCount
 			}
 		}
 		if len(seen) > 0 {
-			out = append(out, wirelist.ReadyEpicCount{Project: project, Address: project + ":" + e.Name, FollowUps: len(seen)})
+			out = append(out, wirelist.ReadyEpicCount{Project: project, Address: project + ":" + e.Name, FollowUps: len(seen), Full: readyepic.Full(e, limit)})
 		}
 	}
 	return out

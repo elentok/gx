@@ -33,9 +33,7 @@ func TestSubmit_AReadyResultPublishesTicketsAndArchivesTheFollowUp(t *testing.T)
 	res := readyResult()
 	res.Decisions = []string{"used the small store"}
 
-	if got := r.submit(t, judge, judged, res); got.Refused {
-		t.Fatalf("refused: %s", got.Message)
-	}
+	r.accept(t, judge, judged, res)
 
 	// The epic holds the code review ticket (01), then one ticket per part.
 	first := ticketPath(r.h.TicketStore, "ready-follow-ups", "02", "first")
@@ -73,9 +71,7 @@ func TestSubmit_AReadyResultPublishesTicketsAndArchivesTheFollowUp(t *testing.T)
 
 func TestSubmit_AReadyResultWithoutChoicesHasNoDecisionsPart(t *testing.T) {
 	r, _ := judging(t, nil)
-	if got := r.submit(t, judge, judged, readyResult()); got.Refused {
-		t.Fatalf("refused: %s", got.Message)
-	}
+	r.accept(t, judge, judged, readyResult())
 	if text := read(t, ticketPath(r.h.TicketStore, "ready-follow-ups", "02", "first")); strings.Contains(text, "#### Decisions") {
 		t.Errorf("ticket has a Decisions part:\n%s", text)
 	}
@@ -86,17 +82,25 @@ func TestSubmit_AReadyResultWithoutChoicesHasNoDecisionsPart(t *testing.T) {
 func judgeTwoRelated(t *testing.T, r rig, between func()) {
 	t.Helper()
 	r.judgeSecond(t)
-	if got := r.submit(t, judge, judged, onePart("first", 3000)); got.Refused {
-		t.Fatalf("first refused: %s", got.Message)
-	}
+	r.accept(t, judge, judged, onePart("first", 3000))
 	between()
 	// The repo stays, so the server still finds the project's tickets.
 	if err := servertest.WriteProjectRepo(r.h.TicketStore, "proj", t.TempDir(), `,"agents":{"default-harness":"codex"}`); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.submit(t, secondJudge, secondFollowUp, onePart("second", 4000)); got.Refused {
-		t.Fatalf("second refused: %s", got.Message)
+	r.accept(t, secondJudge, secondFollowUp, onePart("second", 4000))
+}
+
+func TestSubmit_AFullReadyEpicSendsTheNextFollowUpToASecondOne(t *testing.T) {
+	r, _ := judging(t, nil)
+	r.judgeSecond(t)
+	project := filepath.Join(r.h.TicketStore, "proj", "project.json")
+	if err := os.WriteFile(project, []byte(`{"name":"proj","fix-batch":{"max-follow-ups":1,"max-epic-tickets":1}}`), 0o644); err != nil {
+		t.Fatal(err)
 	}
+	r.accept(t, judge, judged, onePart("first", 3000))
+	r.accept(t, secondJudge, secondFollowUp, onePart("second", 4000))
+	read(t, ticketPath(r.h.TicketStore, "ready-follow-ups-2", "02", "second"))
 }
 
 func TestSubmit_ANewerRelatedTicketWaitsForTheOlderOneInTheSameEpic(t *testing.T) {

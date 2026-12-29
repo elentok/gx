@@ -542,6 +542,33 @@ func TestList_ReadyEpicCounts(t *testing.T) {
 	if len(only.ReadyEpics) != 1 || only.ReadyEpics[0].Address != "b:ready" || only.ReadyEpics[0].FollowUps != 1 {
 		t.Errorf("filtered: %v", only.ReadyEpics)
 	}
+
+	// The older epic's name sorts after the newer one's.
+	older := ready + "created_at: 2026-01-01T00:00:00Z\n"
+	newer := ready + "created_at: 2026-02-01T00:00:00Z\n"
+	put(t, store, "e", "ready", newer, "01", "status: open\ntype: implement\noriginal_address: e:follow-ups/3\n", "")
+	put(t, store, "e", "ready-old", older, "01", "status: open\ntype: implement\noriginal_address: e:follow-ups/1\n", "")
+	put(t, store, "e", "ready-old", older, "02", "status: open\ntype: implement\noriginal_address: e:follow-ups/2\n", "")
+	limited := &followuplist.Lister{ProjectCache: tickets.NewProjectCache(store, nil), Projects: diskProjects{store}, Judges: realJudges(store), Pace: noPace,
+		EpicLimit: func(project string) int {
+			if project == "e" {
+				return 2
+			}
+			return 0
+		}}
+	got, err := limited.List(wirelist.FollowUpQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []wirelist.ReadyEpicCount{
+		{Project: "a", Address: "a:ready", FollowUps: 2},
+		{Project: "b", Address: "b:ready", FollowUps: 1},
+		{Project: "e", Address: "e:ready-old", FollowUps: 2, Full: true},
+		{Project: "e", Address: "e:ready", FollowUps: 1},
+	}
+	if !slices.Equal(got.ReadyEpics, want) {
+		t.Errorf("full and order: %v, want %v", got.ReadyEpics, want)
+	}
 }
 
 const (

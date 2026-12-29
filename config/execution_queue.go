@@ -23,6 +23,7 @@ const (
 	defaultJudgeSpendStopMark        = 80
 	defaultFixBatchFollowUps         = 4
 	defaultFixBatchWorkTokens        = 77000
+	defaultFixBatchEpicTickets       = 40
 )
 
 // ExecutionQueueConfig controls parallel execution from the Tickets and Queue tabs.
@@ -98,15 +99,21 @@ type FixBatchConfig struct {
 	MaxFollowUps int `json:"max-follow-ups"`
 	// MaxWorkTokens is the estimated real work one batch may hold.
 	MaxWorkTokens int `json:"max-work-tokens"`
+	// MaxEpicTickets is the most tickets made from follow-ups that one Ready
+	// epic holds.
+	MaxEpicTickets int `json:"max-epic-tickets"`
 }
 
 // overlay returns c with each limit that is set replacing its own.
-func (c FixBatchConfig) overlay(maxFollowUps, maxWorkTokens *int) FixBatchConfig {
+func (c FixBatchConfig) overlay(maxFollowUps, maxWorkTokens, maxEpicTickets *int) FixBatchConfig {
 	if maxFollowUps != nil {
 		c.MaxFollowUps = clampExecutionQueueLimit(*maxFollowUps)
 	}
 	if maxWorkTokens != nil {
 		c.MaxWorkTokens = clampExecutionQueueLimit(*maxWorkTokens)
+	}
+	if maxEpicTickets != nil {
+		c.MaxEpicTickets = clampExecutionQueueLimit(*maxEpicTickets)
 	}
 	return c
 }
@@ -114,7 +121,8 @@ func (c FixBatchConfig) overlay(maxFollowUps, maxWorkTokens *int) FixBatchConfig
 // DefaultFixBatchConfig returns the Fix batch defaults.
 func DefaultFixBatchConfig() FixBatchConfig {
 	return FixBatchConfig{
-		MaxFollowUps:  defaultFixBatchFollowUps,
-		MaxWorkTokens: defaultFixBatchWorkTokens,
+		MaxFollowUps:   defaultFixBatchFollowUps,
+		MaxWorkTokens:  defaultFixBatchWorkTokens,
+		MaxEpicTickets: defaultFixBatchEpicTickets,
 	}
 }

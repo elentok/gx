@@ -102,7 +102,7 @@ func TestPnpmDirs_ReadsTheLaunchEnv(t *testing.T) {
 	}
 }
 
-func TestAgentEnv_PartTicketsGetTheShortCacheLifetime(t *testing.T) {
+func TestAgentEnv_ShortCacheLifetimeByTicket(t *testing.T) {
 	t.Parallel()
 	const partBody = "Round: 2\nRole: part\n"
 	for _, tc := range []struct {
@@ -114,7 +114,9 @@ func TestAgentEnv_PartTicketsGetTheShortCacheLifetime(t *testing.T) {
 		{"Claude verify part", tickets.Ticket{Type: "verify", Body: partBody}, agent.AgentClaude, true},
 		{"Claude lone verify", tickets.Ticket{Type: "verify", Body: "## Results\n"}, agent.AgentClaude, false},
 		{"Claude collect", tickets.Ticket{Type: "verify", Body: "Round: 2\nRole: collect\n"}, agent.AgentClaude, false},
-		{"Claude implement", tickets.Ticket{Type: "implement"}, agent.AgentClaude, false},
+		{"Claude implement", tickets.Ticket{Type: "implement"}, agent.AgentClaude, true},
+		{"Claude untyped", tickets.Ticket{}, agent.AgentClaude, true},
+		{"Codex implement", tickets.Ticket{Type: "implement"}, agent.AgentCodex, false},
 		{"Claude Judge", tickets.Ticket{Type: "judge", Body: partBody}, agent.AgentClaude, false},
 		{"Codex verify part", tickets.Ticket{Type: "verify", Body: partBody}, agent.AgentCodex, false},
 	} {

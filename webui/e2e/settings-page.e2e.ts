@@ -122,11 +122,12 @@ test("200. Settings page, global journey (+201)", async ({ page, start }) => {
   expect(reset["execution-queue"]["waiting-slot-grace"]).toBeUndefined()
   expect(reset["execution-queue"]["max-released-agents"]).toBe(5)
 
-  // The judge limit and the two Fix batch limits show their defaults and reach config.json.
+  // The judge limit and the Fix batch limits show their defaults and reach config.json.
   for (const [label, initial, next] of [
     ["Judge limit", "2", "3"],
     ["Follow-ups per Fix batch", "4", "5"],
     ["Work tokens per Fix batch", "77000", "90000"],
+    ["Tickets per Ready epic", "40", "30"],
   ] as const) {
     await expect(text(page, label)).toHaveValue(initial)
     await text(page, label).fill(next)
@@ -138,7 +139,7 @@ test("200. Settings page, global journey (+201)", async ({ page, start }) => {
       const config = await fixture.globalConfig()
       return [config["execution-queue"]["max-judges"], config["fix-batch"]]
     })
-    .toEqual([3, { "max-follow-ups": 5, "max-work-tokens": 90000 }])
+    .toEqual([3, { "max-follow-ups": 5, "max-work-tokens": 90000, "max-epic-tickets": 30 }])
 
   // Secrets: the read response and the page carry the state, never the value.
   await go(page, globalHash("desktop"), "Desktop")

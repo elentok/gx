@@ -18,7 +18,8 @@ before anything was written.
   publish`, against the commit the Judge read. A refusal returns its reasons to the same session and
   is not a failure. One question per follow-up; a Judge started by "Reopen" may not close.
 - **A Ready epic replaces the Triage approval.** Ready tickets, grouped into Fix batches, wait in the
-  project's one Ready epic. A person queues it. Queueing it closes it to new follow-ups for good.
+  project's Ready epics. Each has a limit, and only the newest takes new tickets. A person queues
+  one. Queueing it closes it to new follow-ups for good.
 - **gx code does the mechanical steps.** Publishing, batching, blockers, "seen again" notes and
   moving tickets are gx code, not agent steps. The Judge only decides.
 - **Failure is a pause with one web verb.** A Judge whose session ends without a result, after one

@@ -194,6 +194,10 @@ export interface ReadyEpicCount {
    */
   address: string;
   follow_ups: number /* int */;
+  /**
+   * Full is set once the epic reached the project's ticket limit.
+   */
+  full: boolean;
 }
 /**
  * KeptTicket is one ticket a Duplicate close can keep.

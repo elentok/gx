@@ -34,9 +34,7 @@ func TestSubmit_AReadyResultConvertsItsEstimateAtTheLearnedRatioOnce(t *testing.
 		seedJudged(t, store, archivedSeed, 1, 1, "claude", 2)
 	})
 
-	if got := r.submit(t, judge, judged, readyResult()); got.Refused {
-		t.Fatalf("refused: %s", got.Message)
-	}
+	r.accept(t, judge, judged, readyResult())
 
 	first := ticketPath(r.h.TicketStore, "ready-follow-ups", "02", "first")
 	second := ticketPath(r.h.TicketStore, "ready-follow-ups", "03", "second")
@@ -90,9 +88,7 @@ func TestSubmit_AReadyResultKeepsTheJudgesHarness(t *testing.T) {
 	r, _ := judging(t, nil)
 	r.recreateOn(t, "codex")
 
-	if got := r.submit(t, judge, judged, readyResult()); got.Refused {
-		t.Fatalf("refused: %s", got.Message)
-	}
+	r.accept(t, judge, judged, readyResult())
 
 	wantPublished(t, r.h.TicketStore, "codex", 6150, 8200)
 	paths := archivedPaths(t, r.h.TicketStore)
@@ -120,9 +116,7 @@ func TestSubmit_APartOverTheSavedLimitIsRefusedThenChainedPartsAreAccepted(t *te
 	chained := readyResult(func(res *wirejudges.Result) {
 		res.Parts[0].Estimate, res.Parts[1].Estimate = 30000, 30000
 	})
-	if got := r.submit(t, judge, judged, chained); got.Refused {
-		t.Fatalf("chained parts refused: %s", got.Message)
-	}
+	r.accept(t, judge, judged, chained)
 	second := ticketPath(r.h.TicketStore, "ready-follow-ups", "03", "second")
 	if tk, err := schema.ParseTicket(second); err != nil || len(tk.BlockedBy) != 1 || tk.BlockedBy[0] != "02" {
 		t.Errorf("second ticket blocked_by = %v (err %v), want [02]", tk.BlockedBy, err)

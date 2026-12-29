@@ -29,8 +29,9 @@ type rawConfig struct {
 		StalledNudgeDelay     *string `json:"stalled-nudge-delay"`
 	} `json:"execution-queue"`
 	FixBatch *struct {
-		MaxFollowUps  *int `json:"max-follow-ups"`
-		MaxWorkTokens *int `json:"max-work-tokens"`
+		MaxFollowUps   *int `json:"max-follow-ups"`
+		MaxWorkTokens  *int `json:"max-work-tokens"`
+		MaxEpicTickets *int `json:"max-epic-tickets"`
 	} `json:"fix-batch"`
 	Budget *struct {
 		SoftLimit              *float64  `json:"soft-limit"`

@@ -22,6 +22,7 @@ Optional config file at `~/.config/gx/config.json` (run `gx config edit` to open
 | `agents.codex.app-server-pilot` | boolean | `false` | Use a private Codex App Server for new plain web Codex chats. Also available in Settings under Agents → Agents → Sessions. Restoring an exited pilot chat continues its history using the regular Codex terminal launch. |
 | `fix-batch.max-follow-ups` | integer (≥1) | `4` | Maximum follow-ups in one Fix batch. A project's `project.json` can override it. |
 | `fix-batch.max-work-tokens` | integer (≥1) | `77000` | Maximum estimated real-work tokens in one Fix batch. A project's `project.json` can override it. |
+| `fix-batch.max-epic-tickets` | integer (≥1) | `40` | Maximum tickets made from follow-ups in one Ready epic. A project's `project.json` can override it. |
 | `execution-queue.retry-storm-launches` | integer (≥1) | `3` | Consecutive failed launches of one ticket before it is paused as `retry-exhausted`. |
 | `execution-queue.spin-cycles` | integer (≥1) | `3` | Pause/re-claim cycles of one ticket within `spin-window` before it is quarantined as `spinning`. |
 | `execution-queue.spin-window` | duration string | `"5m"` | Window for counting `spin-cycles` (Go duration, e.g. `"90s"`). Unparsable or non-positive values keep the default. |

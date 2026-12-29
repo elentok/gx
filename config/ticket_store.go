@@ -88,8 +88,9 @@ type ProjectFile struct {
 		MaxOneOffAgents  *int `json:"max-one-off-agents,omitempty"`
 	} `json:"execution-queue,omitempty"`
 	FixBatch *struct {
-		MaxFollowUps  *int `json:"max-follow-ups,omitempty"`
-		MaxWorkTokens *int `json:"max-work-tokens,omitempty"`
+		MaxFollowUps   *int `json:"max-follow-ups,omitempty"`
+		MaxWorkTokens  *int `json:"max-work-tokens,omitempty"`
+		MaxEpicTickets *int `json:"max-epic-tickets,omitempty"`
 	} `json:"fix-batch,omitempty"`
 	DiskSpace *struct {
 		// CleanupCommand is a pointer to a slice so an empty list (cleanup off

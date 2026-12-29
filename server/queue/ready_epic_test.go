@@ -2,7 +2,6 @@ package queue_test
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -40,14 +39,14 @@ func TestQueue_StampsAndClosesTheReadyEpic(t *testing.T) {
 			h, _ := rigs.StartEpicDetail(t, func(s string) {
 				store = s
 				rigs.WriteEpicFiles(t, s, "other", queuedAtLoop, map[string]string{queuedAtOpenMD: rigs.IssueMD("01", "open", "", "A")})
-				_, unlock, err := readyepic.OpenEpic(t.TempDir(), filepath.Join(s, "proj"), "proj")
-				if err != nil {
-					t.Fatal(err)
-				}
-				unlock()
+				rigs.PublishReadyFollowUp(t, s)
 			})
-			if got := queuedAtLine(epicTicketMD(t, store, readyEpic)); got != "" {
+			waiting := epicTicketMD(t, store, readyEpic)
+			if got := queuedAtLine(waiting); got != "" {
 				t.Fatalf("queued_at before enqueue = %q", got)
+			}
+			if !strings.Contains(waiting, "New tickets go into the newest ready epic until it is full.") {
+				t.Errorf("waiting Summary:\n%s", waiting)
 			}
 			if res := tc.queue(t.Context(), t, h.Client.Queue); res.Refused {
 				t.Fatalf("queue refused: %+v", res)
@@ -59,11 +58,10 @@ func TestQueue_StampsAndClosesTheReadyEpic(t *testing.T) {
 			if !strings.Contains(md, readyepic.QueuedSummary) || strings.Contains(md, readyepic.OpenSummary) {
 				t.Errorf("Summary not replaced:\n%s", md)
 			}
-			_, unlock, err := readyepic.OpenEpic(t.TempDir(), filepath.Join(store, "proj"), "proj")
-			if err != nil {
-				t.Fatal(err)
+			if !strings.Contains(md, "It takes no more ready follow-ups.") {
+				t.Errorf("queued Summary:\n%s", md)
 			}
-			unlock()
+			rigs.PublishReadyFollowUp(t, store)
 			if got := epicTicketMD(t, store, readyEpic+"-2"); !strings.Contains(got, readyepic.OpenSummary) {
 				t.Errorf("no new open ready epic:\n%s", got)
 			}
@@ -77,11 +75,7 @@ func TestQueue_RemoveLeavesTheReadyEpicAlone(t *testing.T) {
 	h, _ := rigs.StartEpicDetail(t, func(s string) {
 		store = s
 		rigs.WriteEpicFiles(t, s, "other", queuedAtLoop, map[string]string{queuedAtOpenMD: rigs.IssueMD("01", "open", "", "A")})
-		_, unlock, err := readyepic.OpenEpic(t.TempDir(), filepath.Join(s, "proj"), "proj")
-		if err != nil {
-			t.Fatal(err)
-		}
-		unlock()
+		rigs.PublishReadyFollowUp(t, s)
 	})
 	// A paused queue keeps the epic from being picked up and finished.
 	if _, err := h.Client.Queue.Pause(t.Context()); err != nil {

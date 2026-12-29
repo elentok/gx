@@ -201,11 +201,19 @@ func describe(o Older) string {
 // name and blocker the earlier epic's name.
 type BlockerFunc func(epic, blocker string, remove bool) error
 
+// NewWaits are the new reasons to wait that a publish found: tickets it wrote or
+// joined in Epic now name an older ticket in each of Blockers that they did not
+// name before.
+type NewWaits struct {
+	Epic     string
+	Blockers []string
+}
+
 // Recompute makes the epic blockers of every Ready epic match what its tickets
-// need: a gx-added blocker that no ticket needs any more is removed. With add
-// set, a needed blocker the open epic lacks is added too. It never touches a
-// blocker a person added.
-func Recompute(project, projectDir string, noGit, add bool, apply BlockerFunc) error {
+// need: a gx-added blocker that no ticket needs any more is removed. Only the
+// blockers of add are added, as adding every needed one would undo the Person's
+// removal. It never touches a blocker a person added.
+func Recompute(project, projectDir string, noGit bool, add NewWaits, apply BlockerFunc) error {
 	all, err := tickets.LoadResolved(project, projectDir)
 	if err != nil {
 		return err
@@ -215,8 +223,8 @@ func Recompute(project, projectDir string, noGit, add bool, apply BlockerFunc) e
 			continue
 		}
 		needed := NeededEpics(project, all, noGit, e)
-		if add && e.QueuedAt.IsZero() {
-			for _, b := range needed {
+		if e.Name == add.Epic && e.QueuedAt.IsZero() {
+			for _, b := range add.Blockers {
 				if !slices.Contains(e.BlockedBy, b) {
 					if err := apply(e.Name, b, false); err != nil {
 						return err
@@ -238,11 +246,12 @@ func Recompute(project, projectDir string, noGit, add bool, apply BlockerFunc) e
 // wait makes each of the focus tickets of the epic at epicPath wait for the
 // older tickets it relates to: a blocked_by on a ticket of the same epic, and
 // in every case a line in its "Older fix" section. cause is the address the
-// Judge named. The caller holds the epic's lock.
-func wait(project, projectDir, epicPath string, noGit bool, focus []string, cause string) error {
+// Judge named. It returns the other epics of the lines it added. The caller
+// holds the epic's lock.
+func wait(project, projectDir, epicPath string, noGit bool, focus []string, cause string) (NewWaits, error) {
 	all, err := tickets.LoadResolved(project, projectDir)
 	if err != nil {
-		return err
+		return NewWaits{}, err
 	}
 	var open tickets.Epic
 	for _, e := range all {
@@ -250,6 +259,7 @@ func wait(project, projectDir, epicPath string, noGit bool, focus []string, caus
 			open = e
 		}
 	}
+	found := NewWaits{Epic: open.Name}
 	var edited []string
 	for _, id := range focus {
 		i := slices.IndexFunc(open.Tickets, func(t tickets.Ticket) bool { return t.Identifier == id })
@@ -274,16 +284,19 @@ func wait(project, projectDir, epicPath string, noGit bool, focus []string, caus
 				if !slices.Contains(namedOlder(*body), o.Address.String()) {
 					section = strings.TrimSpace(section + "\n" + describe(o))
 					*body = schema.SetSection(*body, olderHeading, section)
+					if o.Epic.Name != open.Name && !slices.Contains(found.Blockers, o.Epic.Name) {
+						found.Blockers = append(found.Blockers, o.Epic.Name)
+					}
 				}
 			}
 		})
 		if err != nil {
-			return err
+			return NewWaits{}, err
 		}
 		edited = append(edited, t.FilePath())
 	}
 	if len(edited) == 0 {
-		return nil
+		return found, nil
 	}
-	return tickets.ValidateTickets(projectDir, edited)
+	return found, tickets.ValidateTickets(projectDir, edited)
 }

@@ -28,10 +28,16 @@ func partOf(title string, estimate int, files ...string) readyepic.Part {
 // harness that shares a file with it.
 func publishAs(t *testing.T, dir, address, harness string, files []string, parts ...readyepic.Part) []string {
 	t.Helper()
+	return publishCapped(t, dir, address, harness, 0, files, parts...)
+}
+
+// publishCapped is publishAs with a limit on the tickets of one Ready epic.
+func publishCapped(t *testing.T, dir, address, harness string, limit int, files []string, parts ...readyepic.Part) []string {
+	t.Helper()
 	got, _, err := readyepic.Publish(readyepic.Request{
 		ConversationsDir: t.TempDir(), ProjectDir: dir, Project: "proj",
 		From:    readyepic.FollowUp{Address: address, Evidence: "e", Files: files},
-		Harness: harness, Parts: parts,
+		Harness: harness, Parts: parts, EpicLimit: limit,
 		Limits: readybatch.Limits{MaxFollowUps: 5, MaxWork: 100000},
 	})
 	if err != nil {
@@ -248,6 +254,111 @@ func TestRemove_AFailingFinishPutsTheEpicBack(t *testing.T) {
 	}
 	if after := snapshotDir(t, filepath.Join(dir, readyEpic)); !reflect.DeepEqual(before, after) {
 		t.Errorf("the epic was not put back:\n%v\n%v", before, after)
+	}
+}
+
+const secondEpic = readyEpic + "-2"
+
+// olderOf is the "Older fix" section of the first follow-up ticket of epic.
+func olderOf(t *testing.T, dir, epic string) string {
+	t.Helper()
+	for _, tk := range tickets.LoadEpic(dir, epic).Tickets {
+		if tk.Identifier == "02" {
+			return schema.Section(tk.Body, "Older fix")
+		}
+	}
+	t.Fatalf("no ticket 02 in %s", epic)
+	return ""
+}
+
+func markQueued(t *testing.T, epicPath string) {
+	t.Helper()
+	if err := epicstamp.StampEpicFields(epicPath, map[string]any{"queued_at": "2026-01-01T00:00:00Z"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := readyepic.MarkQueued(epicPath); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRemove_EveryWaitingEpicLosesTheOlderFixLine(t *testing.T) {
+	t.Parallel()
+	for name, limit := range map[string]int{"the holding epic goes": 1, "the holding epic stays": 2} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			publish := func(address, harness, file string) {
+				publishCapped(t, dir, address, harness, limit, nil, partOf(address, 1000, file))
+			}
+			publish("proj:follow-ups/05", "claude", "d/a.go")
+			if limit == 2 {
+				publish("proj:follow-ups/07", "claude", "e/z.go")
+			}
+			publish("proj:follow-ups/06", "codex", "d/a.go")
+			markQueued(t, filepath.Join(dir, secondEpic))
+			publish("proj:follow-ups/08", "gemini", "d/a.go")
+			third := readyEpic + "-3"
+			gone, kept := "`proj:"+readyEpic+"/02`", "`proj:"+secondEpic+"/02`"
+			if older := olderOf(t, dir, third); !strings.Contains(older, gone) || !strings.Contains(older, kept) {
+				t.Fatalf("setup: older fix = %q, want both older tickets", older)
+			}
+			queued := snapshotDir(t, filepath.Join(dir, secondEpic))
+
+			if err := remove(dir, nil, "proj:follow-ups/05"); err != nil {
+				t.Fatal(err)
+			}
+
+			if older := olderOf(t, dir, third); strings.Contains(older, gone) || !strings.Contains(older, kept) {
+				t.Errorf("older fix = %q, want only %s", older, kept)
+			}
+			if after := snapshotDir(t, filepath.Join(dir, secondEpic)); !reflect.DeepEqual(queued, after) {
+				t.Errorf("the queued epic changed:\n%v\n%v", queued, after)
+			}
+		})
+	}
+}
+
+func TestRemove_AFollowUpInTwoWaitingEpicsLeavesBoth(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	publishCapped(t, dir, "proj:follow-ups/05", "claude", 1, nil, partOf("One", 1000, "a.go"))
+	publishCapped(t, dir, "proj:follow-ups/05", "codex", 1, nil, partOf("Two", 1000, "b.go"))
+
+	if err := remove(dir, nil, "proj:follow-ups/05"); err != nil {
+		t.Fatal(err)
+	}
+
+	if epics, err := tickets.Load(dir); err != nil || len(epics) != 0 {
+		t.Errorf("epics = %d (err %v), want none", len(epics), err)
+	}
+}
+
+func TestRemove_AFailingFinishPutsEveryWaitingEpicBack(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	publishCapped(t, dir, "proj:follow-ups/05", "claude", 1, nil, partOf("First", 1000, "a.go"))
+	publishCapped(t, dir, "proj:follow-ups/06", "codex", 1, nil, partOf("Second", 1000, "a.go"))
+	first, second := filepath.Join(dir, readyEpic), filepath.Join(dir, secondEpic)
+	beforeFirst, beforeSecond := snapshotDir(t, first), snapshotDir(t, second)
+	boom := errors.New("finish failed")
+
+	err := remove(dir, func(r *readyepic.RemoveRequest) {
+		r.Finish = func() error {
+			if older := olderOf(t, dir, secondEpic); older != "" {
+				t.Errorf("older fix at finish = %q, want the section gone", older)
+			}
+			return boom
+		}
+	}, "proj:follow-ups/05")
+
+	if !errors.Is(err, boom) {
+		t.Errorf("err = %v, want the finish error", err)
+	}
+	if after := snapshotDir(t, first); !reflect.DeepEqual(beforeFirst, after) {
+		t.Errorf("the first epic was not put back:\n%v\n%v", beforeFirst, after)
+	}
+	if after := snapshotDir(t, second); !reflect.DeepEqual(beforeSecond, after) {
+		t.Errorf("the second epic was not put back:\n%v\n%v", beforeSecond, after)
 	}
 }
 

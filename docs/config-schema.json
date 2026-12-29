@@ -443,6 +443,12 @@
     "fix-batch": {
       "additionalProperties": false,
       "properties": {
+        "max-epic-tickets": {
+          "default": 40,
+          "description": "The most tickets made from follow-ups that one Ready epic holds.",
+          "minimum": 1,
+          "type": "integer"
+        },
         "max-follow-ups": {
           "default": 4,
           "description": "The most follow-ups that one Fix batch holds.",

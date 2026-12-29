@@ -384,11 +384,13 @@ func TestWithProject_MaxOneOffAgents(t *testing.T) {
 }
 
 func TestWithProject_FixBatch(t *testing.T) {
-	global := Config{FixBatch: FixBatchConfig{MaxFollowUps: 6, MaxWorkTokens: 9000}}
+	global := Config{FixBatch: FixBatchConfig{MaxFollowUps: 6, MaxWorkTokens: 9000, MaxEpicTickets: 30}}
 	for body, want := range map[string]FixBatchConfig{
-		`{"fix-batch": {"max-follow-ups": 2}}`:                       {MaxFollowUps: 2, MaxWorkTokens: 9000},
-		`{"fix-batch": {"max-work-tokens": 500}}`:                    {MaxFollowUps: 6, MaxWorkTokens: 500},
-		`{"fix-batch": {"max-follow-ups": 0, "max-work-tokens": 0}}`: {MaxFollowUps: 1, MaxWorkTokens: 1},
+		`{"fix-batch": {"max-follow-ups": 2}}`:                       {MaxFollowUps: 2, MaxWorkTokens: 9000, MaxEpicTickets: 30},
+		`{"fix-batch": {"max-work-tokens": 500}}`:                    {MaxFollowUps: 6, MaxWorkTokens: 500, MaxEpicTickets: 30},
+		`{"fix-batch": {"max-epic-tickets": 2}}`:                     {MaxFollowUps: 6, MaxWorkTokens: 9000, MaxEpicTickets: 2},
+		`{"fix-batch": {"max-epic-tickets": 0}}`:                     {MaxFollowUps: 6, MaxWorkTokens: 9000, MaxEpicTickets: 1},
+		`{"fix-batch": {"max-follow-ups": 0, "max-work-tokens": 0}}`: {MaxFollowUps: 1, MaxWorkTokens: 1, MaxEpicTickets: 30},
 		`{}`: global.FixBatch,
 	} {
 		pf, err := ReadProjectFile(writeProjectJSON(t, body))

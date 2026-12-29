@@ -178,6 +178,8 @@ type ReadyEpicCount struct {
 	// Address is project:epic.
 	Address   string `json:"address"`
 	FollowUps int    `json:"follow_ups"`
+	// Full is set once the epic reached the project's ticket limit.
+	Full bool `json:"full"`
 }
 
 // KeptTicket is one ticket a Duplicate close can keep.

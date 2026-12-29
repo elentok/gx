@@ -13,7 +13,7 @@ var liveKeys = strings.Fields(`
 execution-queue.max-agents execution-queue.max-agents-per-epic
 execution-queue.max-one-off-agents execution-queue.waiting-slot-grace
 execution-queue.max-released-agents execution-queue.stalled-nudge-delay
-execution-queue.max-judges fix-batch.max-follow-ups fix-batch.max-work-tokens
+execution-queue.max-judges fix-batch.max-follow-ups fix-batch.max-work-tokens fix-batch.max-epic-tickets
 execution-queue.judge-starts-per-hour execution-queue.judge-five-hour-stop-mark execution-queue.judge-weekly-stop-mark execution-queue.judge-spend-stop-mark
 budget.soft-limit budget.hard-limit budget.long-ticket-turns budget.claude-spend-warn-below
 subscription.suppress-extra-usage-warning

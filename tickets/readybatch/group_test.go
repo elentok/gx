@@ -25,6 +25,7 @@ func TestChoose(t *testing.T) {
 		edit(&c)
 		return c
 	}
+	judge := readybatch.Follow{Files: []string{"server/judges/a.go"}, Work: 10_000, Harness: "claude"}
 	for name, c := range map[string]struct {
 		follow readybatch.Follow
 		lim    readybatch.Limits
@@ -96,6 +97,48 @@ func TestChoose(t *testing.T) {
 			follow, lim, []readybatch.Candidate{
 				cand("01", 0, "a/w.go"),
 				with(cand("02", 1, "a/z.go"), func(c *readybatch.Candidate) { c.FollowUps = 4 }),
+			}, 0,
+		},
+		"the same direct parent joins": {
+			judge, lim, []readybatch.Candidate{cand("01", 0, "server/projects/b.go")}, 0,
+		},
+		"a direct parent folder joins": {
+			judge, lim, []readybatch.Candidate{cand("01", 0, "server/d.go")}, 0,
+		},
+		"a direct child folder joins": {
+			readybatch.Follow{Files: []string{"server/d.go"}, Work: 10_000, Harness: "claude"}, lim,
+			[]readybatch.Candidate{cand("01", 0, "server/judges/a.go")}, 0,
+		},
+		"a grandparent folder does not join": {
+			follow, lim, []readybatch.Candidate{cand("01", 0, "a/b/c/y.go")}, -1,
+		},
+		"a root file does not join a file in a folder": {
+			readybatch.Follow{Files: []string{"go.mod"}, Work: 1, Harness: "claude"}, lim,
+			[]readybatch.Candidate{cand("01", 0, "a/y.go")}, -1,
+		},
+		"a file in a folder does not join a root file": {
+			follow, lim, []readybatch.Candidate{cand("01", 0, "main.go")}, -1,
+		},
+		"same folder beats a neighbour, though the neighbour is older": {
+			judge, lim, []readybatch.Candidate{cand("01", 0, "server/projects/b.go"), cand("02", 1, "server/judges/z.go")}, 1,
+		},
+		"a newer ticket that shares a file blocks the older neighbour batch": {
+			judge, lim, []readybatch.Candidate{
+				cand("01", 0, "server/d.go"),
+				with(cand("02", 1, "server/judges/a.go"), func(c *readybatch.Candidate) { c.FollowUps = 4 }),
+			}, -1,
+		},
+		"a newer ticket that shares a cause blocks the older neighbour batch": {
+			readybatch.Follow{Cause: "p:ready/02", Files: judge.Files, Work: 10_000, Harness: "claude"}, lim,
+			[]readybatch.Candidate{
+				cand("01", 0, "server/d.go"),
+				with(cand("02", 1, "b/y.go"), func(c *readybatch.Candidate) { c.FollowUps = 4 }),
+			}, -1,
+		},
+		"a newer ticket that is only a neighbour does not block": {
+			judge, lim, []readybatch.Candidate{
+				cand("01", 0, "server/d.go"),
+				with(cand("02", 1, "server/projects/b.go"), func(c *readybatch.Candidate) { c.FollowUps = 4 }),
 			}, 0,
 		},
 	} {

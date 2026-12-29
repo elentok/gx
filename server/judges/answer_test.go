@@ -19,9 +19,7 @@ import (
 func asking(t *testing.T, result wirejudges.Result) (rig, func() schema.Ticket) {
 	t.Helper()
 	r, judgeTicket := judging(t, nil)
-	if got := r.submit(t, judge, judged, result); got.Refused {
-		t.Fatalf("question refused: %s", got.Message)
-	}
+	r.accept(t, judge, judged, result)
 	return r, judgeTicket
 }
 
@@ -90,9 +88,7 @@ func TestAnswer_TheRecommendedOptionPublishesTheTicketsAndStartsNoJudge(t *testi
 func TestAnswer_ALateAnswerKeepsTheJudgesHarness(t *testing.T) {
 	r, _ := judging(t, nil)
 	r.recreateOn(t, "claude")
-	if got := r.submit(t, judge, judged, questionResult()); got.Refused {
-		t.Fatalf("question refused: %s", got.Message)
-	}
+	r.accept(t, judge, judged, questionResult())
 	project := filepath.Join(r.h.TicketStore, "proj", "project.json")
 	if err := os.WriteFile(project, []byte(`{"name":"proj","agents":{"default-harness":"codex"}}`), 0o644); err != nil {
 		t.Fatal(err)

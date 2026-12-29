@@ -32,67 +32,47 @@ type RemoveRequest struct {
 	NoGit   bool
 	// EpicBlocker drops the gx epic blockers nothing needs any more; nil leaves them.
 	EpicBlocker BlockerFunc
-	// Finish runs under the epic's lock once the epic is rewritten. When it fails,
-	// the epic is put back as it was.
+	// Finish runs under the epics' locks once they are rewritten. When it fails,
+	// the epics are put back as they were.
 	Finish func() error
 }
 
-// Remove removes the follow-up's section from every ready ticket of the open
-// Ready epic that holds it, and updates what the section fed: the ticket's
+// Remove removes the follow-up's section from every ready ticket of the waiting
+// Ready epics that hold it, and updates what the section fed: the ticket's
 // title, original_address, size and files, and the blockers and "Older fix"
-// lines that named a removed ticket. A ticket left with no follow-up goes, and
-// the epic goes when only its code review ticket is left. Whether the epic is
-// open is checked under its lock, so a queue action cannot slip between.
+// lines that named a removed ticket, in every waiting Ready epic. A ticket left
+// with no follow-up goes, and its epic goes when only the code review ticket is
+// left. Whether an epic was queued is checked under the locks, so a queue action
+// cannot slip between.
 func Remove(req RemoveRequest) (err error) {
-	epic, err := holder(req)
+	all, unlock, err := lockWaiting(req.Project, req.ProjectDir, ticketmove.LockEpics)
 	if err != nil {
 		return err
 	}
-	epicPath := epic.Path
-	_, unlock, err := ticketmove.LoadLockedEpic(epicPath)
-	if err != nil {
-		return err
-	}
+	epics := slices.DeleteFunc(all, func(e tickets.Epic) bool { return !waiting(e) })
 	locked := false
 	defer func() {
 		if !locked {
 			unlock()
 		}
 	}()
-	// Read again under the lock: a queue action may have won the race.
-	epic = tickets.LoadEpicAt(epicPath)
-	if !epic.ReadyFollowUps || !epic.QueuedAt.IsZero() {
-		return ErrNotOpen
-	}
-	restore, err := snapshot(epicPath)
-	if err != nil {
+	// Look again under the locks: a queue action may have won the race.
+	if err := holder(req); err != nil {
 		return err
 	}
-	defer func() {
-		if err != nil {
-			err = errors.Join(err, restore())
+	for _, e := range epics {
+		restore, err2 := snapshot(e.Path)
+		if err2 != nil {
+			return err2
 		}
-	}()
+		defer func() {
+			if err != nil {
+				err = errors.Join(err, restore())
+			}
+		}()
+	}
 
-	gone, edited, err := strip(epic, req.Origins)
-	if err != nil {
-		return err
-	}
-	if len(gone) == 0 && len(edited) == 0 {
-		return ErrNoFollowUp
-	}
-	edited, err = release(epic, gone, edited)
-	if err != nil {
-		return err
-	}
-	left := tickets.LoadEpicAt(epicPath)
-	empty := !slices.ContainsFunc(left.Tickets, func(t tickets.Ticket) bool { return t.Type != string(schema.TypeCodeReview) })
-	if empty {
-		err = os.RemoveAll(epicPath)
-	} else if err = syncReviewWindow(epicPath); err == nil {
-		err = tickets.ValidateTickets(req.ProjectDir, edited)
-	}
-	if err != nil {
+	if err := removeFrom(req, epics); err != nil {
 		return err
 	}
 	if req.Finish != nil {
@@ -105,30 +85,75 @@ func Remove(req RemoveRequest) (err error) {
 	if req.EpicBlocker == nil {
 		return nil
 	}
-	return Recompute(req.Project, req.ProjectDir, req.NoGit, false, req.EpicBlocker)
+	return Recompute(req.Project, req.ProjectDir, req.NoGit, NewWaits{}, req.EpicBlocker)
 }
 
-// holder finds the open Ready epic that holds one of the origins.
-func holder(req RemoveRequest) (tickets.Epic, error) {
+// removeFrom takes the follow-up out of epics, whose locks the caller holds.
+func removeFrom(req RemoveRequest, epics []tickets.Epic) error {
+	gone := make([][]string, len(epics))
+	var goneAddrs, edited []string
+	changed := make([]bool, len(epics))
+	for i, e := range epics {
+		ids, paths, err := strip(e, req.Origins)
+		if err != nil {
+			return err
+		}
+		gone[i], changed[i] = ids, len(ids)+len(paths) > 0
+		edited = append(edited, paths...)
+		for _, id := range ids {
+			goneAddrs = append(goneAddrs, e.Name+"/"+id)
+		}
+	}
+	if !slices.Contains(changed, true) {
+		return ErrNoFollowUp
+	}
+	for i, e := range epics {
+		var err error
+		if edited, err = release(e, gone[i], goneAddrs, edited); err != nil {
+			return err
+		}
+	}
+	for i, e := range epics {
+		if !changed[i] {
+			continue
+		}
+		left := tickets.LoadEpicAt(e.Path)
+		empty := !slices.ContainsFunc(left.Tickets, func(t tickets.Ticket) bool { return t.Type != string(schema.TypeCodeReview) })
+		var err error
+		if empty {
+			err = os.RemoveAll(e.Path)
+		} else {
+			err = syncReviewWindow(e.Path)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return tickets.ValidateTickets(req.ProjectDir, edited)
+}
+
+// holder checks that a waiting Ready epic holds one of the origins and that no
+// queued one does.
+func holder(req RemoveRequest) error {
 	epics, err := tickets.Load(req.ProjectDir)
 	if err != nil {
-		return tickets.Epic{}, err
+		return err
 	}
-	var open tickets.Epic
+	held := false
 	for _, e := range epics {
 		if !e.ReadyFollowUps || !slices.ContainsFunc(e.Tickets, func(t tickets.Ticket) bool { return holds(t, req.Origins) }) {
 			continue
 		}
 		// An epic that was ever queued, newer or older, never changes.
 		if !e.QueuedAt.IsZero() {
-			return tickets.Epic{}, ErrNotOpen
+			return ErrNotOpen
 		}
-		open = e
+		held = true
 	}
-	if open.Path == "" {
-		return tickets.Epic{}, ErrNoFollowUp
+	if !held {
+		return ErrNoFollowUp
 	}
-	return open, nil
+	return nil
 }
 
 func holds(t tickets.Ticket, origins []string) bool {
@@ -268,15 +293,11 @@ func setTitle(body, title string, others int) string {
 	return retitle(body, others)
 }
 
-// release drops, from every ticket left, the blockers on a removed ticket and
-// the "Older fix" lines that name it.
-func release(epic tickets.Epic, gone, edited []string) ([]string, error) {
-	if len(gone) == 0 {
+// release drops, from every ticket left in epic, the blockers on the ids removed
+// from it and the "Older fix" lines that name a ticket removed from any epic.
+func release(epic tickets.Epic, gone, goneAddrs, edited []string) ([]string, error) {
+	if len(goneAddrs) == 0 {
 		return edited, nil
-	}
-	goneAddr := make([]string, len(gone))
-	for i, id := range gone {
-		goneAddr[i] = epic.Name + "/" + id
 	}
 	for _, t := range epic.Tickets {
 		if slices.Contains(gone, t.Identifier) {
@@ -288,7 +309,7 @@ func release(epic tickets.Epic, gone, edited []string) ([]string, error) {
 			before := len(st.BlockedBy)
 			st.BlockedBy = slices.DeleteFunc(st.BlockedBy, func(b schema.TicketID) bool { return slices.Contains(gone, string(b)) })
 			changed = len(st.BlockedBy) != before
-			if next := dropOlder(*body, goneAddr); next != *body {
+			if next := dropOlder(*body, goneAddrs); next != *body {
 				*body, changed = next, true
 			}
 		})

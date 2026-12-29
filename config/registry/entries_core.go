@@ -64,6 +64,7 @@ func coreEntries() []Entry {
 	}
 	add(batches, batchInt("max-follow-ups", "The most follow-ups that one Fix batch holds."))
 	add(batches, batchInt("max-work-tokens", "The most estimated real-work tokens that one Fix batch holds."))
+	add(batches, batchInt("max-epic-tickets", "The most tickets made from follow-ups that one Ready epic holds."))
 	waiting := ralph(SectionExecutionQueue, "Waiting and stalled agents")
 	add(waiting, dur(Key("execution-queue", "waiting-slot-grace"), "How long an agent that waits for an answer keeps its slot before the slot is freed."))
 	add(waiting, Entry{Key: Key("execution-queue", "max-released-agents"), Type: TypeNumber, Min: minOf(0), Integer: true,

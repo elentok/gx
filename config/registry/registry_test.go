@@ -295,7 +295,8 @@ func TestPlacementPinsTable(t *testing.T) {
 		"execution-queue.max-agents-per-epic", "execution-queue.max-one-off-agents", "execution-queue.max-judges",
 		"execution-queue.judge-starts-per-hour", "execution-queue.judge-five-hour-stop-mark",
 		"execution-queue.judge-weekly-stop-mark", "execution-queue.judge-spend-stop-mark")
-	pin("Ralph loop/Execution queue/Fix batches", "fix-batch.max-follow-ups", "fix-batch.max-work-tokens")
+	pin("Ralph loop/Execution queue/Fix batches", "fix-batch.max-follow-ups", "fix-batch.max-work-tokens",
+		"fix-batch.max-epic-tickets")
 	pin("Ralph loop/Execution queue/Waiting and stalled agents", "execution-queue.waiting-slot-grace",
 		"execution-queue.max-released-agents", "execution-queue.stalled-nudge-delay")
 	pin("Ralph loop/Budget/Daily budget", "budget.soft-limit", "budget.hard-limit")

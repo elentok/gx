@@ -21,9 +21,7 @@ import (
 func promoted(t *testing.T, seed func(store string)) (r rig, address, path string) {
 	t.Helper()
 	r, _ = judging(t, seed)
-	if got := r.submit(t, judge, judged, readyResult()); got.Refused {
-		t.Fatalf("refused: %s", got.Message)
-	}
+	r.accept(t, judge, judged, readyResult())
 	paths := archivedPaths(t, r.h.TicketStore)
 	if len(paths) != 1 {
 		t.Fatalf("archived = %q, want the promoted follow-up", paths)

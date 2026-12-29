@@ -91,7 +91,7 @@ func (c Config) WithProject(pf ProjectFile) Config {
 		c.ExecutionQueue.MaxOneOffAgents = clampExecutionQueueLimit(*pf.ExecutionQueue.MaxOneOffAgents)
 	}
 	if b := pf.FixBatch; b != nil {
-		c.FixBatch = c.FixBatch.overlay(b.MaxFollowUps, b.MaxWorkTokens)
+		c.FixBatch = c.FixBatch.overlay(b.MaxFollowUps, b.MaxWorkTokens, b.MaxEpicTickets)
 	}
 	if d := pf.DiskSpace; d != nil && d.CleanupCommand != nil {
 		// An empty list is "off for this project", unlike the nil-means-unset

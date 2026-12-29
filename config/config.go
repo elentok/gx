@@ -318,7 +318,7 @@ func parseWith(data []byte, dataDir func() (string, error)) (Config, error) {
 		}
 	}
 	if raw.FixBatch != nil {
-		cfg.FixBatch = cfg.FixBatch.overlay(raw.FixBatch.MaxFollowUps, raw.FixBatch.MaxWorkTokens)
+		cfg.FixBatch = cfg.FixBatch.overlay(raw.FixBatch.MaxFollowUps, raw.FixBatch.MaxWorkTokens, raw.FixBatch.MaxEpicTickets)
 	}
 	if raw.Budget != nil {
 		if raw.Budget.SoftLimit != nil {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"github.com/elentok/gx/server/servertest/rigs"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -14,7 +13,6 @@ import (
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/tickets/readyepic"
 )
 
 // A Ready epic's add takes its allocation lock, and two adds to one plain epic
@@ -25,11 +23,7 @@ func TestMigrate_QueueAddsShowWhileHeld(t *testing.T) {
 	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "first", "")
 	servertest.WriteTicket(t, store, "proj", "epic-a", "02", "second", "01")
 	servertest.SetProjectRepo(t, store, "proj", testutil.TempRepo(t))
-	_, unlock, err := readyepic.OpenEpic(t.TempDir(), filepath.Join(store, "proj"), "proj")
-	if err != nil {
-		t.Fatal(err)
-	}
-	unlock()
+	rigs.PublishReadyFollowUp(t, store)
 	opt, entered, release := servertest.HeldMigration(t)
 	h := servertest.StartWithStore(t, store, opt)
 	<-entered

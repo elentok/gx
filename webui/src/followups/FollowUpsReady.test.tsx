@@ -35,8 +35,8 @@ const list = (extra: Partial<FollowUpList> = {}): FollowUpList => ({
   ...extra,
 })
 
-const gxEpic = { project: "gx", address: "gx:ready-1", follow_ups: 4 }
-const otherEpic = { project: "other", address: "other:ready-2", follow_ups: 2 }
+const gxEpic = { project: "gx", address: "gx:ready-1", follow_ups: 4, full: false }
+const otherEpic = { project: "other", address: "other:ready-2", follow_ups: 2, full: false }
 
 function fakeConnection() {
   const state = { tick: 0, connected: true } as unknown as ConnectionState
@@ -111,22 +111,22 @@ test("a tap on a phone row opens its detail", async () => {
   expect(document.querySelector("[data-mock-part='list']")).toBeNull()
 })
 
-test("one Ready epic is a link to it with the follow-up count", async () => {
-  await renderPage(async () => list({ ready_epics: [gxEpic] }), true)
+test("one Ready epic, even a full one, is a link to it with the follow-up count", async () => {
+  await renderPage(async () => list({ ready_epics: [{ ...gxEpic, full: true }] }), true)
 
   const link = readyButton()!.closest("a")!
   expect(link.textContent).toBe("Ready epic · 4")
   expect(link.getAttribute("href")).toBe("#/e/gx:ready-1")
 })
 
-test("several Ready epics show the total and a menu line per project", async () => {
-  await renderPage(async () => list({ ready_epics: [gxEpic, otherEpic] }), true)
+test("several Ready epics show the total and a menu line per epic, marking full ones", async () => {
+  await renderPage(async () => list({ ready_epics: [{ ...gxEpic, full: true }, otherEpic] }), true)
 
   expect(readyButton()!.textContent).toBe("Ready epic · 6")
   fireEvent.click(readyButton()!)
   await act(() => vi.advanceTimersByTimeAsync(100))
   const items = screen.getAllByRole("menuitem")
-  expect(items.map((i) => i.textContent)).toEqual(["gx4", "other2"])
+  expect(items.map((i) => i.textContent)).toEqual(["gx · ready-14 · Full", "other · ready-22"])
 
   fireEvent.click(items[1])
   expect(attr("data-path")).toBe("/e/other:ready-2")

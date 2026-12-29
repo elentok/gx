@@ -119,6 +119,13 @@ func (r rig) submit(t *testing.T, address, followUp tickets.Address, result wire
 	return got
 }
 
+func (r rig) accept(t *testing.T, address, followUp tickets.Address, result wirejudges.Result) {
+	t.Helper()
+	if got := r.submit(t, address, followUp, result); got.Refused {
+		t.Fatalf("submit by %s refused: %s", address, got.Message)
+	}
+}
+
 // judgeTicket writes judge's one-off, which an accepted submit finishes, and
 // returns a read of it.
 func (r rig) judgeTicket(t *testing.T) func() schema.Ticket {

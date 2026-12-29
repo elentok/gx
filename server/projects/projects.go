@@ -330,8 +330,9 @@ func (p *Registry) FixBatchConfig(project string) config.FixBatchConfig {
 	set := p.settings.Load().FixBatch
 	// A snapshot built without the block holds zeros, which mean the defaults.
 	cfg := config.Config{FixBatch: config.FixBatchConfig{
-		MaxFollowUps:  cmp.Or(set.MaxFollowUps, def.MaxFollowUps),
-		MaxWorkTokens: cmp.Or(set.MaxWorkTokens, def.MaxWorkTokens),
+		MaxFollowUps:   cmp.Or(set.MaxFollowUps, def.MaxFollowUps),
+		MaxWorkTokens:  cmp.Or(set.MaxWorkTokens, def.MaxWorkTokens),
+		MaxEpicTickets: cmp.Or(set.MaxEpicTickets, def.MaxEpicTickets),
 	}}
 	if pf, ok := p.cachedProjectFile(project); ok {
 		cfg = cfg.WithProject(pf)

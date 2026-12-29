@@ -154,7 +154,8 @@ func agentEnv(vars []string, t tickets.Ticket, addr tickets.Address, agentKind a
 	if t.Type == string(schema.TypeInvestigate) {
 		env = append(env, wire.InvestigateEnv+"="+addr.String())
 	}
-	if agentKind == agent.AgentClaude && t.Type == string(schema.TypeVerify) && schema.IsPartBody(t.Body) {
+	verifyPart := t.Type == string(schema.TypeVerify) && schema.IsPartBody(t.Body)
+	if agentKind == agent.AgentClaude && (verifyPart || supervise.IsImplementType(t.Type)) {
 		env = append(env, agent.ShortCacheEnv()...)
 	}
 	return env

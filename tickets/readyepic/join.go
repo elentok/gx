@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/candidates"
 	"github.com/elentok/gx/tickets/readybatch"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketspec"
@@ -16,52 +17,69 @@ import (
 
 var moreSuffixRE = regexp.MustCompile(` and \d+ more$`)
 
-// joinCandidates are the unbuilt tickets a follow-up may join, with the files
-// and window their frontmatter holds. paths[i] is cands[i]'s file.
-func joinCandidates(epic tickets.Epic) (cands []readybatch.Candidate, paths []string) {
-	for _, t := range epic.Tickets {
-		if t.Type != string(schema.TypeImplement) || len(t.OriginalAddress) == 0 || !t.FinishedAt().IsZero() {
-			continue
-		}
-		st, err := schema.ParseTicket(t.FilePath())
-		if err != nil {
-			continue
-		}
-		addresses := slices.Clone(t.OriginalAddress)
-		if a, ok := tickets.AddressOfPath(t.FilePath(), t.Identifier); ok {
-			addresses = append(addresses, a.String())
-		}
-		cands = append(cands, readybatch.Candidate{
-			Addresses: addresses, Created: t.CreatedAt, FollowUps: len(t.OriginalAddress),
-			Work: st.ExpectedContextWindow, Harness: st.JudgeHarness, Files: st.Files,
-			NoJoin: t.Status != string(schema.StatusOpen) || IsSplitPart(epic, t),
-		})
-		paths = append(paths, t.FilePath())
-	}
-	return cands, paths
+// joinTarget is the ticket behind a candidate, and the epic that holds it.
+type joinTarget struct {
+	path string
+	epic tickets.Epic
 }
 
-// join adds the request's only part to the ticket the batch rule picks, and
-// returns that ticket's address and a function that puts it back as it was.
-// ok is false when the follow-up gets a ticket of its own. The caller holds the
-// epic's lock.
-func join(req Request, epic tickets.Epic) (address string, restore func(), ok bool, err error) {
+// joinCandidates are the unbuilt tickets of every Ready epic of all, with the
+// files and window their frontmatter holds. targets[i] is cands[i]'s ticket.
+// A queued epic's tickets take no follow-up, but are listed so that no join
+// picks a ticket older than a related one of theirs.
+func joinCandidates(all []tickets.Epic, noGit bool) (cands []readybatch.Candidate, targets []joinTarget) {
+	for _, e := range all {
+		if !e.ReadyFollowUps {
+			continue
+		}
+		for _, t := range e.Tickets {
+			if !isJudged(t) || !candidates.Unbuilt(e, t, noGit) {
+				continue
+			}
+			st, err := schema.ParseTicket(t.FilePath())
+			if err != nil {
+				continue
+			}
+			addresses := slices.Clone(t.OriginalAddress)
+			if a, ok := tickets.AddressOfPath(t.FilePath(), t.Identifier); ok {
+				addresses = append(addresses, a.String())
+			}
+			cands = append(cands, readybatch.Candidate{
+				Addresses: addresses, Created: t.CreatedAt, FollowUps: len(t.OriginalAddress),
+				Work: st.ExpectedContextWindow, Harness: st.JudgeHarness, Files: st.Files,
+				NoJoin: !waiting(e) || t.Status != string(schema.StatusOpen) ||
+					!t.FinishedAt().IsZero() || IsSplitPart(e, t),
+			})
+			targets = append(targets, joinTarget{path: t.FilePath(), epic: e})
+		}
+	}
+	return cands, targets
+}
+
+// join adds the request's only part to the ticket the batch rule picks among
+// all's, and returns that ticket's address, its epic and a function that puts it
+// back as it was. ok is false when the follow-up gets a ticket of its own. The
+// caller holds the lock of every waiting Ready epic.
+func join(req Request, all []tickets.Epic) (address string, epic tickets.Epic, restore func(), ok bool, err error) {
 	if len(req.Parts) != 1 || req.Limits.MaxFollowUps <= 0 {
-		return "", nil, false, nil
+		return "", epic, nil, false, nil
 	}
 	part := req.Parts[0]
 	window := ticketspec.RealWork(part.Estimate, cmp.Or(req.Ratio, 1))
-	cands, paths := joinCandidates(epic)
+	cands, targets := joinCandidates(all, req.NoGit)
 	i, found := readybatch.Choose(readybatch.Follow{
 		Cause: req.Cause, Files: part.Files, Work: window, Harness: req.Harness,
 	}, req.Limits, cands)
 	if !found {
-		return "", nil, false, nil
+		return "", epic, nil, false, nil
 	}
-	path := paths[i]
+	path, epic := targets[i].path, targets[i].epic
+	if err := ensureReview(epic); err != nil {
+		return "", epic, nil, false, err
+	}
 	before, err := os.ReadFile(path)
 	if err != nil {
-		return "", nil, false, err
+		return "", epic, nil, false, err
 	}
 	restore = func() { _ = os.WriteFile(path, before, 0o644) }
 
@@ -93,14 +111,14 @@ func join(req Request, epic tickets.Epic) (address string, restore func(), ok bo
 	}
 	if err != nil {
 		restore()
-		return "", nil, false, fmt.Errorf("joining %s: %w", path, err)
+		return "", epic, nil, false, fmt.Errorf("joining %s: %w", path, err)
 	}
 	a, ok := tickets.AddressOfPath(path, string(id))
 	if !ok {
 		restore()
-		return "", nil, false, fmt.Errorf("no address for ticket %s", path)
+		return "", epic, nil, false, fmt.Errorf("no address for ticket %s", path)
 	}
-	return a.String(), restore, true, nil
+	return a.String(), epic, restore, true, nil
 }
 
 // retitle ends the H1 with "and N more" for N other follow-ups, keeping the

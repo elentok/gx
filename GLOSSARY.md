@@ -753,14 +753,15 @@ person's choice. A follow-up the gx server files starts as normal. The mark chan
 the Judge pace and the Judge cap still apply. A follow-up is urgent or normal, nothing in between. _Avoid_: priority,
 high-priority follow-up.
 
-**Fix batch** — one ready ticket that holds related follow-ups, built by one implementer. It has a
-limit on their number and on their total size estimate. It waits in the **Ready epic**. _Avoid_:
-group.
+**Fix batch** — one ready ticket that holds related follow-ups, built by one implementer. Follow-ups
+that cite the same or neighbouring folders count as related. It has a limit on their number and on
+their total size estimate. It waits in a **Ready epic**. _Avoid_: group.
 
-**Ready epic** — a project's one waiting epic of ready follow-up tickets. It fills up as Judges
-finish and is built only when the person queues it. Queueing it or one of its tickets closes it to
-new follow-ups for good, even if it leaves the queue, and the next ready follow-up starts a new one.
-_Avoid_: approval list, batch epic.
+**Ready epic** — a waiting epic of ready follow-up tickets. A project can have several. Each has a
+limit on its follow-up tickets, and only the newest takes new ones; when it is full or queued, the
+next ready follow-up starts another. It is built only when the person queues it. Queueing it or one
+of its tickets closes it to new follow-ups for good, even if it leaves the queue. _Avoid_: approval
+list, batch epic.
 
 **Backlog** — a project's standing epic of follow-ups that need deciding, grouped by subject (for
 example test health; epic `kind: backlog`). A backlog never runs a Design itself. A Judge adds to it,

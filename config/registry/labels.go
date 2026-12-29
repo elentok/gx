@@ -10,6 +10,7 @@ var labels = map[string]string{
 	"execution-queue.judge-spend-stop-mark":     "Spend stop mark (percent)",
 	"fix-batch.max-follow-ups":                  "Follow-ups per Fix batch",
 	"fix-batch.max-work-tokens":                 "Work tokens per Fix batch",
+	"fix-batch.max-epic-tickets":                "Tickets per Ready epic",
 	"notifications.telegram.bot-token":          "Telegram bot token",
 	"notifications.telegram.chat-id":            "Telegram chat ID",
 	"notifications.slack.webhook-url":           "Slack webhook URL",

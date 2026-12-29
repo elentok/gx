@@ -7,7 +7,6 @@ import (
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
-	"github.com/elentok/gx/tickets/readyepic"
 	"github.com/elentok/gx/tickets/ticketmove"
 )
 
@@ -22,11 +21,7 @@ func startPausedReadyEpic(t *testing.T) (*servertest.Harness, string) {
 		project = filepath.Join(store, "proj")
 		// The server knows a project only once it holds an epic of its own.
 		rigs.WriteEpicFiles(t, store, "other", queuedAtLoop, map[string]string{queuedAtOpenMD: rigs.IssueMD("01", "open", "", "A")})
-		_, unlock, err := readyepic.OpenEpic(t.TempDir(), project, "proj")
-		if err != nil {
-			t.Fatal(err)
-		}
-		unlock()
+		rigs.PublishReadyFollowUp(t, store)
 	})
 	if _, err := h.Client.Queue.Pause(t.Context()); err != nil {
 		t.Fatal(err)
