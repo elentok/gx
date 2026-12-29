@@ -12,10 +12,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/elentok/gx/skills"
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/parser"
-	"github.com/yuin/goldmark/text"
 )
 
 // checkRuleHeadings fails when the skill has no `##` rule heading or when a
@@ -112,46 +108,6 @@ func TestVerifyEpicSplitMainHoldsNoCollectStep(t *testing.T) {
 
 func TestVerifyEpicSplitHeadingLinks(t *testing.T) {
 	checkAnchors(t, "gx-to-tickets/verify-planning.md", "](../gx-verify-epic/part-body.md#the-verify-part-body)")
-
-	md := goldmark.New(goldmark.WithParserOptions(parser.WithAutoHeadingID()))
-	links := make(map[string][]string)
-	headings := make(map[string]map[string]bool)
-	for _, path := range verifyEpicPaths {
-		headings[path] = make(map[string]bool)
-		source := []byte(readFile(t, path))
-		doc := md.Parser().Parse(text.NewReader(source))
-		if err := ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
-			if !entering {
-				return ast.WalkContinue, nil
-			}
-			switch node := node.(type) {
-			case *ast.Link:
-				links[path] = append(links[path], string(node.Destination))
-			case *ast.Heading:
-				if id, ok := node.AttributeString("id"); ok {
-					headings[path][string(id.([]byte))] = true
-				}
-			}
-			return ast.WalkContinue, nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, source := range verifyEpicPaths {
-		for _, destination := range links[source] {
-			file, anchor, hasAnchor := strings.Cut(destination, "#")
-			if !hasAnchor {
-				continue
-			}
-			target := source
-			if file != "" {
-				target = filepath.Join(filepath.Dir(source), file)
-			}
-			if ids, inSkill := headings[target]; inSkill && !ids[anchor] {
-				t.Errorf("%s links to %q, but %s has no heading with anchor %q", source, destination, target, anchor)
-			}
-		}
-	}
 }
 
 func TestVerifyEpicRunsFullCheckRequireQuiet(t *testing.T) {
@@ -213,6 +169,7 @@ func TestTestGuidelinesHeadings(t *testing.T) {
 		"20 s",
 		"// Large: <the bug a smaller test cannot see>",
 		"## Tests never retry themselves",
+		"## CI setup that hides failures",
 	)
 }
 
@@ -435,7 +392,6 @@ func TestSingleFlowRunRoute(t *testing.T) {
 func TestCloseVerbRuleComesFirst(t *testing.T) {
 	const rule = "`gx tickets set --status done` is refused"
 	for skill, heading := range map[string]string{
-		"gx-implement/SKILL.md":   "## Check the diff against the ticket",
 		"gx-verify-epic/SKILL.md": "## Roles",
 	} {
 		text := normalizeSpace(readFile(t, skill))
@@ -467,8 +423,6 @@ func TestGxImplementTestRules(t *testing.T) {
 		"Every new test needs a red run",
 		"packages that import the changed package",
 		"Do not extend a shared test fixture",
-		"`gx tickets set --status done` is refused",
-		"use `gx tickets close`",
 		"`gx brief -C <web dir> tsc`",
 	)
 	checkVerifyEpicAnchors(t,

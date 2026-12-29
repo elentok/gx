@@ -1,11 +1,10 @@
 # gx local ticket tracker
 
-The issue tracker for this repo is local markdown files in gx's ticket store (a git-backed directory,
-`<store>/<project>/`; a repo not yet moved by `gx tickets migrate` still uses `.scratch/`), read and
-written through `gx`'s own `tickets` package — not a hosted issue tracker, and not any personal skill-setup or
-triage-label mapping. This document and its role files are the complete contract: layout, statuses,
-blocking, frontier, claiming, and resolution. Every gx skill that reads or writes tickets treats them
-as authoritative.
+This repo's issue tracker is a local tracker, not hosted: markdown files in gx's ticket store (a
+git-backed `<store>/<project>/`; `.scratch/` for a repo not yet moved by `gx tickets migrate`), read
+and written through `gx`. It is not any personal skill-setup or triage-label mapping. This document
+and its role files are the whole contract, and every gx skill that touches tickets treats them as
+authoritative.
 
 ## Role files
 
@@ -22,40 +21,29 @@ Read the one your job needs, with the file read tool (Read):
 
 ## Layout
 
-- **Always resolve the root with `gx tickets root` before locating any ticket, epic, or spec file —
-  never assume a ticket directory at cwd or repo root, even when you're already inside a worktree or
-  a subdirectory.** The root is the project's directory in the
-  ticket store (or the canonical `.scratch` for an unmigrated repo), never any worktree's own path.
-  `gx tickets root` prints it with no decoration, so `root=$(gx tickets root)` is safe to run anywhere
-  inside the repo. Every `<root>` below refers to this resolved path.
-- For a read-only count or search across all projects, use the parent folder of `gx tickets root`: its
-  direct children are the projects (not all need be), their epics inside. Archived epics sit under
-  each project's hidden `.archive`, so `rg` needs `--hidden`. Archived epics are read-only: every write
-  verb refuses them. Reading one ticket and writes use gx verbs.
-- One feature/epic per directory: `<root>/<epic-slug>/`
-- **List the epics with `gx tickets epics`** — prints one bare epic slug per line, alphabetically,
-  with `.archive` and other dot-prefixed directories already excluded, so it never needs filtering. Use it instead of listing
-  `<root>` yourself. Slugs compose with the root: `<root>/$(gx tickets epics | head -1)/issues/`.
+- **Resolve the root with `gx tickets root` before locating any ticket, epic or spec file**, even
+  inside a worktree. It is the project's directory in the ticket store (or the canonical `.scratch`),
+  never a worktree path, and prints bare, so `root=$(gx tickets root)` works. `<root>` below means this.
+- To count or search all projects (read-only), use the parent folder of `gx tickets root`: its
+  children are the projects (not all need be). Archived epics sit under each project's hidden
+  `.archive`, so `rg` needs `--hidden`. Archived epics are read-only: every write verb refuses them.
+  Read one ticket, and write, with gx verbs.
+- **List the epics with `gx tickets epics`**, not by listing `<root>`: one slug per line, archived
+  ones left out.
+- One directory per epic, `<root>/<epic-slug>/`, and one file per ticket,
+  `<root>/<epic-slug>/issues/<NN>-<slug>.md`, numbered from `01`.
 - A spec or plan, if one exists, is `docs/specs/<epic-slug>.md` at the repo root — not under
   `<root>`, so it can be committed alongside the code it describes.
-- A `gx-wayfinder` map lives in its epic's entry file, `<root>/<epic-slug>/ticket.md`: the frontmatter
-  says `kind: map` and the body is the map (Destination/Notes/Decisions-so-far/Not-yet-specified/
-  Out-of-scope/Forked-out (optional) — see the `gx-wayfinder` skill). `kind: map` makes it a **map epic**: hand-driven, never
-  scheduled by the server, and its decision tickets are claimed and closed by hand (see
-  [Map epics](gx-tracker-maps.md#map-epics)). An epic is a map epic or a loop epic, never both. List map epics with
-  `gx tickets epics --maps`. An unmigrated `.scratch` tree still uses `<root>/<epic-slug>/map.md`;
-  `gx tickets migrate --to-store` folds it into `ticket.md` with `kind: map`.
-- One file per ticket: `<root>/<epic-slug>/issues/<NN>-<slug>.md`, numbered from `01` — never a
-  single combined tickets file.
+- A `gx-wayfinder` map is `<root>/<epic-slug>/ticket.md` with `kind: map` (unmigrated:
+  `map.md`). This [map epic](gx-tracker-maps.md#map-epics) is hand-driven and never scheduled.
+  `gx tickets epics --maps` lists them.
 - A ticket **identifier** is the filename's numeric prefix, optionally followed by one lowercase
   letter: `04`, `04a`, `04b`. The letter marks a ticket created by a
   [mid-flight fork](gx-tracker-forking.md#mid-flight-forking); a bare number is authored.
-- A ticket's canonical **address** is `project:epic/NN` (e.g. `gx:orchestrator-daemon/06`); `epic/NN`
-  and `NN` are accepted when the project or epic is implied. Verbs take addresses, not file
-  paths. Any registered project's prefix is accepted on `add`, `show`, `section`, `set`, `close`
-  and `move` (an unknown project refuses with nothing written), so an agent can write into another
-  project's tracker, e.g. `gx:follow-ups` from a different repo. `move` still refuses a target in a
-  different project from its source.
+- A ticket's canonical **address** is `project:epic/NN`; `epic/NN` and `NN` work when the rest is
+  implied. Verbs take addresses, not file paths. `add`, `show`, `section`, `set`, `close` and `move`
+  accept any registered project, so you can write into another one's tracker. `move` cannot cross
+  projects.
 
 ## Reading, writing, and validating
 
@@ -69,79 +57,52 @@ Read the one your job needs, with the file read tool (Read):
 - **Update fields**: `gx tickets set <addr> --status <value> [--blocked-by ...] [...]` — a sparse,
   validated write. Only the flags passed are changed; every other field is left exactly as it was.
   Never hand-edit frontmatter YAML directly when a `set` flag exists for the field.
-- **Create a ticket**: `gx tickets add <epic> --slug <slug> --body -` (body on stdin) writes the
-  ticket `open` and prints its address. Set fields with flags, in the same write: `--blocked-by
-  01,03`, `--type`, `--expected-context-window`, `--commitless`, `--category` and `--parent` (parsed
-  as `gx tickets set` parses them). Omit `--blocked-by` when nothing gates the ticket: no flag means
-  no blockers. Write the body without a frontmatter block. (A leading block is still accepted for
-  older callers, but a field set both there and by a flag refuses the add.) Then validate it.
-- **Address a ticket**: agents name a ticket by its address, `project:epic/NN` (`epic/NN` or `NN`
-  work as input when the epic is implied). Read it with `gx tickets show <addr>`; given an epic
-  address (`project:epic`, or a bare `epic` in the cwd project, which `validate`, `set` and
-  `section` take too) `show` prints the epic's `ticket.md`, then its tickets, one `id  status  title` line each (no `--json`).
-  `--brief` prints only the ticket lines, `address  status  type  title`, with no epic body (epic
-  address only; not with `--json` or `--section`). Use it, not a pipe to `head`.
-  An all-numeric bare argument resolves as a ticket ID, so an epic named like `2024` needs its
-  `project:epic` form. Change a body section with `gx tickets section <addr> <heading> <content|->`
-  (empty content is refused; `--clear` blanks a section; without content it prints the section),
-  change fields with `gx tickets set <addr>`. Never read or write a ticket file by path —
-  `gx tickets root` / `gx tickets epics` are for humans and scripts.
-- **Write a body once**: write the text to a scratchpad file with a file write (Write), then pipe it in:
-  `gx tickets add ... --body - < <file>`, `gx tickets section <addr> <heading> - < <file>` or
-  `gx tickets follow-up add ... --body - < <file>`. Never build a body with `cat > file <<'EOF'`:
-  the guard-bash hook rejects it and you would write the text twice. Never file-read or file-edit the ticket
-  file by path, even to append a section.
-- **Allocate an ID atomically**: `gx tickets add <epic> [--parent <id>] --slug <descriptive-slug>` —
-  picks the next free identifier under a filesystem lock (safe against a concurrent fork) and writes
-  the stub straight to `<id>-<slug>.md`. The epic argument may be `project:epic`; pass the full form whenever you
-  have `cd`'d out of the worktree (e.g. into your scratchpad), because a bare epic name refuses there. Filing into a
-  `follow-ups` epic with a plain `add` and no `category` refuses; use `follow-up add` instead.
-- **File a follow-up**: `gx tickets follow-up add <project:epic> --category bug|idea --body -`
-  (or `category:` in the body frontmatter, never both). Skills never call it
-  directly: they file through the [gx-follow-up](gx-follow-up/SKILL.md) skill, which calls this
-  verb. See [Follow-ups](gx-tracker-follow-ups.md#follow-ups).
-- **Close a follow-up**: `gx tickets close <addr> --reason fixed|obsolete|duplicate|not-worth-it|promoted
-  [--note ...]` — see [Follow-ups](gx-tracker-follow-ups.md#follow-ups).
-- **Move a ticket, or create or edit an epic**: see
+- **Create a ticket**: `gx tickets add <epic> --slug <slug> --body -` (body on stdin, no
+  frontmatter) takes the next free ID under a lock, writes the ticket `open` and prints its address.
+  Set fields with flags in the same call: `--parent`, `--blocked-by 01,03` (omit for none), `--type`,
+  `--expected-context-window`, `--commitless`, `--category`. Then validate it. The epic may be
+  `project:epic`; use that form outside the worktree, where a bare name is refused.
+- **Address a ticket** by its address, never its file path. `gx tickets show <addr>` reads it. An
+  epic address (`project:epic`, or a bare `epic` in the cwd project; `validate`, `set` and `section`
+  take it too) shows the epic's `ticket.md` and its tickets. `--brief` lists only the tickets; it
+  needs an epic address and excludes `--json` and `--section`. An all-numeric bare argument is a
+  ticket ID, so an epic named `2024` needs `project:epic`. Change a body section with
+  `gx tickets section <addr> <heading> <content|->` (no content prints it) and fields with
+  `gx tickets set <addr>`.
+- **Write a body once**: write it to a scratchpad file (Write), then pipe it in:
+  `... --body - < <file>`, or `gx tickets section <addr> <heading> - < <file>`. A heredoc is
+  refused. Never read or edit the ticket file by path.
+- **File, close, move**: see [Follow-ups](gx-tracker-follow-ups.md#follow-ups) (skills file through
+  [gx-follow-up](gx-follow-up/SKILL.md)) and
   [Epic and move commands](gx-tracker-epics.md#epic-and-move-commands).
 
 ### From `draft` to `open`
 
-`gx tickets add` writes its stub `status: draft` on purpose: a freshly allocated ticket has an empty
-body, and `draft` never enters the frontier, so the window between allocating the ID and writing the
-real content can't hand an empty ticket to an agent. Promoting it is a deliberate, separate step —
-fill in the body first, then `gx tickets set <addr> --status open`. That `set` call is the handoff:
-before it, the ticket belongs to its author; after it, the scheduler may claim it at any moment, so
-nothing about it should still be in flux. A ticket created with `gx tickets add --body` is
-written `open` in one write, since its body is written in the same write as its status.
+`gx tickets add` without `--body` writes an empty `draft` stub, which is never scheduled. Fill in the
+body, then `gx tickets set <addr> --status open`: the scheduler may claim it from then on.
 
 ## Frontier
 
-The **frontier** is the ticket to work next: the lowest-numbered ticket, across the epic's
-`issues/*.md` files, whose status is `open` and every one of whose `blocked_by` tokens has resolved
-(see the field reference in [gx-tracker-frontmatter.md](gx-tracker-frontmatter.md) — a token resolves only once the ticket it names *and* that ticket's
-whole fork subtree are done). `open` is the only schedulable status: `draft`, `claimed`,
-`needs-answer`, `needs-repair`, `done`, and `cancelled` are all skipped. Scan in filename numeric order; the
-first match wins.
+The **frontier** is the lowest-numbered `open` ticket in the epic whose `blocked_by` tokens have all
+resolved. A token resolves once its ticket *and* that ticket's whole fork subtree are done (see
+[gx-tracker-frontmatter.md](gx-tracker-frontmatter.md)). Every other status is skipped: `draft`,
+`claimed`, `paused`, `done`, `cancelled`.
 
 A `type: code-review` ticket is exempt from the `blocked_by` check: it becomes eligible once every
 *other* ticket in the epic is `done`, regardless of its own (empty) `blocked_by` list.
 
 ## Who writes which status
 
-The gx server is the only scheduler. Orchestration statuses are written by it alone, and
-`gx tickets set --status` refuses them (`claimed`, `done`, `needs-answer`, `needs-repair`,
-`cancelled`); the refusal names the right verb for the ticket's kind. The one other writer is `gx tickets close`, which writes `cancelled` — only on a
-`draft`/`open` ticket in a `follow-ups` epic:
+The gx server is the only scheduler. `gx tickets set --status` refuses `claimed`, `done`, `paused`
+and `cancelled`, and names the right verb:
 
 | Status | Written by |
 | --- | --- |
 | `draft`, `open` | authors and agents, via `gx tickets set --status` |
-| `claimed` | the server, at claim time, before the agent's prompt is sent |
+| `claimed` | the server, before the agent's prompt is sent |
 | `done` | the server, after its own commit count and cherry-pick check |
-| `needs-answer` | the server, when an agent runs `gx tickets ask` |
-| `needs-repair` | the server, when it hits a fault it can't resolve |
-| `cancelled` | the server, via `gx server tickets cancel` (also cancels non-terminal descendants); `gx tickets close`, for a follow-up only |
+| `paused` | the server, on `gx tickets ask` or a fault it can't resolve |
+| `cancelled` | the server, via `gx server tickets cancel` (with non-terminal descendants); `gx tickets close`, only on a `draft`/`open` follow-up |
 
 Exception: in a **map epic** the server schedules nothing, so `claimed` and `done` are written by
 hand there — see [Map epics](gx-tracker-maps.md#map-epics).
@@ -153,20 +114,19 @@ Rules every gx skill follows when it names a model or launches a sub-agent:
 - **Ask for a tier, never a model.** Before a subagent call, run `gx agent model <tier>` and pass
   its output as the call's `model` field. Tiers: `light`, `worker`, `strongest`. Never write a
   model alias or ID in a skill.
-- **Effort.** The output is `model` or `model effort`. Pass the first word as `model` and the
-  second word, if present, as `reasoning_effort`.
+- **Effort.** The output is `model` or `model effort`: pass the first word as `model` and a second
+  word as `reasoning_effort`. On empty output, leave out the `model` field and the
+  `reasoning_effort` field.
 - **Shell rules.** Every skill and sub-agent follows [gx-shell-rules.md](gx-shell-rules.md). Paste its
   short block into every sub-agent prompt.
-- **On empty output, leave out the `model` field** and the `reasoning_effort` field.
 - **On Codex**, if the spawn call has no model or effort field, the subagent runs on the session model
   and effort, and the step goes on.
-- **Start every subagent in one turn, then wait.** Launch all independent subagents together. A
-  start call may return before the subagent finishes. Go on
-  only when every report is in. To wait, use the tool that pauses until an asynchronous tool
-  reports, if the session has one. Otherwise end your turn, and the report wakes you. Do not run
-  `sleep`, schedule a wake-up or read a subagent's output file. The same holds for a background
-  `gx check`: end the turn and wait for the completion notice. Never write an `until` loop, call
-  `ScheduleWakeup` or place an `echo waiting` call.
+- **Start every subagent in one turn, then wait.** Launch independent subagents together. A start
+  call may return before the subagent finishes, so go on only when every report is in. Wait with the
+  tool that pauses until an asynchronous tool reports, or else end your turn: the report wakes you.
+  Do not run `sleep`, schedule a wake-up or read a subagent's output file. A background `gx check`
+  is the same: end the turn until its completion notice. No `until` loop, `ScheduleWakeup` or
+  `echo waiting` call.
 - **On a tier override, use `fork_turns: none`** so the subagent starts without the parent's turns.
 - **Parallel cap:** 3 subagents on Codex v2, 6 on v1. A larger fan-out runs in waves.
 - **Never use worktree isolation for a subagent** (the `isolation` field with value `worktree`).
@@ -193,10 +153,9 @@ Skills name tools by plain phrase.
 | wait for a background shell task (not `gx check`) | Monitor | none: a step that asks for it waits or runs inline |
 | ask a person | `gx tickets ask` | `gx tickets ask` |
 
-Load a deferred tool before its first call: a deferred tool called without its schema fails with
-`InputValidationError`, and that turn is wasted. Before the first use of the tool behind any phrase
-above, load it first. To wait on another background shell task, use that Monitor tool, not a
-hand-written `sleep` or `until` loop. A background `gx check` is waited on by notice only.
+Load a deferred tool before its first use, or the call fails with `InputValidationError`. To wait on
+a background shell task, use the Monitor tool, not a `sleep` or `until` loop. A background
+`gx check` is waited on by notice only.
 
 ### A check that outlasts the shell limit
 
@@ -212,46 +171,28 @@ Until the check ends, start no other test, build or e2e run.
 
 ## Claiming
 
-An agent never claims a ticket. gx writes `status: claimed` before the agent's prompt is sent, so a
-crashed iteration leaves the ticket visibly claimed rather than silently open, and a restart doesn't
-double-pick it. gx re-reads the ticket file at claim time and refuses if it changed since the
-scheduler decided. If a launch fails, gx retries, then pauses the ticket (reason `iteration-error`) with the
-launch error.
+An agent never claims a ticket. gx writes `status: claimed` before the agent's prompt is sent.
 
 ## Resolution
 
-An iteration agent never writes a terminal status. When the work is finished it reports
-`gx tickets set <addr> --iteration-status finished [--commitless true]`, and gx adopts that into
-`status: done` only after checking its own commit count and cherry-pick outcome; the report can start
-a merge, never conclude one. The CLI refuses `--status done` from a `ralph-loop/*` branch outright,
-even paired with `--iteration-status finished`.
-
-A ticket closed by a [mid-flight fork](gx-tracker-forking.md#mid-flight-forking) rather than by
-merging its own work is reported the same way: `--iteration-status finished --commitless true`.
+An iteration agent never writes a terminal status. It reports
+`gx tickets set <addr> --iteration-status finished`, and gx makes it `done` only after its own commit
+count and cherry-pick check. `--status done` is refused from a `ralph-loop/*` branch. With no commit
+of its own, pass `--commitless true` in the same call, or the ticket reads as a stalled agent.
 
 Other outcomes gx writes:
 
-- **`paused`, class `answer`** — work is stalled on information only a human can supply. The agent
-  reports `gx tickets ask`, described under Announce-and-stop, and gx pauses the ticket. gx also
-  pauses a ticket this way itself in a few cases (`blocked-pane`, `zero-commit`, two or more
-  unmerged blockers with no `base`), recording `pause_reason`.
-- **`paused`, class `repair`** — something needs human judgment before work can continue (e.g. a
-  crashed iteration, a handle mismatch, repeated launch failures `retry-exhausted`, a
-  pause/re-claim loop `spinning`, lost commits).
-- **released, back to `open`** — a sibling's work has not merged yet and the agent committed nothing. The
-  agent reverts uncommitted changes, runs `gx tickets block <addr> --on <addr>` and ends its turn.
-  gx adds the blocker to `blocked_by`, removes the iteration worktree and branch, and claims the
-  ticket again once the blocker is done. An iteration that still holds commits or changes pauses
-  instead, with nothing removed.
+- **`paused`, class `answer`** — a person must supply information: after `gx tickets ask`, or by
+  gx itself, with a `pause_reason`.
+- **`paused`, class `repair`** — a person must judge a fault (crash, repeated launch failures, lost
+  commits).
+- **released, back to `open`** — a sibling's work has not merged and you committed nothing. Revert
+  your changes, run `gx tickets block <addr> --on <addr>` and end your turn. gx claims the ticket
+  again once the blocker is done. With commits or changes left, it pauses instead.
 
-A ticket finished with zero commits must also pass `--commitless true` in the same `set` call, or it
-reads as a stalled agent rather than an intentional no-op finish.
-
-`status: done` means only "this ticket's own work is finished" — it says nothing about the tickets it
-forked off. A `done` ticket whose fork subtree still has unfinished work renders as
-`waiting-for-children`, keeps blocking anything that names it, and keeps its epic from counting as
-complete. That state is derived from the graph, never written, so closing a ticket that forked is
-always a plain `--status done`; the children carry the rest.
+`status: done` means only that the ticket's own work is finished. While its fork subtree is
+unfinished it renders as `waiting-for-children`, still blocks its dependents and keeps its epic
+incomplete. gx derives this and never writes it.
 
 ## Announce-and-stop
 
@@ -260,18 +201,13 @@ Never use the AskUserQuestion tool. To ask a person, run `gx tickets ask`. Do th
 <!-- gx-system-prompt:end -->
 Do not call `ListAgents` in a loop.
 
-The block above is also the GX system prompt gx appends to each loop agent's Claude launch; a test
-keeps them equal. The question can carry an optional
-[`gx-question` block](gx-tracker-questions.md#the-question-block).
+gx also appends the block above to each Claude loop agent's system prompt; a test keeps them equal.
+The question can carry a [`gx-question` block](gx-tracker-questions.md#the-question-block).
 
-Interactive tools block the pane and write nothing gx can read.
-
-`ask` validates the body, appends one question event to the ticket log, sets
-`iteration_status: asking` and returns at once. It writes nothing and refuses with a reason
-when the body is invalid, the handoff is empty, the ticket is unknown, or an earlier question is
-still open. It works for every ticket type. Do not write `--iteration-status asking` yourself
-or put the question in a body section. `gx tickets set --status open` and
-`--iteration-status asking` refuse without a matching open question, and name the verb to use.
+`ask` validates the body, logs a question event, sets `iteration_status: asking` and returns at once.
+It refuses, writing nothing, on an invalid body, an empty handoff, an unknown ticket or a question
+still open. It works for every ticket type. Do not write `asking` yourself or put the question in a
+body section.
 
 Server down? `ask` refuses with `server-not-running`. Retry `ask` after a minute and do not end your turn.
 
@@ -283,21 +219,14 @@ One answer has to be enough.
 - A person replies with `gx tickets answer <addr> [--choice x] --body -` (or in the web UI). The body
   is the note, or the text for a free-text question. gx appends an answer event and delivers it to your
   session. The ticket goes back to `claimed`.
-- If your agent is gone (crash, kill, budget stop), the answer reopens the ticket and shows it as
-  **answered**. That state is derived, never stored: `status` is `open` and the latest question has an
-  answer. It clears when gx claims the ticket. The next claim tries to resume your last session, and
-  falls back to a cold start from the latest question and its handoff.
+- If your agent is gone, the answer reopens the ticket, shown as **answered** (derived: `open` with
+  an answered question). The next claim resumes your session, or cold-starts from the question and
+  handoff.
 - `gx tickets show <addr>` ends with a generated **Pause rounds** block: earlier rounds on one line
   each, the latest in full with its question, handoff and answer.
-- For one ticket with `blocked_by`, plain `show` then ends with a generated **Blockers** block: per
-  blocker, in order, address, title and status (or that the ref is unresolved), then its Spec
-  deviations and Iteration summaries, minus empty ones. For `verify`, `code-review` or over 5
-  blockers it is short: no sections, but `--section` commands that read them. It is never written to
-  the ticket; `--section` and `--json` leave it out.
+- For a ticket with `blocked_by`, plain `show` then ends with a generated **Blockers** block of what
+  each blocker left. When it is short, run the `--section` commands it gives.
 - `gx tickets log <addr> [--type ...]` prints the raw log events; `show` never does.
-- A claim after a resume with no answer cold-starts from the handoff. The launch note says so: take
-  the question's `recommended` option, or `gx tickets ask` again if it has none. gx logs no decision
-  event for this.
 
 ## Iteration summaries
 
@@ -309,18 +238,15 @@ per bullet:
 gx tickets summary add <addr> --did '...' --went-wrong '...' --decisions '...' --left '...' --red-first '...'
 ```
 
-The five bullets are `Did`, `Went wrong`, `Decisions`, `Left`, `Red-first`, one line each.
-Single-quote the values, so the shell expands nothing in them. gx writes the entry's heading (session
-id, time, `agent`), creates the section when it is missing and keeps earlier entries. It takes the
-session id from the agent's env; when it finds none or two, it refuses and `--session-id` overrides.
-`Red-first` is `yes: <the failing assertion line>`, `no: <reason>` or `n/a: <reason>`. A quote that
-shows a build failure or a timeout is refused: a compile error is never red, so add a stub that makes
-an assertion fail, else record `no: <reason>`. On a ticket with `## Test seams`, a `no:` reason must
-start with `premise rejected`, `interrupted` or `test-only`. Both `summary add` and
-`gx tickets set --iteration-status finished` check the value; the finish is also refused when the
-newest agent entry lacks it.
-`Went wrong: Nothing` is allowed only when the ticket's `## Spec deviations` is empty and nothing failed.
-When the work is above 2x `expected_context_window`, finishing needs `--overrun`: what cost the tokens.
-gx appends its own entry, labelled `gx`, listing what it did (resends, relaunches, a re-adopted
-holder, a nudge). A missing summary never blocks finishing or pauses the ticket. A relaunched
-session's prompt lists the earlier summaries; read them before you start.
+The bullets `Did`, `Went wrong`, `Decisions`, `Left`, `Red-first` take one line each, single-quoted
+so the shell expands nothing. gx writes the heading and keeps earlier entries; `--session-id`
+overrides the session id it cannot detect.
+
+- `Red-first` is `yes: <the failing assertion line>`, `no: <reason>` or `n/a: <reason>`. A build
+  failure or timeout is not red: add a stub so an assertion fails. With `## Test seams`, a `no:`
+  reason starts with `premise rejected`, `interrupted` or `test-only`.
+- `Went wrong: Nothing` is allowed only when `## Spec deviations` is empty and nothing failed.
+- Work above 2x `expected_context_window` needs `--overrun`: what cost the tokens.
+
+gx adds its own entry, labelled `gx`, for what it did (resends, relaunches, nudges). A missing summary
+never blocks finishing or pauses the ticket. A relaunched session reads the earlier ones first.

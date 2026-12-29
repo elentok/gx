@@ -134,6 +134,7 @@ var seed = map[string]int{
 	"ralphloop/prepare_deps_test.go":                               1,
 	"ralphloop/stackedtest/stacked_test.go":                        1,
 	"ralphloop/ticketops/store_commit_test.go":                     1,
+	"scripts/compare_implement_tickets_test.go":                    1,
 	"scripts/count_verify_catches_test.go":                         1,
 	"scripts/proc_cap_test.go":                                     5,
 	"scripts/scratch_server_test.go":                               3,

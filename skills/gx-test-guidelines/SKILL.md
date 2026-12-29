@@ -13,9 +13,11 @@ own docs.
 ## Timer-count assertions
 
 - **Why:** the test asserts how many events a short timer produced (a 50 ms coalescing window, a
-  9 ms gap). Under load the work spreads over more windows and the count changes.
+  9 ms gap), and under load the count changes. A state that lasts about a scheduling delay (a 1 s
+  countdown) is the same trap: polling cannot see it reliably.
 - **Fix:** assert the final state, never the number of events. If a window must be asserted, make
-  it a test-controlled clock or a window far wider than the work.
+  it a test-controlled clock or a window far wider than the work. For a short state, hold the timer
+  in the test, or observe an event instead of polling.
 
 ## Product waits with no test override
 
@@ -32,34 +34,23 @@ own docs.
 
 ## Waiting on the wrong signal
 
-- **Why:** the test waits for the first thing that exists, not for the signal that means "ready for
-  this action". A listening socket is not a program that reads input. A file that exists is not a
-  finished write. Input sent too early is lost, and the test then waits for an effect that never
-  comes. An echo of the input on a terminal also proves nothing, because the echo comes before the
-  program reads it.
+- **Why:** the first thing to appear is not "ready for this action". A listening socket is not a
+  program reading input, an existing file is not a finished write, and a terminal echo comes before
+  the program reads. Early input is lost. Likewise, "no change for 500 ms" does not prove async work
+  finished: under load it pauses longer.
 - **Fix:** name the readiness point (an acknowledgement, a status event) and wait for it. Check the
-  surface the test is about, after the program has acknowledged the input.
+  surface under test after that acknowledgement. For completion, wait for the work's id or final
+  state.
 
-## Counters that do not count the event
+## Counters and baselines that miss the event
 
-- **Why:** the success signal is a counter ("a turn started"), but the fake moves it on startup, not
-  on the event. The test passes by accident. It fails later, when the baseline moves.
-- **Fix:** make the fake do the work and assert that the event happened. Check what really moves the
-  counter.
-
-## Baseline taken at the wrong time
-
-- **Why:** a wait compares against a baseline taken earlier. A baseline taken before the first read
-  and one taken after it differ by exactly the thing the test waits for. The wait is then satisfied
-  at once, or never.
-- **Fix:** ask when the baseline is taken, relative to the first observation. Take it after the
-  state is stable, and assert the baseline value.
-
-## Quiet window as completion
-
-- **Why:** the test treats "no change for 500 ms" as proof that async work has finished. Under load
-  the work pauses longer than the window, and the test moves on too early.
-- **Fix:** identify the work by an id or a final state, and wait for that.
+- **Why:** the success signal is a counter ("a turn started") that the fake moves on startup, not on
+  the event, so the test passes by accident. Or the baseline is taken at the wrong time: before and
+  after the first read differ by exactly what the test waits for, so the wait is met at once, or
+  never.
+- **Fix:** make the fake do the work, check what really moves the counter, and assert that the event
+  happened. Take the baseline after the state is stable, relative to the first observation, and
+  assert its value.
 
 ## Nested waits that outgrow the limit
 
@@ -73,19 +64,13 @@ own docs.
   when something else already removed it. Every test still running fails with it.
 - **Fix:** a cleanup tolerates "already gone" and never aborts for a missing fixture.
 
-## States shorter than a scheduling delay
-
-- **Why:** the state lasts about as long as a scheduling delay (a 1 s countdown). Polling cannot see
-  it reliably.
-- **Fix:** hold the timer in the test, or observe an event instead of polling.
-
 ## Races proved by luck
 
-- **Why:** a rare failure (1 in 100) cannot be fixed with confidence by repeating the run. A rate
-  that low shows nothing: 0 of 80 against 0 of 80 proves nothing.
-- **Fix:** inject the suspected delay at the seam (a pause before the baseline, a stall before the
-  read) so the failure is deterministic. Then the fix goes from failing to passing in a few runs.
-  Use repeats under load to find the shape of a failure, not to prove a fix.
+- **Why:** repeating the run cannot show that a rare failure (1 in 100) is fixed: 0 of 80 against
+  0 of 80 proves nothing.
+- **Fix:** force the race first: inject the delay at the seam (a pause before the baseline, a stall
+  before the read), so the test goes from failing to passing in a few runs. Repeats under load find
+  the shape of a failure. They are the proof only when the race cannot be forced.
 
 ## What not to test
 
@@ -124,11 +109,12 @@ own docs.
 
 ## Size tiers
 
-- **Why:** the tiers are this project's own choice, not a cited rule. Without them, slow tests grow unseen.
+- **Why:** without tiers, slow tests grow unseen. These are a chosen default, not a cited rule.
 - **Fix:** put each test in one tier, with no gap:
   - small: under 0.1 s, with no process spawn and no fixture.
   - medium: under 1 s.
-  - large: 1 s or more. Aim for 5 s. The hard limit is 20 s: a test over 20 s is a gate failure.
+  - large: 1 s or more. Aim for 5 s. The project's own check limit decides the hard limit, 20 s when
+    it sets none. A test over it is a gate failure.
 - A large test carries one comment above it: `// Large: <the bug a smaller test cannot see>`. No
   static guard checks it. The per-package budget gate is the hard stop.
 
@@ -167,10 +153,10 @@ own docs.
 
 ## Host binary assumed
 
-- **Why:** the test needs a tool on the search path (an agent CLI, a version-control config) that CI
-  or a clean machine does not have, or that behaves differently on the developer's machine.
-- **Fix:** inject a fake binary or pin the code path that does not need it. Fail loudly on an
-  unknown call. Run one CI job with a stripped search path to find the rest.
+- **Why:** the test needs a tool on the search path (an agent CLI, a version-control config) that a
+  clean machine or CI lacks, or that behaves differently locally.
+- **Fix:** inject a fake binary that fails loudly on an unknown call, or pin the code path that does
+  not need it. Run one CI job with a stripped search path to find the rest.
 
 ## Shared ids and state
 
@@ -179,19 +165,17 @@ own docs.
 - **Fix:** derive ids and paths from the test's own name or its own private directory. Keep no
   mutable state shared between tests.
 
-## Exact-count ratchets
+## CI setup that hides failures
 
-- **Why:** a guard that allows exactly N occurrences (sleeps, env reads, old words) passes on each
-  branch and fails after two branches merge, late and far from the cause.
-- **Fix:** run the guards in the default check, not only on full runs. Keep the allowlist sorted so
-  merges conflict early instead of failing later.
-
-## Generated-file drift
-
-- **Why:** a checked-in generated file goes stale. The freshness check runs only in CI, so the
-  failure arrives after the push.
-- **Fix:** run the generator check in the local check. Name the regenerate command in the failure
-  message.
+- **Why:** the setup reports a failure late, far from its cause, or not at all.
+- **Fix:** by case:
+  - Exact-count ratchets (exactly N sleeps, env reads or old words passes on each branch and fails
+    after two merge): run the guards in the default check, not only full runs, and keep the
+    allowlist sorted so merges conflict early.
+  - Generated-file drift (only CI sees a stale checked-in file): run the generator check in the
+    local check, and name the regenerate command in the failure message.
+  - Fail-fast hiding a platform (a cancelled platform is unknown, not green): turn fail-fast off for
+    test matrices, so every platform reports on every run.
 
 ## Hidden failure causes
 
@@ -202,11 +186,11 @@ own docs.
 
 ## Presentation text as a comparison key
 
-- **Why:** a check compares display text (a card title, a label). A wording change breaks the check
-  in a package nobody edited, and the failure can sit unseen for days.
-- **Fix:** keep a raw, machine-meaningful field next to the display text and compare that. Build the
-  expected value from the product's own builder and the input from an independent fake. Never fix
-  such a failure by editing the fake to match the new wording.
+- **Why:** a check compares display text (a card title, a label), so a wording change breaks it in
+  an untouched package, maybe unseen for days.
+- **Fix:** compare a raw, machine-meaningful field kept beside the display text. Build the expected
+  value with the product's own builder and the input from an independent fake. Never edit the fake
+  to match new wording.
 
 ## Wall clock
 
@@ -220,9 +204,3 @@ own docs.
   fails on every run, and a follow-up marked done hides it.
 - **Fix:** change the assertion in the same commit as the behavior. When closing a fix, check that
   the fix is on the main branch.
-
-## Fail-fast hiding a platform
-
-- **Why:** a CI matrix with fail-fast cancels the other platforms when one fails. A platform that
-  is cancelled most of the time is unknown, not green.
-- **Fix:** turn fail-fast off for test matrices, so every platform reports on every run.

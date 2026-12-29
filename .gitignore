@@ -13,3 +13,4 @@ webui/dist/*
 **/node_modules/
 *.tsbuildinfo
 /gxfixture
+__pycache__/

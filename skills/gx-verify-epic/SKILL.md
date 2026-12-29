@@ -12,7 +12,7 @@ disable-model-invocation: true
 Check that an epic works in a running gx, after code review has merged. You drive the web UI, CLI
 and server verbs. You do not verify the TUI.
 
-See [gx-local-tracker.md](../gx-local-tracker.md) for the `verify` ticket type.
+See [gx-tracker-frontmatter.md](../gx-tracker-frontmatter.md#the-verify-type) for the `verify` ticket type.
 
 Run `gx tickets validate <addr>` on the ticket first. If it fails, stop and fix its frontmatter.
 

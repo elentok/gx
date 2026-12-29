@@ -21,9 +21,9 @@ Change files with a file edit (Edit) or file write (Write) only, never `sed -i`,
 Before building the UI or starting a fixture, run `playwright-cli -s=preflight open about:blank`,
 then `playwright-cli -s=preflight close`. A sandboxed agent can fail here (for example
 `Failed to get the path for 1001`), and finding that out after the build and fixture wastes them.
-If `open` fails to launch, stop at once and follow "When only a person can answer" in
-[gx-local-tracker](../gx-local-tracker.md): run `gx tickets ask` naming the launch error. Never
-retry with the sandbox disabled on your own.
+If `open` fails to launch, stop at once and follow
+[When only a person can answer](../gx-implement/SKILL.md#when-only-a-person-can-answer): run
+`gx tickets ask` naming the launch error. Never retry with the sandbox disabled on your own.
 
 ### Hand-built Playwright scripts
 

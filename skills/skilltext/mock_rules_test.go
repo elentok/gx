@@ -246,8 +246,8 @@ func TestMockRulesAnchors(t *testing.T) {
 func TestMockGateSkillText(t *testing.T) {
 	checkAnchors(t, "gx-implement/stuck.md", `--premise-rejected "<reason>"`, `unit: "<state> | <part>"`,
 		"mock-approve <addr> --question")
-	checkAnchors(t, "gx-implement/SKILL.md", "missing mock file or a state that is not in the mock",
-		`unit: "<state>"`)
+	checkAnchors(t, "gx-implement/SKILL.md", "state that is not in the mock", `unit: "<state>"`,
+		"missing or empty mock file, name the file")
 	checkAnchors(t, "gx-implement/mock-check.md", "gx tickets mock add", "gx tickets mock hand-over",
 		"gx tickets mock check", "gx tickets mock repair", "--open-differences", "A fail does not block",
 		"A terminal fail blocks until every difference is approved", "`test-setup.ts`) does not bind a result")

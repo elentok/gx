@@ -118,7 +118,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"fix tickets no live server", "gx-to-tickets/fix-tickets.md", []string{"never acts on the live server", "Name a fixture server, or leave the step out"}},
 		{"index fixture recipe", "../.ai/index.md", []string{"`go run ./testutil/gxfixture --env <scenario>`", "Never run a server command that acts on the live server"}},
 		{"implement red run helper", "gx-implement/SKILL.md", []string{"`gx brief go-test --against <target> -run '^TestX$' ./pkg`", "exit 1 is the red run"}},
-		{"implement edit-only", "gx-implement/SKILL.md", []string{"Follow the [Shell rules](../gx-shell-rules.md)", "change files with Edit or Write"}},
+		{"implement edit-only", "gx-implement/SKILL.md", []string{"Follow the [Shell rules](../gx-shell-rules.md)", "give `rg` a path"}},
 		{"code-review edit-only", "gx-code-review/SKILL.md", []string{"file edit (Edit) or file write (Write) only", "`sed -i`", "`cat >`", "Write the file first"}},
 		{"verify edit-only", "gx-verify/SKILL.md", editOnlyRule},
 		{"merge edit-only", "gx-merge/SKILL.md", editOnlyRule},
@@ -268,7 +268,6 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 		{"index pnpm e2e refused", "../.ai/index.md", []string{
 			"`gx agent guard-bash` refuses `pnpm e2e` and `pnpm run e2e`",
-			"The guard refuses the `pnpm` form",
 			"brief builds a missing `webui/dist`, and the e2e global setup rebuilds a stale one",
 			"Do not run `make web-build` before `gx brief playwright`",
 			"use `gx brief web-build` instead of an ad hoc `pnpm build`",
@@ -570,7 +569,8 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"**never** read, with one exception: the epic's `code-review` ticket", "counts toward the cap",
 			"A code-review fix ticket is read only when flagged",
 		}},
-		{"index", "../.ai/index.md", []string{"Verify with `gx check` in the foreground, unpiped", "## Shell is zsh", "${=var}"}},
+		{"implement check gate", "gx-implement/SKILL.md", []string{"Run it in the foreground, unpiped"}},
+		{"index", "../.ai/index.md", []string{"## Shell is zsh", "${=var}"}},
 		{"index ticket reads", "../.ai/index.md", []string{
 			"`gx tickets section <addr> <heading>`", "`gx tickets show <epic> --section <heading>`",
 			"`gx tickets show <epic> --brief`", "`gx tickets epics | rg <name>`", "`gx tickets validate <addr>` alone",
@@ -609,7 +609,8 @@ func TestCodeReviewNotReadLineAndNoReportReading(t *testing.T) {
 
 func TestRedRunRule(t *testing.T) {
 	checkAnchors(t, "gx-tdd/SKILL.md", "runner timeout", "harness failure", "awaited event")
-	checkAnchors(t, "gx-implement/SKILL.md", "runner timeout", "harness failure", "awaited event", "](../gx-tdd/SKILL.md)")
+	checkAnchors(t, "gx-implement/SKILL.md", "runner timeout", "harness failure", "awaited event", "](../gx-tdd/SKILL.md)",
+		"`Red-first: n/a: red cannot be shown, see Spec deviations`")
 }
 
 func TestEvolveVerifyPartDefinition(t *testing.T) {

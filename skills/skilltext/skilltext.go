@@ -25,25 +25,31 @@ func NormalizeSpace(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
-// MarkdownFiles is every markdown file under the working directory, which must
-// be the bundle directory.
-func MarkdownFiles(t *testing.T) []string {
+// MarkdownFiles is every markdown file under the roots. With no root it walks
+// the working directory, which must then be the bundle directory.
+func MarkdownFiles(t *testing.T, roots ...string) []string {
 	t.Helper()
-	var found []string
-	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if !d.IsDir() && strings.HasSuffix(path, ".md") {
-			found = append(found, path)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walking bundle: %v", err)
+	if len(roots) == 0 {
+		roots = []string{"."}
 	}
-	if len(found) == 0 {
-		t.Fatal("no markdown files found in bundle")
+	var found []string
+	for _, root := range roots {
+		before := len(found)
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !d.IsDir() && strings.HasSuffix(path, ".md") {
+				found = append(found, path)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walking %s: %v", root, err)
+		}
+		if len(found) == before {
+			t.Fatalf("no markdown files found in %s", root)
+		}
 	}
 	return found
 }

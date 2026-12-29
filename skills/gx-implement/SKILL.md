@@ -12,109 +12,76 @@ Implement a ticket from gx's local markdown tracker (see [gx-local-tracker.md](.
 
 Write and repair code by the checklist in [gx-simple-code.md](../gx-simple-code.md).
 
-If given a directory of tickets rather than a single ticket, work the **frontier**: the
-lowest-numbered ticket that is unblocked (every ticket in its `blocked_by` is `done`) and unclaimed.
-Implement exactly that one ticket, then stop — do not continue on to the next ticket in the same
-run, even if it's now unblocked.
+Given a directory of tickets, implement only the first of the **frontier** (lowest number, every
+`blocked_by` ticket `done`, unclaimed), then stop.
 
-A `type: code-review` ticket belongs to `/gx-code-review`, which ralph-loop launches directly. If you
-hold one anyway, stop and ask the user to run `/gx-code-review <addr>`.
-
-Before starting work on the ticket you're about to claim, run
-`gx tickets validate <addr> --allow-file-overlap` on it. If it fails, stop and fix the ticket's
-frontmatter (or hand it back) before doing anything else — do not begin implementation against a
-ticket that fails validation. The flag skips the authoring-time file-overlap check, which a claimed
-ticket cannot fix.
-
-When validation fails on a missing mock file or a state that is not in the mock, ask the Person with
-`gx tickets ask` and a `unit: "<state>"` key in the `gx-question` block
-([stuck.md](stuck.md)).
+Before work, run `gx tickets validate <addr> --allow-file-overlap`. If it fails, fix the ticket's
+frontmatter or hand it back first. On a mock problem, ask the Person with `gx tickets ask`
+([stuck.md](stuck.md)): for a state that is not in the mock, add a `unit: "<state>"` key in the
+`gx-question` block; for a missing or empty mock file, name the file.
 
 ## Tickets made from follow-ups
 
 A ticket with a `## Follow-ups` section: read [follow-up-tickets.md](follow-up-tickets.md) before you build.
 
-`gx tickets set --status done` is refused: gx decides `done` after you report `finished`. To close a
-follow-up use `gx tickets close`; the server closes every other ticket, so do not ask a person.
-
 ## Plan the reading before you read
 
-A ticket should fit in the smart-zone section of the context window (~130K tokens). What overflows
-it is reading, not writing.
+A ticket should fit the smart zone (~130K tokens). Reading overflows it, not writing.
 
 Before the first edit:
 
-1. Read the ticket with `gx tickets show <addr>` — never open its file by path. **Only** the ticket. Go to the spec/map for a named section, never in full - one
-   naive read of a spec is most of a window. The output ends with a **Blockers** block: what each
-   blocker left. Read it and do not re-derive what it states. Where it contradicts the body, the
-   blocker's recorded state wins; record that under `## Spec deviations`. When the block holds a
-   hint instead of sections, run its `Spec deviations` command, and its `Iteration summaries`
-   command only when you need it.
+1. Read the ticket with `gx tickets show <addr>`, never by file path, and **only** the ticket. Read
+   the spec or map by named section, never in full. The output ends with a **Blockers** block: take
+   what it states as given. Where it contradicts the body, the blocker's recorded state wins; record
+   that under `## Spec deviations`. If it holds only a hint, run its `Spec deviations` command, and
+   `Iteration summaries` only if needed.
 2. Write the seams down ([gx-tdd](../gx-tdd/SKILL.md)) and, from them, **list the files you will
    touch**.
-3. Every new test needs a red run on the old code before the change is written (or committed). On a
-   ticket with Test seams a `Red-first: no:` reason must start with `premise rejected`, `interrupted`
+3. Every new test needs a red run on the old code before the change is written (or committed). With
+   Test seams, a `Red-first: no:` reason must start with `premise rejected`, `interrupted`
    or `test-only`; gx refuses any other at `summary add`. Detail: [red run](#other-notes).
-4. Read exactly those files, once each.
-
-If the ticket has an `expected_context_window` field, check your file list against it before
-editing - budgets come from the ticket's prose and routinely undercount. If your list is materially larger, **say so in one line and carry on**; the
-user may prefer a fork.
 
 Then, while working:
 
-- **Read a file once.** After a file edit (Edit) succeeds the file in context is current - never re-read to
-  verify. The one exception: re-read the exact range (`offset`/
-  `limit`) after a file edit fails with `String to replace not found`.
-- **Read the range, not the file.** For a file over ~200 lines, find the
-  line with `rg -n 'symbol' path/to/file.go`, then Read with `offset`/`limit` around it. Read a long
-  file whole only when the ticket changes most of it. Give `rg` a path or `--glob`, and use `-l` for
-  a first pass over many files. Do not run `rg -n` over `.` and read every hit.
-- **Never edit code you have not read, and copy indentation exactly from the file read.** Don't guess
-  tabs or spaces. Read the exact lines you will edit, in full: a read that says "(N lines omitted)"
-  over them does not count - re-read that range with `offset`/`limit`.
-- **Make one Edit per contiguous region, not one per line.** Adjacent edits to one file cost extra
-  calls. Where several changes sit close together in a file, group them into a single Edit that
-  replaces the whole block.
-- **Send file edits to one file one after another, never in parallel.** A later edit may depend on
-  text an earlier one changed.
-- **Never run a test in the same batch as the edits it should cover.** It can return green before
-  the edits apply, so the result covers only some of them.
-- **Read files with a file read (Read), never a shell command** (`cat`, `sed -n`, `head`, `tail`). If
-  a read ends in "(exporter truncated)" or has lost its indentation, read it again with a file read.
+- **Read each listed file once.** Read every file with a file read (Read), not a shell command. An
+  edit that succeeds leaves it current. Re-read, with `offset`/`limit`, only a range an edit failed on, the
+  read left out ("(N lines omitted)") or cut ("(exporter truncated)", lost indentation). Edit only
+  code you have read, copying its indentation exactly.
+- **Read the range, not the file.** Over 150 lines, find the line with `rg -n 'symbol' <file>` and
+  Read around it; read the whole only if the ticket changes most of it. Give `rg` a path or
+  `--glob`; use `-l` for a first pass over many files. Do not run `rg -n` over `.` and read every
+  hit.
+- **Make one Edit per contiguous region, not one per line.** Group close changes into one Edit.
+  **Send file edits to one file one after another, never in parallel.** Run a test only after the
+  edits it covers have applied, not in the same batch.
 - **Prefer the project's LSP tooling to grepping**. A references lookup answers in 3 lines what a
   grep returns kilobytes for.
 - **Delegate any survey wider than ~3 files** to a subagent - you keep the conclusion, not the file
   dumps. After starting it, wait as
   [Skill conventions](../gx-local-tracker.md#skill-conventions) says.
-- **Follow the [Shell rules](../gx-shell-rules.md)**: change files with Edit or Write (scratch files
-  and ticket bodies too), never pipe `gx brief`/`gx check`, give `rg` a path. A batched refused call
-  may be half-applied. Never run a bare `cat` or any command that reads stdin; in a shell loop that
-  reads files, redirect with `</dev/null`.
+- **Follow the [Shell rules](../gx-shell-rules.md)**: give `rg` a path, never run a bare `cat` or
+  any command that reads stdin, and in a shell loop that reads files redirect with `</dev/null`.
 - **A WIP commit before a long background run is allowed.** The finishing commit still needs
   `gx check` first.
 - **Classifier "no verdict" error: retry the same command once.** If it fails again, report the
   blocker once and stop retrying.
-- **Finish with zero background shells.** If a call was moved to the background, read its output,
-  then stop it (see the Tool names table in [gx-local-tracker](../gx-local-tracker.md)) before
-  reporting finished. ralph-loop will not merge a ticket while one is open.
-- **One check per shell call (Bash).** A chained call (`rg ...; go test; tsc`) can return the output
-  of one segment only. Run each check in its own call.
-- **Never leave the worktree root with a bare `cd`.** The shell keeps the new directory, so the
-  next command runs in the wrong place. Use a subshell, `(cd webui && pnpm exec vitest ...)`, or absolute
-  paths. Use the same worktree root for shell calls and for Read/Edit paths (file read and file edit).
-- **When a test fails, decide why before you fix anything.** If it caught a real bug, fix the
-  code. If it checks behaviour the ticket changed on purpose, fix the test: a flaky test waits for
-  the event (poll with a timeout), never a fixed sleep. Never weaken, skip or delete an assertion
-  just to get green. For any other failing test, follow [gx-failing-tests](../gx-failing-tests.md).
+- **Finish with zero background shells**, or ralph-loop will not merge. Read the output of a call
+  moved to the background, then stop it (Tool names table in
+  [gx-local-tracker](../gx-local-tracker.md)).
+- **Never leave the worktree root with a bare `cd`**, which persists. Use a subshell,
+  `(cd webui && <command>)`, or absolute paths, under the same root for shell and Read/Edit paths.
+- **When a test fails, decide why first.** A real bug: fix the code. Behaviour changed on purpose:
+  fix the test. A flaky test polls for the event with a timeout, never a fixed sleep. Never weaken,
+  skip or delete an assertion to get green. Otherwise follow
+  [gx-failing-tests](../gx-failing-tests.md).
 - **Never report a result you did not see.** If a check's output is missing or cut off, re-run it.
   Do not claim "no remaining imports" or "gofmt is clean" from silence.
 
-If the ticket adds or changes tests, read [gx-test-guidelines](../gx-test-guidelines/SKILL.md) before you
-write the first one, and the framework skill that matches the touched files:
-[gx-go-tests](../gx-go-tests/SKILL.md) for `*_test.go`, [gx-vitest-tests](../gx-vitest-tests/SKILL.md)
-for `*.test.ts(x)`, [gx-playwright-tests](../gx-playwright-tests/SKILL.md) for `*.e2e.ts` or
-`webui/e2e/`. Follow the `.ai/index.md` "Testing" section for the project's own test rules.
+If the ticket adds or changes tests, read [gx-test-guidelines](../gx-test-guidelines/SKILL.md) and
+the matching framework skill before you write the first one:
+[gx-go-tests](../gx-go-tests/SKILL.md) (`*_test.go`), [gx-vitest-tests](../gx-vitest-tests/SKILL.md)
+(`*.test.ts(x)`), [gx-playwright-tests](../gx-playwright-tests/SKILL.md) (`*.e2e.ts`, `webui/e2e/`).
+Follow `.ai/index.md` "Testing" too.
 
 ## Forking when the ticket outgrows budget
 
@@ -153,8 +120,8 @@ remainder may be finished in this session; that file says what counts.
 
 ## When only a person can answer
 
-Never call an interactive prompt. **Before you run `gx tickets ask` or `gx tickets block`, read
-[stuck.md](stuck.md).** Most questions should not be asked.
+**Never call an interactive prompt.** Read [stuck.md](stuck.md) before `gx tickets ask` or
+`gx tickets block`.
 
 ## Premise rejected
 
@@ -169,101 +136,75 @@ neither that file nor `MOCK-CHECK.md`.
 
 ## Record deliberate spec deviations
 
-If you deliberately narrow, skip or change something the spec or ticket asked for, record it in a
-`## Spec deviations` section of the ticket body (`gx tickets section <addr> "Spec deviations"
-<content|->`). One bullet per deviation: what the spec said, what you did instead, and why.
-[gx-code-review](../gx-code-review/SKILL.md) collects these so its reviewers don't report a known
-narrowing as a bug. Only deliberate decisions belong here — not bugs or unfinished work, with
-the exceptions below.
+Record each deliberate departure from the spec or ticket in the ticket's `## Spec deviations`
+section (`gx tickets section <addr> "Spec deviations" <content|->`), one bullet each: what was
+asked, what you did, why. [gx-code-review](../gx-code-review/SKILL.md) reviewers then skip it as a
+known narrowing. Other bugs and unfinished work do not belong here. Record one when you:
 
-Record an entry whenever you:
+- weaken or loosen an assertion (`toBe(0)` becomes a relative count);
+- miss a requested shape or placement ("in one place" ends up in two);
+- skip or substitute a ticket instruction;
+- write another test form than the ticket's Decisions or seams name (table test, server-level test);
+- leave an unresolved product bug you hit, with what you tried (or file it with
+  [gx-follow-up](../gx-follow-up/SKILL.md), `unattended`);
+- have a script your ticket ships that cannot run in this session (say, a login you lack): name it
+  and the reason, then finish. Do not pause or ask.
 
-- weaken or loosen an assertion (for example `toBe(0)` becomes a relative count);
-- do not meet a requested shape or placement (for example "in one place" ends up in two);
-- skip or substitute a ticket instruction (for example "choose a harmless item" and you pick another).
-
-A changed test form counts: if the ticket's Decisions or seams name a form (table test,
-server-level test, ...) and you write another, record it here.
-
-An unresolved product bug you hit and did not fix also gets an entry here (or a follow-up, filed by
-loading [gx-follow-up](../gx-follow-up/SKILL.md), `unattended`), with what you tried. Write the
-entry, and say so before finishing. Disclose it here, never only in the final message: code review
-and the collect tickets cannot see the final message.
-
-A script your ticket ships that cannot run in this session (for example, it needs a login or a
-credential you lack) also gets an entry: name the script and the reason, then finish. Do not pause
-or ask.
+Write the entry and say so before finishing, never only in the final message, which code review
+and collect tickets cannot see.
 
 ## Comments: fewer, and no numbers in them
 
-A comment quoting a measured value duplicates it, and duplicates drift - stale figures ship.
-
-- **A number goes in a test, not a comment.**
-- **Comment the non-obvious decision, not the code.** Why this and not the obvious alternative, what
-  broke last time. Anything the identifiers already say is noise.
-- **One explanation, one home**. If two declarations need the same rationale, hoist what they share
-  and explain it there.
+- **A number goes in a test, not a comment**, where it would drift.
+- **Comment only the non-obvious decision**: why this and not the obvious alternative, what broke
+  last time.
+- **One explanation, one home**: hoist what two declarations share and explain it there.
 
 ## Other notes
 
-Use [gx-tdd](../gx-tdd/SKILL.md) where possible, at pre-agreed seams. Every declared seam needs a
-real assertion; if one cannot be observed, pause the ticket with `gx tickets ask`, naming the seam, instead of finishing
-(see "When only a person can answer").
+Use [gx-tdd](../gx-tdd/SKILL.md) at pre-agreed seams. Every declared seam needs a real assertion;
+if one cannot be observed, pause with `gx tickets ask`, naming the seam.
 
-**Changing a visible label (a menu item, a sidebar prefix, a button name): search the end-to-end
-tests for the old text.** Fix every match and run the tests that hit it. Stale locators otherwise
-surface many tickets later in code-review. In gx, the rules for the flows are in the `gx-only-e2es`
-skill.
+**Changing or removing a route or URL pattern, a visible label (a menu item, a button name), a
+`data-mock-part` value or a test id (`data-testid`): search the end-to-end tests for the old text.**
+`rg` it in `webui/e2e` and the `webui/src` tests; for a route, `rg` the old pattern in the web UI
+source and Go tests too. Fix every match, or name a route match in the finish note as handed to a
+named later ticket. Load the `gx-only-e2es` skill and `gx-playwright-tests`, run the tests and flows
+that hit it, and name those flows in the finish note.
 
-**Renaming or removing a `data-mock-part` value or a test id (`data-testid`): `rg` the old value in
-`webui/e2e` and the `webui/src` tests before finishing.** Update every hit, load `gx-only-e2es` and
-`gx-playwright-tests` first, and run the flows that changed. Name those flows in the finish note.
+**Every new test needs a red run, bug fixes included.** On the old code, each must fail an assertion
+for the right reason (a bug fix: the bug's); then make the change and see it pass. A compile error,
+a runner timeout and a harness failure are never red; the test's own wait that names the awaited
+event is ([gx-tdd](../gx-tdd/SKILL.md)). Add a stub so an assertion fails, else record
+`no: <reason>`, which with Test seams starts with `premise rejected`, `interrupted` or `test-only`.
+Record `yes: <the failing assertion line>` only when every new test was shown red: finish the rest,
+as any other partial red is refused.
 
-**Changing or removing a route or URL pattern: `rg` the old pattern in the web UI source, the unit
-tests (vitest and Go) and `webui/e2e` before finishing.** Fix every hit, or name it in the finish
-note as handed to a named later ticket. Run the tests and flows that hit it (load `gx-only-e2es`
-and `gx-playwright-tests` first for flows).
+In Go, with the change already written, `gx brief go-test --against <target> -run '^TestX$' ./pkg`
+(`HEAD` while uncommitted) runs your changed tests on the old code: exit 1 is the red run if an
+assertion failed. If it is only a build failure (the change adds symbols), write the test first
+against a stub (signature only, wrong or empty result), run it red, then write the real code. Exit 2
+is no verdict (e.g. zero tests ran). Do not revert or hand-break committed code, except the temporary
+break in a test-only flow's red run ([E2e work](e2e.md#e2e-work-one-order)).
 
-**Bug fixes: confirm red on the old code first (mutation check).** Write the regression test, run
-it against the unfixed code, and see it fail for the bug's reason (not a harness failure or runner timeout; see [gx-tdd](../gx-tdd/SKILL.md)).
-Only then apply the fix and see it go green. A test that passes before the fix proves nothing:
-rework it until it fails. If a required red cannot be shown after a reasonable attempt, do not
-pause: record what the seam was, what you tried and why it stayed green under `## Spec deviations`,
-keep the green work and continue.
-
-**Every new test needs a red run, not only bug fixes.** Run each new test against the old code and
-see an assertion fail for the right reason, then make the change. A compile error, a runner
-timeout and a harness failure are never red, while the test's own wait that names the awaited event
-is (rule: [gx-tdd](../gx-tdd/SKILL.md)). Add a stub so that an assertion fails, else record `no: <reason>`. On a ticket
-with Test seams the reason must start with `premise rejected`, `interrupted` or `test-only`. Record
-`yes: <the failing assertion line>` only when every new test was shown red. When only some were, finish
-the red run for the rest: any other partial red is refused, not recorded. In a Go project, once the change is already written,
-`gx brief go-test --against <target> -run '^TestX$' ./pkg` (`HEAD` while it is uncommitted) runs your
-changed tests on the old code: exit 1 is the red run, if the output shows a failed assertion and not a
-build failure. When it is only a build failure (the change adds symbols), write the test first against
-a stub (signature only, wrong or empty result) so an assertion fails, run it red, then write the real
-code. Exit 2 is no verdict, for example when zero tests ran. Do not revert or hand-break committed code. The one exception is the temporary
-break in the red run of a test-only flow ([E2e work](e2e.md#e2e-work-one-order)).
+**A red that cannot be shown** after a reasonable attempt, because of a race or a bug the seam cannot
+reproduce, does not pause you. Record the seam, what you tried and why it stayed green under
+`## Spec deviations`, keep the green work, and write
+`Red-first: n/a: red cannot be shown, see Spec deviations`. Tests written after the code are not such
+a case: do their red run.
 
 **Run the neighbours before `finished`.** Run the test packages that import the changed package, or
-that test the changed behaviour, with a scoped `-run` where the package is large. Do not extend a
-shared test fixture or a shared `rows` array; use a local `setup` option.
+that test the changed behaviour, each with a scoped `-run`. Do not extend a shared test fixture or a
+shared `rows` array; use a local `setup` option.
 
-Tests on skill text collapse whitespace (newlines too) in both the skill text and the expected
-phrase, and pin only structural anchors: headings, link paths, selector names, numbers. Extend the
-skill area's shared test file and reuse `normalizeSpace`; never add a second file asserting the same
-phrase. See [gx-tdd](../gx-tdd/SKILL.md).
-
-Run typechecking regularly (Go: `go build ./...`; web UI: `gx brief -C <web dir> tsc`, as a web
-package may have no `typecheck` script) and single test files regularly. At the end, test only the packages you
-touched plus their direct importers (see `.ai/index.md` "Testing") — not the full suite.
+While working, typecheck (Go: `go build ./...`; web: `gx brief -C <web dir> tsc`) and run single
+test files (web: `gx brief -C <web dir> vitest <path>`).
 
 Run Go tests with `gx brief go-test`, not raw `go test`. While iterating, always pass
 `-timeout 60s` and `-run <pattern>` to `gx brief go-test`, and run one package per call.
 
-Run `gx check --kind guards` after each batch of edits (seconds), and always after you add lines
-to a package near its size limit, or add a wait. The project's `.ai/index.md` says which guards it
-runs.
+Run `gx check --kind guards` after each batch of edits, and after growing a near-limit package or
+adding a wait. `.ai/index.md` lists the guards.
 
 ### Required changed-file check
 
@@ -273,12 +214,12 @@ check. This includes a clean ticket worktree where gx selects changes from the m
 Start with plain `gx check`. When you already know of a red guard or test, or a run fails, read
 [red-checks.md](red-checks.md).
 
-The required changed-file check is the only package-wide run. Run it in the foreground, unpiped.
-Set the shell call's time limit to 600000 ms (see the Tool names table in
-[gx-local-tracker](../gx-local-tracker.md)): the default 120s moves it to the background.
-Iterate with `gx brief go-test -run <Test>`, then run the required check at the end. Do not run a
-slow package separately first. If the call still moves to the background, follow
+`gx check` is the only whole-package run, so run no slow package first. Run it in the foreground,
+unpiped, with a 600000 ms time limit (Tool names table in
+[gx-local-tracker](../gx-local-tracker.md)). If it still moves to the background, follow
 [A check that outlasts the shell limit](../gx-local-tracker.md#a-check-that-outlasts-the-shell-limit).
+For any background `gx check`, `--full` included, end your turn and wait for the completion notice:
+no Monitor and no polling.
 
 A ticket finishes only after a green `gx check`, or with
 `gx tickets set <addr> --iteration-status finished --check-failures <follow-ups>` naming one
@@ -286,29 +227,21 @@ follow-up per failing test.
 Committing after a failed run and re-running `gx check` prints a skip (exit 3), which does not clear
 the failure: the finish gate still sees the failed run.
 
-Never run `gx check --full`. Ticket agents run changed-file `gx check`. The epic's verify ticket,
-the proof and the person run `gx check --full` (the verify ticket runs it and the soak in the
-background and polls).
+Never run `gx check --full`; ticket agents run changed-file `gx check`. The full run belongs to the
+epic's verify ticket, the proof and the person.
 
 A new or changed test that waits on time or concurrency gets
-[repeat runs](../gx-test-guidelines/SKILL.md#repeat-runs) before commit, through `gx brief`. Run
-`gx check --kind format,lint` before any repeat run (Go, vitest or Playwright). For a Playwright
-flow, follow [E2e work](e2e.md#e2e-work-one-order).
+[repeat runs](../gx-test-guidelines/SKILL.md#repeat-runs) before commit, through `gx brief`, after
+`gx check --kind format,lint`. Playwright flows follow [E2e work](e2e.md#e2e-work-one-order).
 
 Before `--iteration-status finished`, check each new or changed test against
-[gx-test-guidelines](../gx-test-guidelines/SKILL.md) and the matching framework skill
-([gx-go-tests](../gx-go-tests/SKILL.md), [gx-vitest-tests](../gx-vitest-tests/SKILL.md) or
-[gx-playwright-tests](../gx-playwright-tests/SKILL.md)). If a test fails a per-test time limit, speed it up
-first (fake clock, a test-sized wait override, shared setup, a lower test level). If it cannot get
-under the limit, pause with `gx tickets ask` and the person decides. There is no exemption list, and
-you never raise a limit. Suite-limit failures are not yours to fix, and you add no per-test timing to
-the handoff.
+[gx-test-guidelines](../gx-test-guidelines/SKILL.md) and its framework skill. Speed up one that
+fails a per-test time limit (fake clock, test-sized wait override, shared setup, lower test level).
+If it still does, pause with `gx tickets ask`. There is no exemption list, and you never raise a
+limit. Suite-limit failures are not yours, and the handoff gets no per-test timing.
 
-When a test fails, run `gx brief failures <log> <test>` for its full text (the log path is the
-last line of the output). For a check run's `guards.log`, pass the per-call brief log listed inside
-it instead. Don't re-run the test to get raw output.
-
-Claiming already writes `status: claimed` for you — never write it yourself.
+For a failed test's full text, run `gx brief failures <log> <test>` (the log path ends the output),
+not the test again. For a check run's `guards.log`, pass the per-call brief log it lists.
 
 ## Playwright flows
 
@@ -316,41 +249,30 @@ Before you add or change a Playwright flow, and when one fails, read [e2e.md](e2
 
 ## Check the diff against the ticket
 
-Before the final `gx check`, compare the diff and tests with the ticket's acceptance criteria and
-Test seams, and finish any cleanup this leads to. Every criterion or seam not met as written gets an
-entry under `## Spec deviations`. `Went wrong: Nothing` is allowed only when `## Spec deviations` is
-empty and nothing failed. When the work is above 2x `expected_context_window`, finishing needs the
-summary's `--overrun` flag: what cost the tokens. For a [rejected premise](#premise-rejected), its
-one bullet covers every criterion and seam it leaves unmet.
+Before the final `gx check`, compare the diff and tests with the acceptance criteria and Test seams, and
+finish any cleanup. Each one not met as written gets a `## Spec deviations` entry (one bullet covers
+all a [rejected premise](#premise-rejected) leaves unmet). `Went wrong: Nothing` is allowed only when
+`## Spec deviations` is empty and nothing failed. Work above 2x `expected_context_window` needs the
+summary's `--overrun` flag: what cost the tokens.
 
-Before you report `finished`, append your entry to `## Iteration summaries`
-([format](../gx-local-tracker.md#iteration-summaries), inlined here so you need not look it up):
+Before `finished`, add your entry to `## Iteration summaries`
+([format](../gx-local-tracker.md#iteration-summaries)):
 `gx tickets summary add <addr> --did '...' --went-wrong '...' --decisions '...' --left '...' --red-first '...'`.
-The five flags are the bullets `Did`, `Went wrong`, `Decisions`, `Left`, `Red-first`
-(`yes: <the failing assertion line>`, `no: <reason>` or `n/a: <reason>`; the finish is refused without
-it), one line each. Single-quote the values, so the shell expands nothing in them. gx writes the
-heading and keeps earlier entries.
+The flags are the bullets `Did`, `Went wrong`, `Decisions`, `Left`, `Red-first`
+(`yes: <the failing assertion line>`, `no: <reason>` or `n/a: <reason>`; required), one
+single-quoted line each.
 
-Commit first. Report `finished` only after the commit has succeeded, in a later tool call - never in
-the same parallel block as the commit. A rejected commit (a hook, a failed check) next to a
-`finished` report leaves the ticket finished with nothing committed.
+Commit first. Report `finished` in a later tool call, after the commit succeeded, or a rejected
+commit leaves the ticket finished with nothing committed.
 
-Once done, run `gx tickets set <addr> --iteration-status finished`. This report can only _start_ a
-merge, never conclude one: gx adopts it and decides `status: done` itself from its own commit
-count and cherry-pick outcome. Never write a status with `--status`, not even paired with
-`--iteration-status finished`: merge status is gx's alone to set, and a forked child is already
-`open` when its `add` returns. Code review runs separately, batched across the epic, not
-per-ticket — do not invoke it from here.
+Then run `gx tickets set <addr> --iteration-status finished`. It only starts the merge: gx decides
+`status: done`, so never pass `--status`. Do not invoke code review; it runs per epic.
 
-If you conclude this ticket needs **no commit** — e.g. exploration shows the behavior already
-exists, or the ticket only needed a fork with no code changes of its own — report finished plus
-`commitless: true` in one call: `gx tickets set <addr> --iteration-status finished --commitless
-true`, explaining why in the ticket body. Without `commitless: true`, ralph-loop treats a
-zero-commit finish as a stalled agent and flags the ticket `needs-repair` for a human to check.
+A ticket that needs **no commit** (behaviour already exists, or a fork with no code of its own):
+explain why in the ticket body and run
+`gx tickets set <addr> --iteration-status finished --commitless true`. Without it, ralph-loop pauses
+a zero-commit finish as stalled.
 
-Commit your work to the current branch. Start every commit subject with
-`{epic}/{ticket id}: `, substituting the `.scratch/<epic>/` directory name (not the branch name,
-which is always namespaced under a literal `ralph-loop/` prefix regardless of epic — see
-[gx-local-tracker.md](../gx-local-tracker.md)) and the ticket's frontmatter `id` (for example, if
-the epic directory is `.scratch/widget-queue-fixes/`, a commit for ticket `03` starts with
+Commit to the current branch. Start every commit subject with `<epic>/<ticket id>: `, from the
+ticket address, not the branch name (ticket `gx:widget-queue-fixes/03` gives
 `widget-queue-fixes/03: Add smart-zone observability`).
