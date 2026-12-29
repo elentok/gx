@@ -27,8 +27,12 @@
 // --shape <running|off|installing|starting|down|no-checkout> picks the Dev mode state of the dev-mode scenario (default running).
 // --shape <main-worktree|no-main-worktree> picks whether demo's trunk is checked out in the host-files scenario (default main-worktree).
 // --shape <node-missing|skills-problem|failed-migration|new-version|stacked> picks the app notices of the app-notices scenario (default node-missing); new-version raises its one when the caller writes a build name to the build file in app_notices_dir (empty file: the real build). stacked starts logged out of Claude with a low disk, and the same build file adds the new version.
+// `gxfixture start [flags] <scenario>` returns when the fixture is ready and
+// leaves it running, detached: it ends with the nearest claude or codex process
+// above `start`, or after two hours. It prints no login secrets. Without --gx it builds a stale web UI first.
 // `gxfixture stop <scenario|pid>` requests shutdown for a fixture from the same worktree.
 // `gxfixture open <scenario|pid>` signs the worktree's playwright-cli session in to such a fixture and prints its session facts, without the login secrets. `--snapshot` adds the page snapshot.
+// `gxfixture gx <scenario|pid> <gx arguments>` runs the fixture's gx with its server's env in its demo repo (fixturectl.Gx).
 // `gxfixture replace-question` swaps a ticket's open question for a new one (fixturectl.ReplaceQuestion).
 // --judge-usage <value> seeds a usage reading of the judge scenario before the server starts; repeatable.
 // `gxfixture judge-usage <scenario|pid> <value>...` rewrites the named sources of such a running fixture;
@@ -50,6 +54,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -63,6 +68,7 @@ import (
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/testutil/gxfixture/catalog"
+	"github.com/elentok/gx/testutil/gxfixture/detach"
 	"github.com/elentok/gx/testutil/gxfixture/epicwaiting"
 	"github.com/elentok/gx/testutil/gxfixture/evidence"
 	"github.com/elentok/gx/testutil/gxfixture/fakebin"
@@ -86,6 +92,12 @@ func main() {
 }
 
 func run(args []string) (err error) {
+	// Read first: a parent that dies later changes it.
+	parent, getppid := os.Getppid(), os.Getppid
+	d := detach.FromEnv()
+	if d != nil {
+		parent, getppid = d.Starter, d.Getppid
+	}
 	o, err := parseArgs(args)
 	if err != nil {
 		return err
@@ -94,11 +106,22 @@ func run(args []string) (err error) {
 		fmt.Print(usage())
 		return nil
 	}
+	// The sandbox breaks these four halfway: no browser crash log, a half-done
+	// stop. The direct form works there.
+	if os.Getenv("CODEX_SANDBOX") == "seatbelt" && (o.start || o.stop != "" || o.open != "" || o.gxTarget != "") {
+		return errors.New("this command does not work inside the Codex sandbox; run it again with escalated permissions")
+	}
+	if o.start {
+		return detach.Start(o.shellEnv, args[1:])
+	}
 	if o.stop != "" {
 		return fixturectl.Stop(o.stop)
 	}
 	if o.envOf != "" {
-		return fixturectl.Env(o.envOf)
+		return fixturectl.Env(o.envOf, o.showSecrets)
+	}
+	if o.gxTarget != "" {
+		return fixturectl.Gx(o.gxTarget, o.gxArgs)
 	}
 	if o.open != "" {
 		return fixturectl.Open(o.open, o.snapshot, o.webkit)
@@ -197,6 +220,22 @@ func run(args []string) (err error) {
 	// instead of leaking the root.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// The reader of our output may die with the parent. Caught, a write to the
+	// broken pipe fails instead of killing the fixture before the removeAll.
+	// Notify, not Ignore, so that children do not inherit it.
+	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
+	// Watched from here on, so building and seeding end with the parent too. Not
+	// stop(): it would also restore the signals' default, which kills.
+	ctx, end := context.WithCancel(ctx)
+	defer end()
+	go func() {
+		if watchLifetime(ctx, parent, getppid, lifetimeTTL, parentPoll) != "" {
+			if d != nil {
+				d.ForceEndAfterLimit()
+			}
+			end()
+		}
+	}()
 	stableBase := ""
 	if o.stableRoot {
 		stableBase = stableroot.Base
@@ -215,13 +254,17 @@ func run(args []string) (err error) {
 	if watchErr == nil {
 		defer stopWatch()
 	}
-	removePid, err := fixturectl.WritePidFile(root, o.scenario, watchErr == nil)
+	if d != nil {
+		d.Root.Store(root)
+	}
+	removePid, err := fixturectl.WritePidFile(root, o.scenario, watchErr == nil, d != nil)
 	if err != nil {
 		return err
 	}
 	defer removePid()
-	if o.webBuild {
-		if err := fakebin.BuildWeb("", os.Stderr, ctx.Done()); err != nil {
+	// d: only `start` builds a stale bundle unasked.
+	if o.webBuild || d != nil && o.gx == "" {
+		if err := fakebin.BuildWebIfStale("", o.webBuild, os.Stderr, ctx.Done()); err != nil {
 			return err
 		}
 	}
@@ -298,7 +341,12 @@ func run(args []string) (err error) {
 	if err := fixturectl.WriteOutput(root, res); err != nil {
 		return err
 	}
-	if err := printOutput(o, res); err != nil {
+	if d != nil {
+		err = d.Ready(res)
+	} else {
+		err = printOutput(o, res)
+	}
+	if err != nil {
 		return err
 	}
 	return f.waitForEnd(ctx, sc, rs.exited)

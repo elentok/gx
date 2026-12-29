@@ -53,7 +53,7 @@ async page => {
 }
 ```
 
-Run `playwright-cli open`, then `playwright-cli run-code --filename=<absolute path of the script>`. Use the page's controls, read `playwright-cli console` for errors, then run `playwright-cli close`.
+Run `playwright-cli open`, then `playwright-cli run-code --filename=<absolute path of the script>`. Use the page's controls, read `playwright-cli console` for errors, then run `playwright-cli close`. For the browser and config, see [Open parameters](../gx-playwright-cli/SKILL.md#open-parameters).
 
 For a [pick file](UI.md#pick-file), run `playwright-cli open --mobile` instead: it gives touch, a device scale and a mobile viewport. Keep the route and its header, and replace the `page.goto` line with:
 

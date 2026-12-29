@@ -134,10 +134,26 @@ func TestLeftovers_PicksWhatAKilledRunLeftRunning(t *testing.T) {
 `
 	// 20 is a server started with --gx, so only its lock file leads to it; 41 is
 	// the claiming process and 40 its shell.
-	got := leftovers(ps, "/private/tmp/gxf-stable", 20, 41)
+	got := leftovers(ps, "/private/tmp/gxf-stable", 20, 41, 0, func(int) bool { return false })
 	if want := []int{10, 20, 11, 12}; !slices.Equal(got, want) {
 		t.Errorf("leftovers = %v, want %v", got, want)
 	}
+}
+
+func TestTryHold_LeavesAHeldStableRootToItsRun(t *testing.T) {
+	base := testutil.ShortDir(t)
+	root, release := claim(t, base)
+
+	_, owned, err := TryHold(root)
+	if err != nil || owned {
+		t.Errorf("TryHold of a claimed root: owned=%v err=%v, want not owned", owned, err)
+	}
+	release()
+	held, owned, err := TryHold(root)
+	if err != nil || !owned {
+		t.Fatalf("TryHold of a free root: owned=%v err=%v, want owned", owned, err)
+	}
+	held()
 }
 
 func TestClaim_UnstableGivesANewDirectoryEachTime(t *testing.T) {

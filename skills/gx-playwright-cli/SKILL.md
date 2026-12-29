@@ -225,10 +225,17 @@ playwright-cli list --json
 
 ## Open parameters
 
-The repo's `.playwright/cli.config.json` pins plain chromium, because the CLI's default `chrome`
-channel is not installed here and `open` crashes with a Node stack trace. If `open` still fails to
-launch, run `ls ~/Library/Caches/ms-playwright` (a missing or mismatched `chromium-*` cache is the
-usual cause), try `--browser=chromium`, and don't pipe `open` through `tail`: it hides the error.
+Do not guess flags or paths:
+
+- Where a repo commits a `playwright-cli` config (gx does, in `.playwright/cli.config.json`), run
+  `open` from that repo's root.
+- With no config, `open` uses the system Google Chrome. On "distribution 'chrome' is not found", run
+  `playwright-cli open --browser=chromium`. Never follow the `npx` hint in that error.
+- On `Browser "..." is not installed`, the error prints the `playwright-cli install-browser ...`
+  command that fixes it.
+- If `open` still fails to launch, run `ls ~/Library/Caches/ms-playwright` (a missing or mismatched
+  `chromium-*` cache is the usual cause).
+- Don't pipe `open` through `tail`: it hides the error.
 
 ```bash
 # Use specific browser when creating session

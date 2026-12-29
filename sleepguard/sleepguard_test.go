@@ -52,6 +52,7 @@ var allowed = map[string]int{
 	"testutil/agentfake/codex/codexhooks_test.go":                      4, // poll loops with a deadline; negative waits: a held hook keeps the dialog open
 	"testutil/gxfixture/limitsflows/spend_test.go":                     1, // poll loop with a deadline
 	"testutil/gxfixture/storm_test.go":                                 1, // negative wait: the watchdog leaves a tree gx did not launch alone
+	"testutil/gxfixture/detach/detach_test.go":                         1, // negative wait: the fixture does not end while its claude ancestor lives
 	"testutil/gxfixture/deadsessions_test.go":                          1, // negative wait: none starts twice with the opt-in on
 	"testutil/gxfixture/chatflows/nextprompt_test.go":                  1, // negative wait: a held turn does not end without a cue
 	"cmd/cmdtest/cmdtest_test.go":                                      1, // negative wait: a restored wait hook must not fire

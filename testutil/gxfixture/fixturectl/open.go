@@ -32,6 +32,9 @@ func Open(target string, withSnapshot, webkit bool) error {
 	if err != nil {
 		return err
 	}
+	if err := adoptCallerBrowser(&info); err != nil {
+		return err
+	}
 	return openPage(info, playwrightCLI, os.Stdout, withSnapshot, webkit)
 }
 
@@ -64,9 +67,9 @@ func playwrightCLI(args ...string) ([]byte, error) {
 	return out, err
 }
 
-// openPage writes to w only on success. playwright-cli echoes the code it runs,
-// cookie value included, so every step's output is captured, and what reaches w
-// or the error is redacted.
+// openPage writes to w only on success, and leaves no browser behind on a
+// failure. playwright-cli echoes the code it runs, cookie value included, so
+// every step's output is captured, and what reaches w or the error is redacted.
 func openPage(info output.Output, run runner, w io.Writer, withSnapshot, webkit bool) error {
 	steps := [][]string{{"open", "about:blank"}}
 	if webkit { // its driver hangs on a service worker, so none may start on the first load
@@ -81,9 +84,13 @@ func openPage(info output.Output, run runner, w io.Writer, withSnapshot, webkit 
 	}
 
 	var snapshot []byte
-	for _, step := range steps {
-		out, err := run(append([]string{"-s=" + info.BrowserSession}, step...)...)
+	session := "-s=" + info.BrowserSession
+	for i, step := range steps {
+		out, err := run(append([]string{session}, step...)...)
 		if err != nil {
+			if i > 0 { // the first step opens the browser
+				_, _ = run(session, "close") // the step's error is the one to report
+			}
 			return errors.New(redact(info, fmt.Sprintf("%s failed: %v\n%s", step[0], err, out)))
 		}
 		snapshot = out
@@ -119,12 +126,12 @@ func jsonLiteral(v any) string {
 }
 
 func redact(info output.Output, text string) string {
-	for _, secret := range []string{info.Cookie, info.Password, info.TOTPSecret} {
-		if secret == "" {
+	for _, secret := range info.Secrets() {
+		if secret.Value == "" {
 			continue
 		}
 		// The echoed code holds the encoded form, which may differ from the raw one.
-		for _, form := range []string{secret, strings.Trim(jsonLiteral(secret), `"`)} {
+		for _, form := range []string{secret.Value, strings.Trim(jsonLiteral(secret.Value), `"`)} {
 			text = strings.ReplaceAll(text, form, "<redacted>")
 		}
 	}

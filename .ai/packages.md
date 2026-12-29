@@ -234,10 +234,12 @@ Read it with the Read tool, as you read this file.
 
 New knob or scenario: `.ai/fixture-knobs.md`.
 
-- `gxfixture <ready|mixed|finishing|edge>` starts an isolated real `gx server`
-  (pty runner, `fakeclaude` as `claude`) and prints JSON
-  (`web_url`, socket, state dir, hold file,
-  `log_file` with server stdout+stderr and the cleanup command's output tail). SIGTERM stops it
+- `gxfixture start <scenario>` starts an isolated real `gx server` (pty runner, `fakeclaude` as
+  `claude`), prints JSON without login secrets (`web_url`, `pages`, `pid`, `log_file`, ...) and leaves
+  it running. `gx`, `open`, `env` and `stop` then take `<scenario|pid>`. Without `start`,
+  `gxfixture <scenario>` runs in the foreground until SIGTERM. Usage: `skills/gx-ui-check/FIXTURE.md`
+- `log_file` holds only what the server process prints, such as a crash trace. Warnings are in the
+  server log, read with `gxfixture gx <scenario|pid> server logs`
 - Per-ticket worker behaviour (finish/ask/fail) is in `.agentfake-worker.json`, see `catalog/scenarios.go`
 - `testutil/gxfixture/spec`: scenario data model
   (`Scenario`, `Epic`, `Ticket`, `SessionSpec`), the printed `Output`,

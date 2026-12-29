@@ -27,8 +27,8 @@ verify of a fix) follows its own text instead.
   from step 3 and the CLI or server checks it implies.
 - The Mock states list is part of the Verification section. Read it with the stories, and check its
   lines like a part does (step 4). Without `testutil/gxfixture` (step 2), skip the list.
-- A lone ticket's fixture CLI checks use `$GXF_GX` (SKILL.md step 2), never the `gx` on PATH, and
-  never cite a test you did not run in this session.
+- A lone ticket's fixture CLI checks use `gxfixture gx <scenario|pid> ...` (SKILL.md step 2), never
+  the `gx` on PATH, and never cite a test you did not run in this session.
 - If the epic has no web, CLI or server change, close the ticket now (step 7, clean round).
 - Note the spec's `## Out of Scope` section. A lone ticket without one in its own ticket copies it
   from the spec when it opens a collect ticket (step 6).
@@ -111,7 +111,8 @@ Read the Resolution the spec names, and write the result as a story line.
 ### Lone and collect cap stops
 
 A lone or collect ticket stops at the same finish-up prompt. Do the first steps of its list, then
-stop every background shell you started (the fixture, for a lone ticket) before you report finished.
+before you report finished, run `gxfixture stop <pid>` (a lone ticket's fixture) and stop every
+background shell you started.
 An inline fix is committed only in the step 6 order, with a green `gx check`. The
 **Interrupted commands** rule of the [part cap stop](SKILL.md#part-cap-stop) applies here too.
 
@@ -312,7 +313,7 @@ exception in the body format. Use the round and blockers from the cap-stop or fi
 
 ## 7. Close out
 
-- Stop the server and any other background shell.
+- Run `gxfixture stop <pid>` for a fixture you started, and stop any background shell.
 - Write a `### Summary` under `## Table` before you report. Keep it short: what you ran (lone), the
   result per story, what you did about findings (inline commit, tickets and
   follow-ups opened, or none), the stories left to a person (`needs human`), and anything you

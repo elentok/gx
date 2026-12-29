@@ -141,7 +141,7 @@ Store the approved variant of the in-repo `?variant=` route with `gx mock save`,
 Bring the prototype branch up to date with main before every save, and once more when the tickets are created. A look saved on an old branch shows what main already replaced.
 
 1. Mark the parts in the route's own code (see below).
-2. Open a playwright-cli session, and run this and every later command from the same directory. In a project without the gx fixture, open it on the running app and sign in if the app needs it.
+2. Open a playwright-cli session, and run this and every later command from the same directory. In a project without the gx fixture, open it on the running app and sign in if the app needs it. For the browser and config, see [Open parameters](../gx-playwright-cli/SKILL.md#open-parameters).
 3. Write the state list to a JSON file, one entry per approved state (the fields are below).
 4. Run `gx mock save <states.json> --out <mock.html> [--shots <dir>] [-s <session>]`.
 

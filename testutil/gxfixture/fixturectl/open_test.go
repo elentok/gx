@@ -25,12 +25,12 @@ func signedInOutput() output.Output {
 }
 
 // fakeBrowser records each call and echoes every secret, as playwright-cli
-// echoes the code it ran. The call at index failAt fails.
-func fakeBrowser(calls *[][]string, failAt int) runner {
+// echoes the code it ran. The calls at the failAt indexes fail.
+func fakeBrowser(calls *[][]string, failAt ...int) runner {
 	return func(args ...string) ([]byte, error) {
 		*calls = append(*calls, args)
 		out := []byte(args[1] + " output " + strings.Join(secrets, " "))
-		if len(*calls)-1 == failAt {
+		if slices.Contains(failAt, len(*calls)-1) {
 			return out, errors.New("exit status 1 " + secrets[0])
 		}
 		return out, nil
@@ -168,10 +168,31 @@ func TestOpenPage_FailedStep(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), step.verb+" failed") || !strings.Contains(err.Error(), step.verb+" output") {
 				t.Fatalf("err = %v, want the step name and its output", err)
 			}
-			if len(calls) != failAt+1 || calls[failAt][1] != step.verb {
+			ran := calls
+			// The first step opens the browser: only after it is there one to close.
+			if failAt > 0 {
+				if last := calls[len(calls)-1]; !slices.Equal(last, []string{"-s=wt", "close"}) {
+					t.Fatalf("last call = %q, want the close", last)
+				}
+				ran = calls[:len(calls)-1]
+			}
+			if len(ran) != failAt+1 || ran[failAt][1] != step.verb {
 				t.Errorf("calls = %q, want to stop at call %d (%s)", calls, failAt, step.verb)
 			}
 			assertNoSecrets(t, err.Error()+printed.String())
 		})
+	}
+}
+
+func TestOpenPage_FailedCloseKeepsTheFirstError(t *testing.T) {
+	var calls [][]string
+	var printed strings.Builder
+	const goTo, closing = 2, 3
+	err := openPage(signedInOutput(), fakeBrowser(&calls, goTo, closing), &printed, false, false)
+	if len(calls) != closing+1 || calls[closing][1] != "close" {
+		t.Fatalf("calls = %q, want a close after goto", calls)
+	}
+	if err == nil || !strings.Contains(err.Error(), "goto failed") || strings.Contains(err.Error(), "close") {
+		t.Errorf("err = %v, want only the goto failure", err)
 	}
 }

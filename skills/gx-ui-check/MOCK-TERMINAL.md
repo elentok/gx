@@ -19,7 +19,8 @@ here too.
 - The subagent returns the result lines of the "Write the result lines" step, with the PNG paths and
   selectors. Record its result lines as returned: never turn an `unchecked` or `fail` into a `pass`
   you did not see.
-- You stay responsible for fixing differences and for stopping any fixture the subagent left running.
+- You stay responsible for fixing differences and for stopping any fixture the subagent left running,
+  with `gxfixture stop` ([Stop the fixture](FIXTURE.md#stop-the-fixture)).
 
 ## Steps
 
@@ -27,7 +28,7 @@ here too.
    the map's bare epic slug, with no `project:` part: the output of `gx tickets epic design <ticket's epic address>`. Do it
    before any `cd`; outside a git repo `gx tickets root` fails with "not inside a git repo".
    The stored mocks are the files directly in `mocks`, never `picks`.
-   Then, before the fixture starts (so before any web build), list the mock's names with
+   Then, before the fixture starts (`start` can build the web UI), list the mock's names with
    `rg -o 'data-mock-(part|state)="[^"]+"' <mock> | sort -u` and compare them with the parts and
    states in your brief. Do not run the rest of the check for anything that is not there.
    - A part missing from the mock: record that line as
@@ -37,17 +38,15 @@ here too.
      and a `unit: "<state>"` key, as "A whole screen is not in the mock" in
      [MOCK-CHECK.md](MOCK-CHECK.md) says. A subagent does not ask: it returns the missing state, and
      the session that records the results asks.
-2. Start the fixture scenario as [FIXTURE.md](FIXTURE.md) says.
+2. Start the fixture scenario as [FIXTURE.md](FIXTURE.md) says, with `gxfixture start`.
    A New Design mock with several drafts (several-drafts, naming, switcher-open) uses the `drafts`
-   scenario, which seeds three drafts: do not script the UI to create them.
-   That includes its build step: always run `gx brief web-build` before the fixture starts. Sign in
-   once with `go run ./testutil/gxfixture open <scenario|pid>` ([SKILL.md](SKILL.md) section 2). Do it before the
-   first `gx mock shot`. The error "is not open, please run open first" means run that command, not
-   rebuild the env or start another fixture. The env of a running fixture comes from
-   `go run ./testutil/gxfixture env <pid>`, never from `--env` again.
-   Any edit under the webui sources after the build needs `gx brief web-build` again and a fresh
-   shot of the built page before you write the result line: `mockcheck` refuses a `pass` when the
-   build is older than the sources.
+   scenario, which seeds three drafts: do not script the UI to create them. Sign in once with
+   `go run ./testutil/gxfixture open <scenario|pid>` ([SKILL.md](SKILL.md) section 2). Do it before
+   the first `gx mock shot`. The error "is not open, please run open first" means run that command,
+   not start another fixture.
+   Any edit under the webui sources after `start` needs a stop and a new `start`, which rebuilds the
+   stale UI, and a fresh shot of the built page before you write the result line: `mockcheck` refuses
+   a `pass` when the build is older than the sources.
    Do not open the mock in the browser yourself: `gx mock shot` reads the file (step 6) and needs no server.
    `playwright-cli` blocks `file:` URLs, and the block is not to be lifted: never set
    `allowUnrestrictedFileAccess` or pass a `--config` for it. Never start `python3 -m http.server`

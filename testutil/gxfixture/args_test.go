@@ -1,13 +1,18 @@
 package main
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/syshealth"
 	"github.com/elentok/gx/testutil/gxfixture/catalog"
+	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
 )
 
 func TestParseArgs(t *testing.T) {
@@ -31,14 +36,24 @@ func TestParseArgs(t *testing.T) {
 		{name: "stable root", args: []string{"--stable-root", "ready"}, want: opts{scenario: "ready", stableRoot: true}},
 		{name: "evidence dir", args: []string{"--evidence-dir", "/e", "ready"}, want: opts{scenario: "ready", evidenceDir: "/e"}},
 		{name: "repeated config", args: []string{"--config", "a.b=1", "edge", "--config", "c.d=true"}, want: opts{scenario: "edge", configs: []string{"a.b=1", "c.d=true"}}},
-		{name: "last positional wins", args: []string{"ready", "mixed"}, want: opts{scenario: "mixed"}},
+		{name: "second name", args: []string{"ready", "mixed"}, wantErr: `unexpected second name "mixed" after "ready"`},
+		{name: "second name among flags", args: []string{"--hold", "frobnicate", "--env", "ready"}, wantErr: `unexpected second name "ready" after "frobnicate"`},
 		{name: "unknown name is kept for the lookup", args: []string{"nope"}, want: opts{scenario: "nope"}},
 		{name: "no args", args: nil, want: opts{}},
+		{name: "start takes the direct form's flags", args: []string{"start", "--env", "--shape", "stale", "ready"}, want: opts{start: true, scenario: "ready", shellEnv: true, shape: "stale"}},
+		{name: "start refuses a second name", args: []string{"start", "ready", "mixed"}, wantErr: `unexpected second name "mixed" after "ready"`},
+		{name: "start takes no verb", args: []string{"start", "stop", "ready"}, wantErr: `unexpected second name "ready" after "stop"`},
 		{name: "stop by name", args: []string{"stop", "ready"}, want: opts{stop: "ready"}},
 		{name: "stop needs a target", args: []string{"stop"}, wantErr: "usage: gxfixture stop <name|pid>"},
+		{name: "gx keeps the whole tail", args: []string{"gx", "ready", "queue", "add", "one", "two", "--help", "--gx", "x"}, want: opts{gxTarget: "ready", gxArgs: []string{"queue", "add", "one", "two", "--help", "--gx", "x"}}},
+		{name: "gx needs a target", args: []string{"gx"}, wantErr: "usage: gxfixture gx <scenario|pid> <gx arguments>"},
+		{name: "gx needs arguments", args: []string{"gx", "ready"}, wantErr: "usage: gxfixture gx <scenario|pid> <gx arguments>"},
 		{name: "env by pid", args: []string{"env", "123"}, want: opts{envOf: "123"}},
-		{name: "env needs a target", args: []string{"env"}, wantErr: "usage: gxfixture env <scenario|pid>"},
-		{name: "env rejects extra args", args: []string{"env", "1", "2"}, wantErr: "usage: gxfixture env <scenario|pid>"},
+		{name: "env with secrets", args: []string{"env", "123", "--show-secrets"}, want: opts{envOf: "123", showSecrets: true}},
+		{name: "env needs a target", args: []string{"env"}, wantErr: "usage: gxfixture env <scenario|pid> [--show-secrets]"},
+		{name: "env needs a target beside the flag", args: []string{"env", "--show-secrets"}, wantErr: "usage: gxfixture env <scenario|pid> [--show-secrets]"},
+		{name: "env rejects extra args", args: []string{"env", "1", "2"}, wantErr: "usage: gxfixture env <scenario|pid> [--show-secrets]"},
+		{name: "env rejects an unknown flag", args: []string{"env", "1", "--nope"}, wantErr: "usage: gxfixture env <scenario|pid> [--show-secrets]"},
 		{name: "open by name", args: []string{"open", "ready"}, want: opts{open: "ready"}},
 		{name: "open with snapshot", args: []string{"open", "ready", "--snapshot"}, want: opts{open: "ready", snapshot: true}},
 		{name: "open with webkit", args: []string{"open", "ready", "--webkit"}, want: opts{open: "ready", webkit: true}},
@@ -98,7 +113,7 @@ func TestParseArgs(t *testing.T) {
 
 func TestUsage_ListsFlagsAndScenarios(t *testing.T) {
 	got := usage()
-	for _, want := range []string{"--fakecodex <binary>", "--config <dotted.key>=<json>", "--hold", "--help", "--web-build", "--stable-root", "stop <scenario|pid>", "env <scenario|pid>", "env <pid>", "dirty-trunk", "--judge-usage <source>:<window>=<percent>", "judge-usage <scenario|pid> <value>..."} {
+	for _, want := range []string{"--fakecodex <binary>", "--config <dotted.key>=<json>", "--hold", "--help", "--web-build", "--stable-root", "stop <scenario|pid>", "env <scenario|pid>", "env <pid>", "dirty-trunk", "--judge-usage <source>:<window>=<percent>", "start [flags] <scenario>", "judge-usage <scenario|pid> <value>...", "gx <scenario|pid>"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("usage lacks %q:\n%s", want, got)
 		}
@@ -228,6 +243,49 @@ func TestCheckShape_AppNotices(t *testing.T) {
 	}
 	if _, err := checkShape(catalog.Scenarios["empty"], "node-missing"); err == nil || !strings.Contains(err.Error(), "app-notices") {
 		t.Errorf("shape on empty err = %v, want it to name app-notices", err)
+	}
+}
+
+// runInSandbox runs the gxfixture binary as a Codex Agent's sandbox would.
+func runInSandbox(t *testing.T, env []string, args ...string) {
+	t.Helper()
+	cmd := fixturetest.FixtureCommand(append(append(os.Environ(), "CODEX_SANDBOX=seatbelt"), env...), args...)
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 || !strings.Contains(string(out), "escalated permissions") {
+		t.Errorf("%s: err = %v, want exit 1 that asks for escalated permissions:\n%s", args[0], err, out)
+	}
+}
+
+func TestCodexSandbox_RefusesStartBeforeAnyRoot(t *testing.T) {
+	// Short, because the fixture's unix socket lives under it.
+	tmp, err := os.MkdirTemp("/tmp", "cx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(tmp) })
+
+	runInSandbox(t, []string{"TMPDIR=" + tmp}, "start", "--gx", fixturetest.GxBin, "--fakeclaude", fixturetest.FakeBin, "ready")
+
+	if roots, _ := filepath.Glob(filepath.Join(tmp, "gxf*")); len(roots) != 0 {
+		t.Errorf("root dirs made: %v", roots)
+		// A fixture that did start must not outlive the test.
+		_ = fixturetest.FixtureCommand(append(os.Environ(), "TMPDIR="+tmp, "CODEX_SANDBOX="), "stop", "ready").Run()
+	}
+}
+
+func TestCodexSandbox_ChecksOnlyTheFourVerbs(t *testing.T) {
+	// The direct form starts with the variable set.
+	r := startWith(t, "ready", []string{"CODEX_SANDBOX=seatbelt"})
+	pid := strconv.Itoa(r.PID)
+
+	runInSandbox(t, nil, "gx", pid, "server", "status")
+	// No PATH, so an open that is not refused finds no browser to start.
+	runInSandbox(t, []string{"PATH="}, "open", pid)
+	runInSandbox(t, nil, "stop", pid)
+
+	if !syshealth.PidAlive(r.PID) {
+		t.Errorf("the refused stop ended fixture %d", r.PID)
 	}
 }
 

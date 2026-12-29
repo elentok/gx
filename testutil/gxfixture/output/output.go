@@ -3,6 +3,8 @@
 package output
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -83,8 +85,9 @@ type Output struct {
 	JudgeHook string `json:"judge_hook,omitempty"`
 	// JudgeRatios is the median ratio of each harness (claude, codex) in the batch shape's history; empty elsewhere.
 	JudgeRatios map[string]float64 `json:"judge_ratios,omitempty"`
-	// LogFile is the server's combined stdout and stderr, which carries the cleanup
-	// command's output tail ("disk cleanup command failed") and every server warning.
+	// LogFile holds only what the server process prints, such as a crash trace.
+	// Warnings (such as "disk cleanup command failed") go to the server log:
+	// read it with `gxfixture gx <pid> server logs`.
 	LogFile string `json:"log_file"`
 	// AgentTranscript is the held fake agent's transcript path in the spend
 	// scenario; the directory may not exist yet.
@@ -229,17 +232,79 @@ func BuildPages(webURL string, designDrafts, chatDrafts, sessions []string) map[
 	return pages
 }
 
+func writeExport(b *strings.Builder, k, v string) {
+	fmt.Fprintf(b, "export %s='%s'\n", k, strings.ReplaceAll(v, "'", `'\''`))
+}
+
+// Secret is a login secret of the fixture. An Agent's transcript keeps what is
+// printed, so it is printed only on request.
+type Secret struct {
+	JSONKey, ExportName string
+	// Value is empty when the fixture does not have this secret.
+	Value string
+	// exportPrefix goes before Value in the export line.
+	exportPrefix string
+}
+
+// Secrets is the one list of the secret fields: a new one is added here.
+func (o Output) Secrets() []Secret {
+	return []Secret{
+		{JSONKey: "cookie", ExportName: "GXF_WEB_COOKIE", Value: o.Cookie, exportPrefix: o.CookieName + "="},
+		{JSONKey: "password", ExportName: "GXF_WEB_PASSWORD", Value: o.Password},
+		{JSONKey: "totp_secret", ExportName: "GXF_WEB_TOTP_SECRET", Value: o.TOTPSecret},
+	}
+}
+
+// PublicJSON is the output as indented JSON without the secret keys, its keys
+// sorted.
+func (o Output) PublicJSON() ([]byte, error) {
+	// Not json.Marshal: it escapes HTML characters, and so would the values kept here.
+	encode := func(w *bytes.Buffer, v any, indent string) error {
+		enc := json.NewEncoder(w)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", indent)
+		return enc.Encode(v)
+	}
+	var all, public bytes.Buffer
+	if err := encode(&all, o, ""); err != nil {
+		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(all.Bytes(), &fields); err != nil {
+		return nil, err
+	}
+	for _, s := range o.Secrets() {
+		delete(fields, s.JSONKey)
+	}
+	if err := encode(&public, fields, "  "); err != nil {
+		return nil, err
+	}
+	return public.Bytes(), nil
+}
+
+// SecretShellEnv is the export lines of the login secrets the fixture has. It is
+// apart from ShellEnv because an Agent's transcript keeps what is printed.
+func (o Output) SecretShellEnv() string {
+	var b strings.Builder
+	for _, s := range o.Secrets() {
+		if s.Value != "" {
+			writeExport(&b, s.ExportName, s.exportPrefix+s.Value)
+		}
+	}
+	return b.String()
+}
+
 // ShellEnv is the output as `export` lines a shell can source: the CLI env, then
-// GXF_* variables for the rest. Values are single-quoted.
+// GXF_* variables for the rest, without the login secrets. Values are
+// single-quoted.
 func (o Output) ShellEnv() string {
 	var b strings.Builder
-	export := func(k, v string) { fmt.Fprintf(&b, "export %s='%s'\n", k, strings.ReplaceAll(v, "'", `'\''`)) }
+	export := func(k, v string) { writeExport(&b, k, v) }
 	for _, kv := range o.Env {
 		k, v, _ := strings.Cut(kv, "=")
 		export(k, v)
 	}
 	export("GXF_WEB_URL", o.WebURL)
-	export("GXF_WEB_COOKIE", o.CookieName+"="+o.Cookie)
 	for _, name := range slices.Sorted(maps.Keys(o.Pages)) {
 		export("GXF_PAGE_"+strings.ToUpper(name), o.Pages[name])
 	}

@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/elentok/gx/server/lifecycle"
 	"github.com/elentok/gx/testutil"
 )
@@ -51,13 +53,11 @@ func Claim(ctx context.Context, stableBase string, waiting func()) (root string,
 	if err != nil {
 		return "", nil, err
 	}
-	// The lock file is never removed: a waiter would hold a lock on the unlinked
-	// file while the next run locks a new one.
-	lock, err := os.OpenFile(filepath.Join(base, dirName+".lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	root = filepath.Join(base, dirName)
+	lock, err := openLock(root)
 	if err != nil {
 		return "", nil, err
 	}
-	root = filepath.Join(base, dirName)
 	err = acquire(ctx, lock, waiting)
 	if err == nil {
 		err = reset(root)
@@ -91,44 +91,111 @@ func acquire(ctx context.Context, lock *os.File, waiting func()) error {
 // whose processes would go on writing into it.
 func reset(root string) error {
 	if _, err := os.Lstat(root); err == nil {
-		if err := reap(root); err != nil {
-			return err
-		}
-		testutil.MakeWritable(root)
-		if err := os.RemoveAll(root); err != nil {
+		if err := (Reaper{}).Remove(root); err != nil {
 			return err
 		}
 	}
 	return os.Mkdir(root, 0o700)
 }
 
-// reap kills the processes a killed run left behind and waits for them to go.
-func reap(root string) error {
-	for deadline := time.Now().Add(reapTimeout); ; time.Sleep(50 * time.Millisecond) {
-		ps := exec.Command("/bin/ps", "-axww", "-o", "pid=,ppid=,command=")
-		ps.Env = []string{}
-		out, err := ps.Output()
-		if err != nil {
-			return fmt.Errorf("list processes: %w", err)
+// TryHold takes the stable root's lock without waiting, so that no other run can
+// claim root until release is called. owned is false when another run has it.
+// Any other root belongs to its own run only and is always owned.
+func TryHold(root string) (release func(), owned bool, err error) {
+	if filepath.Base(root) != dirName {
+		return func() {}, true, nil
+	}
+	lock, err := openLock(root)
+	if err != nil {
+		return nil, false, err
+	}
+	err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+	if err != nil {
+		_ = lock.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			err = nil
 		}
-		// A server started with --gx does not name the root.
-		server, _ := lifecycle.LockHeldBy(filepath.Join(root, "state", "gx"))
-		left := leftovers(string(out), root, server, os.Getpid())
-		if len(left) == 0 {
-			return nil
+		return nil, false, err
+	}
+	return func() { _ = lock.Close() }, true, nil
+}
+
+// openLock opens the stable root's lock, which sits beside it. The file is never
+// removed: a waiter would hold a lock on the unlinked file while the next run
+// locks a new one.
+func openLock(root string) (*os.File, error) {
+	return os.OpenFile(root+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+}
+
+// Reaper ends what a fixture left under its root. The zero value sends SIGKILL.
+type Reaper struct {
+	Kill    func(pid int)
+	Timeout time.Duration
+	// Session, when not 0, also ends every process of that session.
+	Session int
+}
+
+// Wait is how long a killed process gets to go.
+func (r Reaper) Wait() time.Duration {
+	if r.Timeout == 0 {
+		return reapTimeout
+	}
+	return r.Timeout
+}
+
+// KillRunning kills, once, every process of root and returns their pids. A
+// fixture pid that is still alive (0: none) adds it and its descendants, which
+// need not name the root.
+func (r Reaper) KillRunning(root string, fixture int) ([]int, error) {
+	ps := exec.Command("/bin/ps", "-axww", "-o", "pid=,ppid=,command=")
+	ps.Env = []string{}
+	out, err := ps.Output()
+	if err != nil {
+		return nil, fmt.Errorf("list processes: %w", err)
+	}
+	// A server started with --gx does not name the root.
+	server, _ := lifecycle.LockHeldBy(filepath.Join(root, "state", "gx"))
+	inSession := func(pid int) bool {
+		if r.Session == 0 {
+			return false
 		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("processes of an earlier run under %s survived SIGKILL: %v", root, left)
-		}
-		for _, pid := range left {
+		sid, err := unix.Getsid(pid)
+		return err == nil && sid == r.Session
+	}
+	found := leftovers(string(out), root, server, os.Getpid(), fixture, inSession)
+	for _, pid := range found {
+		if r.Kill != nil {
+			r.Kill(pid)
+		} else {
 			_ = syscall.Kill(pid, syscall.SIGKILL)
 		}
 	}
+	return found, nil
 }
 
-// leftovers picks from the ps output every process naming root or being server,
-// and their descendants, never self or its ancestors.
-func leftovers(ps, root string, server, self int) []int {
+// Remove kills every process of root, waits for them to go and removes root,
+// which may already be gone. root has its symlinks resolved, as Claim returns it.
+func (r Reaper) Remove(root string) error {
+	for deadline := time.Now().Add(r.Wait()); ; time.Sleep(50 * time.Millisecond) {
+		left, err := r.KillRunning(root, 0)
+		if err != nil {
+			return err
+		}
+		if len(left) == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("processes under %s survived SIGKILL: %v", root, left)
+		}
+	}
+	testutil.MakeWritable(root)
+	return os.RemoveAll(root)
+}
+
+// leftovers picks from the ps output every process naming root or being server
+// or fixture or being in the fixture's session, and their descendants, never
+// self or its ancestors.
+func leftovers(ps, root string, server, self, fixture int, inSession func(pid int) bool) []int {
 	parents, children := map[int]int{}, map[int][]int{}
 	var found []int
 	for line := range strings.SplitSeq(ps, "\n") {
@@ -143,7 +210,7 @@ func leftovers(ps, root string, server, self int) []int {
 		}
 		parents[pid] = ppid
 		children[ppid] = append(children[ppid], pid)
-		if pid == server || strings.Contains(line, root+"/") {
+		if pid == server || pid == fixture || strings.Contains(line, root+"/") || inSession(pid) {
 			found = append(found, pid)
 		}
 	}

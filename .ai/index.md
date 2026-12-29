@@ -44,17 +44,19 @@ changed CLI code with `go run . <cmd>`.
 
 To hand-run a command that needs a server, use a fixture server:
 
-1. Run `gx brief web-build`, and wait for it to finish.
-2. Start `go run ./testutil/gxfixture --env <scenario>` as a background call, with stdout redirected
-   to a file in your scratch folder.
-3. Wait for the file to fill, then `source` it and run `go run . <cmd>` in the same shell.
-4. Stop the fixture with `go run ./testutil/gxfixture stop "$GXF_PID"`.
+1. From the repo root, run `go run ./testutil/gxfixture start <scenario>` in one shell call with a
+   time limit of 600000 ms (field names: the Tool names table of
+   `skills/gx-local-tracker.md`). It returns when the fixture is ready.
+2. Run the command with `go run ./testutil/gxfixture gx <scenario|pid> <cmd>`.
+3. Stop the fixture with `go run ./testutil/gxfixture stop <pid>`.
 
-For a fixture that already runs, get its env with `go run ./testutil/gxfixture env <pid>`, never `--env` again.
+In Codex, run `gxfixture` and `playwright-cli` commands escalated from the start. `start` builds `gx`
+and, when needed, the web UI, so to hand-run changed gx code, stop the fixture and start it again.
+Never run a web build in parallel with a Go test, and `start` can build.
 
 Never run a server command that acts on the live server (restart, stop, start, queue or any other
 write). The OS service manager is shared, so no service commands (install, start, stop, restart),
-even with the fixture env. Scenarios and variables: `skills/gx-ui-check/FIXTURE.md`.
+even through `gxfixture gx`. Scenarios, flags and output fields: `skills/gx-ui-check/FIXTURE.md`.
 
 ### Measuring real agents
 

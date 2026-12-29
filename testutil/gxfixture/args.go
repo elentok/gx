@@ -21,10 +21,14 @@ type opts struct {
 	configs                                                     []string
 	hold, shellEnv, hideCodex, help, webBuild, snapshot, webkit bool
 	stableRoot                                                  bool
+	// start is `start`: the direct form's flags, run detached.
+	start bool
 	// stop and open are the name or pid after that subcommand; empty without it.
 	stop, open string
 	// envOf is the name or pid of `env`, which prints a running fixture's export lines.
 	envOf string
+	// showSecrets is `env --show-secrets`.
+	showSecrets bool
 	// replaceQuestion is the name or pid of `replace-question`, and ticket its address.
 	replaceQuestion, ticket string
 	// add is `add-results <target> <n>` or `add-ready-epic <target> <project>`; nil without it.
@@ -34,6 +38,9 @@ type opts struct {
 	// subcommand, whose name or pid is usageTarget.
 	judgeUsage  []string
 	usageTarget string
+	// gxTarget is the name or pid of `gx`, and gxArgs what it passes to gx.
+	gxTarget string
+	gxArgs   []string
 }
 
 // flagDef is one flag. Exactly one of on, value and list is set, and parseArgs
@@ -73,9 +80,11 @@ var flagDefs = []flagDef{
 func usage() string {
 	var b strings.Builder
 	b.WriteString(`usage: gxfixture [flags] <scenario>
+       gxfixture start [flags] <scenario>  (returns when the fixture is ready and leaves it running; prints no login secrets)
        gxfixture stop <scenario|pid>
-       gxfixture env <scenario|pid>  (prints the export lines of a running fixture; starts nothing)
+       gxfixture env <scenario|pid> [--show-secrets]  (prints the export lines of a running fixture; starts nothing; --show-secrets adds the login cookie, password and TOTP secret)
        gxfixture open <scenario|pid> [--snapshot] [--webkit]  (--snapshot also prints the page snapshot; --webkit signs in WebKit and blocks service workers)
+       gxfixture gx <scenario|pid> <gx arguments>  (runs the fixture's gx in its demo repo; "server logs" reads the server log)
        gxfixture replace-question <scenario|pid> <project:epic/NN>
        gxfixture add-results <scenario|pid> <n>
        gxfixture add-ready-epic <scenario|pid> <project>
@@ -96,14 +105,18 @@ flags:
 // parseArgs reads the flags and the positional scenario name. It does not look
 // the scenario up, so it needs no registry and touches nothing.
 func parseArgs(args []string) (opts, error) {
-	var o opts
+	// Before the flag loop: every word after the target is gx's, --help included.
+	if len(args) > 0 && args[0] == "gx" {
+		target, gxArgs, err := fixturectl.ParseGxArgs(args[1:])
+		return opts{gxTarget: target, gxArgs: gxArgs}, err
+	}
 	if len(args) > 0 && args[0] == "open" {
 		target, snapshot, webkit, err := fixturectl.ParseOpenArgs(args[1:])
 		return opts{open: target, snapshot: snapshot, webkit: webkit}, err
 	}
 	if len(args) > 0 && args[0] == "env" {
-		target, err := fixturectl.ParseEnvArgs(args[1:])
-		return opts{envOf: target}, err
+		target, showSecrets, err := fixturectl.ParseEnvArgs(args[1:])
+		return opts{envOf: target, showSecrets: showSecrets}, err
 	}
 	if len(args) > 0 && args[0] == "stop" {
 		if len(args) != 2 {
@@ -137,10 +150,25 @@ func parseArgs(args []string) (opts, error) {
 		}
 		return opts{usageTarget: args[1], judgeUsage: args[2:]}, nil
 	}
+	if len(args) > 0 && args[0] == "start" {
+		o, err := parseScenarioArgs(args[1:])
+		o.start = err == nil
+		return o, err
+	}
+	return parseScenarioArgs(args)
+}
+
+// parseScenarioArgs reads the direct form: flags and one scenario name.
+func parseScenarioArgs(args []string) (opts, error) {
+	var o opts
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		n := slices.IndexFunc(flagDefs, func(f flagDef) bool { return f.name == arg })
 		if n < 0 {
+			// A mistyped or unknown verb lands here, and must start no fixture.
+			if o.scenario != "" {
+				return opts{}, fmt.Errorf("unexpected second name %q after %q", arg, o.scenario)
+			}
 			o.scenario = arg
 			continue
 		}

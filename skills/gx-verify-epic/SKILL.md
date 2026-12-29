@@ -70,15 +70,16 @@ entry from the spec into your ticket, in [the verify part body format](part-body
 skip the rest of this step. Run the Verification entries with the project's own commands, and stop
 any dev server before you finish.
 
-From the repo root, start the fixture in a background shell call (`run_in_background`). A part
-uses the scenario its story needs.
+From the repo root, start the fixture in one shell call with a time limit of 600000 ms (field:
+[Tool names](../gx-local-tracker.md#tool-names)). A part uses the scenario its story needs.
 
 ```sh
-go run ./testutil/gxfixture --web-build <scenario> > fx.json
+go run ./testutil/gxfixture start <scenario>
 ```
 
-Wait for the JSON line in `fx.json`. Run fixture CLI checks with `$GXF_GX` (its `.gx` field), never the `gx` on PATH. See [FIXTURE.md](../gx-ui-check/FIXTURE.md)
-for flags. Never cite a test you did not run in this session; such a story is `unchecked`. Each part starts its own server with temporary state. Never run this build in parallel with a Go test or start it with `nohup` or `&`. Stop the fixture before you finish.
+In Codex, run `gxfixture` (short for `go run ./testutil/gxfixture`) and `playwright-cli` escalated from the start.
+Run fixture CLI checks with `gxfixture gx <scenario|pid> ...`, never the `gx` on PATH. See [FIXTURE.md](../gx-ui-check/FIXTURE.md)
+for flags. Never cite a test you did not run in this session; such a story is `unchecked`. Each part starts its own server with temporary state. `start` can build the web UI, so never run it in parallel with a Go test. Run `gxfixture stop <pid>` before you finish.
 
 A fixture that does not start is a finding (a lone ticket: steps 5 and 6).
 
@@ -213,12 +214,12 @@ an interrupted `gx tickets add` create the part?). A run the stop killed is not 
 
 1. Record every story you have not checked with `--verdict unchecked --note 'cap stop'`
    ([Verified section](#verified-section)).
-2. Stop the fixture server and any other background shell.
+2. Run `gxfixture stop <pid>` and stop any background shell.
 3. Report `gx tickets set <addr> --iteration-status finished --commitless true`.
 
 ### Part close-out
 
-When every story has a line, stop the fixture server and any other background shell, then report
+When every story has a line, run `gxfixture stop <pid>`, stop any background shell, then report
 `gx tickets set <addr> --iteration-status finished --commitless true`. A part commits nothing.
 
 The rest of this skill ([steps 5 to 7](collect-and-lone.md#5-merge-the-results-into-one-table)) is for a collect or lone ticket.

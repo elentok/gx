@@ -9,8 +9,8 @@ import (
 )
 
 // OwnerPIDEnv names the process a gxfixture server and its holders belong to
-// (the test binary that started the fixture). They stop when it is gone, so a
-// SIGKILLed owner leaves nothing running. Production never sets it.
+// (the fixture process). They stop when it is gone, so a SIGKILLed owner
+// leaves nothing running. Production never sets it.
 const OwnerPIDEnv = "GX_OWNER_PID"
 
 const ownerPoll = time.Second

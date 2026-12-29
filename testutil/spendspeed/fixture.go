@@ -10,7 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/elentok/gx/config"
@@ -130,11 +132,18 @@ func Start(ctx context.Context, shape string) (*Fixture, error) {
 	return f, nil
 }
 
-// Stop stops the fixture and waits for its process to end.
+// Stop signals the fixture and waits for its process to end. The signal goes to
+// the fixture's own pid, as `go run` does not pass it on, and `gxfixture stop`
+// is refused in the Codex sandbox.
 func (f *Fixture) Stop() error {
-	err := exec.Command("go", "run", fixturePkg, "stop", f.pid).Run()
-	f.cmd.Wait()
-	return err
+	pid, err := strconv.Atoi(f.pid)
+	if err != nil {
+		return fmt.Errorf("fixture pid: %w", err)
+	}
+	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
+		return fmt.Errorf("signal fixture %d: %w", pid, err)
+	}
+	return f.cmd.Wait()
 }
 
 func (f *Fixture) env(key string) string {

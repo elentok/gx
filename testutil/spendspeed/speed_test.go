@@ -5,11 +5,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/elentok/gx/spendstore"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/spendseed"
 )
 
@@ -49,6 +52,26 @@ func TestCheck_OneSlowRunDoesNotFailTheMedian(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "median") {
 		t.Errorf("no median in %q", out.String())
+	}
+}
+
+func TestStop_SignalsTheFixtureAndWaitsForIt(t *testing.T) {
+	// Codex refuses `gxfixture stop`, so Stop must not depend on it.
+	t.Setenv("CODEX_SANDBOX", "seatbelt")
+	cmd, pid := testutil.StartWrappedSleeper(t)
+	f := &Fixture{cmd: cmd, pid: strconv.Itoa(pid)}
+	done := make(chan error, 1)
+	go func() { done <- f.Stop() }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("Stop did not return: the fixture was not signalled")
+	}
+	if err := syscall.Kill(pid, 0); err != syscall.ESRCH {
+		t.Fatalf("kill -0 %d = %v, want the fixture gone", pid, err)
 	}
 }
 

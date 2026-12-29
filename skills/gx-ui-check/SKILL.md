@@ -18,12 +18,14 @@ Change files with a file edit (Edit) or file write (Write) only, never `sed -i`,
 
 ## 0. Preflight the browser
 
-Before building the UI or starting a fixture, run `playwright-cli -s=preflight open about:blank`,
-then `playwright-cli -s=preflight close`. A sandboxed agent can fail here (for example
-`Failed to get the path for 1001`), and finding that out after the build and fixture wastes them.
+Before building the UI or starting a fixture, run `playwright-cli -s=preflight open about:blank`
+from the worktree root, then `playwright-cli -s=preflight close`. In Codex, run both escalated (see
+[FIXTURE.md](FIXTURE.md)). A launch failure found after the build and fixture wastes them.
 If `open` fails to launch, stop at once and follow
 [When only a person can answer](../gx-implement/SKILL.md#when-only-a-person-can-answer): run
-`gx tickets ask` naming the launch error. Never retry with the sandbox disabled on your own.
+`gx tickets ask` naming the launch error. For a missing browser, the question names the
+`playwright-cli install-browser ...` command that the error prints. Never retry with the sandbox
+disabled on your own.
 
 ### Hand-built Playwright scripts
 
@@ -37,30 +39,33 @@ cached Chromium (see `ms-playwright` in [gx-playwright-cli](../gx-playwright-cli
 - Run the script with a timeout shorter than the tool timeout. A script that hangs is stopped, and
   the fixture is stopped by pid (`go run ./testutil/gxfixture stop <pid>`) before anything else.
 
-## 1. Build and start a scenario
+## 1. Start a scenario
 
-Follow [FIXTURE.md](FIXTURE.md): build, start, and read the output fields the steps below use.
+Follow [FIXTURE.md](FIXTURE.md): run `gxfixture start`, and read the output fields the steps below
+use. Run every `gx` command of a flow as `gxfixture gx <scenario|pid> ...`.
 
 ## 2. Open the page and run a flow
 
 Service workers are blocked by default (`serviceWorkers: "block"` in `.playwright/cli.config.json`),
 because requests a worker answers bypass `page.route`. A check that needs the worker opens with a copy
-of that config whose `contextOptions.serviceWorkers` is `"allow"`:
+of that config whose `contextOptions.serviceWorkers` is `"allow"`, and which also adds
+`--ignore-certificate-errors` to `browser.launchOptions.args` (without it no worker registers):
 `playwright-cli -s=<browser_session> open --config=<copy>.json`.
 
 1. Sign in and open `web_url`, from the repo root:
    ```
    go run ./testutil/gxfixture open <scenario|pid>
    ```
-   It waits for a fixture that is still seeding, sets the cookie in the `browser_session` session
+   It sets the cookie in the `browser_session` session
    (none in the signed-out scenarios), and prints `web_url`, `mock_url`, the session and the pid,
    never the secrets. Add `--snapshot` to also print the page snapshot. Do not print the fixture JSON just to get the URL. It refuses
    another worktree's fixture, and a name that matches several of yours (pass a pid). Run it again
    if the browser closed. For a copied config, run its `open --config` first and set the cookie by
    hand (see the gotchas), because `open` here starts the browser with the default config.
 
-   Then open the page you need and wait for it, once. With the `--env` output sourced:
-   `playwright-cli -s=$GXF_BROWSER_SESSION goto "$GXF_PAGE_DRAFT_1"`, then `playwright-cli -s=$GXF_BROWSER_SESSION run-code "async page => {
+   Then open the page you need and wait for it, once. Take the URL from `pages`, or use
+   `<web_url>/#/<tab>`:
+   `playwright-cli -s=<browser_session> goto "<page URL>"`, then `playwright-cli -s=<browser_session> run-code "async page => {
    await page.getByRole('heading').first().waitFor() }"` (any role or text the page shows when
    ready). Do not `sleep`.
    Run each line as its own call. In a Playwright script use
@@ -70,22 +75,21 @@ of that config whose `contextOptions.serviceWorkers` is `"allow"`:
 2. Do the flow's steps from the catalog with `playwright-cli`. Use roles and visible text; the page
    has no `data-testid`.
 3. Never reload the page. The UI updates by itself, and a reload would hide a missing update. If a
-   step needs a CLI call (flow 6 runs `gx server queue add`), run it with the `env` entries set.
+   step needs a CLI call (flow 6 adds to the queue), run
+   `gxfixture gx <scenario|pid> server queue add <addr>`.
 4. Compare the page with the flow's **Pass** lines. Report each line as seen or not seen.
 
 ### `playwright-cli` gotchas
 
-- **Url and cookie:** after `source`-ing the `--env` output, use `$GXF_WEB_URL` and
-  `$GXF_WEB_COOKIE` (`name=value`). Do not parse the JSON line.
-- **Cookie:** set it by URL with `secure: true`, never a domain (it is `__Host-`), then `goto`.
-  The command echoes the value, so drop its output:
-  `playwright-cli -s=$GXF_BROWSER_SESSION run-code "async page => { await page.context().addCookies([{ name: '${GXF_WEB_COOKIE%%=*}', value: '${GXF_WEB_COOKIE#*=}', url: '$GXF_WEB_URL', secure: true }]) }" >/dev/null`
-- **Print only an eval result:** `playwright-cli --raw -s=$GXF_BROWSER_SESSION eval "() => document.title"`.
+- **Cookie by hand** (only for a copied config): set it by URL with `secure: true`, never a domain
+  (it is `__Host-`), then `goto`. The command echoes the value, so drop its output:
+  `eval "$(go run ./testutil/gxfixture env <pid> --show-secrets)" && playwright-cli -s=$GXF_BROWSER_SESSION run-code "async page => { await page.context().addCookies([{ name: '${GXF_WEB_COOKIE%%=*}', value: '${GXF_WEB_COOKIE#*=}', url: '$GXF_WEB_URL', secure: true }]) }" >/dev/null`
+- **Print only an eval result:** `playwright-cli --raw -s=<browser_session> eval "() => document.title"`.
   `--raw` goes before the verb and drops the status and code lines.
 - **Script files:** `run-code` has no `require` or `import`. Follow
   [Run a script file](../gx-playwright-cli/references/running-code.md#run-a-script-file).
-- **Routes use the hash:** the page is `$GXF_WEB_URL#/settings`, not `/settings`. A Settings section is
-  `$GXF_WEB_URL#/settings/s/<slug>`, for example `#/settings/s/access`. Without the hash the page says
+- **Routes use the hash:** the page is `<web_url>/#/settings`, not `/settings`. A Settings section is
+  `<web_url>/#/settings/s/<slug>`, for example `#/settings/s/access`. Without the hash the page says
   "404 page not found" or stays on "Loading page". Slugs (`config/registry/tree.go`): `project`, `agents`,
   `models`, `execution-queue`, `budget`, `pull-requests`, `evolve-and-recovery`, `desktop`,
   `notifications`, `slack`, `telegram`, `push`, `mental-health`, `access`, `keybindings`,
@@ -131,9 +135,9 @@ Read this before you guess; each wrong guess costs a rebuild.
   a second after the code, `fail` fails with no link, `hold-link` and `no-link` stay starting, and
   `hold-code` stays checking. An open sign-in keeps its mode, so cancel it first. `advance 60s`
   fails a `no-link` sign-in and `advance 15m` expires an open one.
-  To restart the fixture's server, run `go run ./testutil/gxfixture claude <pid> restart` (`<pid>` is
-  `GXF_PID`). It returns once the new server answers, with the same fake login and control files.
-  Use it for every restart here: `gx server restart` acts on your own server.
+  To restart the fixture's server, run `go run ./testutil/gxfixture claude <pid> restart`. It
+  returns once the new server answers, with the same fake login and control files. Use it for every
+  restart here.
 
 - **App notices.** The `app-notices` scenario raises one notice per shape, except `stacked`: `--shape node-missing`
   (the default), `--shape skills-problem` and `--shape failed-migration` (project `gx`). To change
@@ -152,7 +156,7 @@ Read this before you guess; each wrong guess costs a rebuild.
   The server rereads it about every 100ms; the 12-reading average settles in about a second. An
   empty or malformed file is a failed read. Write it through a temp file and `mv`, as for the disk.
   The `health` scenario is `disk-low` plus one queued epic whose first ticket is held running by
-  a fake agent, so `gx server queue pause` has a queue to pause.
+  a fake agent, so `gxfixture gx health server queue pause` has a queue to pause.
 
 - **Fake process table.** The popover's cause lists read `<health_dir>/processes`, one entry per
   line, fields separated by spaces. Every scenario starts with two idle rows and no agent:
@@ -177,13 +181,14 @@ Read this before you guess; each wrong guess costs a rebuild.
   - `permission`: the fake blocks on a Bash permission prompt that only the pty runner can approve.
   - Anything that goes idle with no commit and no report is read as a stalled agent. The server
     nudges it after about 120s. Never wait for that: pick `fail` for a failed run.
-- **CLI writes reach the server late.** `gx tickets section/set/add` against the fixture changes
+- **CLI writes reach the server late.** `gxfixture gx <scenario|pid> tickets section/set/add` changes
   files, and the server picks them up some time later. Do not add `sleep` or `waitForTimeout`. Poll
   the page with `expect(...).toPass()` or `expect.poll`. The delay is a known gap, not a bug in your
   flow.
 - **Epic summary.** The page summary is the epic body's `## Summary` section (`## Destination` for a
   map). A scenario's `epicMeta` writes only frontmatter, so set the summary with
-  `gx tickets section <epic> Summary -` after the fixture is up (see the late-write note above).
+  `gxfixture gx <scenario|pid> tickets section <epic> Summary -` after the fixture is up (see the
+  late-write note above).
 - **Find a locator from the failure.** On a locator failure, read
   `webui/test-results/<run>/<test>/error-context.md` first (the exact path is the one `gx brief`
   prints). It holds the page snapshot with the exact

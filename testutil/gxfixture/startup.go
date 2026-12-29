@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/codex"
+	"github.com/elentok/gx/testutil/gxfixture/browsersession"
 	"github.com/elentok/gx/testutil/gxfixture/coreseed"
 	"github.com/elentok/gx/testutil/gxfixture/devbuildseed"
 	"github.com/elentok/gx/testutil/gxfixture/envvarsseed"
@@ -366,7 +367,7 @@ func (f *fixture) addScenarioOutput(res *output.Output, sc scenario, transcripts
 	res.Repo = filepath.Join(f.root, "repo")
 	res.PID = os.Getpid()
 	if cwd, err := os.Getwd(); err == nil {
-		res.BrowserSession = filepath.Base(cwd)
+		res.BrowserSession, _, _ = browsersession.Current(cwd) // "" leaves it out
 		res.Worktree = cwd
 	}
 }

@@ -474,18 +474,12 @@ func printOutput(o opts, res output.Output) error {
 	return nil
 }
 
-// waitForEnd blocks until the fixture is told to stop, its parent dies or the TTL passes.
-// A server that exits on its own is an error unless the scenario stops it itself.
+// waitForEnd blocks until ctx ends: the fixture is told to stop, its parent dies
+// or the TTL passes. A server that exits on its own is an error unless the
+// scenario stops it itself.
 func (f *fixture) waitForEnd(ctx context.Context, sc scenario, exited <-chan error) error {
-	lifeCtx, cancelLife := context.WithCancel(ctx)
-	defer cancelLife()
-	ended := make(chan string, 1)
-	go func() { ended <- watchLifetime(lifeCtx, os.Getppid(), os.Getppid, lifetimeTTL, parentPoll) }()
-
 	select {
 	case <-ctx.Done():
-		return nil
-	case <-ended:
 		return nil
 	case err := <-exited:
 		// A migrate scenario's flow kills and starts the server itself (migrate.go);
@@ -494,10 +488,7 @@ func (f *fixture) waitForEnd(ctx context.Context, sc scenario, exited <-chan err
 			return fmt.Errorf("server exited: %v\n%s", err, f.serverOutput())
 		}
 		f.restarted = true
-		select {
-		case <-ctx.Done():
-		case <-ended:
-		}
+		<-ctx.Done()
 		return nil
 	}
 }

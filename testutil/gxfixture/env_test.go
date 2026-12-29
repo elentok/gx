@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/testutil/gxfixture/browsersession"
 	"github.com/elentok/gx/testutil/gxfixture/devbuildseed"
 	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
 	"github.com/elentok/gx/testutil/gxfixture/output"
@@ -13,7 +16,9 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,7 +37,6 @@ func TestShellEnv_ExportsTheCLIEnvAndTheFixtureVariablesQuoted(t *testing.T) {
 	want := "export HOME='/tmp/it'\\''s/home'\n" +
 		"export XDG_DATA_HOME='/tmp/d'\n" +
 		"export GXF_WEB_URL='https://127.0.0.1:1/a b'\n" +
-		"export GXF_WEB_COOKIE='__Host-gx_login_1=c'\n" +
 		"export GXF_GX='/bin/gx'\n" +
 		"export GXF_DISK_DIR='/tmp/disk'\n" +
 		"export GXF_HEALTH_DIR='/tmp/health'\n" +
@@ -41,6 +45,15 @@ func TestShellEnv_ExportsTheCLIEnvAndTheFixtureVariablesQuoted(t *testing.T) {
 		"export GXF_SOCKET='/tmp/s.sock'\n"
 	if got := o.ShellEnv(); got != want {
 		t.Errorf("ShellEnv() =\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestShellEnv_HoldsNoLoginSecrets(t *testing.T) {
+	got := output.Output{CookieName: "name-v", Cookie: "cookie-v", Password: "password-v", TOTPSecret: "totp-v"}.ShellEnv()
+	for _, secret := range []string{"GXF_WEB_COOKIE", "GXF_WEB_PASSWORD", "GXF_WEB_TOTP_SECRET", "name-v", "cookie-v", "password-v", "totp-v"} {
+		if strings.Contains(got, secret) {
+			t.Errorf("ShellEnv() holds %q:\n%s", secret, got)
+		}
 	}
 }
 
@@ -68,7 +81,7 @@ func TestBuildPages_NamesHomeDraftsAndSessionsAndShellEnvExportsThem(t *testing.
 func TestIsolatedEnv_NamesTheOwnerSoTheServerAndHoldersStopWithIt(t *testing.T) {
 	t.Setenv(syshealth.OwnerPIDEnv, "1")
 	env, cliEnv := isolatedEnv("/tmp/r", "/tmp/r/bin")
-	want := syshealth.OwnerPIDEnv + "=" + strconv.Itoa(os.Getppid())
+	want := syshealth.OwnerPIDEnv + "=" + strconv.Itoa(os.Getpid())
 	if !slices.Contains(env, want) {
 		t.Errorf("server env lacks %s", want)
 	}
@@ -85,6 +98,32 @@ func TestIsolatedEnv_NamesTheServerEnvFileInBothEnvs(t *testing.T) {
 		if !slices.Contains(list, want) {
 			t.Errorf("%s lacks %s", name, want)
 		}
+	}
+}
+
+// The fixture env changes HOME, which is where playwright-cli would else look
+// for the browser that `open` signed in.
+func TestIsolatedEnv_KeepsTheBrowserSessionList(t *testing.T) {
+	account, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	real := browsersession.DefaultDir(runtime.GOOS, account.HomeDir, os.Getenv("XDG_CACHE_HOME"))
+	for _, tc := range []struct{ name, caller, want string }{
+		{"the real home's folder", "", real},
+		{"the caller's folder", "/callers/list", "/callers/list"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv(browsersession.DirEnv, tc.caller)
+			env, cliEnv := isolatedEnv("/tmp/r", "/tmp/r/bin")
+			// The last entry wins over the caller's own in the server env.
+			for name, list := range map[string][]string{"server env": env, "cliEnv": cliEnv} {
+				if got := harness.LookupEnv(list, browsersession.DirEnv); got != tc.want {
+					t.Errorf("%s: %s = %q, want %q", name, browsersession.DirEnv, got, tc.want)
+				}
+			}
+		})
 	}
 }
 
@@ -223,7 +262,8 @@ func TestStart_NoMockDirLeavesMockURLOut(t *testing.T) {
 }
 
 func TestStart_BrowserSessionIsTheWorktreeDirectoryName(t *testing.T) {
-	t.Parallel()
+	// A test run inside Codex inherits its own session folder.
+	t.Setenv(browsersession.DirEnv, "")
 	cwd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
@@ -399,5 +439,32 @@ func TestIsolatedEnv_KeepsGoOutOfTheTempHomeForTheCLIToo(t *testing.T) {
 		if strings.HasPrefix(kv, "GOMODCACHE=/tmp/r/") {
 			t.Errorf("cliEnv has %s, want the real module cache", kv)
 		}
+	}
+}
+
+// Large: the exit code and the reach of the fixture's server show only when the
+// built gxfixture is replaced by the fixture's gx.
+func TestGxVerb_RunsAgainstTheFixturesServer(t *testing.T) {
+	r := start(t, "ready")
+	run := func(args ...string) (string, int) {
+		t.Helper()
+		env := append(os.Environ(), "CODEX_SANDBOX=")
+		cmd := fixturetest.FixtureCommand(env, append([]string{"gx", strconv.Itoa(r.PID)}, args...)...)
+		out, err := cmd.CombinedOutput()
+		var exit *exec.ExitError
+		if err != nil && !errors.As(err, &exit) {
+			t.Fatal(err)
+		}
+		return string(out), cmd.ProcessState.ExitCode()
+	}
+
+	if out, code := run("server", "status"); code != 0 || !strings.Contains(out, r.WebURL) {
+		t.Errorf("server status: exit %d, want 0 and %s:\n%s", code, r.WebURL, out)
+	}
+	if out, code := run("no-such-command"); code == 0 || !strings.Contains(out, "unknown command") || strings.Contains(out, "gxfixture:") {
+		t.Errorf("no-such-command: exit %d, want gx's own error:\n%s", code, out)
+	}
+	if out, code := run("server", "logs", "--level", "warn", "--json"); code != 0 {
+		t.Errorf("server logs: exit %d, want 0:\n%s", code, out)
 	}
 }

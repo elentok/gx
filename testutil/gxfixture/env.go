@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/syshealth"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/claudeenv"
+	"github.com/elentok/gx/testutil/gxfixture/browsersession"
 	"github.com/elentok/gx/testutil/gxfixture/serverenv"
 	"github.com/elentok/gx/testutil/pathshadow"
 )
@@ -52,6 +53,11 @@ func isolatedEnv(root, binDir string) (env, cliEnv []string) {
 	// the temp HOME's read-only tree, 250 MB per fixture that a killed run leaves
 	// behind. cliEnv carries these too: the CLI and fake agents run go as well.
 	// -modcacherw keeps whatever does land there deletable.
+	// playwright-cli keeps its session list under HOME too, and would lose the
+	// browser that `open` signed in.
+	if dir, err := browsersession.Dir(); err == nil {
+		cliEnv = append(cliEnv, browsersession.DirEnv+"="+dir)
+	}
 	cliEnv = append(cliEnv, claudeenv.GoCacheEnv()...)
 	cliEnv = append(cliEnv, "GOFLAGS=-modcacherw")
 	env = append(env, cliEnv...)
@@ -64,9 +70,9 @@ func isolatedEnv(root, binDir string) (env, cliEnv []string) {
 		// A limits reading would run the fake claude; only a scenario that wants
 		// readings sets this again.
 		"GX_LIMITS_READ_INTERVAL=-1s",
-		// The server and its holders stop when the process that started this
-		// fixture (the test binary) is gone, even if it was SIGKILLed.
-		syshealth.OwnerPIDEnv+"="+strconv.Itoa(os.Getppid()),
+		// The server and its holders stop when this fixture is gone, even if it
+		// was SIGKILLed.
+		syshealth.OwnerPIDEnv+"="+strconv.Itoa(os.Getpid()),
 		// The launch record a launch prompt waits for.
 		agentfake.TUILaunchRecordEnv+"=1",
 		"GIT_AUTHOR_NAME=gxfixture", "GIT_AUTHOR_EMAIL=gxfixture@example.com",

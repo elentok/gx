@@ -55,7 +55,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"touches", "child tickets", "`gx tickets ask`", "verify ticket", "`gx brief failures", "`guards.log`",
 		}},
 		{"ui-check build order and repo path", "gx-ui-check/FIXTURE.md", []string{
-			"Always run `gx brief web-build`", "`gx brief web-build` must finish before any Go test", "GXF_REPO",
+			"only when the build is missing or stale", "Never run a web build in parallel with a Go test", "`repo`",
 		}},
 		{"index links fixture start", "../.ai/index.md", []string{"`skills/gx-ui-check/FIXTURE.md`"}},
 		{"verify-epic links fixture start", verifyEpicMain, []string{"](../gx-ui-check/FIXTURE.md)"}},
@@ -63,7 +63,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"gx tickets verify-parts", "corrected", "](part-body.md#the-verify-part-body)",
 		}},
 		{"to-tickets names fixture start", "gx-to-tickets/writer.md", []string{"`skills/gx-ui-check/FIXTURE.md`"}},
-		{"mock-check web build", "gx-ui-check/MOCK-TERMINAL.md", []string{"always run `gx brief web-build`"}},
+		{"mock-check web build", "gx-ui-check/MOCK-TERMINAL.md", []string{"needs a stop and a new `start`"}},
 		{"route change in implement", "gx-implement/SKILL.md", []string{
 			"Changing or removing a route or URL pattern", "`rg` the old pattern", "handed to a named later ticket",
 		}},
@@ -116,7 +116,9 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"to-tickets go run", "gx-to-tickets/writer.md", []string{"go run ."}},
 		{"to-tickets no live server", "gx-to-tickets/writer.md", []string{"never acts on the live server", "Name a fixture server, or leave the step out"}},
 		{"fix tickets no live server", "gx-to-tickets/fix-tickets.md", []string{"never acts on the live server", "Name a fixture server, or leave the step out"}},
-		{"index fixture recipe", "../.ai/index.md", []string{"`go run ./testutil/gxfixture --env <scenario>`", "Never run a server command that acts on the live server"}},
+		{"index fixture recipe", "../.ai/index.md", []string{"`go run ./testutil/gxfixture start <scenario>`", "600000 ms", "escalated from the start", "Never run a server command that acts on the live server"}},
+		{"verify-epic fixture start and stop", verifyEpicMain, []string{"go run ./testutil/gxfixture start <scenario>", "`gxfixture stop <pid>`", "600000 ms", "escalated from the start"}},
+		{"verify-epic collect fixture stop", verifyEpicCollect, []string{"`gxfixture stop <pid>`"}},
 		{"implement red run helper", "gx-implement/SKILL.md", []string{"`gx brief go-test --against <target> -run '^TestX$' ./pkg`", "exit 1 is the red run"}},
 		{"implement edit-only", "gx-implement/SKILL.md", []string{"Follow the [Shell rules](../gx-shell-rules.md)", "give `rg` a path"}},
 		{"code-review edit-only", "gx-code-review/SKILL.md", []string{"file edit (Edit) or file write (Write) only", "`sed -i`", "`cat >`", "Write the file first"}},
@@ -360,13 +362,13 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"ends with its own record command", "Run the block's own record command before you read the next story",
 		}},
 		{"verify-epic fixture gx and bulk record", verifyEpicMain, []string{
-			"`$GXF_GX`", "never the `gx` on PATH", "--units 1-10,13", "never cite a test you did not run in this session",
+			"`gxfixture gx <scenario|pid> ...`", "never the `gx` on PATH", "--units 1-10,13", "never cite a test you did not run in this session",
 		}},
 		{"verify-epic part body fixture gx and bulk record", "gx-verify-epic/part-body.md", []string{
-			"`$GXF_GX`", "never the `gx` on PATH", "--units 1-10,13", "never cite a test you did not run in this session",
+			"`gxfixture gx <scenario|pid> ...`", "never the `gx` on PATH", "--units 1-10,13", "never cite a test you did not run in this session",
 		}},
 		{"verify-epic collect fixture gx", "gx-verify-epic/collect-and-lone.md", []string{
-			"`$GXF_GX`", "never the `gx` on PATH", "never cite a test you did not run in this session",
+			"`gxfixture gx <scenario|pid> ...`", "never the `gx` on PATH", "never cite a test you did not run in this session",
 		}},
 		{"verify-epic blocked preconditions", verifyEpicMain, []string{
 			"### Blocked preconditions", "short timeout", "`- Story <n>: unchecked, blocked: <reason>`",
