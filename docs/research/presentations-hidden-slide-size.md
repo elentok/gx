@@ -147,6 +147,9 @@ Not checked: a real phone, and Safari (WebKit).
 
 ## Probe commands
 
+`--web-build` is needed in a fresh worktree: without it the fixture served "This build has no web UI",
+though the `gx-ui-check` doc says `start` builds a missing UI. Filed as gx:follow-ups/3011.
+
 ```
 WT=<a worktree of this branch>
 pnpm -C "$WT/webui" install --frozen-lockfile
