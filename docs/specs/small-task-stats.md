@@ -100,8 +100,16 @@ stored aggregate (ADR 0056).
 - One server pass runs after the migrations end and then at the token poll's interval.
 - It ends as `stopped` every open run whose run id is on no saved Progress list. This is how a
   removed chat is found.
-- It measures each ended run that is not measured, once its turn is over: the session is Promptable
-  (idle, or finished with a background task left), has exited, or is gone.
+- It measures each ended run that is not measured, once its turn is over. The chat file decides
+  this, not the session status. The first rule that matches wins:
+  1. The file has the turn's end line after the run's last report (Claude `turn_duration`, Codex
+     `task_complete` or `turn_aborted`). The status does not matter.
+  2. A later message from the Person, or a later Codex `task_started`, shows the turn ended.
+  3. The session has exited or is gone. The pass measures what is on disk.
+  4. The session is Promptable and the file has not changed since the pass before. This covers a turn
+     that wrote no end line.
+  Until a rule matches, the run stays unmeasured and a later pass tries again. A run that ended with
+  no report has no report to look after, so rules 2 to 4 cover it.
 - It saves the start and end from the transcripts, the run conversations, the agent time and the
   question count.
 - Agent time uses the busy-span measure that Design steps use, cut to the run's start and end.
@@ -336,6 +344,9 @@ that existing flows already drive.
 - A restart of the temporary server between `start` and `finish` still gives one delivered task.
 - A list without the flag adds no task.
 - Server tests cover the Claude and Codex measuring and the subagent mark.
+- Server tests with built Claude and Codex chat files cover when a run is measured: an end line while
+  the status is still working, no end line with an idle session and a file that still grows (not
+  measured) and then stops growing (measured), and an exited session with no end line.
 
 ### Story 10
 
@@ -396,8 +407,8 @@ that existing flows already drive.
    run shows its cost before it is measured.
 8. **How is a removed chat found?** An open run whose id is on no saved Progress list is ended as
    stopped. One rule covers removal and a lost write.
-9. **When is a turn over?** When the session is Promptable, exited or gone. This is the rule gx
-   already has.
+9. **When is a turn over?** The chat file says so, with the rules under Measuring an ended run.
+   Claude can report idle before it writes the turn's last lines, and a run is measured once.
 10. **How do old Claude records get the subagent mark?** From the full read the server already makes
     after a start. It needs no extra fill code, and it marks more records than the filled runs need.
 11. **Who works out medians and averages?** The server, so the CLI shows what the page shows.
@@ -434,5 +445,9 @@ that existing flows already drive.
 - Agent time counts a wait for a permission as work, and can leave out a long background command in
   Claude. This is the measure Design steps already use.
 - A step report can land one request late or early. That request counts in the neighbour step.
+- The rules for when a turn is over are not checked on a live Claude or Codex run. They rest on the
+  code and on recorded chat files.
+- A long silent command in a turn that writes no end line can be measured too early, and that run's
+  numbers stay low. How often this happens is unknown.
 - A power loss can lose the newest few rows of `spend.db` (ADR 0056).
 - Before chart work, read the `dataviz` skill and the design system document.
