@@ -178,7 +178,7 @@ function DesignLinks({ m }: { m: InitiativeMilestone }) {
       {split && existing.length > 0 && <SliceLinks slices={existing} />}
       {!split &&
         existing.length > 0 &&
-        link(sliceHref(existing[0]), `Impl epic: ${slugOf(existing[0].address)}`)}
+        link(sliceHref(existing[0]), `Implementation epic: ${slugOf(existing[0].address)}`)}
     </>
   )
 }

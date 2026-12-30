@@ -151,17 +151,17 @@ test("a Milestone shows its state, goal and links; a sketch has none and a missi
   const region = await screen.findByRole("region", { name: "Milestones" })
   const link = (name: string) => within(region).getByRole("link", { name }).getAttribute("href")
   expect(link("Design: pay-core")).toBe("#/d/gx:pay-core")
-  expect(link("Impl epic: pay-core-impl")).toBe("#/e/gx:pay-core-impl")
+  expect(link("Implementation epic: pay-core-impl")).toBe("#/e/gx:pay-core-impl")
   expect(within(region).getByText("1. Payment core")).toBeTruthy()
   expect(within(region).getByText("implementing")).toBeTruthy()
   expect(within(region).getByText("Charge one card")).toBeTruthy()
   expect(within(region).getByText("Sketch only: no Design yet")).toBeTruthy()
   // Designing: only the Design link, the impl epic is not there yet.
   expect(link("Design: inv")).toBe("#/d/gx:inv")
-  expect(within(region).queryByRole("link", { name: "Impl epic: inv-impl" })).toBeNull()
+  expect(within(region).queryByRole("link", { name: "Implementation epic: inv-impl" })).toBeNull()
   // Archived epics keep their links, pointing at the Archive page.
   expect(link("Design: old")).toBe("#/archive/gx:old")
-  expect(link("Impl epic: old-impl")).toBe("#/archive/gx:old-impl")
+  expect(link("Implementation epic: old-impl")).toBe("#/archive/gx:old-impl")
   // Missing Design: marker and slug, no link.
   expect(within(region).getByText("broken link")).toBeTruthy()
   expect(within(region).queryByRole("link", { name: /gone/ })).toBeNull()
@@ -570,7 +570,7 @@ test("a split Design links every existing Slice in order and marks the merged on
   expect(marked).toEqual(["✓ pay-impl"])
 })
 
-test("a one-Slice Design keeps its single Impl epic link and has no Slices line", async () => {
+test("a one-Slice Design keeps its single implementation epic link and has no Slices line", async () => {
   renderPage(
     ok({
       ...page,
@@ -584,7 +584,7 @@ test("a one-Slice Design keeps its single Impl epic link and has no Slices line"
     }),
   )
   const region = await screen.findByRole("region", { name: "Milestones" })
-  expect(within(region).getByRole("link", { name: "Impl epic: pay-impl" })).toBeTruthy()
+  expect(within(region).getByRole("link", { name: "Implementation epic: pay-impl" })).toBeTruthy()
   expect(within(region).queryByText("Slices:")).toBeNull()
   expect(within(region).queryByRole("img", { name: "merged" })).toBeNull()
 })
