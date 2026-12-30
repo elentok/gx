@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/server/lifecycle"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/servertest"
@@ -23,6 +24,8 @@ func TestBlockers_ListsLaunchesAndMergesOnce(t *testing.T) {
 	reg.PutRunIn("p:a/02", "p:a", "", "pty", true)
 	reg.SetLaunchStep("p:a/02", runs.StepCheckingMocks)
 	reg.PutRunIn("p:a/03", "p:a", "", "pty", false) // a working agent blocks nothing
+	reg.PutRunIn("p:a/04", "p:a", "", "pty", true)
+	runs.MarkLoginHold(reg, "p:a/04", &claudeauth.LoginHold{}) // a login wait does no work
 	// One root in both records, and short work that is no merge.
 	guards.Merges.Begin("p:b")
 	guards.Merges.Begin("")

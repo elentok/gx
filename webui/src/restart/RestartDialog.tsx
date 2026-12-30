@@ -1,28 +1,33 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
 import { useState } from "react"
+import { ReasonRestartBlocked } from "../generated/ops"
 import { Button } from "../ui/button/Button"
 import { Modal } from "../ui/modal/Modal"
 import {
   fetchDevBuild,
+  fetchRestartBlockers,
   fetchRestartCheck,
   postDevBuildCancel,
   postDevBuildStart,
   postRestart,
   type FetchDevBuild,
+  type FetchRestartBlockers,
   type FetchRestartCheck,
   type PostDevBuildCancel,
   type PostDevBuildStart,
   type PostRestart,
 } from "./api"
 import { DevBuildCard } from "./DevBuildCard"
-import { CheckPhase, disabledError, failedDryRuns, Restarting } from "./RestartPhases"
+import { BlockersNote, CheckPhase, disabledError, failedDryRuns, Restarting } from "./RestartPhases"
 import { useDevBuild } from "./useDevBuild"
+import { useRestartBlockers } from "./useRestartBlockers"
 import { useRestartCheck } from "./useRestartCheck"
 
 interface Props {
   /** The live snapshot's instance id; a change after the click means the new server is up. */
   liveInstance?: string
   check?: FetchRestartCheck
+  fetchBlockers?: FetchRestartBlockers
   restart?: PostRestart
   fetchBuild?: FetchDevBuild
   startBuild?: PostDevBuildStart
@@ -39,6 +44,7 @@ interface Props {
 export function RestartDialog({
   liveInstance,
   check = fetchRestartCheck,
+  fetchBlockers = fetchRestartBlockers,
   restart = postRestart,
   fetchBuild = fetchDevBuild,
   startBuild = postDevBuildStart,
@@ -52,8 +58,10 @@ export function RestartDialog({
   const [restarting, setRestarting] = useState<{ instance: string; logPath?: string }>()
   const { view, recheck, applyRefusal } = useRestartCheck(check, devBuild.ended, !!restarting)
 
+  const { blockers, refresh } = useRestartBlockers(fetchBlockers, !restarting)
+
   const current = view.state === "report" ? view.report : undefined
-  const blocked = !current || !!disabledError(current)
+  const blocked = !current || !!disabledError(current) || blockers.length > 0
   const anyway = !!current && failedDryRuns(current).length > 0
 
   const click = async () => {
@@ -71,6 +79,9 @@ export function RestartDialog({
           instance: current.instance,
           logPath: res.restart_log || current.restart_log,
         })
+      } else if (res.reason === ReasonRestartBlocked) {
+        // The note below says why, and goes away with the work; the message would not.
+        refresh()
       } else {
         refuse(res)
       }
@@ -98,6 +109,7 @@ export function RestartDialog({
           {devBuild.visible && (
             <DevBuildCard {...devBuild} checking={view.state === "rechecking"} />
           )}
+          <BlockersNote blockers={blockers} />
           <Box display="flex" gap="2" justifyContent="flex-end">
             <Button
               data-mock-part="restart-button"

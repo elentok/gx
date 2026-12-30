@@ -19,6 +19,7 @@ import {
   buildStarted,
   deferred,
   fakeConnection,
+  noBlockers,
   noBuild,
   openCard,
   pending,
@@ -38,6 +39,7 @@ function Live({ reload }: { reload: () => void }) {
       fetchBuild={noBuild}
       startBuild={buildStarted}
       check={() => Promise.resolve(report())}
+      fetchBlockers={noBlockers}
       restart={() => Promise.resolve(started)}
       reload={reload}
       liveInstance={i}
@@ -60,6 +62,7 @@ function open(
   const ui = renderThemed(
     <RestartDialog
       check={check}
+      fetchBlockers={noBlockers}
       restart={restart}
       fetchBuild={noBuild}
       startBuild={buildStarted}

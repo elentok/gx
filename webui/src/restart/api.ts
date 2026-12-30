@@ -1,5 +1,6 @@
 import { apiFetch } from "../apiFetch"
 import { postJson } from "../design/open"
+import type { RestartBlockers } from "../generated/ops"
 import type {
   DevBuildCancelResult,
   DevBuildStartResult,
@@ -12,6 +13,7 @@ import type {
 } from "../generated/server"
 
 export type FetchRestartCheck = () => Promise<RestartCheckReport>
+export type FetchRestartBlockers = () => Promise<RestartBlockers>
 export type PostRestart = (body: RestartRequest) => Promise<RestartResult>
 export type RetryMigration = (body: RetryMigrationRequest) => Promise<RetryMigrationResult>
 
@@ -39,6 +41,9 @@ export const fetchRestartCheck: FetchRestartCheck = () =>
   getJson("/v1/restart/check", { cache: "no-store" })
 
 export const fetchDevBuild: FetchDevBuild = () => getJson("/v1/dev-build")
+
+export const fetchRestartBlockers: FetchRestartBlockers = () =>
+  getJson("/v1/restart/blockers", { cache: "no-store" })
 
 export const postRestart: PostRestart = async (body) => {
   const res = await apiFetch("/v1/restart", {

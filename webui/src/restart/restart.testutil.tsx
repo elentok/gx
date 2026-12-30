@@ -26,6 +26,7 @@ export const build = (over: Partial<DevBuildStatus> = {}): DevBuildStatus => ({
 
 export const noBuild = () => Promise.resolve(build({ checkout: undefined }))
 export const buildStarted = () => Promise.resolve({ refused: false })
+export const noBlockers = () => Promise.resolve({ blockers: [] })
 
 export const started: RestartResult = {
   started: true,
@@ -76,6 +77,7 @@ export function openCard(
     <ConnectionContext.Provider value={connection.conn}>
       <RestartDialog
         check={() => Promise.resolve(report())}
+        fetchBlockers={noBlockers}
         restart={() => Promise.resolve(started)}
         fetchBuild={() => Promise.resolve(build())}
         startBuild={buildStarted}

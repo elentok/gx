@@ -304,9 +304,10 @@ describe("RestartDialog during a Dev build", () => {
 
   it.each(["the build ends", "the dialog closes"])("stops the timer when %s", async (how) => {
     const { answer, unmount } = await openRunning(running(0))
-    expect(vi.getTimerCount()).toBe(1)
+    // The other timer is the blockers poll, which lasts as long as the dialog.
+    expect(vi.getTimerCount()).toBe(2)
     if (how === "the build ends") await answer(build({ state: "done" }))
     else unmount()
-    expect(vi.getTimerCount()).toBe(0)
+    expect(vi.getTimerCount()).toBe(how === "the build ends" ? 1 : 0)
   })
 })

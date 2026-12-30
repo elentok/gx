@@ -1,5 +1,12 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
 import { useEffect, useRef, useState } from "react"
+import {
+  RestartBlockerKindAgentStarting,
+  RestartBlockerKindMerge,
+  RestartBlockerKindMockCheck,
+  type RestartBlocker,
+  type RestartBlockerKind,
+} from "../generated/ops"
 import type { RestartCheckReport } from "../generated/server"
 import { Button } from "../ui/button/Button"
 import type { RestartCheckView } from "./useRestartCheck"
@@ -105,6 +112,28 @@ function Agents({ report: { agents, projects } }: { report: RestartCheckReport }
       <Text>{`${agents} ${agents === 1 ? "agent is" : "agents are"} running. Agents keep running through the restart.`}</Text>
       {projects.some((p) => p.pending > 0) && <Text>A migration runs while the agents work.</Text>}
     </>
+  )
+}
+
+const BLOCKER_NAMES: Record<RestartBlockerKind, string> = {
+  [RestartBlockerKindMockCheck]: "Mock check",
+  [RestartBlockerKindMerge]: "Merge",
+  [RestartBlockerKindAgentStarting]: "Agent starting",
+}
+
+/** Why Restart is off while work is running; nothing when there is none. */
+export function BlockersNote({ blockers }: { blockers: RestartBlocker[] }) {
+  if (blockers.length === 0) return null
+  return (
+    <Box role="status" overflowWrap="anywhere">
+      <Text>
+        Restart is off while this work is running, because the server would wait for it to finish:
+      </Text>
+      {blockers.map((b) => (
+        <Text key={`${b.kind} ${b.label}`}>{`• ${BLOCKER_NAMES[b.kind]}: ${b.label}`}</Text>
+      ))}
+      <Text>The button turns on by itself when the work is done.</Text>
+    </Box>
   )
 }
 

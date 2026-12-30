@@ -17,7 +17,8 @@ import (
 func Blockers(registry *runs.Registry, guards *runs.Guards) []ops.RestartBlocker {
 	out := []ops.RestartBlocker{}
 	for _, t := range registry.List() {
-		if t.State != runs.Launching {
+		// A login wait can last hours and does no work.
+		if t.State != runs.Launching || t.LoginWaiting() {
 			continue
 		}
 		kind := ops.RestartBlockerKindAgentStarting
