@@ -130,6 +130,7 @@ func New(d Deps) *Limits {
 		throttle: broker.NewThrottle(broker.LimitsInterval(d.Config.LimitsEventInterval),
 			func() { d.Events.Publish(wire.EventLimitsChanged, "") }),
 	}
+	l.tokenPoll.polled = make(chan struct{})
 	l.spendStats = spendStats{l.spend, l.spendHist, func() float64 { return l.settings.Load().SpendWarnBelow }, l.history}
 	if d.Registry != nil {
 		runs.SetSpendLimitSource(d.Registry, func() *spendwire.SpendLimit { return l.spend.Block(l.cfg.ReadNow(), 0) })

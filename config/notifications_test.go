@@ -63,8 +63,8 @@ func TestNotificationChannels_NewInstallDefaults(t *testing.T) {
 		if !ch.Enabled {
 			t.Errorf("%s is off by default", name)
 		}
-		if len(ch.Kinds) != 16 || slices.Contains(ch.Kinds, "long-ticket") {
-			t.Errorf("%s kinds = %v, want 16 ids without long-ticket", name, ch.Kinds)
+		if len(ch.Kinds) != 17 || slices.Contains(ch.Kinds, "long-ticket") {
+			t.Errorf("%s kinds = %v, want 17 ids without long-ticket", name, ch.Kinds)
 		}
 	}
 }
@@ -77,14 +77,15 @@ func TestNotificationChannels_ExplicitValuesKept(t *testing.T) {
 		t.Fatalf("Parse: %v", err)
 	}
 	nc := cfg.NotificationChannels
-	if nc.Push.Enabled || !slices.Equal(nc.Push.Kinds, []string{"long-ticket", "disk", "claude-login"}) {
+	if nc.Push.Enabled || !slices.Equal(nc.Push.Kinds, []string{"long-ticket", "disk", "cost-jump", "claude-login"}) {
 		t.Errorf("push = %+v", nc.Push)
 	}
-	// A list from before Claude login says nothing about it, so it takes the default.
-	if !slices.Equal(nc.Slack.Kinds, []string{"claude-login"}) || !nc.Slack.Enabled {
-		t.Errorf("slack = %+v, want enabled with only the new kind", nc.Slack)
+	// A list from before Cost jump and Claude login says nothing about them, so
+	// they take the default.
+	if !slices.Equal(nc.Slack.Kinds, []string{"cost-jump", "claude-login"}) || !nc.Slack.Enabled {
+		t.Errorf("slack = %+v, want enabled with only the new kinds", nc.Slack)
 	}
-	if len(nc.Desktop.Kinds) != 16 {
+	if len(nc.Desktop.Kinds) != 17 {
 		t.Errorf("an absent channel lost its default: %v", nc.Desktop.Kinds)
 	}
 }
@@ -94,7 +95,7 @@ func TestNotificationChannels_UnknownIDIsSkippedWithAWarning(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	if got := cfg.NotificationChannels.WebToast.Kinds; !slices.Equal(got, []string{"disk", "claude-login"}) {
+	if got := cfg.NotificationChannels.WebToast.Kinds; !slices.Equal(got, []string{"disk", "cost-jump", "claude-login"}) {
 		t.Errorf("kinds = %v", got)
 	}
 	got := strings.Join(cfg.Warnings, "\n")

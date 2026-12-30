@@ -63,8 +63,9 @@ func WithMentalHealth(m config.MentalHealthConfig) func(*server.Config) {
 
 // RestClock is a fake clock for the Rest engine. It is safe for concurrent use.
 type RestClock struct {
-	mu sync.Mutex
-	t  time.Time
+	mu   sync.Mutex
+	t    time.Time
+	next time.Duration
 }
 
 // NewRestClock starts the clock at t.
@@ -74,7 +75,17 @@ func NewRestClock(t time.Time) *RestClock { return &RestClock{t: t} }
 func (c *RestClock) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.t
+	now := c.t
+	c.t, c.next = c.t.Add(c.next), 0
+	return now
+}
+
+// AdvanceAfterNextRead moves the clock forward by d once Now has been read one
+// more time, as real time does between two reads.
+func (c *RestClock) AdvanceAfterNextRead(d time.Duration) {
+	c.mu.Lock()
+	c.next = d
+	c.mu.Unlock()
 }
 
 // Advance moves the clock forward by d. It does not tick the engine; use

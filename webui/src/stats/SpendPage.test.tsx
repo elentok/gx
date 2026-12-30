@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
-import type { Line, Window } from "../generated/server"
+import type { Line, SessionCost, SessionCostGroup, Window } from "../generated/server"
 import { limitLine } from "./SpendPage"
 import type { FetchSpend, Spend } from "./spend"
 import { byContent, gatewayWindow, renderSpend, spendOf, spendWindow } from "./spend.testutil"
@@ -18,6 +18,113 @@ const noCodex5h: Line = {
   harness: "codex",
   text: "Codex has no 5-hour limit on this account, so only the weekly window shows.",
 }
+
+test("a cost jump's path opens the Spend section with no filter and no range", async () => {
+  const fetchSpend = vi.fn<FetchSpend>(async () => spendOf(three))
+  const { router } = renderSpend(fetchSpend, "desktop", "/stats/spend?jump=claude:Evolve")
+  await screen.findByText("Claude · 5-hour window")
+  expect(router.state.location.search).toBe("?jump=claude:Evolve")
+  expect(screen.getAllByRole("button", { name: /^All/ }).length).toBeGreaterThan(0)
+  expect(screen.queryByText(/custom range/)).toBeNull()
+})
+
+const bothCosts = () =>
+  spendOf(three, {
+    cost_per_session: [
+      costOf("Claude", [costGroup("Evolve", [[0, 1, 1]])]),
+      costOf("Codex", [costGroup("Verify", [[0, 1, 1]])]),
+    ],
+  })
+
+/** jsdom has no `scrollIntoView`. The result lists the harness cards scrolled to, in order. */
+function watchScrolls() {
+  const scroll = vi.fn()
+  Element.prototype.scrollIntoView = scroll
+  return () =>
+    (scroll.mock.contexts as Element[]).map((el) =>
+      el.querySelector('[data-mock-part$="-cost-per-session"]')?.getAttribute("data-mock-part"),
+    )
+}
+
+test.each([
+  ["claude", "Evolve"],
+  ["codex", "Verify"],
+])("a %s warning's path scrolls to its cost card once the data loads", async (key, group) => {
+  const scrolled = watchScrolls()
+  let release: (s: Spend) => void = () => {}
+  const fetchSpend = vi.fn<FetchSpend>(() => new Promise<Spend>((res) => (release = res)))
+  renderSpend(fetchSpend, "desktop", `/stats/spend?jump=${key}:${group}`)
+  await waitFor(() => expect(fetchSpend).toHaveBeenCalled())
+  expect(scrolled()).toEqual([])
+  const focused = document.activeElement
+  act(() => release(bothCosts()))
+  await waitFor(() => expect(scrolled()).toEqual([`${key}-cost-per-session`]))
+  expect(document.activeElement).toBe(focused)
+})
+
+test("a warning's path waits for the read behind cached numbers", async () => {
+  renderSpend(async () => bothCosts())
+  await screen.findByText("Claude · average cost per session")
+  cleanup()
+  const scrolled = watchScrolls()
+  let release: (s: Spend) => void = () => {}
+  renderSpend(
+    () => new Promise<Spend>((res) => (release = res)),
+    "desktop",
+    "/stats/spend?jump=claude:Evolve",
+  )
+  await screen.findByText("Claude · average cost per session")
+  expect(scrolled()).toEqual([])
+  act(() => release(bothCosts()))
+  await waitFor(() => expect(scrolled()).toEqual(["claude-cost-per-session"]))
+})
+
+test("a warning's path scrolls when Retry loads after a failed first load", async () => {
+  const scrolled = watchScrolls()
+  const fetchSpend = vi
+    .fn<FetchSpend>()
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue(bothCosts())
+  renderSpend(fetchSpend, "desktop", "/stats/spend?jump=codex:Verify")
+  const retry = await screen.findByRole("button", { name: "Retry" })
+  expect(scrolled()).toEqual([])
+  fireEvent.click(retry)
+  await waitFor(() => expect(scrolled()).toEqual(["codex-cost-per-session"]))
+})
+
+test("each open scrolls again; a refetch and a control change do not", async () => {
+  const scrolled = watchScrolls()
+  const fetchSpend = vi.fn<FetchSpend>(async () => bothCosts())
+  const { router, emit } = renderSpend(fetchSpend)
+  await screen.findByText("Claude · average cost per session")
+  const open = (path: string) => act(() => router.navigate(path))
+  await open("/stats/spend?jump=gemini:Evolve")
+  expect(scrolled()).toEqual([])
+
+  await open("/stats/spend?jump=claude:Evolve")
+  await waitFor(() => expect(scrolled()).toHaveLength(1))
+  await open("/stats/spend?jump=claude:Evolve")
+  await waitFor(() => expect(scrolled()).toHaveLength(2))
+  await open("/stats/spend?jump=codex:Verify")
+  await waitFor(() => expect(scrolled()).toHaveLength(3))
+  expect(scrolled()).toEqual([
+    "claude-cost-per-session",
+    "claude-cost-per-session",
+    "codex-cost-per-session",
+  ])
+
+  const reads = fetchSpend.mock.calls.length
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 6 * 60_000 })
+  emit()
+  vi.useRealTimers()
+  await waitFor(() => expect(fetchSpend.mock.calls.length).toBeGreaterThan(reads))
+
+  fireEvent.click(screen.getByRole("button", { name: /^Agent group/ }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Step" }))
+  await waitFor(() => expect(router.state.location.search).toBe("?split=step"))
+  await screen.findByText("Claude · average cost per session")
+  expect(scrolled()).toHaveLength(3)
+})
 
 test("three windows show titles, bar sizes, totals and the limit line", async () => {
   renderSpend(async () => spendOf(three, { lines: [noCodex5h] }))
@@ -383,6 +490,343 @@ test("a machine with a gateway limit that has no card shows its line and no card
   renderSpend(async () => spendOf([], { lines: [{ harness: "claude", text: line }] }))
   await screen.findByText(line)
   expect(screen.queryByText(/gateway period/)).toBeNull()
+})
+
+const costDays = ["2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22"]
+
+/** One harness's chart data; `shaded` maps a day to its coverage. */
+const costOf = (
+  harness: string,
+  groups: SessionCostGroup[],
+  shaded: Record<string, string> = {},
+): SessionCost => ({
+  harness,
+  days: costDays.map((day) => ({ day, coverage: shaded[day] ?? "observed" })),
+  groups,
+})
+
+/** `days` are [index into costDays, average, sessions]. */
+const costGroup = (
+  group: string,
+  days: [number, number, number][],
+  over: Partial<SessionCostGroup> = {},
+): SessionCostGroup => ({
+  group,
+  days: days.map(([i, average, sessions]) => ({ day: costDays[i], average, sessions })),
+  ...over,
+})
+
+const showCost = async (costs: SessionCost[], path = "/stats/spend") => {
+  const fetchSpend = vi.fn<FetchSpend>(async () => spendOf(three, { cost_per_session: costs }))
+  const view = renderSpend(fetchSpend, "desktop", path)
+  await screen.findByText("Claude · average cost per session")
+  return { ...view, fetchSpend }
+}
+
+const part = (name: string) => document.querySelector<HTMLElement>(`[data-mock-part="${name}"]`)
+const card = (harness: "claude" | "codex") => within(part(`${harness}-cost-per-session`)!)
+const panels = () =>
+  [...document.querySelectorAll('[data-mock-part^="claude-panel-"]')].map((el) =>
+    el.getAttribute("data-mock-part"),
+  )
+
+test("each harness gets a cost per session card below its window cards", async () => {
+  await showCost([
+    costOf("Claude", [costGroup("Design", [[0, 1, 1]])]),
+    costOf("Codex", [costGroup("Chat", [[0, 1, 1]])]),
+  ])
+  expect(card("claude").getByText("Dec 19 to Dec 22 · all projects")).toBeTruthy()
+  expect(card("codex").getByText("Codex · average cost per session")).toBeTruthy()
+  const last = part("claude-weekly-card")!
+  expect(
+    last.compareDocumentPosition(part("claude-cost-per-session")!) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+  expect(card("claude").queryByRole("button")).toBeNull()
+})
+
+test("a harness's line comes after its cost card", async () => {
+  renderSpend(async () =>
+    spendOf(three, {
+      lines: [noCodex5h],
+      cost_per_session: [costOf("Codex", [costGroup("Chat", [[0, 1, 1]])])],
+    }),
+  )
+  const line = await screen.findByText(noCodex5h.text)
+  expect(
+    part("codex-cost-per-session")!.compareDocumentPosition(line) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy()
+})
+
+test("warned groups come first, then by the average of all sessions in the range", async () => {
+  await showCost([
+    costOf("Claude", [
+      // Mean of the daily averages is 5.5, over all sessions 1.9.
+      costGroup("Evolve", [
+        [0, 10, 1],
+        [1, 1, 9],
+      ]),
+      costGroup("Judge", [[0, 3, 1]]),
+      costGroup("One off", [[0, 0.5, 1]], {
+        warnings: [{ day: costDays[0], recent_mean: 1, base_mean: 0.2 }],
+      }),
+    ]),
+  ])
+  expect(panels()).toEqual(["claude-panel-one-off", "claude-panel-judge", "claude-panel-evolve"])
+})
+
+test("a warned group with no sessions in the range comes last among the warned", async () => {
+  const warned = { warnings: [{ day: costDays[0], recent_mean: 1, base_mean: 0.2 }] }
+  await showCost([
+    costOf("Claude", [
+      costGroup("Evolve", [], warned),
+      costGroup("Judge", [[0, 1, 1]], warned),
+      costGroup("Design", [[0, 3, 1]], warned),
+    ]),
+  ])
+  expect(document.body.textContent).not.toMatch(/Infinity|NaN/)
+  expect(within(part("claude-panel-evolve")!).getByText("▼ jumped Dec 19")).toBeTruthy()
+  expect(panels()).toEqual(["claude-panel-design", "claude-panel-judge", "claude-panel-evolve"])
+})
+
+test("each warning day gets a jump mark and the group name shows the latest date", async () => {
+  const warning = (i: number) => ({ day: costDays[i], recent_mean: 1, base_mean: 0.2 })
+  await showCost(
+    [
+      costOf("Claude", [
+        costGroup(
+          "Judge",
+          [
+            [1, 1, 1],
+            [3, 2, 1],
+          ],
+          { warnings: [warning(3), warning(1)] },
+        ),
+        costGroup("Design", [[0, 1, 1]]),
+      ]),
+    ],
+    "/stats/spend?group=Judge",
+  )
+  const judge = within(part("claude-panel-judge")!)
+  expect(judge.getAllByRole("img", { name: "Cost jump" })).toHaveLength(2)
+  expect(judge.getByText("▼ jumped Dec 22")).toBeTruthy()
+  const design = within(part("claude-panel-design")!)
+  expect(design.queryByRole("img", { name: "Cost jump" })).toBeNull()
+  expect(design.queryByText(/jumped/)).toBeNull()
+})
+
+test("each group shows its latest 2-day average and its own top value", async () => {
+  await showCost([
+    costOf("Claude", [
+      costGroup("Design", [[0, 25.4, 1]], { latest: 3.5 }),
+      costGroup("Judge", [[0, 2.5, 1]]),
+    ]),
+  ])
+  const design = within(part("claude-panel-design")!)
+  expect(design.getByText("$3.50")).toBeTruthy()
+  expect(design.getByText("$25")).toBeTruthy()
+  const judge = within(part("claude-panel-judge")!)
+  expect(judge.getByText("—")).toBeTruthy()
+  expect(judge.getByText("$2.50")).toBeTruthy()
+})
+
+test("a day with no sessions is a gap, and partial and unavailable days are shaded", async () => {
+  await showCost([
+    costOf(
+      "Claude",
+      [
+        costGroup("Design", [
+          [0, 1, 1],
+          [1, 2, 1],
+          [3, 1, 1],
+        ]),
+      ],
+      { "2026-12-20": "partial", "2026-12-22": "unavailable" },
+    ),
+  ])
+  const design = within(part("claude-panel-design")!)
+  expect(design.getAllByTestId("cost-point")).toHaveLength(3)
+  expect(design.getAllByTestId("cost-segment")).toHaveLength(1)
+  expect(design.getAllByTestId("cost-shaded")).toHaveLength(2)
+  expect(part("claude-design-partial-day")).toBe(design.getAllByTestId("cost-shaded")[0])
+})
+
+const base =
+  "Estimated dollars. The number by a group is its average over the last 2 days. A session counts on the day it starts."
+
+test.each<[string, string[], Record<string, string>, string]>([
+  ["no shaded day", ["Design"], {}, ""],
+  [
+    "one shaded day and Chat",
+    ["Chat"],
+    { "2026-12-21": "partial" },
+    " The shaded day, Dec 21, may be incomplete. Chat never warns.",
+  ],
+  [
+    "two shaded days and Other",
+    ["Other"],
+    { "2026-12-20": "partial", "2026-12-21": "unavailable" },
+    " Shaded days may be incomplete. Other never warns.",
+  ],
+  ["Chat and Other", ["Other", "Chat"], {}, " Chat and Other never warn."],
+])("the footnote with %s", async (_name, groups, shaded, rest) => {
+  await showCost([
+    costOf(
+      "Claude",
+      groups.map((g) => costGroup(g, [[0, 1, 1]])),
+      shaded,
+    ),
+  ])
+  expect(card("claude").getByText(base + rest)).toBeTruthy()
+})
+
+test("a picked group shows only its chart and the other card has no sessions", async () => {
+  const { fetchSpend } = await showCost(
+    [costOf("Claude", [costGroup("Design", [[0, 1, 1]])]), costOf("Codex", [])],
+    "/stats/spend?group=Design",
+  )
+  expect(fetchSpend).toHaveBeenCalledWith(expect.objectContaining({ group: "Design" }))
+  expect(panels()).toEqual(["claude-panel-design"])
+  expect(card("codex").getByText("No sessions in this range")).toBeTruthy()
+  expect(card("codex").queryByText(/Estimated dollars/)).toBeNull()
+})
+
+test("the cost card follows From and To, and a rejected range removes it", async () => {
+  const fetchSpend = vi.fn<FetchSpend>(async ({ range }) => {
+    const cost = costOf("Claude", [])
+    if (range) cost.days = [{ day: range.from, coverage: "observed" }, ...cost.days.slice(1)]
+    return spendOf(three, { cost_per_session: [cost] })
+  })
+  renderSpend(fetchSpend)
+  await screen.findByText("Dec 19 to Dec 22 · all projects")
+  fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-12-01" } })
+  fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-12-22" } })
+  await screen.findByText("Dec 1 to Dec 22 · all projects")
+  fireEvent.change(screen.getByLabelText("To"), { target: { value: "2999-01-01" } })
+  await screen.findByText("To is after today")
+  expect(part("claude-cost-per-session")).toBeNull()
+})
+
+test("a failed load shows Retry and no cost card until the retry loads it", async () => {
+  const fetchSpend = vi
+    .fn<FetchSpend>()
+    .mockRejectedValueOnce(new Error("boom"))
+    .mockResolvedValue(spendOf(three, { cost_per_session: [costOf("Claude", [])] }))
+  renderSpend(fetchSpend)
+  await screen.findByText("Could not load spend")
+  expect(part("claude-cost-per-session")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }))
+  await screen.findByText("Claude · average cost per session")
+})
+
+test("Split by and the step filter change nothing on the cost card", async () => {
+  await showCost(
+    [costOf("Claude", [costGroup("Design", [[0, 1, 1]])])],
+    "/stats/spend?split=step&step_key=merge",
+  )
+  expect(panels()).toEqual(["claude-panel-design"])
+})
+
+const showTooltipCharts = () =>
+  showCost([
+    costOf(
+      "Claude",
+      [
+        costGroup(
+          "Design",
+          [
+            [0, 2.1, 6],
+            [2, 1, 1],
+            [3, 5.9, 2],
+          ],
+          { warnings: [{ day: costDays[3], recent_mean: 5.9, base_mean: 3.5 }] },
+        ),
+      ],
+      { "2026-12-21": "partial" },
+    ),
+    costOf("Codex", [costGroup("Chat", [[0, 1, 1]])], { "2026-12-20": "unavailable" }),
+  ])
+
+const slider = (name = "Claude Design") =>
+  screen.getByRole("slider", { name: `${name}, average cost per session` })
+const dayHit = (chart: HTMLElement, i: number) => within(chart).getAllByTestId("cost-day")[i]
+const tooltipLines = () =>
+  [...(screen.queryByRole("tooltip")?.children ?? [])].map((el) => el.textContent)
+
+const normalDay = ["Sat, Dec 19", "$2.10 a session · 6 sessions"]
+const emptyDay = ["Sun, Dec 20", "No sessions this day"]
+const partialDay = ["Mon, Dec 21", "$1.00 a session · 1 session", "Spend may be incomplete"]
+const warningDay = [
+  "Tue, Dec 22",
+  "$5.90 a session · 2 sessions",
+  "Jumped: $5.90 over 2 days, 1.7x the $3.50 of the 7 days before",
+]
+
+test("hover shows each kind of day's words and leaving closes them", async () => {
+  await showTooltipCharts()
+  const chart = slider()
+  for (const [i, lines] of [normalDay, emptyDay, partialDay, warningDay].entries()) {
+    fireEvent.pointerEnter(dayHit(chart, i))
+    expect(tooltipLines()).toEqual(lines)
+    fireEvent.pointerLeave(dayHit(chart, i))
+    expect(screen.queryByRole("tooltip")).toBeNull()
+  }
+  fireEvent.pointerEnter(dayHit(slider("Codex Chat"), 1))
+  expect(tooltipLines()).toEqual([...emptyDay, "No spend data"])
+  expect(dayHit(chart, 3).hasAttribute("data-jump-day")).toBe(true)
+  expect(dayHit(chart, 2).hasAttribute("data-jump-day")).toBe(false)
+})
+
+test("a tap shows the tapped day, focuses the chart and closes on a tap elsewhere", async () => {
+  await showTooltipCharts()
+  const chart = slider()
+  fireEvent.pointerDown(dayHit(chart, 0))
+  fireEvent.click(dayHit(chart, 0))
+  expect(document.activeElement).toBe(chart)
+  expect(tooltipLines()).toEqual(normalDay)
+  fireEvent.pointerDown(document.body)
+  expect(screen.queryByRole("tooltip")).toBeNull()
+  fireEvent.click(dayHit(chart, 2))
+  expect(tooltipLines()).toEqual(partialDay)
+})
+
+test("each chart is one slider the keyboard reads day by day", async () => {
+  await showTooltipCharts()
+  const chart = slider()
+  const key = (name: string) => fireEvent.keyDown(chart, { key: name })
+  const shows = (lines: string[]) => {
+    expect(tooltipLines()).toEqual(lines)
+    expect(chart.getAttribute("aria-valuetext")).toBe(lines.join(". "))
+  }
+  expect(chart.getAttribute("tabindex")).toBe("0")
+  expect(screen.queryByRole("tooltip")).toBeNull()
+  act(() => chart.focus())
+  shows(warningDay)
+  key("ArrowRight")
+  shows(warningDay)
+  key("ArrowLeft")
+  shows(partialDay)
+  fireEvent.pointerEnter(dayHit(chart, 0))
+  expect(tooltipLines()).toEqual(normalDay)
+  fireEvent.pointerLeave(dayHit(chart, 0))
+  shows(partialDay)
+  key("ArrowLeft")
+  key("ArrowLeft")
+  key("ArrowLeft")
+  shows(normalDay)
+  for (const arrow of ["ArrowLeft", "ArrowRight"]) {
+    key("Escape")
+    expect(screen.queryByRole("tooltip")).toBeNull()
+    expect(document.activeElement).toBe(chart)
+    key(arrow)
+    shows(normalDay)
+  }
+  act(() => chart.blur())
+  expect(screen.queryByRole("tooltip")).toBeNull()
+  act(() => chart.focus())
+  shows(warningDay)
+  expect(card("claude").queryByRole("button")).toBeNull()
 })
 
 test("Split by shows Agent group by default; choosing Step changes the cards at once", async () => {

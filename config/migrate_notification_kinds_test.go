@@ -126,7 +126,7 @@ func TestMigrateNotificationKindsLoadWritesOnceAndNewInstallWritesNothing(t *tes
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if !slices.Equal(cfg.NotificationChannels.Push.Kinds, []string{"session-alert", "design-question", "paused-ticket", "claude-login"}) {
+	if !slices.Equal(cfg.NotificationChannels.Push.Kinds, []string{"session-alert", "design-question", "paused-ticket", "cost-jump", "claude-login"}) {
 		t.Errorf("push = %v", cfg.NotificationChannels.Push.Kinds)
 	}
 	if !cfg.NotificationChannels.Push.Enabled {
@@ -230,8 +230,8 @@ func TestMigrateNotificationKindsFailedWriteStillReturnsUpgradeLists(t *testing.
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	// Web toast holds only the kind its list is too old to name.
-	if len(cfg.NotificationChannels.WebToast.Kinds) != 1 || len(cfg.NotificationChannels.Desktop.Kinds) != 3 {
+	// Web toast holds only the kinds its list is too old to name.
+	if len(cfg.NotificationChannels.WebToast.Kinds) != 2 || len(cfg.NotificationChannels.Desktop.Kinds) != 4 {
 		t.Errorf("got the new-install lists: %+v", cfg.NotificationChannels)
 	}
 	if b, _ := os.ReadFile(path); string(b) != "{}" {

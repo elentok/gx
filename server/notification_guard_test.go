@@ -39,14 +39,13 @@ import (
 // noUpgradeList names the catalog ids that sit on no channel's upgrade list on
 // purpose, with the reason.
 var noUpgradeList = map[string]string{
-	notifykind.LongTicket: "new in this release; the spec's \"Lists written by an upgrade\" leaves it off every list",
-}
+	notifykind.LongTicket: "new in this release; the spec's \"Lists written by an upgrade\" leaves it off every list"}
 
 func TestNotificationGuard_EveryCatalogIDIsInRegistryMigrationSnapshotAndRouter(t *testing.T) {
 	t.Parallel()
 	ids := notifykind.IDs()
-	if len(ids) != 17 {
-		t.Fatalf("catalog has %d ids, want 17", len(ids))
+	if len(ids) != 18 {
+		t.Fatalf("catalog has %d ids, want 18", len(ids))
 	}
 	channels := notifykind.Channels()
 	reg := registry.Default()

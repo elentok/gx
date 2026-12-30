@@ -71,8 +71,13 @@ type transcriptSig struct {
 	subs  string
 }
 
-// tokenPoller holds the poll's caches. The zero value works.
+// tokenPoller holds the poll's caches. New must make polled; the zero value of
+// every other field works.
 type tokenPoller struct {
+	// polled is closed by the first finished poll.
+	polled     chan struct{}
+	polledOnce sync.Once
+
 	mu      sync.Mutex
 	read    TokenReader
 	sigs    map[string]transcriptSig // session key -> last polled signature
@@ -239,7 +244,11 @@ func (l *Limits) PollTokensAt(now time.Time) {
 	l.pollInteractiveTokens(day, groups)
 	collectClaude(l, now)
 	collectCodex(l, groups)
+	l.tokenPoll.polledOnce.Do(func() { close(l.tokenPoll.polled) })
 }
+
+// FirstTokenPoll closes once the first PollTokensAt has finished.
+func (l *Limits) FirstTokenPoll() <-chan struct{} { return l.tokenPoll.polled }
 
 // collectCodex writes every Codex rollout on the machine to the spend store.
 // groups names the gx sessions' root thread ids; any other root is Other.

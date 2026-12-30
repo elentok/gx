@@ -863,6 +863,15 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     - 390 px: the split control wraps below, no sideways scroll;
     - gateway head total and share equal before and after a step pick.
 
+  - **285. Spend page: average cost per session** (scenario `cost-per-session`: 30 days of spend records by Agent
+    group for both Harnesses, on top of `spend-page`; then its shape `live`, two $1-to-$3 jumps the server finds)
+    - both cost cards show the seeded dollar amounts;
+    - three small charts in a row on desktop, one per row at 390 px with no sideways scroll;
+    - at both widths, a day tooltip of each Claude chart stays inside the card;
+    - on `live`: the Codex card is below the fold, and the link from the captured Slack message scrolls it into view;
+    - on `live` at 1280 px: the "jumped" mark in the Codex "Queue verify" header stays on one line;
+    - on `live` at 1280x844: the warning day's tooltip stays inside the bottom of its one-row card.
+
 ### `design.e2e.ts`
 
 - **First step, ids, answer, Continue and a fresh round:**
@@ -1405,7 +1414,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     its group's chip by one; one declared reload shows them; a refused save keeps the draft with "Not saved:"; Reset
     removes the key; the judge limit and the two Fix batch limits show 2, 4 and 77000 and save to config.json;
     the Desktop section holds OS banners and Sounds; at 900 px the Notifications section shows five
-    channel switches and 17 kind rows, a chip click writes and restores that channel's list in config.json, turning
+    channel switches and 18 kind rows with "Cost jump" checked after "Budget and usage",
+    a chip click writes and restores that channel's list in config.json, turning
     Telegram off keeps its token and chat id and dims its chips, and a bad kind typed in the search results is refused
     with "Not saved:"; the Push section's "Server-wide Push" switch off keeps the contact email, dims the Push group and
     the Push chips (still editable) and shows the strip's Push switch off, and on again restores it; on a phone the kind

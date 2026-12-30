@@ -209,6 +209,19 @@ func TestServerStatsSpend_JSONUnknownStepKeyIsEmpty(t *testing.T) {
 	}
 }
 
+func TestServerStatsSpend_JSONCarriesTheCostPerSession(t *testing.T) {
+	t.Parallel()
+	h, _ := servertest.StartWeb(t)
+	args, _ := seedSpikeDays(t, h)
+	got := runSpendJSON(t, h, append(args, "--json"))
+	if len(got.CostPerSession) != 2 || len(got.CostPerSession[0].Groups) != 1 {
+		t.Fatalf("cost_per_session = %+v; want Claude with one group and Codex", got.CostPerSession)
+	}
+	if g := got.CostPerSession[0].Groups[0]; g.Group != "Merge" || len(g.Days) != 9 {
+		t.Errorf("group = %+v; want Merge over nine days", g)
+	}
+}
+
 func TestServerStatsSpend_HelpNamesTheStepFlags(t *testing.T) {
 	c, _, err := serverParent(Deps{}).Find([]string{"stats", "spend"})
 	if err != nil {

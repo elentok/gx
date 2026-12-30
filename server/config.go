@@ -221,6 +221,8 @@ type Config struct {
 	// SpendNow is the usage summary's clock for its spend windows; nil means
 	// time.Now. The budget keeps the real clock.
 	SpendNow func() time.Time
+	// CostJumpNow is the clock of the hourly cost jump check; nil means time.Now.
+	CostJumpNow func() time.Time
 	// SchedulesInterval is how often the scheduler checks; zero means one minute.
 	SchedulesInterval time.Duration
 

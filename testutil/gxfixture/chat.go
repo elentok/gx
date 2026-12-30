@@ -35,7 +35,8 @@ func (f *fixture) startChatCapture(o *opts, sc scenario) (func(), error) {
 	if sc.ChatFlush != "" {
 		flush = sc.ChatFlush
 	} else {
-		f.awaitStartNotice = true
+		// A seeded Rest period drops the start notice.
+		f.awaitStartNotice = sc.Rest == nil
 	}
 	telegram := "GX_CHAT_TELEGRAM_BASE_URL=" + srv.TelegramBaseURL()
 	f.env = append(f.env, "GX_CHAT_FLUSH_INTERVAL="+flush, telegram)

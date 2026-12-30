@@ -29,6 +29,7 @@
 // --shape <running|off|installing|starting|down|no-checkout> picks the Dev mode state of the dev-mode scenario (default running).
 // --shape <main-worktree|no-main-worktree> picks whether demo's trunk is checked out in the host-files scenario (default main-worktree).
 // --shape <node-missing|skills-problem|failed-migration|new-version|stacked> picks the app notices of the app-notices scenario (default node-missing); new-version raises its one when the caller writes a build name to the build file in app_notices_dir (empty file: the real build). stacked starts logged out of Claude with a low disk, and the same build file adds the new version.
+// --shape live of the cost-per-session scenario makes the server find the jumps itself and send them to the chat capture; --shape rest does that during a Break, so the messages wait.
 // `gxfixture start [flags] <scenario>` returns when the fixture is ready and
 // leaves it running, detached: it ends with the nearest claude or codex process
 // above `start`, or after two hours. It prints no login secrets. Without --gx it builds a stale web UI first.
@@ -80,6 +81,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/spec/chatprogress"
+	"github.com/elentok/gx/testutil/gxfixture/spec/costpersession"
 	"github.com/elentok/gx/testutil/gxfixture/spec/epicdiff"
 	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
 	"github.com/elentok/gx/testutil/gxfixture/spec/oneoffspage"
@@ -151,6 +153,14 @@ func run(args []string) (err error) {
 	sc, ok := catalog.Scenarios[o.scenario]
 	if !ok {
 		return fmt.Errorf("unknown scenario %q; known: %s", o.scenario, strings.Join(catalog.Names(), ", "))
+	}
+	// Not a shaped scenario: its other shapes are spend-page's limit-burn ones,
+	// which also name a "live".
+	if o.scenario == "cost-per-session" && o.shape == "live" {
+		sc, o.shape = costpersession.Live(), ""
+	}
+	if o.scenario == "cost-per-session" && o.shape == "rest" {
+		sc, o.shape = costpersession.Rest(), ""
 	}
 	shape, err := checkShape(sc, o.shape)
 	if err != nil {

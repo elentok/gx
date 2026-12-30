@@ -170,7 +170,15 @@ test("200. Settings page, global journey (+201)", async ({ page, start }) => {
   await go(page, globalHash("notifications"), "Notifications")
   const strip = page.locator('[data-mock-part="channel-switches"]')
   await expect(strip.getByRole("switch")).toHaveCount(5)
-  await expect(page.locator('[data-testid^="kind-row-"]')).toHaveCount(17)
+  await expect(page.locator('[data-testid^="kind-row-"]')).toHaveCount(18)
+  const costJump = page.locator(
+    '[data-testid="kind-row-budget-and-usage"] + [data-testid="kind-row-cost-jump"]',
+  )
+  await expect(costJump).toContainText("A group's average cost per session jumped")
+  await expect(costJump.getByRole("button", { name: "Cost jump on Desktop" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
   // One chip changes one cell: every kind of that channel is written, then written back.
   const slackKinds = async () =>
     (await fixture.globalConfig())["notification-channels"]?.slack?.kinds

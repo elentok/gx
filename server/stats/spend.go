@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/limits"
+	"github.com/elentok/gx/server/sessioncost"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/statsspend"
 	"github.com/elentok/gx/spendcollect"
@@ -42,8 +43,12 @@ func (s *Stats) readSpend(w http.ResponseWriter, r *http.Request) {
 	} else {
 		out, err = s.buildSpend(v, q["step"], time.Now())
 	}
-	if err == nil && q.Has("sessions_at") {
+	switch {
+	case err != nil:
+	case q.Has("sessions_at"):
 		err = s.fillSessions(&out, v, barRequest{harness: q.Get("sessions_harness"), limit: q.Get("sessions_limit"), at: q.Get("sessions_at"), ranged: q.Has("from") || q.Has("to")})
+	case out.Error == "":
+		out.CostPerSession, err = sessioncost.Read(s.StateDir, q.Get("group"), q.Get("from"), q.Get("to"), time.Now())
 	}
 	var bad stepError
 	switch {

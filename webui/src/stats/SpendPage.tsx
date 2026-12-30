@@ -1,6 +1,6 @@
 import { Box, Text } from "@chakra-ui/react"
-import { useEffect, useState } from "react"
-import { useSearchParams } from "react-router"
+import { useEffect, useRef, useState } from "react"
+import { useLocation, useSearchParams } from "react-router"
 import { useConnectionContext } from "../connection"
 import type { DayCoverage, Window } from "../generated/server"
 import type { Split } from "../generated/statsspend"
@@ -15,6 +15,7 @@ import { exactMoney } from "../ui/stat-card/format"
 import { useFetchedReady } from "../useReady"
 import { useDevice } from "../useWide"
 import { formatDuration } from "./costCards"
+import { CostPerSession } from "./CostPerSession"
 import { Section } from "./Section"
 import { type BarSlot, barSizeName, describeFilter, type SpendView } from "./spendBars"
 import { type OpenBar, openBarOf, SpendSessionsDialog } from "./SpendSessionsDialog"
@@ -521,6 +522,8 @@ function useSpendParams() {
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev)
+        // A "Cost jump" warning's target lasts until the Person uses a control.
+        next.delete("jump")
         change(next)
         return next
       },
@@ -538,6 +541,8 @@ function useSpendParams() {
     else next.delete(key)
   }
   return {
+    // `<harness key>:<group>`, as the server's warning path writes it.
+    jumpHarness: params.get("jump")?.split(":")[0],
     group,
     split,
     stepKey,
@@ -564,6 +569,23 @@ function useSpendParams() {
         if (start !== null) next.append("step", stepValue(limitId, start))
       }),
   }
+}
+
+const costCardId = (harness: string) => `spend-${harness}-cost`
+
+/**
+ * Scrolls to a warned Harness's cost card, once per open: the location object changes on every
+ * navigation, also to the same path, and not on a refetch. Its `key` alone stays "default" for
+ * every address the browser changes itself, such as a pasted link.
+ */
+function useScrollToCost(harness: string | undefined, loaded: boolean) {
+  const opened = useLocation()
+  const handled = useRef<typeof opened>(undefined)
+  useEffect(() => {
+    if (!loaded || handled.current === opened) return
+    handled.current = opened
+    if (harness) document.getElementById(costCardId(harness))?.scrollIntoView?.({ block: "start" })
+  }, [harness, loaded, opened])
 }
 
 export function SpendPage({
@@ -611,7 +633,7 @@ function SpendBody({
   const conn = useConnectionContext()
   // Page state only: no address parameter, so a reload or Back closes it.
   const [open, setOpen] = useState<{ at: number; bar: OpenBar; opener: SVGElement } | null>(null)
-  const { group, split, setSplit, stepKey, setStepKey, range, steps, setGroup, step } =
+  const { jumpHarness, group, split, setSplit, stepKey, setStepKey, range, steps, setGroup, step } =
     useSpendParams()
   const by: Split = split === "step" ? "step" : "group"
   const { spend, failed, source, retry } = useSpend(fetchSpend, conn, {
@@ -622,6 +644,8 @@ function SpendBody({
     stepKey,
   })
   useFetchedReady({ failed, source })
+  // Cached numbers do not count: the read behind them can move the card.
+  useScrollToCost(jumpHarness, source === "network" && !spend?.error)
   const labels = Object.fromEntries((spend?.entries ?? []).map((e) => [e.key, e.label]))
   // The read lists every step under both splits.
   const stepEntries = spend?.steps ?? []
@@ -687,6 +711,13 @@ function SpendBody({
                   }
                   range={range !== undefined}
                 />
+              ))}
+            {spend.cost_per_session
+              ?.filter((cost) => cost.harness === name)
+              .map((cost) => (
+                <Box key={cost.harness} id={costCardId(key)} gridColumn="1 / -1">
+                  <CostPerSession cost={cost} />
+                </Box>
               ))}
             {spend.lines
               .filter((line) => line.harness === key)

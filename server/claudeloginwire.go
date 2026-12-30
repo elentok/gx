@@ -15,12 +15,13 @@ import (
 	loginwire "github.com/elentok/gx/server/wire/claudelogin"
 )
 
-// loginNotifier reads the server lazily: the web listener is built after the
-// login.
-type loginNotifier struct{ s *Server }
+// serverNotifier reads the server lazily: the web listener is built after its
+// users.
+type serverNotifier struct{ s *Server }
 
-func (n loginNotifier) Notice(notice notify.ServerNotice) { n.s.chat.Notice(notice) }
-func (n loginNotifier) WebURL() string                    { return n.s.WebURL() }
+func (n serverNotifier) Notice(notice notify.ServerNotice) { n.s.chat.Notice(notice) }
+func (n serverNotifier) WebURL() string                    { return n.s.WebURL() }
+func (n serverNotifier) Quiet() bool                       { return n.s.rest.Quiet() }
 
 func newClaudeLogin(cfg Config, events *broker.Broker, guards *runs.Guards, log *slog.Logger, ticketsWaiting func() bool, notifier claudelogin.Notifier, rests *rest.Runner) *claudelogin.Login {
 	changed := func() { events.Publish(loginwire.EventClaudeLoginChanged, "") }

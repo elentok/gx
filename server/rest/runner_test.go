@@ -339,6 +339,45 @@ func TestNextWake(t *testing.T) {
 	}
 }
 
+// Seam: after an early unlock the runner wakes itself at the original end, and
+// the feature going off leaves no such wake.
+func TestNextWake_QuietEndAfterUnlock(t *testing.T) {
+	t.Parallel()
+	g := openRig(t, t.TempDir(), start(), breakCfg())
+	g.workToBreak(t)
+	end := g.View().Period.End
+	res, err := g.Unlock("I'm Dana and I'm addicted to AI")
+	if err != nil || res.Refusal != "" {
+		t.Fatalf("unlock = %+v, %v", res, err)
+	}
+	if got, ok := rest.NextWake(g.cfg, res.State, g.now); !ok || !got.Equal(end) {
+		t.Errorf("wake = %v, %v, want the original end %v", got, ok, end)
+	}
+	g.cfg.Enabled = false
+	if got, ok := rest.NextWake(g.cfg, res.State, g.now); ok {
+		t.Errorf("wake = %v with the feature off, want none", got)
+	}
+}
+
+// Seam: every quiet-end subscriber runs once per end.
+func TestRunner_QuietEndHookReachesEverySubscriber(t *testing.T) {
+	t.Parallel()
+	g := openRig(t, t.TempDir(), start(), breakCfg())
+	first, second := 0, 0
+	g.OnQuietEnd(func() { first++ })
+	g.OnQuietEnd(func() { second++ })
+	g.workToBreak(t)
+	g.now = g.now.Add(time.Duration(g.cfg.Break.BreakMinutes) * time.Minute)
+	for range 2 {
+		if _, err := g.Tick(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if first != 1 || second != 1 {
+		t.Errorf("fired %d and %d times, want 1 and 1", first, second)
+	}
+}
+
 // Seam: with the feature off no Rest period shows however far the clock moves.
 func TestServer_FeatureOffShowsNoRest(t *testing.T) {
 	t.Parallel()

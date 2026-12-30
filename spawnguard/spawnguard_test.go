@@ -206,6 +206,7 @@ var seed = map[string]int{
 	"testutil/gxfixture/cardpages_test.go":                         2,
 	"testutil/gxfixture/chatflows/chatquestions_test.go":           3,
 	"testutil/gxfixture/costflows/costpopover_test.go":             1,
+	"testutil/gxfixture/costflows/costrestart_test.go":             1,
 	"testutil/gxfixture/deadrun_test.go":                           4,
 	"testutil/gxfixture/deadsessions_test.go":                      8,
 	"testutil/gxfixture/designflows/backlog_test.go":               4,

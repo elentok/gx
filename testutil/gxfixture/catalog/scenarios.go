@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/perfdata"
 	"github.com/elentok/gx/testutil/gxfixture/presentationsseed"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
+	"github.com/elentok/gx/testutil/gxfixture/spec/costpersession"
 	initiativespec "github.com/elentok/gx/testutil/gxfixture/spec/initiative"
 	"github.com/elentok/gx/testutil/gxfixture/spec/spendpage"
 	"github.com/elentok/gx/testutil/gxfixture/spec/standalone"
@@ -105,6 +106,10 @@ var Scenarios = map[string]scenario{
 	"spend-page": spendpage.Scenario(),
 	// spend-page-codex: the fill shape with a held Codex Queue agent and a Codex chat.
 	"spend-page-codex": spendpage.CodexScenario(),
+	// cost-per-session*: average cost per session (see package costpersession).
+	"cost-per-session":       costpersession.Scenario(),
+	"cost-per-session-calm":  costpersession.Calm(),
+	"cost-per-session-empty": costpersession.Empty(),
 	// presentations*: presentations on disk (presentations spec, "Mock states").
 	"presentations":         presentationsseed.Five(),
 	"presentations-damaged": presentationsseed.Damaged(),

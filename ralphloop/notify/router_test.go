@@ -113,6 +113,7 @@ func catalogCalls(t *testing.T) map[string]func(*ServerChat) {
 		notifykind.ProgressUpdate:  func(c *ServerChat) { c.Progress("p", nil, "e", ProgressFacts{}) },
 		notifykind.LongTicket:      notice("long-ticket"),
 		notifykind.BudgetAndUsage:  notice("budget-soft-limit"),
+		notifykind.CostJump:        notice("cost-jump"),
 		notifykind.Disk:            notice("disk-warn"),
 		notifykind.ProjectAndTrunk: notice("trunk-missing"),
 		notifykind.ClaudeLogin:     notice("claude-logged-out"),

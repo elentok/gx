@@ -31,7 +31,7 @@ type Runner struct {
 	started                bool
 	closed                 bool
 	breakMessage, breakSub string
-	onQuietEnd             func()
+	onQuietEnd             []func()
 }
 
 // Open loads the persisted state from stateDir. cfg is read on every call, so
@@ -101,12 +101,12 @@ func (r *Runner) stepLocked() Result {
 // recomputed view as View and Status, so it never lags the stored state.
 func (r *Runner) Quiet() bool { return r.View().Quiet() }
 
-// OnQuietEnd sets the func run after the stored view stops being quiet. A
+// OnQuietEnd adds a func run after the stored view stops being quiet. A
 // broker subscription would not do: it can drop a slow subscriber.
 func (r *Runner) OnQuietEnd(fn func()) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.onQuietEnd = fn
+	r.onQuietEnd = append(r.onQuietEnd, fn)
 }
 
 // Active counts one active minute.
@@ -126,16 +126,16 @@ func (r *Runner) Tick() (Result, error) { return r.apply(Event{Kind: EventTick})
 
 func (r *Runner) apply(ev Event) (Result, error) {
 	res, quietEnded, err := r.step(ev)
-	// Outside mu: the hook calls Quiet.
-	if quietEnded != nil {
-		quietEnded()
+	// Outside mu: the hooks call Quiet.
+	for _, fn := range quietEnded {
+		fn()
 	}
 	return res, err
 }
 
-// step stores what ev leads to. quietEnded is the hook to run, nil when none is
-// due.
-func (r *Runner) step(ev Event) (res Result, quietEnded func(), err error) {
+// step stores what ev leads to. quietEnded holds the hooks to run, none when
+// none is due.
+func (r *Runner) step(ev Event) (res Result, quietEnded []func(), err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	res = Step(r.input(ev))
@@ -149,7 +149,7 @@ func (r *Runner) step(ev Event) (res Result, quietEnded func(), err error) {
 		err = r.save()
 	}
 	err = errors.Join(err, r.records.Append(res.Records...))
-	r.scheduleLocked()
+	r.scheduleLocked(res.View.Now)
 	if changed {
 		r.events.Publish(wire.EventRestChanged, "")
 	}
@@ -169,14 +169,16 @@ func (r *Runner) stopTimerLocked() {
 	}
 }
 
-func (r *Runner) scheduleLocked() {
+// scheduleLocked arms the timer for the next wake after stepped, the time of the
+// last step. A later reading would skip a wake that fell due since then, and no
+// timer would ever run it.
+func (r *Runner) scheduleLocked(stepped time.Time) {
 	r.stopTimerLocked()
 	if r.closed || !r.started {
 		return
 	}
-	now := r.now()
-	if at, ok := NextWake(r.cfg(), r.state, now); ok {
-		r.timer = time.AfterFunc(at.Sub(now), func() { _, _ = r.Tick() })
+	if at, ok := NextWake(r.cfg(), r.state, stepped); ok {
+		r.timer = time.AfterFunc(at.Sub(r.now()), func() { _, _ = r.Tick() })
 	}
 }
 

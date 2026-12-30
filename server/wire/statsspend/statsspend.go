@@ -29,6 +29,55 @@ type Spend struct {
 	Error string `json:"error,omitempty"`
 	// Sessions is the read of one bar: only set when the request names a bar.
 	Sessions *Sessions `json:"sessions,omitempty"`
+	// CostPerSession is the average cost per session, one entry per harness. It
+	// is not set on a read of one bar or on a range with Error.
+	CostPerSession []SessionCost `json:"cost_per_session,omitempty"`
+}
+
+// SessionCost is one harness's average cost per session over the range: From to
+// To, else the 30 days ending today.
+type SessionCost struct {
+	// Harness is "Claude" or "Codex".
+	Harness string `json:"harness"`
+	// Days are every day of the range with its coverage.
+	Days []SessionCostCoverage `json:"days"`
+	// Groups are the Agent groups with a session in the range.
+	Groups []SessionCostGroup `json:"groups"`
+}
+
+// SessionCostCoverage is one day of the range: observed, partial or
+// unavailable.
+type SessionCostCoverage struct {
+	Day      string `json:"day"`
+	Coverage string `json:"coverage"`
+}
+
+// SessionCostGroup is one Agent group. Days holds only the days that have
+// sessions.
+type SessionCostGroup struct {
+	Group string           `json:"group"`
+	Days  []SessionCostDay `json:"days"`
+	// Latest is the average over the sessions that started on the To date or the
+	// day before it; absent when there is none.
+	Latest *float64 `json:"latest,omitempty"`
+	// Warnings are the stored cost jumps whose day is in the range.
+	Warnings []SessionCostWarning `json:"warnings,omitempty"`
+}
+
+// SessionCostWarning is a cost jump as it was when the check found it: the local
+// day of the check and the averages in dollars.
+type SessionCostWarning struct {
+	Day        string  `json:"day"`
+	RecentMean float64 `json:"recent_mean"`
+	BaseMean   float64 `json:"base_mean"`
+}
+
+// SessionCostDay is the sessions that started on one day: their average whole
+// cost in dollars and their count.
+type SessionCostDay struct {
+	Day      string  `json:"day"`
+	Average  float64 `json:"average"`
+	Sessions int     `json:"sessions"`
 }
 
 // Sessions are the sessions behind one bar: the bar range, its filtered

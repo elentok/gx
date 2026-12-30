@@ -122,6 +122,8 @@ func noticeCatalogID(kind string) string {
 		return notifykind.LongTicket
 	case "extra-usage", "budget-soft-limit", "budget-hard-limit", "daily-summary":
 		return notifykind.BudgetAndUsage
+	case "cost-jump":
+		return notifykind.CostJump
 	case "disk-warn", "disk-resume", "disk-clean":
 		return notifykind.Disk
 	case "trunk-missing", "trunk-found", "project-unavailable":

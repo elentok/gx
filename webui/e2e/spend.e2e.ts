@@ -93,10 +93,9 @@ test("254. Spend page: cards, bars, limit line, group picker and phone", async (
     await expect(claude5h).toContainText("Reset early")
     await expect(claudeWeek.getByTestId("spend-gap-mark").first()).toBeAttached()
     await expect(claudeWeek).toContainText("No limit reading")
-    // Slot 20 is before the no-data overlay, which covers the slots behind it at this width.
-    const slot = claudeWeek.getByTestId("spend-bar-slot").nth(20)
-    // The slots are 2px wide and overlap their neighbours, so the pointer lands on the one the layout decides.
-    await slot.hover({ force: true })
+    // The shading and limit labels drawn over the bars take the pointer, and which bars they cover moves
+    // with the clock, so open the tooltip from the keyboard.
+    await claudeWeek.getByTestId("spend-bar-slot").and(page.getByRole("button")).first().focus()
     const tip = claudeWeek.getByRole("tooltip")
     await expect(tip).toContainText("Total $")
     await expect(tip).toContainText("Limit ")
@@ -307,5 +306,119 @@ test("265. Spend by step: split, filter and URL", async ({ page, start }) => {
     await toSpend(page, "?split=step&step_key=implementation")
     await expect(gw).toContainText("The head numbers still count every step.")
     await expect.poll(read).toEqual(before)
+  })
+})
+
+test("285. Spend page: average cost per session", async ({ page, start }) => {
+  await settled(await start("cost-per-session", { shape: "desktop", reloads: 1 }))
+  await toSpend(page)
+  const claude = page.locator("[data-mock-part=claude-cost-per-session]")
+  const codex = page.locator("[data-mock-part=codex-cost-per-session]")
+  const panels = claude.locator("[data-mock-part^=claude-panel-]")
+  await expect(panels).not.toHaveCount(0)
+  // The tops and lefts of the first three small charts, read in one frame.
+  const firstThree = () =>
+    panels.evaluateAll((els) => {
+      const boxes = els.slice(0, 3).map((e) => e.getBoundingClientRect())
+      return {
+        tops: new Set(boxes.map((b) => Math.round(b.top))).size,
+        lefts: new Set(boxes.map((b) => Math.round(b.left))).size,
+      }
+    })
+
+  await test.step("both cost cards show the seeded amounts", async () => {
+    // The session-weighted average of each group's last two seeded days.
+    await expect(claude.locator("[data-mock-part=claude-panel-evolve]")).toContainText("$3.00")
+    await expect(codex.locator("[data-mock-part=codex-panel-chat]")).toContainText("$1.35")
+  })
+
+  // The middle days of each half are where a narrow plot has the least room.
+  const tooltipsStayInCard = async () => {
+    for (const panel of await panels.all()) {
+      const days = panel.locator("[data-testid=cost-day]")
+      const count = await days.count()
+      for (const i of [Math.floor((count - 1) / 2), Math.ceil(count / 2)]) {
+        await days.nth(i).hover()
+        const tip = panel.getByRole("tooltip")
+        await expect(tip).toBeVisible()
+        await expect
+          .poll(
+            async () => {
+              const card = (await claude.boundingBox())!
+              const box = (await tip.boundingBox())!
+              return Math.max(card.x - box.x, box.x + box.width - (card.x + card.width), 0)
+            },
+            `day ${i} of ${await panel.getAttribute("data-mock-part")}`,
+          )
+          .toBe(0)
+        await noSideways(page)
+      }
+    }
+  }
+
+  await test.step("three charts in a row on desktop, tooltips inside the card", async () => {
+    await expect.poll(firstThree).toEqual({ tops: 1, lefts: 3 })
+    await page.setViewportSize({ width: 1280, height: 844 })
+    await tooltipsStayInCard()
+  })
+
+  await test.step("one chart per row at 390 px, tooltips inside the card", async () => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect.poll(firstThree).toEqual({ tops: 3, lefts: 1 })
+    await noSideways(page)
+    await tooltipsStayInCard()
+  })
+
+  await test.step("the warning's link scrolls its Harness card into view", async () => {
+    // Short, as this shape's page is: the Codex card must start below the fold.
+    await page.setViewportSize({ width: 1280, height: 400 })
+    const live = await start("cost-per-session", { shape: "live" })
+    await settled(live)
+    let link: string | undefined
+    await expect
+      .poll(async () => {
+        const sent = (await live.chatPosts("slack")).join("\n")
+        link = sent.match(/http[^\s|>]+\/stats\/spend\?jump=codex:Queue\+verify/)?.[0]
+        return link
+      })
+      .toBeDefined()
+    await toSpend(page)
+    // The Claude section, with its limit window cards, pushes the Codex card below the fold.
+    await expect(codex).toContainText("jumped")
+    await expect(codex).not.toBeInViewport()
+    await page.goto(link!)
+    await expect(codex).toBeInViewport()
+  })
+
+  await test.step("the jumped date in a narrow panel header stays on one line", async () => {
+    const mark = codex.locator("[data-mock-part=codex-panel-queue-verify]").getByText(/jumped/)
+    await expect(mark).toBeVisible()
+    // The mark's height in lines. Its client rects also split by text run, so don't count them.
+    const lines = () =>
+      mark.evaluate((el) =>
+        Math.round(el.getBoundingClientRect().height / el.getClientRects()[0].height),
+      )
+    await expect.poll(lines).toBe(1)
+  })
+
+  // The warning day is the last one, and it has the most tooltip lines.
+  await test.step("the warning day's tooltip stays inside the bottom of a one-row card", async () => {
+    await page.setViewportSize({ width: 1280, height: 844 })
+    for (const [card, part] of [
+      [claude, "claude-panel-evolve"],
+      [codex, "codex-panel-queue-verify"],
+    ] as const) {
+      const panel = card.locator(`[data-mock-part=${part}]`)
+      await panel.locator("[data-testid=cost-day]").last().hover()
+      const tip = panel.getByRole("tooltip")
+      await expect(tip).toContainText("Jumped")
+      await expect
+        .poll(async () => {
+          const outer = (await card.boundingBox())!
+          const box = (await tip.boundingBox())!
+          return Math.max(box.y + box.height - (outer.y + outer.height), 0)
+        }, part)
+        .toBe(0)
+    }
   })
 })

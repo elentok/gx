@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/server/queue"
 	srvrecovery "github.com/elentok/gx/server/recovery"
 	"github.com/elentok/gx/server/sched"
+	"github.com/elentok/gx/server/sessioncost"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
 	sessprompt "github.com/elentok/gx/server/sessions/prompt"
@@ -141,6 +142,10 @@ func (s *Server) Harness() *harnesschoice.Harness { return s.harness }
 // Limits is the usage limits and token poll. Tests outside the package read
 // their seams through here.
 func (s *Server) Limits() *limits.Limits { return s.limits }
+
+// SessionCostOf is s's cost jump check, for tests that run it at a given time.
+// A function, not a method, to stay under Server's method limit.
+func SessionCostOf(s *Server) *sessioncost.Checker { return s.sessionCost }
 
 // Budget is the daily spend budget. Tests outside the package read its seams
 // through here.

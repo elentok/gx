@@ -836,6 +836,9 @@ usage table, token log.
 Design, Judge, One-off, Chat or Other (Triage is old data). Chat is plain agent sessions; it was
 called Interactive before. _Avoid_: kind, agent kind (**Harness** keeps those words), category, Interactive.
 
+**Cost jump** — a rise in an **Agent group**'s average cost per session that meets the jump rule, and
+the warning gx stores and sends for it.
+
 **Outside gx** — the display label for the Codex Other group: Codex usage that gx did not launch.
 _Avoid_: Codex Other (in the UI).
 
@@ -1375,9 +1378,10 @@ the open-on-screen rule skips it, and so does a visible web tab while the Web to
 
 **Rest period** — a time when gx tells the person to stop using it: a **Bedtime** or a **Break**.
 The server owns it, so every open browser and phone shows the **Rest screen** at once. Banner, Push,
-Chat and sound stay quiet during it, and gx never sends the held-back events later. Claude login
-notifications are the exception: gx sends the current one when the rest ends if its cause still
-holds. Agents keep working. The person can end it early with "Unlock anyway", which takes effort.
+Chat and sound stay quiet during it, and gx never sends the held-back events later. There are two
+exceptions. For Claude login notifications gx sends the current one when the rest ends if its cause
+still holds. Every Cost jump notification that came during the rest is sent when it ends. Agents
+keep working. The person can end it early with "Unlock anyway", which takes effort.
 _Avoid_: lock, lockdown (gx already has the Server lock, the Check lock and the merge lock).
 
 **Bedtime** — a **Rest period** that covers a daily time range the person sets, such as 22:00 to

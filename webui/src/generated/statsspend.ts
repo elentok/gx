@@ -52,6 +52,72 @@ export interface Spend {
    * Sessions is the read of one bar: only set when the request names a bar.
    */
   sessions?: Sessions;
+  /**
+   * CostPerSession is the average cost per session, one entry per harness. It
+   * is not set on a read of one bar or on a range with Error.
+   */
+  cost_per_session?: SessionCost[];
+}
+/**
+ * SessionCost is one harness's average cost per session over the range: From to
+ * To, else the 30 days ending today.
+ */
+export interface SessionCost {
+  /**
+   * Harness is "Claude" or "Codex".
+   */
+  harness: string;
+  /**
+   * Days are every day of the range with its coverage.
+   */
+  days: SessionCostCoverage[];
+  /**
+   * Groups are the Agent groups with a session in the range.
+   */
+  groups: SessionCostGroup[];
+}
+/**
+ * SessionCostCoverage is one day of the range: observed, partial or
+ * unavailable.
+ */
+export interface SessionCostCoverage {
+  day: string;
+  coverage: string;
+}
+/**
+ * SessionCostGroup is one Agent group. Days holds only the days that have
+ * sessions.
+ */
+export interface SessionCostGroup {
+  group: string;
+  days: SessionCostDay[];
+  /**
+   * Latest is the average over the sessions that started on the To date or the
+   * day before it; absent when there is none.
+   */
+  latest?: number /* float64 */;
+  /**
+   * Warnings are the stored cost jumps whose day is in the range.
+   */
+  warnings?: SessionCostWarning[];
+}
+/**
+ * SessionCostWarning is a cost jump as it was when the check found it: the local
+ * day of the check and the averages in dollars.
+ */
+export interface SessionCostWarning {
+  day: string;
+  recent_mean: number /* float64 */;
+  base_mean: number /* float64 */;
+}
+/**
+ * SessionCostDay is the sessions that started on one day: their average whole
+ * cost in dollars and their count.
+ */
+export interface SessionCostDay {
+  day: string;
+  average: number /* float64 */;
+  sessions: number /* int */;
 }
 /**
  * Sessions are the sessions behind one bar: the bar range, its filtered

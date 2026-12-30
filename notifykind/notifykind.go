@@ -1,4 +1,4 @@
-// Package notifykind is the catalog of notification kinds: the 17 rows a
+// Package notifykind is the catalog of notification kinds: the rows a
 // person checks per channel. It imports only the standard library so config,
 // the registry, the router and the server can all read it.
 //
@@ -32,6 +32,7 @@ const (
 	ProgressUpdate            = "progress-update"
 	LongTicket                = "long-ticket"
 	BudgetAndUsage            = "budget-and-usage"
+	CostJump                  = "cost-jump"
 	Disk                      = "disk"
 	ProjectAndTrunk           = "project-and-trunk"
 	ClaudeLogin               = "claude-login"
@@ -55,6 +56,7 @@ var catalog = []Kind{
 	{ProgressUpdate, "Progress update", "Progress while an epic runs", true},
 	{LongTicket, "Long ticket", "A ticket ran for many turns", false},
 	{BudgetAndUsage, "Budget and usage", "Soft and hard limit, extra usage and the daily summary", true},
+	{CostJump, "Cost jump", "A group's average cost per session jumped", true},
 	{Disk, "Disk", "Low disk space, resume and clean", true},
 	{ProjectAndTrunk, "Project and trunk problems", "Trunk missing or found, project unavailable", true},
 	{ClaudeLogin, "Claude login", "Logout, locked keychain, expiry warnings and restore", true},

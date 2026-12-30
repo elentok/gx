@@ -27,6 +27,7 @@ import (
 	"github.com/elentok/gx/server/sched"
 	"github.com/elentok/gx/server/schedules"
 	"github.com/elentok/gx/server/scratchpad"
+	"github.com/elentok/gx/server/sessioncost"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/alerting"
 	"github.com/elentok/gx/server/socketpath"
@@ -164,6 +165,7 @@ type Server struct {
 	limits       *limits.Limits
 	stats        *stats.Stats
 	statsPins    *stats.Pins
+	sessionCost  *sessioncost.Checker
 	diff         *diff.Diff
 	tips         *tips.Tips
 	judges       *judges.Judges
@@ -498,7 +500,10 @@ func New(cfg Config) (*Server, error) {
 	s.push = newPush(s, quiet)
 	s.writer = newTicketWriter(s)
 	// s.explain is set further down, so the func reads it when called.
-	s.claudeLogin = newClaudeLogin(cfg, events, s.guards, log, func() bool { return claudeTicketsWaiting(s.explain, s.registry) }, loginNotifier{s}, s.rest)
+	s.claudeLogin = newClaudeLogin(cfg, events, s.guards, log, func() bool { return claudeTicketsWaiting(s.explain, s.registry) }, serverNotifier{s}, s.rest)
+	// Built here: it subscribes before rest.Start can end a quiet time.
+	s.sessionCost = sessioncost.NewChecker(cfg.StateDir, cfg.CostJumpNow, serverNotifier{s}, log)
+	s.rest.OnQuietEnd(s.sessionCost.SendHeld)
 	s.recovery = newRecovery(s)
 	// Built once the fields they copy are set; they and rec reach each other through s.
 	buildMerge(s)
@@ -835,6 +840,11 @@ func (s *Server) Serve(ctx context.Context) error {
 	go func() { defer close(budgetDone); s.budget.KeepPolled(freshCtx) }()
 	tokensDone := make(chan struct{})
 	go func() { defer close(tokensDone); s.limits.KeepTokensPolled(freshCtx) }()
+	costDone := make(chan struct{})
+	go func() {
+		defer close(costDone)
+		s.sessionCost.Run(freshCtx, s.migrator.StartupDone(), s.limits.FirstTokenPoll())
+	}()
 	gatesDone := make(chan struct{})
 	go func() { defer close(gatesDone); s.scheduler.KeepGatesWatched(freshCtx) }()
 	cpuDone := make(chan struct{})
@@ -919,6 +929,7 @@ func (s *Server) Serve(ctx context.Context) error {
 		{"wait-prune", pruneDone},
 		{"wait-budget", budgetDone},
 		{"wait-tokens", tokensDone},
+		{"wait-cost-jumps", costDone},
 		{"wait-gates", gatesDone},
 		{"wait-cpu", cpuDone},
 		{"wait-storm", stormDone},
