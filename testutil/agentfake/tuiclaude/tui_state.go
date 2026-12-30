@@ -146,6 +146,15 @@ func (t *tui) handleControl(c Control) error {
 	case ActionBusy:
 		t.busyNext = true
 		return nil
+	case ActionHoldTurns:
+		t.holdTurns = true
+		return nil
+	case ActionArmPrompt:
+		if t.armed == nil {
+			t.armed = map[string]Control{}
+		}
+		t.armed[c.Message] = c
+		return nil
 	case ActionCommandOutput:
 		t.commandOutput = &c.Message
 		return nil

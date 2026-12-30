@@ -66,6 +66,9 @@ type Meta struct {
 	LinkedWorktree string `json:"linked_worktree,omitempty"`
 	// LinkStars are the chat's starred links, newest star first.
 	LinkStars []chatlink.Link `json:"link_stars,omitempty"`
+	// Presentations are the presentations a plain chat changed: address to the
+	// time of its last change.
+	Presentations map[string]time.Time `json:"presentations,omitempty"`
 	// RemoteControl is the name a Claude fix-agent session was started with
 	// --remote-control under; empty means the flag was never applied.
 	RemoteControl string   `json:"remote_control,omitempty"`
@@ -181,6 +184,19 @@ func (m Meta) IsDesign() bool { return m.Flow == tickets.FlowDesign }
 // IsPlainChat reports whether the session is a chat tied to no flow, ticket or
 // fix.
 func (m Meta) IsPlainChat() bool { return m.Flow == "" && m.Ticket == "" && m.FixOf == "" }
+
+// RecordPresentation notes that a plain chat changed the presentation at
+// address, and reports whether it did: any other session records nothing.
+func (m *Meta) RecordPresentation(address string, at time.Time) bool {
+	if !m.IsPlainChat() {
+		return false
+	}
+	if m.Presentations == nil {
+		m.Presentations = map[string]time.Time{}
+	}
+	m.Presentations[address] = at
+	return true
+}
 
 // OffersHistory is the one History rule: a Design and a plain chat get the
 // Sent messages list; every other session gets none.

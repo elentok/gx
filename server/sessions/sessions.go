@@ -147,6 +147,10 @@ func (mg *Manager) CreateSession(req wire.CreateSessionRequest, sc SessionCtx) (
 	if sc.Flow != "" {
 		meta.Flow, meta.FlowKey = sc.Flow, sc.FlowKey
 	}
+	// Saved with the chat, so that no show can miss it.
+	if sc.Presentation != "" {
+		meta.RecordPresentation(sc.Presentation, meta.CreatedAt)
+	}
 	meta.CodexAppServer = sc.webChat && isPlainCodex(&meta) && mg.settings.Load().CodexAppServerPilot
 	mg.Launcher.applyTier(&meta, tier)
 	applyChosenModel(&meta, sc.Model, sc.Effort)

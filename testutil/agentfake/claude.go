@@ -48,6 +48,14 @@ const (
 	// busy until ActionFinish, ActionBlock or ActionExit. Unlike ActionStall,
 	// the prompt is accepted.
 	ActionBusy = "busy"
+	// ActionHoldTurns keeps every later plain chat turn of the TUI fake busy
+	// until ActionFinish, as ChatSlowMarker does for the one prompt naming it.
+	ActionHoldTurns = "holdturns"
+	// ActionArmPrompt makes the TUI fake take a later chat prompt starting with
+	// Message without writing it to the transcript. It stays busy, or, with
+	// Reply set, writes that reply and goes idle, or with Run set, runs it and
+	// goes idle, or with Exit set, exits with Code.
+	ActionArmPrompt = "armprompt"
 	// ActionUndecided makes the TUI fake's next "/" draft submit leave its text
 	// in the input, swallow every Enter after it and draw a frame with no box
 	// and our text on a row that is neither the echo nor a menu row, so the box
@@ -130,13 +138,21 @@ type Control struct {
 	// FinishOnAllow makes Enter on the ActionBlock dialog of the TUI fake leave
 	// it idle instead of busy, for a block that interrupts no turn.
 	FinishOnAllow bool `json:"finish_on_allow,omitempty"`
-	// Code is the ActionExit exit code of the TUI fake and the fake program.
+	// Code is the exit code of the TUI fake and the fake program, for ActionExit
+	// and an ActionArmPrompt with Exit.
 	Code int `json:"code,omitempty"`
+	// Exit makes an ActionArmPrompt exit the TUI fake.
+	Exit bool `json:"exit,omitempty"`
 	// State, Kind and Message are the OSC 7501 report an ActionReport makes
 	// the fake program write.
 	State   string `json:"state,omitempty"`
 	Kind    string `json:"kind,omitempty"`
 	Message string `json:"message,omitempty"`
+	// Reply is the answer text of an ActionArmPrompt.
+	Reply string `json:"reply,omitempty"`
+	// Run is a script an ActionArmPrompt runs with sh in place of a reply, with
+	// the worker config's Env and its gx binary as $GX, before going idle.
+	Run string `json:"run,omitempty"`
 	// Title is the OSC 0 title an ActionTitle makes the fake program set.
 	Title string `json:"title,omitempty"`
 	// Output is the raw terminal output an ActionWrite makes the fake program

@@ -69,8 +69,8 @@ function shownStep({ steps }: ProgressList): number {
 
 /**
  * The Progress column beside a chat and its header ring button, or once the person closed them for
- * this chat, the one line above the message box. Below desktop the line is always there and opens a
- * sheet instead. All are empty without a step list.
+ * this chat, the one line above the message box. Below desktop, or when condensed, the line is
+ * always there and opens a sheet instead. All are empty without a step list.
  */
 export function useChatProgress({
   sessionId,
@@ -80,7 +80,9 @@ export function useChatProgress({
   refetch,
   connected,
   focusFallback,
+  condensed,
 }: {
+  condensed?: boolean
   sessionId: string
   /** The chat's title, which names the sheet. */
   name: string
@@ -103,11 +105,12 @@ export function useChatProgress({
   }
   const desktop = useDevice() === "desktop"
   const keyboardOpen = useKeyboardOpen()
+  const beside = desktop && !condensed
   // Before useStepsSheet: their effects run in this order.
   const { askRemove, removing } = useRemoveProgress({ sessionId, list, focusFallback })
   const { lineRef, sheetOpen, openSheet, closeSheet } = useStepsSheet({
     sessionId,
-    available: !desktop && !!list?.steps.length,
+    available: !beside && !!list?.steps.length,
     focusFallback,
   })
   const closed = choice?.sessionId === sessionId ? choice.closed : readClosed(sessionId)
@@ -138,7 +141,7 @@ export function useChatProgress({
       connected={connected}
     />
   )
-  if (!desktop || closed) {
+  if (!beside || closed) {
     const at = shownStep(list)
     const { name } = list.steps[at]!
     const line = (
@@ -149,8 +152,8 @@ export function useChatProgress({
         }}
         type="button"
         data-mock-part="step-strip"
-        aria-haspopup={desktop ? undefined : "dialog"}
-        onClick={() => (desktop ? choose(false) : openSheet())}
+        aria-haspopup={beside ? undefined : "dialog"}
+        onClick={() => (beside ? choose(false) : openSheet())}
         // With the keyboard up the chat needs the height, as with the header.
         display={keyboardOpen && !desktop ? "none" : "flex"}
         alignItems="center"
@@ -293,7 +296,7 @@ function useStepsSheet({
   focusFallback,
 }: {
   sessionId: string
-  /** False where there is no sheet: on desktop, or without a step list. */
+  /** False where there is no sheet: beside the column, or without a step list. */
   available: boolean
   focusFallback: () => void
 }) {

@@ -194,6 +194,7 @@ function Entry({
   if (m.kind === "prompt" || m.kind === "command") {
     const images = m.images ?? []
     const hasImages = images.length > 0
+    const slides = [...new Set(m.slides?.map((s) => `Slide ${s.number}`))].join(" · ")
     return (
       <Box
         alignSelf="flex-end"
@@ -209,6 +210,11 @@ function Entry({
         flexDirection="column"
         gap="2"
       >
+        {slides && (
+          <Box as="span" fontSize="sm" color="text.muted">
+            {slides}
+          </Box>
+        )}
         {hasImages && <ChatImageGrid images={images} sessionId={sessionId} part={thumbsPart} />}
         {m.text && (
           <Box as="span" data-mock-part={textPart} whiteSpace="pre-wrap">

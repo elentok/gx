@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -34,7 +35,7 @@ func (p *turnSettler) SendNext(dir, id string, meta sessions.Meta, next *wire.Ne
 		imgs = p.imageSetOf(dir, next.Images, paths)
 	}
 	saveSent(p.history, p.log, meta, next.Text, imgs.paths)
-	p.typeNow(dir, id, next.Text, imgs)
+	p.typeNow(dir, id, chat.TypedNext(next), imgs)
 	if name, ok := renameCommandArg(next.Text); ok { // pinned like a plain send's
 		p.sessions.UpdateSessionMetaOrWarn(dir, id, func(m *sessions.Meta) bool { m.Name, m.AutoName = name, false; return true })
 	}

@@ -48,7 +48,7 @@ func addListRoute(t *testing.T, mux *http.ServeMux) {
 	if err := os.Chtimes(deckfile.File(data, "p", "bad"), at, at); err != nil {
 		t.Fatal(err)
 	}
-	for _, r := range presentationlist.Routes(nil, func() (string, []string) { return store, env },
+	for _, r := range presentationlist.Routes(nil, nil, nil, nil, func() (string, []string) { return store, env },
 		func() *slog.Logger { return slog.New(slog.DiscardHandler) }) {
 		if r.Pattern == "GET /v1/presentations" {
 			mux.HandleFunc(r.Pattern, r.Handler)

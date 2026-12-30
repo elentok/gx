@@ -22,6 +22,7 @@ var stopChangingScript string
 const (
 	touchMaxWidth      = 744
 	defaultSettleLimit = 20 * time.Second
+	holdPrefix         = "hold:"
 )
 
 // stateSessions numbers the sessions of this process's runs.
@@ -31,7 +32,9 @@ var stateSessions atomic.Int64
 type StateOpen struct {
 	URL           string
 	Width, Height int
-	// Clicks are selectors, clicked in order.
+	// Clicks are selectors, clicked in order. A "hold:<text>" entry is no
+	// click: requests with that text in their URL are never answered, from the
+	// opening of the page on, which keeps a loading state on screen.
 	Clicks []string
 	// SignIn and Step are JavaScript functions of the page of the new context.
 	// SignIn, which may be empty, runs before the URL is opened. Step runs once
@@ -137,9 +140,17 @@ func stateScript(s StateOpen) (string, error) {
 	if hide == "" {
 		hide = "null"
 	}
+	clicks, holds := []string{}, []string{}
+	for _, entry := range s.Clicks {
+		if text, ok := strings.CutPrefix(entry, holdPrefix); ok {
+			holds = append(holds, text)
+		} else {
+			clicks = append(clicks, entry)
+		}
+	}
 	job, err := json.Marshal(map[string]any{
 		"url": s.URL, "width": s.Width, "height": s.Height, "touch": Touch(s.Width),
-		"clicks": append([]string{}, s.Clicks...), "settleMs": settle.Milliseconds(), "leftOut": append([]string{}, s.LeftOut...),
+		"holds": holds, "clicks": clicks, "settleMs": settle.Milliseconds(), "leftOut": append([]string{}, s.LeftOut...),
 	})
 	if err != nil {
 		return "", err

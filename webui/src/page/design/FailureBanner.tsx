@@ -48,7 +48,7 @@ export const visibleFailure = (f?: SessionFailure, done?: boolean) =>
 export const needsTranscript = (f: SessionFailure) =>
   f.kind === FailureKindAuth || f.kind === FailureKindStalled
 
-type ButtonName = "Restore" | "Restart" | "Screen" | "Show screen" | "Retry"
+type ButtonName = "Restore" | "Restart" | "New chat" | "Screen" | "Show screen" | "Retry"
 
 /** The login rows a Retry cannot get past, each with the fix that can. */
 const LOGIN_FIXES: Record<string, ClaudeFix> = {
@@ -79,6 +79,8 @@ export interface FailureActions {
   fetchScreen?: FetchScreen
   /** Restart that needs no flow address (the Agents page): it keeps Restart when `newSession` is off. */
   onRestart?: (session: SessionInfo) => Promise<SessionResult>
+  /** Adds "New chat" to an ended failure: the presentation page starts another chat in place. */
+  onNewChat?: () => void
 }
 
 const CRASHED_TEXT = "The process exited. Your history is kept."
@@ -117,6 +119,7 @@ function FailureRow({
   restore: canRestore = true,
   newSession: canNewSession = true,
   onRestart,
+  onNewChat,
   keys = postKeys,
   readPermission = fetchPermission,
   check,
@@ -190,6 +193,9 @@ function FailureRow({
         if (onRestart) run(() => onRestart(session))
         else startNew(run, address, session, open)
         break
+      case "New chat":
+        onNewChat?.()
+        break
       case "Screen":
       case "Show screen":
         setScreen(true)
@@ -209,6 +215,7 @@ function FailureRow({
       (canNewSession || !!onRestart || name !== "Restart") &&
       !(name === "Restore" && restoreHidden),
   )
+  if (onNewChat && failure.kind === FailureKindEnded) buttons.push("New chat")
   const claudeGate = useClaudeGate(session.harness)
   const newGate = buttons.includes("Restart") ? claudeGate : undefined
   const screenOnly = isScreenOnly(failure, session)
@@ -260,7 +267,7 @@ function FailureRow({
           {(buttons.length > 0 || loginFix) && (
             <Box display="flex" gap="1.5" flex="none">
               {buttons.map((name) => {
-                const onlyWayOn = name === "Restart" && restoreHidden
+                const onlyWayOn = (name === "Restart" || name === "New chat") && restoreHidden
                 return (
                   <Button
                     key={name}

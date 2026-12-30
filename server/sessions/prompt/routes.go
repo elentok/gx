@@ -56,18 +56,18 @@ func Routes(get func() *Prompt) []wire.Route {
 			Pattern: "POST /v1/sessions/auto-queue/cancel",
 			Web:     wire.WebWrite,
 			Handler: func(w http.ResponseWriter, r *http.Request) {
-				sessions.SessionWrite(get().cancelAutoQueueRoute)(w, r)
+				sessions.SessionWrite(get().CancelAutoQueueRoute)(w, r)
 			},
 			WebHandler: func(w http.ResponseWriter, r *http.Request) {
 				p := get()
-				p.sessions.SessionWriteDesignWeb(p.cancelAutoQueueRoute)(w, r)
+				p.sessions.SessionWriteDesignWeb(p.CancelAutoQueueRoute)(w, r)
 			},
 		},
 		{
 			Pattern:    "POST /v1/sessions/auto-queue",
 			Web:        wire.WebWrite,
-			Handler:    func(w http.ResponseWriter, r *http.Request) { get().autoQueueHandler(false)(w, r) },
-			WebHandler: func(w http.ResponseWriter, r *http.Request) { get().autoQueueHandler(true)(w, r) },
+			Handler:    func(w http.ResponseWriter, r *http.Request) { autoQueueHandler(get(), false)(w, r) },
+			WebHandler: func(w http.ResponseWriter, r *http.Request) { autoQueueHandler(get(), true)(w, r) },
 		},
 		{
 			Pattern: "POST /v1/sessions/images",
@@ -139,8 +139,8 @@ func (p advanceSwitch) autoAdvanceHandler(web bool) http.HandlerFunc {
 }
 
 // autoQueueHandler serves the auto-queue switch, guarded like autoAdvanceHandler.
-func (p *autoQueuer) autoQueueHandler(web bool) http.HandlerFunc {
-	return switchHandler(p.Prompt, web, p.setAutoQueue, func(r wire.AutoQueueRequest) wire.SessionRequest {
+func autoQueueHandler(p *Prompt, web bool) http.HandlerFunc {
+	return switchHandler(p, web, p.SetAutoQueue, func(r wire.AutoQueueRequest) wire.SessionRequest {
 		return wire.SessionRequest{ID: r.ID, State: r.State}
 	})
 }
@@ -172,36 +172,6 @@ func switchHandler[R any](p *Prompt, web bool, set func(R) (wire.SessionResult, 
 		}
 		wire.WriteJSON(w, res)
 	}
-}
-
-// setAutoQueue flips a Design session's auto-queue switch. Turning it on over a
-// ready map starts the countdown; turning it off cancels a running one.
-func (p *autoQueuer) setAutoQueue(req wire.AutoQueueRequest) (wire.SessionResult, error) {
-	dir, meta, res, err := p.sessions.SessionDir(req.ID)
-	if res.Refused || err != nil {
-		return res, err
-	}
-	if !meta.IsDesign() {
-		return sessions.Refusal(wire.ReasonSessionNotDesign, fmt.Sprintf("session %s is not a design session", req.ID)), nil
-	}
-	var info wire.SessionInfo
-	if err := p.sessions.UpdateSessionMeta(dir, req.ID, func(m *sessions.Meta) bool {
-		m.AutoQueue = req.On
-		info = m.Info()
-		return true
-	}); err != nil {
-		return wire.SessionResult{}, err
-	}
-	if req.On {
-		p.startAutoQueue(req.ID, meta.Ticket)
-	} else {
-		p.CancelAutoQueue(req.ID, "Auto-queue switched off")
-	}
-	p.events.Publish(wire.EventSessionChanged, req.ID)
-	if at := p.AutoQueueDeadline(req.ID); !at.IsZero() {
-		info.AutoQueueAt = &at
-	}
-	return wire.SessionResult{Session: &info}, nil
 }
 
 // setAutoAdvance flips a stepped session's auto-advance switch. Turning it off

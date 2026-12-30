@@ -50,7 +50,7 @@ func newAddImage(d Deps) *cobra.Command {
 			} else if err != nil {
 				return err
 			}
-			d.ping()
+			d.ping(address)
 			_, err = fmt.Fprintln(c.OutOrStdout(), name)
 			return err
 		},
@@ -82,7 +82,7 @@ func newSave(d Deps) *cobra.Command {
 			case err != nil:
 				return err
 			}
-			d.ping()
+			d.ping(address)
 			return d.report(c, address, warnings)
 		},
 	}
@@ -163,7 +163,7 @@ func newCreate(d Deps) *cobra.Command {
 			} else if err != nil {
 				return err
 			}
-			d.ping()
+			d.ping(address)
 			return d.report(c, address, warnings)
 		},
 	}

@@ -173,6 +173,14 @@ function sheetCoversBlock(kind: string, card?: QuestionCard): boolean {
   )
 }
 
+/** The counts on the Questions segment of an open card. */
+export function roundCounts({ questions, draft }: NonNullable<AgentChatView["open"]>) {
+  return {
+    answered: questions.filter((c) => isAnswered(draft.answers[c.label], c)).length,
+    total: questions.length,
+  }
+}
+
 /**
  * The chat of a Claude or Codex session on the Agents page. An open card splits it into Questions (the sheet) and
  * Chat (the messages); the notices and cards show in both.
@@ -182,6 +190,8 @@ export function AgentChat({
   chat,
   refetch,
   onRestart,
+  onNewChat,
+  noSwitch,
   view: {
     open,
     key,
@@ -200,6 +210,9 @@ export function AgentChat({
   refetch: () => void
   /** Restart for a crashed session; the page supplies it, as it knows where to go next. */
   onRestart?: ComponentProps<typeof FailureBanner>["onRestart"]
+  onNewChat?: () => void
+  /** The caller draws the Questions and Chat switch, in its own tab row. */
+  noSwitch?: boolean
   view: AgentChatView
 }) {
   const device = useDevice()
@@ -208,17 +221,16 @@ export function AgentChat({
   const tail = tailCard(session)
   const banner = failure && !sheetCoversBlock(failure.kind, chat.questions[0]) ? failure : undefined
   const questions = view === "questions"
-  const viewSwitch = open && (
-    <ViewSwitch
-      view={view}
-      onView={onView}
-      withStatus={false}
-      waiting={unseen}
-      round={{
-        answered: open.questions.filter((c) => isAnswered(open.draft.answers[c.label], c)).length,
-        total: open.questions.length,
-      }}
-    />
+  const viewSwitch = open && !noSwitch && (
+    <Box data-mock-part="switch" flex="none">
+      <ViewSwitch
+        view={view}
+        onView={onView}
+        withStatus={false}
+        waiting={unseen}
+        round={roundCounts(open)}
+      />
+    </Box>
   )
   return (
     <FileLinkProvider base={{ session: session.id }} recheckKey={chat.messages.at(-1)?.id}>
@@ -233,20 +245,23 @@ export function AgentChat({
         // The composer is outside this column, so the column's gap does not reach it.
         pb={questions ? undefined : "3"}
         // With the session header hidden for the keyboard, the switch would touch the top of the screen.
-        pt={questions && keyboard && device !== "desktop" ? "3" : undefined}
+        // Under a caller's tab row the card would touch the row instead.
+        pt={
+          !questions
+            ? undefined
+            : noSwitch
+              ? "5"
+              : keyboard && device !== "desktop"
+                ? "3"
+                : undefined
+        }
       >
-        {open && !questions && (
-          <Box data-mock-part="switch" flex="none">
-            {viewSwitch}
-          </Box>
-        )}
+        {!questions && viewSwitch}
         {questions ? (
           open && (
             // No card of its own; the marker tells Esc that the Questions view is open.
             <Box data-questions-view="" display="contents">
-              <Box data-mock-part="switch" flex="none">
-                {viewSwitch}
-              </Box>
+              {viewSwitch}
               <CardSheet
                 key={key}
                 session={session}
@@ -307,6 +322,7 @@ export function AgentChat({
               onStale={refetch}
               newSession={false}
               onRestart={banner.kind === FailureKindCrashed ? onRestart : undefined}
+              onNewChat={onNewChat}
               address=""
             />
           )}

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { echoMatches, withEchoes } from "./SessionView"
+import { echoMatches, withEchoes } from "./ChatBody"
 
 const msg = (id: string) => ({ id })
 const prompt = (text: string, images?: { id: string }[]) => ({ kind: "prompt", text, images })
@@ -10,6 +10,14 @@ test("an echo carries its image ids as thumbnails, also with no text", () => {
     [{ text: "", images: ["i1", "i2"] }],
   )
   expect(e.images).toEqual([{ id: "i1" }, { id: "i2" }])
+})
+
+test("an echo with a slide carries it and is matched on its words alone", () => {
+  const slides = [{ presentation: "gx:epic", number: 3, id: "s3", title: "Three" }]
+  const e = { text: "shorter", images: [], slides }
+  const [out] = withEchoes<{ id: string; slides?: typeof slides }>([], [e])
+  expect(out.slides).toEqual(slides)
+  expect(echoMatches([prompt("shorter")], e)).toBe(1)
 })
 
 test("the echo match ignores chips and edge whitespace", () => {

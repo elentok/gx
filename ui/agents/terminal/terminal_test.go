@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/transcript/slidecontext"
 	"github.com/elentok/gx/ui/agents/agentstyle"
 )
 
@@ -36,6 +37,14 @@ func TestTerminal_SendFailedRowKeepsTheRedReasonAndActionHint(t *testing.T) {
 	want := agentstyle.Reason.Render("Send failed") + agentstyle.Action.Render("  <leader> a: /model opus")
 	if row != want {
 		t.Fatalf("styled row = %q, want %q", row, want)
+	}
+}
+
+func TestTerminal_ActionHintShowsNoSlideBlock(t *testing.T) {
+	prompt := slidecontext.Append("fix it", slidecontext.Slide{Presentation: "talk", Number: 1, ID: "intro"})
+	s := wire.SessionInfo{Actionable: wire.SessionActionable{Reason: "Send failed", Action: []string{prompt}}}
+	if got := ansi.Strip(InfoRow(s, time.Now())); got != "Send failed  <leader> a: fix it" {
+		t.Fatalf("info row = %q", got)
 	}
 }
 

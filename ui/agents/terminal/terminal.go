@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/transcript/slidecontext"
 
 	"github.com/elentok/gx/ui/agents/agentstyle"
 )
@@ -41,7 +42,8 @@ func InfoRow(s wire.SessionInfo, now time.Time) string {
 		} else {
 			row = agentstyle.Reason.Render(s.Actionable.Reason)
 			if len(s.Actionable.Action) > 0 {
-				row += agentstyle.Action.Render("  <leader> a: " + strings.Join(s.Actionable.Action, " → "))
+				prompts, _ := slidecontext.Strip(strings.Join(s.Actionable.Action, " → "))
+				row += agentstyle.Action.Render("  <leader> a: " + prompts)
 			}
 		}
 		if s.AutoAdvanceAt != nil {

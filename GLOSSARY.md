@@ -1674,6 +1674,10 @@ in the web UI. An Agent makes it when a person asks for one. _Avoid_: deck, slid
 **Slide component** — one of the fixed kinds of content a **Slide** can hold, for example a list or a
 table. gx decides how each looks, so all presentations share one style. _Avoid_: block, widget, element.
 
+**Presentation chat** — the **Chat session** that last changed a **Presentation**, or that a person
+started from its page since. The web UI shows it beside the **Slides**. A Design session or a Queue
+agent is never one. _Avoid_: presentation session, slide chat.
+
 ## Checks
 
 **Check** — one kind of verification (format, lint, typecheck or test) gx runs on a project, either

@@ -1,6 +1,7 @@
 package prompt
 
 import (
+	"cmp"
 	"errors"
 	"log/slog"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/sessions/prompt/autoqueuer"
 	"github.com/elentok/gx/server/sessions/prompt/countdown"
 	"github.com/elentok/gx/server/sessions/prompt/promptimages"
 	"github.com/elentok/gx/server/sessions/prompt/renameslot"
@@ -104,7 +106,7 @@ type Deps struct {
 	// Held reports whether a Design (its `project:epic` key) is held. Nil is none.
 	Held func(key string) bool
 	// Queue is the Queue the auto-queue code queues epics through. Nil is none.
-	Queue EpicQueue
+	Queue autoqueuer.EpicQueue
 	// History is the Draft history store, shared with the draft pages.
 	History *drafthistory.Store
 }
@@ -112,9 +114,9 @@ type Deps struct {
 // Prompt holds the auto-advance countdowns and the turn settling of the
 // sessions.
 type Prompt struct {
-	// autoQueuer holds the auto-queue methods, which keeps Prompt's own method
-	// count under the sizeguard limit. Its methods are promoted onto Prompt.
-	*autoQueuer
+	// AutoQueuer's methods are promoted onto Prompt, for the other packages that
+	// call them.
+	*autoqueuer.AutoQueuer
 	*turnSettler
 
 	cfg         Config
@@ -125,7 +127,6 @@ type Prompt struct {
 	projects    *projects.Registry
 	badRounds   BadRounds
 	held        func(key string) bool
-	queue       EpicQueue
 	history     *drafthistory.Store
 	images      *promptimages.Store
 	// sessions comes later than Prompt: the Manager calls the Prompter back, so
@@ -141,7 +142,6 @@ type Prompt struct {
 	AnswerPermission func(wire.QueueRequest) (wire.QueueResult, error)
 
 	autoAdvances countdown.Set
-	autoQueues   countdown.Set
 	typingLocks  typingLocks
 	renames      renameslot.Slots
 }
@@ -150,23 +150,23 @@ type Prompt struct {
 func New(d Deps) *Prompt {
 	p := &Prompt{
 		cfg: d.Cfg, log: d.Log, events: d.Events, sessionChat: d.SessionChat,
-		settings: d.Settings, projects: d.Projects, badRounds: d.BadRounds, held: d.Held, queue: d.Queue,
+		settings: d.Settings, projects: d.Projects, badRounds: d.BadRounds, held: d.Held,
 		history: d.History,
 	}
-	p.autoQueuer = &autoQueuer{p}
+	p.AutoQueuer = autoqueuer.New(autoqueuer.Deps{
+		Log: d.Log, Events: d.Events, Projects: d.Projects, Held: d.Held, Queue: d.Queue,
+		Delay: cmp.Or(d.Cfg.AutoAdvanceDelay, DefaultAutoAdvanceDelay),
+	})
 	p.images = promptimages.New(d.Settings, d.History)
 	p.turnSettler = &turnSettler{p}
 	return p
 }
 
-// autoQueuer is the auto-queue half of Prompt: it reads and writes Prompt's
-// state through the embedded pointer.
-type autoQueuer struct{ *Prompt }
-
 // GiveSessions sets the Manager the prompt code reads and writes sessions through.
 func (p *Prompt) GiveSessions(m *sessions.Manager) {
 	p.sessions = m
 	p.images.GiveSessions(m)
+	p.AutoQueuer.GiveSessions(m)
 }
 
 // GiveResumer sets the Resumer a Continue is handed to.

@@ -198,25 +198,6 @@ func (f *tuiFake) writeWorkerConfig(cfg WorkerConfig) {
 	}
 }
 
-func TestTUIClaude_ChatKnobMakesAPlainPromptAChatTurn(t *testing.T) {
-	f := startTUIFake(t, tuiLaunchArgs)
-	path := f.transcriptPath()
-	f.writeWorkerConfig(WorkerConfig{Chat: true})
-
-	f.typeLine("hello there")
-	f.waitStatus(StatusBusy, "")
-	f.waitStatus(StatusIdle, "")
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
-	if len(lines) != 2 || !strings.Contains(lines[0], `"type":"user"`) || !strings.Contains(lines[0], "hello there") ||
-		!strings.Contains(lines[1], `"type":"assistant"`) || !strings.Contains(lines[1], chatReply) {
-		t.Fatalf("transcript = %q", raw)
-	}
-}
-
 func (f *tuiFake) paste(s string) {
 	f.t.Helper()
 	if _, err := io.WriteString(f.stdin, "\x1b[200~"+s+"\x1b[201~"); err != nil {

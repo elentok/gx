@@ -199,6 +199,59 @@ test.each(["crashed", "ended"])(
   },
 )
 
+/** The banner as the presentation page draws it, with "New chat". */
+function renderWithNewChat(
+  failure: SessionFailure,
+  resume?: ResumeSession,
+  onNewChat: () => void = () => {},
+) {
+  const state = { connected: true, tick: 0 } as unknown as ConnectionState
+  const conn = {
+    getState: () => state,
+    subscribe: () => () => {},
+    refresh: () => {},
+  } as unknown as Connection
+  renderThemed(
+    <ConnectionContext.Provider value={conn}>
+      <FailureBanner
+        failure={failure}
+        session={session("exited", failure)}
+        address=""
+        newSession={false}
+        resume={resume}
+        onNewChat={onNewChat}
+      />
+    </ConnectionContext.Provider>,
+  )
+}
+
+const ended = { kind: "ended", label: "Session ended" } as SessionFailure
+
+test("an ended chat shows Restore and New chat", async () => {
+  const onNewChat = vi.fn()
+  renderWithNewChat(ended, undefined, onNewChat)
+  const el = await banner()
+  expect(buttonsOf(el)).toEqual(["Restore", "New chat"])
+  fireEvent.click(within(el).getByRole("button", { name: "New chat" }))
+  expect(onNewChat).toHaveBeenCalledOnce()
+})
+
+test("an ended chat with Restore off shows New chat alone", async () => {
+  renderWithNewChat({ ...ended, recrashed: true })
+  expect(buttonsOf(await banner())).toEqual(["New chat"])
+})
+
+test("an ended chat whose Restore is refused for good shows New chat alone", async () => {
+  renderWithNewChat(ended, async () => refusal("no-resume"))
+  fireEvent.click(await screen.findByRole("button", { name: "Restore" }))
+  await waitFor(async () => expect(buttonsOf(await banner())).toEqual(["New chat"]))
+})
+
+test("a crashed chat shows no New chat", async () => {
+  renderWithNewChat({ kind: "crashed", label: "Crashed" } as SessionFailure)
+  expect(buttonsOf(await banner())).toEqual(["Restore"])
+})
+
 test("a rate limit without text shows its label alone", async () => {
   render(session("blocked", { kind: "rate-limit", label: "Rate limited" }))
   const el = await banner()

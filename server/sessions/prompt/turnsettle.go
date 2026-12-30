@@ -15,7 +15,8 @@ const DefaultTurnSettleTimeout = 2 * time.Second
 
 const turnSettlePoll = 50 * time.Millisecond
 
-// turnSettler is the turn-settling half of Prompt, split out like autoQueuer.
+// turnSettler is the turn-settling half of Prompt, split out to keep
+// Prompt's own method count under the sizeguard limit.
 type turnSettler struct{ *Prompt }
 
 // MarkTurn records the transcript of a session that just went idle. A session

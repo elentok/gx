@@ -1,6 +1,7 @@
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, renderHook, screen, waitFor } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type EventListener } from "./connection"
+import { useChatOnScreen } from "./design/focus"
 import { NotificationToast } from "./NotificationToast"
 import { setTapRouter } from "./pwa/notificationTap"
 import { renderThemed } from "./ui/render"
@@ -88,6 +89,23 @@ test("with no router the location hash is the open page", () => {
   send({ title: "t", body: "b", path: "/agents/s1" })
   expect(toaster.getVisibleToasts()).toHaveLength(0)
   window.location.hash = ""
+})
+
+test("a toast for the chat on screen on another route shows nothing", () => {
+  const unset = routeAt("/presentations/gx:epic")
+  const chat = renderHook(() => useChatOnScreen("s1"))
+  const send = setup()
+
+  send({ title: "Done", body: "b", path: "/agents/s1" })
+  expect(toaster.getVisibleToasts()).toHaveLength(0)
+
+  send({ title: "Done", body: "b", path: "/agents/s2" })
+  expect(toaster.getVisibleToasts()).toHaveLength(1)
+
+  chat.unmount()
+  send({ title: "Done", body: "b", path: "/agents/s1" })
+  expect(toaster.getVisibleToasts()).toHaveLength(2)
+  unset()
 })
 
 test("an event with no title shows nothing", () => {

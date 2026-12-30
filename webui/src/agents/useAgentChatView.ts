@@ -64,11 +64,14 @@ export function useAgentChatView({
   chat,
   refetch,
   post = postAnswer,
+  tabs,
 }: {
   session: SessionInfo
   chat?: SessionChatResponse
   refetch: () => void
   post?: PostAnswer
+  /** Set where the views share a tab row with a presentation's Slides, which `slides` says is showing. */
+  tabs?: { slides: boolean }
 }) {
   const { card, hold } = useSheetCard(session, chat?.questions[0])
   // By session id, so switching chats does not carry an open screen over.
@@ -89,10 +92,16 @@ export function useAgentChatView({
   const composer = useComposerPresence()
   // Decided in the render that first sees a card: after the commit the composer is hidden and has lost focus.
   const [seen, setSeen] = useState(key)
+  const [lastView, setLastView] = useState<ChatView>("chat")
   if (seen !== key) {
     setSeen(key)
     if (card) {
-      if (composer.confirming || (composer.focus && readComposerDraft(session.id).trim()))
+      // In a tab row a new card never changes the tab in view; its light says it is there.
+      if (
+        (tabs && lastView !== "questions") ||
+        composer.confirming ||
+        (composer.focus && readComposerDraft(session.id).trim())
+      )
         setPick({ key, view: "chat" })
       else if (composer.focus === "inline") setAnswerFor(key)
     }
@@ -122,7 +131,8 @@ export function useAgentChatView({
   // Derived, not stored, so it cannot go stale: a card opens in Questions, and the reader's pick holds for
   // that session and card only.
   const view: ChatView = !open ? "chat" : pick?.key === key ? pick.view : "questions"
-  const { unseen, forget } = useUnseen(key, view === "questions")
+  if (lastView !== view) setLastView(view)
+  const { unseen, forget } = useUnseen(key, view === "questions" && !tabs?.slides)
   // A repeated dialog has the same id, so what the answer left behind ends with its card. A chat not read yet
   // lists nothing, which is not the card leaving.
   if (chat && answered?.session === session.id && answered.key !== key) {

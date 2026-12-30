@@ -4,13 +4,14 @@ import { useState, type ReactNode } from "react"
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
-import type { Presentation } from "../generated/presentationlist"
+import { EventPresentationChanged, type Presentation } from "../generated/presentationlist"
 import { CommandPalette } from "../shell/CommandPalette"
 import { JumpPalette } from "../shell/JumpPalette"
 import { ShellContext, type Shell } from "../shell/ShellContext"
 import { NO_SIDEBAR_SWIPE_ATTR } from "../shell/useSidebarSwipe"
 import { Modal } from "../ui/modal/Modal"
 import { renderThemed } from "../ui/render"
+import { showToast, toaster } from "../ui/toaster"
 import { PresentationPage } from "./PresentationPage"
 
 const deck: Presentation = {
@@ -82,14 +83,18 @@ afterEach(() => {
   Reflect.deleteProperty(document.documentElement, "requestFullscreen")
 })
 
-async function open(beside?: ReactNode) {
+async function open(
+  beside?: ReactNode,
+  connection: Connection = conn,
+  fetchPresentation = async () => deck,
+) {
   renderThemed(
-    <ConnectionContext.Provider value={conn}>
+    <ConnectionContext.Provider value={connection}>
       <MemoryRouter initialEntries={["/presentations/gx:epic"]}>
         <Routes>
           <Route
             path="/presentations/:address"
-            element={<PresentationPage fetchPresentation={async () => deck} />}
+            element={<PresentationPage fetchPresentation={fetchPresentation} />}
           />
           <Route path="*" element={null} />
         </Routes>
@@ -119,6 +124,24 @@ function expectClosed() {
   expect(fullscreenElement).toBeNull()
   expect(document.activeElement).toBe(fullButton())
 }
+
+const toastVisibility = (title: string) => getComputedStyle(screen.getByText(title)).visibility
+
+test("full screen shows no notice, one already on screen or a new one", async () => {
+  await open()
+  act(() => showToast({ type: "info", title: "Before" }))
+  await screen.findByText("Before")
+
+  await click("Full screen")
+  act(() => showToast({ type: "info", title: "During" }))
+  await screen.findByText("During")
+  expect(toastVisibility("Before")).toBe("hidden")
+  expect(toastVisibility("During")).toBe("hidden")
+
+  await click("Exit full screen")
+  expect(toastVisibility("During")).not.toBe("hidden")
+  act(() => toaster.remove())
+})
 
 test("Full screen covers the window, asks the browser and focuses Exit full screen", async () => {
   await enter()
@@ -174,6 +197,56 @@ test("a page change closes the browser's full screen", async () => {
 
   expect(exitButton()).toBeNull()
   expect(exitFullscreen).toHaveBeenCalledOnce()
+})
+
+test("a save in full screen updates the slide, and its button shows after leaving", async () => {
+  let version = deck
+  let emit = () => {}
+  const live = {
+    ...conn,
+    onEvent: (l: Parameters<Connection["onEvent"]>[0]) => {
+      emit = () => l(deck.address, EventPresentationChanged, {})
+      return () => {}
+    },
+  } as Connection
+  await open(undefined, live, async () => version)
+  await click("Full screen")
+
+  version = {
+    ...deck,
+    slides: deck.slides.map((s) => (s.id === "s2" ? s : { ...s, title: `Edited ${s.id}` })),
+  }
+  await act(async () => emit())
+
+  const changed = () => screen.queryByRole("button", { name: /changed →$/ })
+  expect(screen.getByRole("heading", { name: "Edited s1" })).toBeTruthy()
+  expect(changed()).toBeNull()
+
+  press("Escape")
+
+  expect(changed()?.textContent).toBe("Slide 3 changed →")
+})
+
+test("a broken version ends full screen and focuses Back to Presentations", async () => {
+  let version = deck
+  let emit = () => {}
+  const live = {
+    ...conn,
+    onEvent: (l: Parameters<Connection["onEvent"]>[0]) => {
+      emit = () => l(deck.address, EventPresentationChanged, {})
+      return () => {}
+    },
+  } as Connection
+  await open(undefined, live, async () => version)
+  await click("Full screen")
+
+  version = { ...deck, reason: "A slide has no title.", slides: [] }
+  await act(async () => emit())
+
+  expect(overlay()).toBeNull()
+  expect(exitButton()).toBeNull()
+  expect(exitFullscreen).toHaveBeenCalledOnce()
+  expect(document.activeElement).toBe(screen.getByRole("link", { name: "Back to Presentations" }))
 })
 
 test("a request granted after the page changed is exited", async () => {

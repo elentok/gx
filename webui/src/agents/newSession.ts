@@ -1,6 +1,11 @@
 import { apiFetch } from "../apiFetch"
 import { postJson } from "../design/open"
-import type { CreateSessionRequest, ProjectWorktrees, SessionResult } from "../generated/server"
+import type {
+  CreateSessionRequest,
+  ProjectWorktrees,
+  SessionResult,
+  SlideContext,
+} from "../generated/server"
 
 /** The web create route takes only these fields of the full create request. */
 export type NewSessionBody = Pick<
@@ -12,6 +17,9 @@ export type NewSessionBody = Pick<
   effort?: string
   /** The workspace the chat lands in; the web route reads it, the wire request has no such field. */
   workspace?: string
+  /** The presentation the chat starts for and the slide on screen; web route only, like `workspace`. */
+  presentation?: string
+  slide?: SlideContext
 }
 export type CreateSession = (body: NewSessionBody) => Promise<SessionResult>
 export type FetchWorktrees = () => Promise<ProjectWorktrees[]>

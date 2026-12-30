@@ -1,4 +1,4 @@
-package prompt
+package autoqueuer
 
 import (
 	"fmt"
@@ -126,8 +126,8 @@ func slicesOf(m tickets.Epic) []string {
 
 // autoQueuePlan decides whether the Design map `project:mapName` may be
 // auto-queued. When ready, reason is "" and order is the Slices in queue order.
-func (p *autoQueuer) autoQueuePlan(project, mapName string) (reason string, order []string, err error) {
-	epics, err := p.projects.Epics(project)
+func (q *AutoQueuer) autoQueuePlan(project, mapName string) (reason string, order []string, err error) {
+	epics, err := q.projects.Epics(project)
 	if err != nil {
 		return "", nil, err
 	}
@@ -136,7 +136,7 @@ func (p *autoQueuer) autoQueuePlan(project, mapName string) (reason string, orde
 		return "", nil, fmt.Errorf("no map %s:%s", project, mapName)
 	}
 	s := epicState{step: tickets.DesignStep(epics[mapIdx].DesignStep)}
-	dir, dirErr := p.projects.Dir(project)
+	dir, dirErr := q.projects.Dir(project)
 	var list []tickets.Epic
 	for _, name := range slicesOf(epics[mapIdx]) {
 		i := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == name })
@@ -146,10 +146,10 @@ func (p *autoQueuer) autoQueuePlan(project, mapName string) (reason string, orde
 		list = append(list, epics[i])
 		s.slices = append(s.slices, sliceState{
 			epic:   epics[i],
-			queued: p.queue != nil && p.queue.RootQueued(queue.RootRef{Project: project, Epic: name}),
+			queued: q.queue != nil && q.queue.RootQueued(queue.RootRef{Project: project, Epic: name}),
 		})
 	}
-	s.held = p.held != nil && p.held(project+":"+mapName)
+	s.held = q.held != nil && q.held(project+":"+mapName)
 	if dirErr != nil {
 		return "", nil, dirErr
 	}
@@ -173,25 +173,25 @@ func (p *autoQueuer) autoQueuePlan(project, mapName string) (reason string, orde
 
 // AutoQueueNotReady decides whether the Design map `project:mapName` may be
 // auto-queued. It returns "" when ready, else the failing condition.
-func (p *autoQueuer) AutoQueueNotReady(project, mapName string) (string, error) {
-	reason, _, err := p.autoQueuePlan(project, mapName)
+func (q *AutoQueuer) AutoQueueNotReady(project, mapName string) (string, error) {
+	reason, _, err := q.autoQueuePlan(project, mapName)
 	return reason, err
 }
 
 // QueueEpic queues `project:epic` through the Queue's Add, as the Epic page's
 // Queue button does. A refusal comes back in the result.
-func (p *autoQueuer) QueueEpic(project, epic string) (wire.QueueResult, error) {
-	if p.queue == nil {
+func (q *AutoQueuer) QueueEpic(project, epic string) (wire.QueueResult, error) {
+	if q.queue == nil {
 		return wire.QueueResult{}, fmt.Errorf("no queue")
 	}
-	return p.queue.Add(wire.QueueRequest{Address: project + ":" + epic})
+	return q.queue.Add(wire.QueueRequest{Address: project + ":" + epic})
 }
 
 // NewestDesignSession finds the session whose auto-queue switch counts for a
 // map: the newest live Design session, else the newest exited one. It mirrors
 // designSession in webui/src/design/view.ts.
-func (p *autoQueuer) NewestDesignSession(project, mapName string) (wire.SessionInfo, bool, error) {
-	metas, err := p.sessions.ListSessionMetas()
+func (q *AutoQueuer) NewestDesignSession(project, mapName string) (wire.SessionInfo, bool, error) {
+	metas, err := q.sessions.ListSessionMetas()
 	if err != nil {
 		return wire.SessionInfo{}, false, err
 	}

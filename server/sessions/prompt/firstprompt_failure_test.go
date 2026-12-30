@@ -103,6 +103,33 @@ func TestFirstPromptFailure_NeverStartedClearsLeftoverText(t *testing.T) {
 	}
 }
 
+// Large: the first-prompt card could show the slide block, which needs the live server and a pane.
+func TestFirstPromptFailure_TheCardShowsNoSlideBlock(t *testing.T) {
+	t.Parallel()
+	prompt := withSlide("fix the bug")
+	f := startFailingFirstPrompt(t, prompt)
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(10 * time.Millisecond):
+				_ = agentfake.SendProgramControl(f.conv, agentfake.Control{Action: agentfake.ActionSwallowEnter})
+			}
+		}
+	}()
+	report(t, f.conv, agentfake.Control{State: "idle"})
+	got := f.gxActionable(t)
+	if got.CopyText != "fix the bug" || strings.Contains(got.Reason, "gx-presentation-context") {
+		t.Errorf("card = %+v, want no block in the reason or the copy text", got)
+	}
+	if !slices.Equal(got.Action, []string{prompt}) {
+		t.Errorf("action = %q, want the prompt with its block", got.Action)
+	}
+}
+
 // Large: person input could wrongly clear or keep the failure card, which needs a real attach to the pane.
 func TestFirstPromptFailure_GxRaisedSurvivesInputAndAgentRaisedDoesNot(t *testing.T) {
 	t.Parallel()

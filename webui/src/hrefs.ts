@@ -96,8 +96,9 @@ export const subagentHref = (session: string, callId: string, origin?: string) =
 export const subagentOrigin = (search: string) =>
   new URLSearchParams(search).get("from") ?? undefined
 
-// The exact paths of the chat and Design pages. The origin comes from the URL, so nothing else is followed.
-const ORIGIN_PATH = /^\/(agents|d)\/[^/?#]+$/
+// The exact paths of the chat, Design and presentation pages, the last with its slide. The origin comes from
+// the URL, so nothing else is followed.
+const ORIGIN_PATH = /^\/((agents|d)\/[^/?#]+|presentations\/[^/?#]+(\?n=\d+)?)$/
 
 /** Where a first-level subagent's back link goes: the origin, else the session's chat page. */
 export const backHref = (session: string, origin?: string) =>

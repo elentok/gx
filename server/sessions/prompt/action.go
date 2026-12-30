@@ -53,7 +53,7 @@ func (p *Prompt) SendSessionAction(req wire.SessionRequest, auto bool) (wire.Ses
 	}
 	deliveryText := ""
 	if meta.Actionable.IsDelivery() {
-		deliveryText = meta.Actionable.CopyText
+		deliveryText = action[0] // not CopyText: it has no slide block
 	}
 	meta.Actionable = wire.SessionActionable{}
 	if auto {

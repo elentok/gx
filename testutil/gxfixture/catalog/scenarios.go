@@ -115,6 +115,7 @@ var Scenarios = map[string]scenario{
 	"presentations-damaged": presentationsseed.Damaged(),
 	"presentations-tour":    presentationsseed.Tour(),
 	"presentations-many":    presentationsseed.Many(),
+	"presentations-chat":    presentationsChatScenario(),
 	// ready: an epic that is not queued yet.
 	"ready": {
 		Epics: []epic{{Project: project, Name: "ready-epic", Tickets: []ticket{

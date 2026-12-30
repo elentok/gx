@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/elentok/gx/transcript/slidecontext"
 )
 
 // Roles and kinds of a ChatMessage.
@@ -58,6 +59,9 @@ type ChatMessage struct {
 	// Pasted marks a prompt Claude Code recorded as pasted text; Text holds it
 	// without the wrapper, so a reader that cares (the launch proof) needs this.
 	Pasted bool
+	// Slides are the slides a person message was sent from; Text has their
+	// blocks taken out.
+	Slides []slidecontext.Slide
 	At     time.Time
 }
 
@@ -499,12 +503,19 @@ func (l chatLine) message() (ChatMessage, bool) {
 		msg.Role, msg.Kind = ChatRoleAgent, ChatKindText
 		return msg, true
 	}
-	if len(images) == 0 && interruptTexts[text] {
+	msg.Role = ChatRolePerson
+	// The pasted wrapper comes off first: a slide block sits inside it.
+	prompt, pasted := unwrapPasted(text)
+	if pasted {
+		text = prompt
+	}
+	text, msg.Slides = slidecontext.Strip(text)
+	msg.Text = text
+	if !pasted && len(images) == 0 && interruptTexts[text] {
 		return ChatMessage{ID: l.UUID, Kind: ChatKindInterrupted, At: l.at()}, true
 	}
-	msg.Role = ChatRolePerson
-	if prompt, ok := unwrapPasted(text); ok {
-		msg.Kind, msg.Text, msg.Pasted = ChatKindPrompt, prompt, true
+	if pasted {
+		msg.Kind, msg.Pasted = ChatKindPrompt, true
 		return msg, true
 	}
 	if out := commandOutputRE.FindStringSubmatch(text); out != nil {

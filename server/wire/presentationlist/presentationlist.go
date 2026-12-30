@@ -8,6 +8,11 @@ import (
 	"time"
 )
 
+// EventPresentationChanged is emitted after a presentation is saved, so an open
+// page of it refetches. The event's Address is the presentation's, or "" when
+// the writer named none.
+const EventPresentationChanged = "presentation-changed"
+
 // DefaultListLimit is the row count of a query that names none.
 const DefaultListLimit = 50
 
@@ -18,6 +23,14 @@ type ListQuery struct {
 	Search string `json:"search,omitempty"`
 	// Limit is the most rows returned; 0 is DefaultListLimit.
 	Limit int `json:"limit,omitempty"`
+}
+
+// ChangedRequest is the body of POST /v1/presentations/changed. It is optional,
+// and so is each field.
+type ChangedRequest struct {
+	Address string `json:"address,omitempty"`
+	// SessionID is the gx session that wrote the presentation.
+	SessionID string `json:"session_id,omitempty"`
 }
 
 // Values is the query's URL form, the one ParseQuery reads.
@@ -79,6 +92,8 @@ type Presentation struct {
 	Slides    []PresentationSlide `json:"slides"`
 	// Reason says why the presentation cannot be shown; "" when it can.
 	Reason string `json:"reason"`
+	// ChatID is the Presentation chat: the plain chat that changed it last.
+	ChatID string `json:"chat_id,omitempty"`
 }
 
 // PresentationLayout is the arrangement of a slide.

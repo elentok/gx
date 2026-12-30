@@ -28,7 +28,7 @@ import { PromptBox } from "../ui/expandable-text/PromptBox"
 import type { PostPrompt } from "../design/prompt"
 import { usePromptSend } from "../design/usePromptSend"
 import { useComposerDraft } from "../drafts"
-import type { SessionInfo } from "../generated/server"
+import type { SessionInfo, SlideContext } from "../generated/server"
 import { refusalText } from "../useWrite"
 import { useWide } from "../useWide"
 import { Button } from "../ui/button/Button"
@@ -53,7 +53,10 @@ export function AgentComposer({
   insetActions = false,
   workingCard = workingCardSlot(session.id),
   questions = false,
+  slide,
 }: {
+  /** The presentation slide on screen, told to the Agent with each message that is not a command. */
+  slide?: SlideContext
   /** The Questions view shows the card and the queued strip only; the box stays mounted for its draft. */
   questions?: boolean
   /** Told while the Interrupt confirm is open. */
@@ -74,7 +77,7 @@ export function AgentComposer({
   reason?: string
   /** Called with the text once the server took the prompt, so the chat can show it before the transcript catches up. */
   /** `queued` is a Send next: the strip shows that text, so the chat log must not echo it. */
-  onSent?: (text: string, images: string[], queued: boolean) => void
+  onSent?: (text: string, images: string[], queued: boolean, slide?: SlideContext) => void
   /** Tests inject fakes for the History list and pick calls. */
   historyCalls?: HistoryCalls
   /** Set while the composer is off: a card replaces the box and its buttons, and calls this to turn it on. */
@@ -127,8 +130,10 @@ export function AgentComposer({
     quiet: insetActions,
   })
   const canSend = images.canSend(text)
+  const sentSlide = text.trimStart().startsWith("/") ? undefined : slide
+  // The slide is the one at the send, which the person may have left by the time the server answers.
   const sentWith = (queued: boolean) => () => {
-    onSent?.(text, images.readyIds, queued)
+    onSent?.(text, images.readyIds, queued, sentSlide)
     clearMoved()
     setText("")
     images.clear()
@@ -137,12 +142,12 @@ export function AgentComposer({
   const lastSend = useRef<"text" | "next">(undefined)
   const sendText = () => {
     lastSend.current = "text"
-    return send({ text, ...images.payload }, sentWith(false))
+    return send({ text, ...images.payload, slide: sentSlide }, sentWith(false))
   }
   // The send_next post keeps the draft until the server took it, as a plain send does.
   const sendNextText = () => {
     lastSend.current = "next"
-    return sendNext({ text, ...images.payload }, sentWith(true))
+    return sendNext({ text, ...images.payload, slide: sentSlide }, sentWith(true))
   }
   const retry = lastSend.current === "next" ? sendNextText : sendText
   // A phone has no key send.

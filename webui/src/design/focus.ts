@@ -22,7 +22,11 @@ let seq = 0
 
 // Reports whether the tab is visible, on any page, so the server skips a push the open tab's toast already shows.
 // Only the shell mounts this, once. It shares the report counter with useFocusReport.
-export function useTabVisibleReport(conn: Connection, streams: number, post: PostFocus = postFocus) {
+export function useTabVisibleReport(
+  conn: Connection,
+  streams: number,
+  post: PostFocus = postFocus,
+) {
   const [focused, setFocused] = useState(visible)
   useEffect(() => {
     const on = () => setFocused(visible())
@@ -33,6 +37,20 @@ export function useTabVisibleReport(conn: Connection, streams: number, post: Pos
     if (streams === 0) return
     void post({ client: conn.clientId, focused, tab: true, seq: ++seq }).catch(() => {})
   }, [conn, post, focused, streams])
+}
+
+let onScreen: string | undefined
+
+/** The chat that a page shows beside its own content, where the route does not name it. */
+export const chatOnScreen = () => onScreen
+
+export function useChatOnScreen(session: string | undefined) {
+  useEffect(() => {
+    onScreen = session
+    return () => {
+      onScreen = undefined
+    }
+  }, [session])
 }
 
 // Reports the tab's focus (its visibility), the session on screen and whether its working card shows, again

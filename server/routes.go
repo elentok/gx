@@ -44,6 +44,7 @@ import (
 	"github.com/elentok/gx/server/sessions/fixagent"
 	"github.com/elentok/gx/server/sessions/linkstar"
 	"github.com/elentok/gx/server/sessions/linkwt"
+	"github.com/elentok/gx/server/sessions/presentationchat"
 	sessprogress "github.com/elentok/gx/server/sessions/progress"
 	sessprompt "github.com/elentok/gx/server/sessions/prompt"
 	"github.com/elentok/gx/server/sessions/startdesign"
@@ -125,7 +126,11 @@ var assembleRoutes = func(s *Server) []wire.Route {
 		oneofflist.Routes(func() *oneofflist.Lister {
 			return &oneofflist.Lister{ProjectCache: s.idx.ProjectCache(), Projects: s.projects, Prompts: s.epics, Log: s.log}
 		}),
-		presentationlist.Routes(func() error { return s.settings.FlushDocsCommits() }, func() (string, []string) { return s.cfg.TicketStore, s.cfg.Env }, func() *slog.Logger { return s.log }),
+		presentationlist.Routes(func() error { return s.settings.FlushDocsCommits() },
+			func(ev wire.Event) { s.events.PublishEvent(ev) },
+			func(address, id string) error { return presentationchat.Record(s.sessions, address, id) },
+			func(address string) (string, error) { return presentationchat.Latest(s.sessions, address) },
+			func() (string, []string) { return s.cfg.TicketStore, s.cfg.Env }, func() *slog.Logger { return s.log }),
 		followuplist.Routes(func() *followuplist.Lister { return followUpLister(s) }),
 		designs.Routes(func() *designs.Designs { return s.designs }),
 		chatdrafts.Routes(func() *chatdrafts.ChatDrafts { return s.chatDrafts }),

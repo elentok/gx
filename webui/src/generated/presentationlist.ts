@@ -7,6 +7,12 @@ Package presentationlist is the wire form of the presentation reads.
 */
 
 /**
+ * EventPresentationChanged is emitted after a presentation is saved, so an open
+ * page of it refetches. The event's Address is the presentation's, or "" when
+ * the writer named none.
+ */
+export const EventPresentationChanged = "presentation-changed";
+/**
  * DefaultListLimit is the row count of a query that names none.
  */
 export const DefaultListLimit = 50;
@@ -23,6 +29,17 @@ export interface ListQuery {
    * Limit is the most rows returned; 0 is DefaultListLimit.
    */
   limit?: number /* int */;
+}
+/**
+ * ChangedRequest is the body of POST /v1/presentations/changed. It is optional,
+ * and so is each field.
+ */
+export interface ChangedRequest {
+  address?: string;
+  /**
+   * SessionID is the gx session that wrote the presentation.
+   */
+  session_id?: string;
 }
 /**
  * PresentationList is the rows matching a ListQuery, newest change first, ties by
@@ -74,6 +91,10 @@ export interface Presentation {
    * Reason says why the presentation cannot be shown; "" when it can.
    */
   reason: string;
+  /**
+   * ChatID is the Presentation chat: the plain chat that changed it last.
+   */
+  chat_id?: string;
 }
 /**
  * PresentationLayout is the arrangement of a slide.

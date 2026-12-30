@@ -1,13 +1,53 @@
 package codexsession
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/elentok/gx/transcript"
+	"github.com/elentok/gx/transcript/slidecontext"
 )
+
+func TestReadChat_TakesSlideBlocksOutOfAPersonMessage(t *testing.T) {
+	slide := slidecontext.Slide{Presentation: "gx:deck", Number: 3, ID: "s3"}
+	user := func(text string) string {
+		quoted, err := json.Marshal(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return `{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":` + string(quoted) + `}]}}`
+	}
+	lines := []string{
+		user(slidecontext.Append("add a point", slide)),
+		user(slidecontext.Append("/status", slide)),
+		user(slidecontext.Append("", slide)),
+	}
+
+	chat, err := ReadChat(strings.NewReader(strings.Join(lines, "\n")+"\n"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type got struct {
+		Kind, Text string
+		Slides     []slidecontext.Slide
+	}
+	var gots []got
+	for _, m := range chat.Messages {
+		gots = append(gots, got{m.Kind, m.Text, m.Slides})
+	}
+	slides := []slidecontext.Slide{slide}
+	want := []got{
+		{transcript.ChatKindPrompt, "add a point", slides},
+		{transcript.ChatKindCommand, "/status", slides},
+		{transcript.ChatKindPrompt, "", slides},
+	}
+	if !reflect.DeepEqual(gots, want) {
+		t.Errorf("messages = %+v\nwant %+v", gots, want)
+	}
+}
 
 func TestReadChat_MarksSpawnAgentInRootOnly(t *testing.T) {
 	rollout := `{"timestamp":"2026-03-06T18:40:00.000Z","type":"session_meta","payload":{"cli_version":"0.99.0"}}` + "\n" +

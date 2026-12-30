@@ -17,7 +17,9 @@ func newTicketsMockClicksCmd(d Deps) *cobra.Command {
 			"ticket, for example after a button was renamed, without saving the mock\n" +
 			"again. Only that state's results become stale.\n\n" + mockStatesHelp + "\n\n" +
 			"--clicks takes the list form of a state list's build_clicks: a JSON list of\n" +
-			"selectors, such as '[\"button.menu\", \"[title=More]\"]', or '[]' for no clicks.",
+			"selectors, such as '[\"button.menu\", \"[title=More]\"]', or '[]' for no clicks.\n" +
+			"An entry \"hold:<text>\" never answers requests whose URL has that text, which\n" +
+			"keeps a loading state on screen.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			path, err := ticketref.ResolveWriteRef(d.dirs(), d.Getwd, args[0])

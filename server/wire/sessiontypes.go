@@ -16,6 +16,14 @@ type ModelVersion struct {
 	Minor int `json:"minor"`
 }
 
+// SlideContext is the presentation slide a chat message was sent from.
+type SlideContext struct {
+	Presentation string `json:"presentation"`
+	Number       int    `json:"number"`
+	ID           string `json:"id"`
+	Title        string `json:"title"`
+}
+
 // SessionModelRow is one model the picker offers, by full resolved ID. Latest is
 // a newer model of the family; SwitchEffort is the effort a switch would use.
 type SessionModelRow struct {
@@ -251,7 +259,7 @@ type SessionActionable struct {
 	GxRaised bool     `json:"gx_raised,omitempty"`
 	// Images are Prompt image ids a failed send did not paste.
 	Images []string `json:"images,omitempty"`
-	// CopyText is the text of a delivery card (see IsDelivery), as sent and not stripped.
+	// CopyText is the text of a delivery card (see IsDelivery), as sent but without slide blocks.
 	CopyText string `json:"copy_text,omitempty"`
 	// Grilling marks the Actionable of a gx-design grilling round, so clients
 	// do not match its Reason text.

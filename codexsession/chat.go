@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/transcript"
+	"github.com/elentok/gx/transcript/slidecontext"
 )
 
 // Chat is what one read of a rollout yields. Turns counts the finished turns
@@ -330,6 +331,9 @@ func (cp *chatParser) addLine(line chatRolloutLine) {
 		}
 		cp.flush()
 		msg := transcript.ChatMessage{ID: id, Text: strings.Join(texts, "\n\n"), Images: images, At: at}
+		if p.Role != "assistant" {
+			msg.Text, msg.Slides = slidecontext.Strip(msg.Text)
+		}
 		switch {
 		case p.Role == "assistant":
 			msg.Role, msg.Kind = transcript.ChatRoleAgent, transcript.ChatKindText

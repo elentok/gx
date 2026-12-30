@@ -1,4 +1,5 @@
 import { epicsButton, expect, LOADS, nav, test } from "./fixture"
+import { presentationChatSteps } from "./presentationChatSteps"
 import { presentationSteps } from "./presentationsSteps"
 
 interface ListJSON {
@@ -7,7 +8,7 @@ interface ListJSON {
 
 // Unique facts: the aging sweep, a new one-off arriving through SSE with the loaded rows kept, search reaching an
 // aged-out one-off's Result and opening its read-only page, `back` keeping the search, and no sideways scroll at 390 px.
-test("230. One-offs and Presentations page journeys", async ({ page, start }) => {
+test("230. One-offs and Presentations page journeys", async ({ page, start }, testInfo) => {
   await start("presentations", { reloads: 1 })
   await presentationSteps(page)
   // The end-of-flow reload check reads only the last fixture's page, so check this one's here.
@@ -91,4 +92,9 @@ test("230. One-offs and Presentations page journeys", async ({ page, start }) =>
       }
     })
     .toEqual({ sideways: false, searchAlone: true, metaUnder: true })
+  // As above: this page allows one reload at most.
+  expect(await page.evaluate((key) => sessionStorage.getItem(key), LOADS)).toMatch(/^[01]$/)
+
+  const chat = await start("presentations-chat")
+  await presentationChatSteps(page, chat, testInfo.outputPath("deck.json"))
 })

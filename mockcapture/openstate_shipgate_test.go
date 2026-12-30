@@ -103,6 +103,15 @@ func TestShipGateOpenState(t *testing.T) {
 		}
 	})
 
+	t.Run("a held request leaves the page loading", func(t *testing.T) {
+		items := -1
+		err := open(t, StateOpen{URL: server.URL + "/panel", Clicks: []string{"hold:/list", "#open"},
+			SettleLimit: 5 * time.Second, Step: countItems}, &items)
+		if err != nil || items != 0 {
+			t.Errorf("items = %d, %v, want 0", items, err)
+		}
+	})
+
 	t.Run("failures are named", func(t *testing.T) {
 		for _, c := range []struct {
 			name  string

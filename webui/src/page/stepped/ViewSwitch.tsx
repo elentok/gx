@@ -2,7 +2,7 @@ import { Box, chakra } from "@chakra-ui/react"
 import type { ReactNode } from "react"
 
 /** What the center column of a stepped page shows. */
-export type ChatView = "status" | "questions" | "slices" | "chat"
+export type ChatView = "status" | "questions" | "slices" | "chat" | "slides"
 
 // An amber light that circles the border. The fill is a background too, so the gradient shows in the border only.
 const waitingLight = {
@@ -17,9 +17,12 @@ const waitingLight = {
 function SegButton({
   on,
   waiting,
+  tight,
   onClick,
   children,
 }: {
+  /** Less side padding, so a presentation's three tabs and its menu fit a phone. */
+  tight?: boolean
   on: boolean
   waiting?: boolean
   onClick: () => void
@@ -35,7 +38,7 @@ function SegButton({
       flex="1"
       minH="40px"
       whiteSpace="nowrap"
-      px="3"
+      px={tight ? "2" : "3"}
       // On every segment, so a lit one is no wider than the others.
       border="1px solid transparent"
       borderRadius="control"
@@ -58,6 +61,7 @@ export function ViewSwitch({
   withStatus,
   round,
   slices,
+  slides,
   waiting,
   menu,
 }: {
@@ -68,6 +72,8 @@ export function ViewSwitch({
   round?: { answered: number; total: number }
   /** The Design's slice count, which adds the Slices segment. */
   slices?: number
+  /** Adds a presentation's Slides segment, and stretches the tabs beside the menu. */
+  slides?: boolean
   /** Lights the Questions segment: its card has not been seen. */
   waiting?: boolean
   /** The ⋯ menu, here while the keyboard layout hides the title row. */
@@ -82,17 +88,27 @@ export function ViewSwitch({
       display="flex"
       gap="3px"
       p="3px"
-      flex="none"
+      flex={menu && slides ? "1" : "none"}
       bg="surface.raised"
       borderRadius="box"
     >
+      {slides && (
+        <SegButton tight on={view === "slides"} onClick={() => onView("slides")}>
+          Slides
+        </SegButton>
+      )}
       {withStatus && (
         <SegButton on={view === "status"} onClick={() => onView("status")}>
           Status
         </SegButton>
       )}
       {round && (
-        <SegButton on={view === "questions"} waiting={waiting} onClick={() => onView("questions")}>
+        <SegButton
+          tight={slides}
+          on={view === "questions"}
+          waiting={waiting}
+          onClick={() => onView("questions")}
+        >
           Questions ({round.answered} of {round.total})
         </SegButton>
       )}
@@ -101,7 +117,7 @@ export function ViewSwitch({
           Slices ({slices})
         </SegButton>
       )}
-      <SegButton on={view === "chat"} onClick={() => onView("chat")}>
+      <SegButton tight={slides} on={view === "chat"} onClick={() => onView("chat")}>
         Chat
       </SegButton>
     </Box>

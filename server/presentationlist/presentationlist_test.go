@@ -3,11 +3,14 @@ package presentationlist_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,6 +19,7 @@ import (
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/presentationlist"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/wire"
 	wirelist "github.com/elentok/gx/server/wire/presentationlist"
 )
 
@@ -48,6 +52,79 @@ func deck(data string) string { return presentations.File(data, "web-folder", "d
 
 func oneSlide(parts string) string {
 	return `{"version":1,"title":"Deck","slides":[{"layout":"content","title":"S","columns":[[` + parts + `]]}]}`
+}
+
+func TestChanged_RecordsThenPublishesThenCommits_EvenWhenTheCommitFails(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"failed commit", `{"address":"web:deck","session_id":"c1"}`,
+			[]string{"record web:deck c1", "presentation-changed web:deck", "commit"}},
+		{"no body", "", []string{"record  ", "presentation-changed ", "commit"}},
+	} {
+		var got []string
+		commit := func() error {
+			got = append(got, "commit")
+			return errors.New("no commit")
+		}
+		publish := func(ev wire.Event) { got = append(got, ev.Type+" "+ev.Address) }
+		record := func(address, id string) error {
+			got = append(got, "record "+address+" "+id)
+			return nil
+		}
+		routes := presentationlist.Routes(commit, publish, record, nil, nil, nil)
+		i := slices.IndexFunc(routes, func(r wire.Route) bool { return r.Pattern == "POST /v1/presentations/changed" })
+		w := httptest.NewRecorder()
+
+		routes[i].Handler(w, httptest.NewRequest(http.MethodPost, "/v1/presentations/changed", strings.NewReader(tc.body)))
+
+		if w.Code != http.StatusInternalServerError || !slices.Equal(got, tc.want) {
+			t.Errorf("%s: status %d, calls %q; want 500, %q", tc.name, w.Code, got, tc.want)
+		}
+	}
+}
+
+func TestShow_NamesTheNewestPlainChatThatChangedThePresentation(t *testing.T) {
+	t.Parallel()
+	h := servertest.Start(t, servertest.WithEnv("XDG_DATA_HOME="+t.TempDir()))
+	data, err := config.DirsFrom([]string{"HOME=" + h.Env("HOME"), "XDG_DATA_HOME=" + h.Env("XDG_DATA_HOME")}).DataDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(h.TicketStore, "web-folder", "project.json"), `{"name":"web"}`)
+	writeFile(t, deck(data), oneSlide(""))
+	// chat writes the record of a chat that changed web:deck in the given year.
+	chat := func(id string, year int, fields string) {
+		writeFile(t, filepath.Join(h.SessionsDir, id, "meta.json"),
+			fmt.Sprintf(`{"id":%q,"presentations":{"web:deck":"%d-01-01T00:00:00Z"}%s}`, id, year, fields))
+	}
+	wantChat := func(step, want string) {
+		t.Helper()
+		got, err := h.Client.Presentations.Show(t.Context(), "web:deck")
+		if err != nil {
+			t.Fatalf("%s: %v", step, err)
+		}
+		if got.ChatID != want {
+			t.Errorf("%s: chat_id = %q, want %q", step, got.ChatID, want)
+		}
+	}
+
+	wantChat("no chat", "")
+	// The ids sort against the times, so the order of the folders cannot pass.
+	chat("a-newer", 2026, "")
+	chat("b-older", 2025, "")
+	wantChat("two chats", "a-newer")
+	chat("a-newer", 2026, `,"flow":"design"`)
+	wantChat("newer promoted", "b-older")
+	chat("a-newer", 2026, "")
+	writeFile(t, deck(data), "not json")
+	wantChat("cannot be shown", "a-newer")
+	if err := os.RemoveAll(filepath.Join(h.SessionsDir, "a-newer")); err != nil {
+		t.Fatal(err)
+	}
+	wantChat("newer removed", "b-older")
 }
 
 func TestShow_ReturnsAGoodPresentationAndItsLaterChange(t *testing.T) {

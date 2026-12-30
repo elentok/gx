@@ -45,8 +45,9 @@ export function ComposerCard({
   // Pages have different gutters, so on a phone the strip is stretched to the screen edges and the inset counts from there.
   useLayoutEffect(() => {
     let parent = strip.current?.parentElement ?? null
-    // A `display: contents` wrapper has no box of its own.
-    while (parent && getComputedStyle(parent).display === "contents") parent = parent.parentElement
+    // A `display: contents` wrapper has no box of its own, and neither does a hidden one (a chat still loading): measuring its empty box would stretch the strip by a whole screen.
+    while (parent && ["contents", "none"].includes(getComputedStyle(parent).display))
+      parent = parent.parentElement
     if (wide || !parent) return setEdge(null)
     const box = parent
     // A scrolling column (the Design page's) cuts off whatever sticks out of it, so the strip stops at its edges.

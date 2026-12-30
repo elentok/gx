@@ -15,6 +15,7 @@ import (
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/presentationlist"
 )
 
 // fakeServer answers /v1/handshake with h on a temp unix socket.
@@ -206,13 +207,13 @@ func TestChanged_PostsWithTheOriginAndAcceptsNoContent(t *testing.T) {
 	if err := c.Tickets.Changed(context.Background(), "gx:epic/1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Presentations.Changed(context.Background()); err != nil {
+	if err := c.Presentations.Changed(context.Background(), presentationlist.ChangedRequest{}); err != nil {
 		t.Fatal(err)
 	}
 
 	want := []changedRequest{
 		{http.MethodPost, "/v1/tickets/changed", wire.OriginTUI, "application/json", `{"address":"gx:epic/1"}`},
-		{http.MethodPost, "/v1/presentations/changed", wire.OriginTUI, "", ""},
+		{http.MethodPost, "/v1/presentations/changed", wire.OriginTUI, "application/json", `{}`},
 	}
 	if !slices.Equal(*got, want) {
 		t.Errorf("requests = %+v, want %+v", *got, want)
@@ -223,7 +224,7 @@ func TestChanged_OtherStatusNamesThePath(t *testing.T) {
 	c, _ := changedServer(t, wire.Handshake{APIVersion: wire.APIVersion, Build: "b"}, http.StatusNotFound)
 
 	errTickets := c.Tickets.Changed(context.Background(), "gx:epic/1")
-	errPresentations := c.Presentations.Changed(context.Background())
+	errPresentations := c.Presentations.Changed(context.Background(), presentationlist.ChangedRequest{})
 
 	for _, tc := range []struct {
 		err  error
@@ -250,7 +251,7 @@ func TestChanged_ReadOnlyClientSendsNothing(t *testing.T) {
 	if err := c.Tickets.Changed(context.Background(), "gx:epic/1"); !errors.Is(err, apiclient.ErrReadOnly) {
 		t.Errorf("Tickets.Changed = %v, want ErrReadOnly", err)
 	}
-	if err := c.Presentations.Changed(context.Background()); !errors.Is(err, apiclient.ErrReadOnly) {
+	if err := c.Presentations.Changed(context.Background(), presentationlist.ChangedRequest{}); !errors.Is(err, apiclient.ErrReadOnly) {
 		t.Errorf("Presentations.Changed = %v, want ErrReadOnly", err)
 	}
 	if len(*got) != 0 {

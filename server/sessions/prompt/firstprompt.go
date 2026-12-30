@@ -23,6 +23,7 @@ import (
 	"github.com/elentok/gx/server/sessions/prompt/startclock"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/transcript"
+	"github.com/elentok/gx/transcript/slidecontext"
 )
 
 var (
@@ -145,7 +146,7 @@ func (f *firstPrompt) failed(prompt string, err error) {
 	}
 	a := deliveryCard(prompt, err)
 	if a.Kind == wire.DeliverySendFailed {
-		a.Reason = reason
+		a.Reason, _ = slidecontext.Strip(reason)
 	}
 	f.log.Warn("first prompt failed", "reason", a.Reason)
 	f.p.raiseActionable(f.dir, a)

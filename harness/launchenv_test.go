@@ -17,11 +17,12 @@ func TestLaunchEnv_StripsNestedClaudeVarsAndDisablesAutoupdater(t *testing.T) {
 		"CLAUDE_CODE_CHILD_SESSION=1",
 		"CLAUDE_CODE_SESSION_ID=s",
 		"CODEX_THREAD_ID=t",
+		"GX_AGENT_SESSION=parent",
 		"CLAUDE_CONFIG_DIR=/cfg",
 		"CLAUDECODE_EXTRA=keep",
 	}
 	orig := slices.Clone(base)
-	got := harness.LaunchEnv(base, []string{"CLAUDECODE=2", "CODEX_THREAD_ID=u", "FOO=bar"})
+	got := harness.LaunchEnv(base, []string{"CLAUDECODE=2", "CODEX_THREAD_ID=u", "GX_AGENT_SESSION=caller", "FOO=bar"})
 	want := []string{
 		"PATH=/bin",
 		"CLAUDE_CONFIG_DIR=/cfg",

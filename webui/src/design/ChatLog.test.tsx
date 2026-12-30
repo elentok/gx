@@ -167,6 +167,22 @@ test("each entry kind renders", async () => {
   expect(screen.getByText("Earlier messages hidden")).toBeTruthy()
 })
 
+test("a sent message names each different slide once, and none without slides", async () => {
+  const slides = (...numbers: number[]) =>
+    numbers.map((number) => ({ presentation: "gx:deck", number, id: `s${number}`, title: "" }))
+  const sent = (text: string, numbers?: number[]) =>
+    msg({ role: "person", kind: "prompt", text, slides: numbers && slides(...numbers) })
+  renderChat(
+    [session()],
+    okChat(chatOf([sent("one", [3]), sent("two", [2, 3]), sent("again", [3, 3]), sent("plain")])),
+  )
+  const bubble = async (text: string) => (await screen.findByText(text)).parentElement!.textContent
+  expect(await bubble("one")).toBe("Slide 3one")
+  expect(await bubble("two")).toBe("Slide 2 · Slide 3two")
+  expect(await bubble("again")).toBe("Slide 3again")
+  expect(await bubble("plain")).toBe("plain")
+})
+
 test("bionic reading bolds replies and prompts, leaves the rest plain, and flips live", async () => {
   renderChat(
     [session()],

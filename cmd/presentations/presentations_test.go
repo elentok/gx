@@ -5,12 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"testing"
 
 	"github.com/elentok/gx/apiclient"
@@ -78,25 +80,33 @@ func run(t *testing.T, cwd string, args ...string) (stdout, stderr string, err e
 }
 
 // pingServer serves the changed ping on a unix socket, and returns the dialer
-// for it and the number of pings so far.
-func pingServer(t *testing.T) (func() (*apiclient.Client, error), func() int) {
+// for it and the bodies of the pings so far.
+func pingServer(t *testing.T) (func() (*apiclient.Client, error), func() []string) {
 	t.Helper()
 	sock := filepath.Join(cmdtest.ShortTempDir(t), "a.sock")
 	ln, err := net.Listen("unix", sock)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var pings atomic.Int32
+	var mu sync.Mutex
+	var pings []string
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/presentations/changed", func(w http.ResponseWriter, _ *http.Request) {
-		pings.Add(1)
+	mux.HandleFunc("POST /v1/presentations/changed", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		defer mu.Unlock()
+		pings = append(pings, string(body))
 		w.WriteHeader(http.StatusNoContent)
 	})
 	srv := &http.Server{Handler: mux}
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	dial := func() (*apiclient.Client, error) { return apiclient.New(sock), nil }
-	return dial, func() int { return int(pings.Load()) }
+	return dial, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(pings)
+	}
 }
 
 func runWith(t *testing.T, cwd string, dial func() (*apiclient.Client, error), args ...string) (stdout, stderr string, err error) {
@@ -107,6 +117,7 @@ func runWith(t *testing.T, cwd string, dial func() (*apiclient.Client, error), a
 		Stderr:    &errOut,
 		Getwd:     func() (string, error) { return cwd, nil },
 		Env:       cmdtest.EnvFor(t),
+		Getenv:    os.Getenv,
 		NewClient: dial,
 	}
 	err = cmdtest.Run(t, env, append([]string{"presentations"}, args...), New(Deps{Env: env}))
@@ -198,9 +209,39 @@ func TestWrites_PingTheServerOnlyWhenTheyWrite(t *testing.T) {
 		if (err != nil) != step.refused {
 			t.Fatalf("%v: err = %v, want refused = %v", step.args, err, step.refused)
 		}
-		if got := pings(); got != step.pings {
+		if got := len(pings()); got != step.pings {
 			t.Errorf("%v: pings = %d, want %d", step.args, got, step.pings)
 		}
+	}
+}
+
+func TestWrites_SendTheAddressAndTheChatID(t *testing.T) {
+	for _, session := range []string{"chat-1", ""} {
+		t.Run("session="+session, func(t *testing.T) {
+			t.Setenv("GX_AGENT_SESSION", session)
+			f := setup(t)
+			dial, pings := pingServer(t)
+			writeFile(t, filepath.Join(f.repo, "a.png"), "\x89PNG\r\n\x1a\n")
+			write := func(args ...string) {
+				t.Helper()
+				if _, _, err := runWith(t, f.repo, dial, args...); err != nil {
+					t.Fatalf("%v: %v", args, err)
+				}
+			}
+
+			write("create", "demo", "deck.json")
+			revision := fmt.Sprintf("%x", sha256.Sum256([]byte(readFile(t, f.slidesPath("demo")))))
+			write("save", "demo", "deck.json", "--base", revision)
+			write("add-image", "demo", "a.png")
+
+			want := `{"address":"mine:demo","session_id":"chat-1"}`
+			if session == "" {
+				want = `{"address":"mine:demo"}`
+			}
+			if got := pings(); !slices.Equal(got, []string{want, want, want}) {
+				t.Errorf("bodies = %q, want 3 of %q", got, want)
+			}
+		})
 	}
 }
 

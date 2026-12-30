@@ -111,6 +111,7 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
     actions, actionables; all six prompt routes (incl. `sessions/auto-advance`, `/cancel`); no `Host`
   - `server/sessions/prompt/promptimages/`: Prompt images, their routes, Draft history pick
   - `server/sessions/prompt/countdown/`: per-session countdown set
+  - `server/sessions/prompt/autoqueuer/`: auto-queue switch, countdown and readiness rules; `Prompt` embeds it
   - `server/sessions/prompt/dialogkeys/`: claude dialog answers: keys and held-call input
   - `server/sessions/prompt/keyinput/`: checks session keys, plans Codex question answers
   - `server/sessions/prompt/answerflows/`: test-only: keys, question, plan, permission and Codex cards

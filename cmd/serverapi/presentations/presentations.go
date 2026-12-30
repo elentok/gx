@@ -35,7 +35,7 @@ func NewCmd(d cmdbase.Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := cl.Presentations.Changed(ctx); err != nil {
+			if err := cl.Presentations.Changed(ctx, presentationlist.ChangedRequest{}); err != nil {
 				return fmt.Errorf("server ping failed: %w", err)
 			}
 			if jsonOut {

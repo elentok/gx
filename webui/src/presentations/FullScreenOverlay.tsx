@@ -1,4 +1,5 @@
 import { Box } from "@chakra-ui/react"
+import { Global } from "@emotion/react"
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import type { useSlideSwipe } from "./useSlideSwipe"
@@ -67,42 +68,48 @@ export function FullScreenOverlay({
   useInertPage(overlayRef)
   // In the body at the dialogs' level: over the sidebar, and under a dialog opened later.
   return createPortal(
-    <Box
-      ref={overlayRef}
-      data-mock-part="full-screen"
-      {...swipe}
-      onPointerMove={wake}
-      // A tap. Slide keys send no click, so they leave the buttons hidden.
-      onClick={wake}
-      position="fixed"
-      inset="0"
-      h="100dvh"
-      zIndex="modal"
-      bg="black"
-      display="flex"
-      alignItems="center"
-      justifyContent="center"
-    >
-      <Box w="min(100vw, 177.778dvh)" borderRadius="box" overflow="hidden">
-        {children}
-      </Box>
+    <>
+      {/* Toasts stack over dialogs, so the level cannot keep them off the slide. Not `display`:
+          the toaster sets that inline. */}
+      <Global styles={{ '[data-scope="toast"][data-part="group"]': { visibility: "hidden" } }} />
       <Box
-        ref={controlsRef}
-        // Not `visibility`: a hidden button must still be reachable by Tab.
-        data-hidden={idle || undefined}
-        onFocus={(e) => {
-          if (e.target.matches(":focus-visible")) wake()
-        }}
-        position="absolute"
-        bottom="4"
-        left="0"
-        right="0"
-        opacity="0.85"
-        css={{ "&[data-hidden]": { opacity: 0, pointerEvents: "none" } }}
+        ref={overlayRef}
+        data-mock-part="full-screen"
+        data-full-screen
+        {...swipe}
+        onPointerMove={wake}
+        // A tap. Slide keys send no click, so they leave the buttons hidden.
+        onClick={wake}
+        position="fixed"
+        inset="0"
+        h="100dvh"
+        zIndex="modal"
+        bg="black"
+        display="flex"
+        alignItems="center"
+        justifyContent="center"
       >
-        {controls}
+        <Box w="min(100vw, 177.778dvh)" borderRadius="box" overflow="hidden">
+          {children}
+        </Box>
+        <Box
+          ref={controlsRef}
+          // Not `visibility`: a hidden button must still be reachable by Tab.
+          data-hidden={idle || undefined}
+          onFocus={(e) => {
+            if (e.target.matches(":focus-visible")) wake()
+          }}
+          position="absolute"
+          bottom="4"
+          left="0"
+          right="0"
+          opacity="0.85"
+          css={{ "&[data-hidden]": { opacity: 0, pointerEvents: "none" } }}
+        >
+          {controls}
+        </Box>
       </Box>
-    </Box>,
+    </>,
     document.body,
   )
 }

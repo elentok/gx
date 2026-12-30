@@ -222,11 +222,3 @@ func TestStepFinal_StoredTriageSessionIsFinal(t *testing.T) {
 		t.Error("StepFinal(triage) = false, want true")
 	}
 }
-
-func TestEpicState_FollowUpsEpicIsNotReady(t *testing.T) {
-	t.Parallel()
-	s := epicState{step: tickets.StepBranch, slices: []sliceState{{epic: tickets.Epic{Name: tickets.FollowUpsEpic, Status: "open"}}}}
-	if got := s.notReady(); !strings.Contains(got, "follow-ups") {
-		t.Errorf("reason = %q, want follow-ups", got)
-	}
-}

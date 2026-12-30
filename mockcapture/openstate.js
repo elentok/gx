@@ -33,6 +33,11 @@ async page => {
       }
     });
 
+    // Never answered, and not waited for: the page is to be read while it is in flight.
+    for (const text of job.holds) {
+      await context.route(url => url.href.includes(text), route => { open.delete(route.request()); });
+    }
+
     const stillOpen = () => open.size ? 'request still open: ' +
       Array.from(open, request => request.method() + ' ' + request.url()).join(', ') : '';
     const settle = () => settled(target, job.settleMs, stillOpen);

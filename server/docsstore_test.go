@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/wire/presentationlist"
 	"github.com/elentok/gx/testutil"
 )
 
@@ -98,7 +99,7 @@ func TestDocsStore_ThePresentationsPingCommitsAtOnce(t *testing.T) {
 	awaitCommits(t, docs, 1)
 	writeDoc(t, docs, "written.json")
 
-	if err := h.Client.Presentations.Changed(context.Background()); err != nil {
+	if err := h.Client.Presentations.Changed(context.Background(), presentationlist.ChangedRequest{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -178,7 +179,7 @@ func TestDocsStore_AReloadedPushRemoteAppliesToTheNextCommit(t *testing.T) {
 		t.Fatalf("reload = %+v, %v", res, err)
 	}
 	writeDoc(t, docs, "running.json")
-	if err := h.Client.Presentations.Changed(context.Background()); err != nil {
+	if err := h.Client.Presentations.Changed(context.Background(), presentationlist.ChangedRequest{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -196,7 +197,7 @@ func TestDocsStore_AMissingPushRemoteKeepsTheLocalCommit(t *testing.T) {
 	awaitCommits(t, docs, 1)
 	writeDoc(t, docs, "written.json")
 
-	if err := h.Client.Presentations.Changed(context.Background()); err != nil {
+	if err := h.Client.Presentations.Changed(context.Background(), presentationlist.ChangedRequest{}); err != nil {
 		t.Fatal(err)
 	}
 

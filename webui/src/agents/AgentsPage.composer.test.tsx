@@ -591,6 +591,7 @@ describe("completion menu", () => {
     expect(screen.queryByRole("listbox")).toBeNull()
     fireEvent.keyDown(await composerBox(), { key: "Enter", metaKey: true })
     await vi.waitFor(() => expect(prompts).toEqual([expect.objectContaining({ text: "/co" })]))
+    expect(prompts[0]).not.toHaveProperty("slide")
   })
 
   test("a failing list shows the notice, and Send still posts the text", async () => {

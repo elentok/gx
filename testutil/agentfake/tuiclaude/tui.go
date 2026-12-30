@@ -100,6 +100,10 @@ type tui struct {
 	// redraws posts a delayed redraw back to the input loop, which stays the
 	// only writer to the PTY.
 	redraws chan TuiEvent
+	// holdTurns is set by ActionHoldTurns.
+	holdTurns bool
+	// armed holds each ActionArmPrompt by its prompt.
+	armed map[string]Control
 	// descendants is the process tree an ActionDescendants started.
 	descendants DescendantTree
 	// askHook is the AskUserQuestion hook an ActionAskQuestion started; Esc ends it.

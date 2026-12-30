@@ -26,6 +26,6 @@ func (s *Presentations) Show(ctx context.Context, address string) (presentationl
 
 // Changed tells the server that a direct write changed the docs folder. It
 // returns once the server has committed.
-func (s *Presentations) Changed(ctx context.Context) error {
-	return s.t.postNoContent(ctx, "/v1/presentations/changed", nil)
+func (s *Presentations) Changed(ctx context.Context, req presentationlist.ChangedRequest) error {
+	return s.t.postNoContent(ctx, "/v1/presentations/changed", req)
 }

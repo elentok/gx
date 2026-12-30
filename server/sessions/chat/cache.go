@@ -172,7 +172,11 @@ func wireMessages(loaded []transcript.ChatMessage) []wire.SessionChatMessage {
 		for _, s := range m.SubagentCalls {
 			subagents = append(subagents, wire.SessionChatSubagentCall{Index: s.Index, CallID: s.CallID, Type: s.Type, Description: s.Description})
 		}
-		msgs = append(msgs, wire.SessionChatMessage{ID: m.ID, Role: m.Role, Kind: m.Kind, Text: text, At: m.At, ToolCount: m.ToolCount, LastTool: m.LastTool, Calls: m.Calls, SubagentCalls: subagents, Images: images})
+		var slides []wire.SlideContext
+		for _, s := range m.Slides {
+			slides = append(slides, wire.SlideContext(s))
+		}
+		msgs = append(msgs, wire.SessionChatMessage{ID: m.ID, Role: m.Role, Kind: m.Kind, Text: text, At: m.At, ToolCount: m.ToolCount, LastTool: m.LastTool, Calls: m.Calls, SubagentCalls: subagents, Images: images, Slides: slides})
 	}
 	return msgs
 }

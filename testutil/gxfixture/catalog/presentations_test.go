@@ -1,14 +1,21 @@
 package catalog
 
 import (
+	"bufio"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/elentok/gx/presentations"
+	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/testutil/gxfixture/output"
+	"github.com/elentok/gx/transcript"
+	"github.com/elentok/gx/transcript/slidecontext"
 )
 
 var (
@@ -202,5 +209,119 @@ func TestPresentationsManyScenario_Has58OlderOnes(t *testing.T) {
 		if !slices.Contains(fivePresented, address) && s.age <= oldestOfTheFive {
 			t.Errorf("age of %s = %v, want older than %v", address, s.age, oldestOfTheFive)
 		}
+	}
+}
+
+type seededChat struct {
+	meta       sessions.Meta
+	transcript string
+}
+
+// seedPresentationsChat runs the seeder and the post-start writes over a
+// hand-written session, without a server.
+func seedPresentationsChat(t *testing.T) seededChat {
+	t.Helper()
+	sc := Scenarios["presentations-chat"]
+	if len(sc.Sessions) != 1 || !sc.Chat || sc.PostStart == nil || sc.Presentations == nil {
+		t.Fatalf("presentations-chat: chat = %v, %d sessions; want one chat with a post-start step", sc.Chat, len(sc.Sessions))
+	}
+	root := t.TempDir()
+	if err := sc.Presentations(filepath.Join(root, "data", "gx"), seededAt); err != nil {
+		t.Fatal(err)
+	}
+	meta := sessions.Meta{ID: "chat-1", Dir: root, ConversationID: "conversation-1"}
+	dir := filepath.Join(root, "data", "gx", "sessions", meta.ID)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := sessions.WriteMeta(dir, meta); err != nil {
+		t.Fatal(err)
+	}
+	_, err := writePresentationsChat(output.PostStartEnv{
+		Root:     root,
+		Sessions: func() ([]wire.SessionInfo, error) { return []wire.SessionInfo{{ID: meta.ID}}, nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := sessions.ReadMeta(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return seededChat{meta: stored, transcript: transcript.PathIn(filepath.Join(root, "home"), meta.Dir, meta.ConversationID)}
+}
+
+func TestPresentationsChatScenario_RecordsTheEpicDeckOnly(t *testing.T) {
+	t.Parallel()
+	seeded := seedPresentations(t, "presentations-chat")
+	if got := addresses(seeded); !slices.Equal(got, fivePresented) {
+		t.Fatalf("addresses = %v, want %v", got, fivePresented)
+	}
+	recorded := seedPresentationsChat(t).meta.Presentations
+	if at, ok := recorded["gx:epic"]; len(recorded) != 1 || !ok || at.IsZero() {
+		t.Errorf("recorded = %v, want gx:epic with a change time", recorded)
+	}
+	if title := seeded["gx:epic"].Title; title != "How gx builds an epic" {
+		t.Errorf("title of gx:epic = %q", title)
+	}
+	unchanged := slices.DeleteFunc(addresses(seeded), func(a string) bool { _, ok := recorded[a]; return ok })
+	if len(recorded) == 0 || len(unchanged) == 0 {
+		t.Errorf("recorded = %v, without a chat = %v; want some of each", recorded, unchanged)
+	}
+}
+
+func TestPresentationsChatScenario_SendsTwoMessagesFromSlides(t *testing.T) {
+	t.Parallel()
+	epic := seedPresentations(t, "presentations-chat")["gx:epic"]
+	file, err := os.Open(seedPresentationsChat(t).transcript)
+	if err != nil {
+		t.Fatalf("no transcript: %v", err)
+	}
+	defer file.Close()
+
+	var roles, words []string
+	var slides []slidecontext.Slide
+	lines := bufio.NewScanner(file)
+	for lines.Scan() {
+		var line struct {
+			Type    string `json:"type"`
+			Message struct {
+				Content json.RawMessage `json:"content"`
+			} `json:"message"`
+		}
+		if err := json.Unmarshal(lines.Bytes(), &line); err != nil {
+			t.Fatal(err)
+		}
+		roles = append(roles, line.Type)
+		if line.Type != "user" {
+			continue
+		}
+		var sent string
+		if err := json.Unmarshal(line.Message.Content, &sent); err != nil {
+			t.Fatal(err)
+		}
+		text, found := slidecontext.Strip(sent)
+		if len(found) != 1 || strings.Contains(text, "gx-presentation-context") {
+			t.Errorf("message %q: slides = %+v, want one and no block left", text, found)
+		}
+		words, slides = append(words, text), append(slides, found...)
+	}
+	if err := lines.Err(); err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []string{"user", "assistant", "user", "assistant"}; !slices.Equal(roles, want) {
+		t.Fatalf("roles = %v, want %v", roles, want)
+	}
+	if want := []string{"Make this title shorter.", "Add a point about code review to this list."}; !slices.Equal(words, want) {
+		t.Errorf("words = %q, want %q", words, want)
+	}
+	var want []slidecontext.Slide
+	for _, number := range []int{2, 3} {
+		s := slideAt(t, epic, number)
+		want = append(want, slidecontext.Slide{Presentation: "gx:epic", Number: number, ID: s.ID, Title: s.Title})
+	}
+	if !slices.Equal(slides, want) {
+		t.Errorf("slides = %+v, want %+v", slides, want)
 	}
 }

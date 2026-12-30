@@ -21,7 +21,8 @@ const (
 
 type nextPlan struct {
 	kind   nextKind
-	text   string
+	text   string // the person's words
+	typed  string // text with its slide blocks
 	images []string
 	res    wire.SessionResult
 }
@@ -33,7 +34,7 @@ type nextPlan struct {
 // MetaMu, so the status read and the meta write sit in one hold: the Idle edge
 // either sees the stored Next prompt or this call saw a promptable status.
 func planNext(req wire.SessionPromptRequest, source string, meta sessions.Meta, text string) nextPlan {
-	plan := nextPlan{kind: nextNone, text: text, images: req.Images}
+	plan := nextPlan{kind: nextNone, text: text, typed: chat.WithSlide(text, req.Slide), images: req.Images}
 	st := meta.Info().Status
 	if source != promptSourceWeb || req.Continue || req.Promote {
 		return plan
@@ -53,7 +54,11 @@ func planNext(req wire.SessionPromptRequest, source string, meta sessions.Meta, 
 		if len(images) > wire.MaxPromptImages {
 			return refuse(sessions.Refusal(wire.ReasonImageTooMany, fmt.Sprintf("at most %d images per prompt; the Next prompt keeps its images", wire.MaxPromptImages)))
 		}
-		plan = nextPlan{kind: nextJoin, text: joined, images: images}
+		typed := joined
+		if n := chat.NewNext(next, text, req.Slide, images); n.Slides != nil {
+			typed = chat.TypedNext(n)
+		}
+		plan = nextPlan{kind: nextJoin, text: joined, typed: typed, images: images}
 	}
 	if req.SendNext && working {
 		if meta.FirstPrompt != "" {
@@ -65,7 +70,7 @@ func planNext(req wire.SessionPromptRequest, source string, meta sessions.Meta, 
 }
 
 func (p *Prompt) storeNext(req wire.SessionPromptRequest, dir string, meta sessions.Meta, plan nextPlan) (wire.SessionResult, error) {
-	meta.NextPrompt = chat.NewNext(meta.NextPrompt, req.Text, plan.images)
+	meta.NextPrompt = chat.NewNext(meta.NextPrompt, req.Text, req.Slide, plan.images)
 	if err := sessions.WriteMeta(dir, meta); err != nil {
 		return wire.SessionResult{}, err
 	}

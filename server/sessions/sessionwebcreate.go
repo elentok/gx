@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/prompttext"
 )
@@ -33,6 +34,10 @@ type WebCreateSessionRequest struct {
 	// tier's. Effort needs a Model.
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
+	// Presentation is the address of the presentation the chat starts for, and
+	// Slide is the slide the person sees there.
+	Presentation string             `json:"presentation,omitempty"`
+	Slide        *wire.SlideContext `json:"slide,omitempty"`
 	// ImagePaths (server-side image files pasted before the prompt) and
 	// MadeWorktree (a Dir gx made for this chat) are never read from a body.
 	ImagePaths   []string `json:"-"`
@@ -97,6 +102,10 @@ func (mg *Manager) CreateWebSession(req WebCreateSessionRequest) (wire.SessionRe
 	if refusal != nil {
 		return *refusal, nil
 	}
+	// A chat started with no words must not open on a lone slide block.
+	if prompt != "" {
+		prompt = chat.WithSlide(prompt, req.Slide)
+	}
 	res, err := mg.CreateSession(wire.CreateSessionRequest{
 		Project:      req.Project,
 		Dir:          req.Dir,
@@ -106,7 +115,7 @@ func (mg *Manager) CreateWebSession(req WebCreateSessionRequest) (wire.SessionRe
 		Tier:         req.Tier,
 		Harness:      req.Harness,
 		MadeWorktree: req.MadeWorktree,
-	}, SessionCtx{Model: req.Model, Effort: req.Effort, ImagePaths: req.ImagePaths, webChat: true})
+	}, SessionCtx{Model: req.Model, Effort: req.Effort, ImagePaths: req.ImagePaths, Presentation: req.Presentation, webChat: true})
 	if err == nil && res.Session != nil && req.Workspace != "" && mg.workspaces != nil {
 		// An unknown name is refused by SetMember and the chat stays in Default.
 		if err := mg.workspaces.SetMember(res.Session.ID, req.Workspace); err != nil {

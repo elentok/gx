@@ -3,7 +3,9 @@ package tuiclaude
 import . "github.com/elentok/gx/testutil/agentfake"
 
 import (
+	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -92,15 +94,42 @@ func (t *tui) chatTurn(text string, images []string) error {
 	if err != nil {
 		return err
 	}
-	if len(images) > 0 {
-		err = writeImagePrompt(path, text, images)
-	} else {
-		err = AppendMessage(path, "user", text)
+	writePrompt := func() error {
+		if len(images) > 0 {
+			return writeImagePrompt(path, text, images)
+		}
+		return AppendMessage(path, "user", text)
 	}
-	if err != nil {
+	for prefix, armed := range t.armed {
+		if !strings.HasPrefix(text, prefix) {
+			continue
+		}
+		if armed.Run == "" {
+			if armed.Exit {
+				// Off the input loop, which is the one that reads the control.
+				go func() { _ = SendControl(t.ctlPath, Control{Action: ActionExit, Code: armed.Code}) }()
+				return nil
+			}
+			if armed.Reply == "" {
+				return nil
+			}
+		}
+		// Without the person's message gx's delivery check types the prompt again.
+		if err := writePrompt(); err != nil {
+			return err
+		}
+		if armed.Run != "" {
+			return t.runArmed(armed.Run)
+		}
+		if err := AppendReply(path, t.opts.model, []map[string]any{{"type": "text", "text": armed.Reply}}); err != nil {
+			return err
+		}
+		return t.setStatus(StatusIdle, "")
+	}
+	if err := writePrompt(); err != nil {
 		return err
 	}
-	if strings.Contains(text, ChatSlowMarker) {
+	if t.holdTurns || strings.Contains(text, ChatSlowMarker) {
 		return nil
 	}
 	if err := AppendReply(path, t.opts.model, []map[string]any{{"type": "text", "text": chatReply}}); err != nil {
@@ -108,6 +137,24 @@ func (t *tui) chatTurn(text string, images []string) error {
 	}
 	go func() {
 		time.Sleep(DesignTurnTime)
+		_ = SendControl(t.ctlPath, Control{Action: ActionFinish})
+	}()
+	return nil
+}
+
+// runArmed runs the script of an armed prompt and then ends the turn. It runs
+// off the input loop: the script may call the server, which reads this session.
+func (t *tui) runArmed(script string) error {
+	cfg, err := LoadWorkerConfig(t.pid.Cwd)
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command("sh", "-c", script)
+	cmd.Env = append(append(os.Environ(), cfg.Env...), "GX="+cfg.Gx)
+	go func() {
+		if out, err := cmd.CombinedOutput(); err != nil {
+			fmt.Fprintf(os.Stderr, "agentfake: armed script: %v: %s\n", err, out)
+		}
 		_ = SendControl(t.ctlPath, Control{Action: ActionFinish})
 	}()
 	return nil

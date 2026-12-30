@@ -586,7 +586,6 @@ These states cannot be screenshotted by design, so a ticket's `## Mock check` ne
 (gx-to-tickets reads this list, and the mock check treats a state named here as `unchecked`, not a tool failure):
 
 - `dev-mode` `running`: Vite's page is the fake's (`vitefake`), which has no gx UI.
-
 Before you write a flow, read "How the fixture behaves" in `skills/gx-ui-check/SKILL.md`: how a fake
 worker outcome maps to ticket status, why fixture CLI writes land late, how to set an epic summary,
 and "read `test-results/**/error-context.md` first on a locator failure".
@@ -627,7 +626,13 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - a `gx server one-off` adds a row while the extra rows stay;
   - a different-case search for a Result word finds one aged-out one-off, whose ticket page shows the Result and its
     Runs, has no action card, no Screen or Goto agent button, and only "Copy ID" in its menu; Back keeps the search;
-  - at 390px there is no sideways scroll, the search is on its own line and the row's meta is under the title.
+  - at 390px there is no sideways scroll, the search is on its own line and the row's meta is under the title;
+  - last, from `presentationChatSteps.ts` (scenario `presentations-chat`), at 1280px: on slide 3 of "How gx builds
+    an epic", a sent message shows "Slide 3" once;
+  - `gx presentations show` then `save` changes the open slide with no reload and offers "Slide 5 changed →";
+  - "Hide chat" and "Chat" hide and show the column; slide keys on a chat button leave the counter alone;
+  - at 390px the page starts on "Slides"; a save made on "Chat" is fitted inside the slide when "Slides" opens;
+  - on "Planning a balcony garden", which has no chat, the draft's first message starts a chat on the same page.
 
 ### `map.e2e.ts`
 

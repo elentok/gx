@@ -138,6 +138,8 @@ type SessionChatMessage struct {
 	SubagentCalls []SessionChatSubagentCall `json:"subagent_calls,omitempty"`
 	// Images are the Prompt images a person message carries, in chip order.
 	Images []SessionChatImage `json:"images,omitempty"`
+	// Slides are the slides a person message was sent from.
+	Slides []SlideContext `json:"slides,omitempty"`
 }
 
 type SessionChatSubagentCall struct {
@@ -412,6 +414,8 @@ type NextPrompt struct {
 	Images []string `json:"images,omitempty"`
 	Held   bool     `json:"held,omitempty"`
 	Parts  []string `json:"parts,omitempty"`
+	// Slides holds one entry per send, nil for a send without a slide.
+	Slides []*SlideContext `json:"slides,omitempty"`
 }
 
 // SessionPromptRequest is the body of POST /v1/sessions/prompt. LastMessage is
@@ -435,6 +439,8 @@ type SessionPromptRequest struct {
 	// Images are the ids of saved Prompt images, in attach order. gx pastes
 	// each before Text. The 32 KB cap counts Text only.
 	Images []string `json:"images,omitempty"`
+	// Slide is the slide the Agent is told about after Text; see slidecontext.
+	Slide *SlideContext `json:"slide,omitempty"`
 	// Huh names the Grilling questions of the round that Text sends as Huh?.
 	Huh []SessionHuh `json:"huh,omitempty"`
 	// SentText, when set, is the text saved as the Sent entry in place of Text:

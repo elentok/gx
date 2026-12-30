@@ -2723,6 +2723,10 @@ export interface SessionChatMessage {
    * Images are the Prompt images a person message carries, in chip order.
    */
   images?: SessionChatImage[];
+  /**
+   * Slides are the slides a person message was sent from.
+   */
+  slides?: SlideContext[];
 }
 export interface SessionChatSubagentCall {
   index: number /* int */;
@@ -3050,6 +3054,10 @@ export interface NextPrompt {
   images?: string[];
   held?: boolean;
   parts?: string[];
+  /**
+   * Slides holds one entry per send, nil for a send without a slide.
+   */
+  slides?: (SlideContext | undefined)[];
 }
 /**
  * SessionPromptRequest is the body of POST /v1/sessions/prompt. LastMessage is
@@ -3084,6 +3092,10 @@ export interface SessionPromptRequest {
    * each before Text. The 32 KB cap counts Text only.
    */
   images?: string[];
+  /**
+   * Slide is the slide the Agent is told about after Text; see slidecontext.
+   */
+  slide?: SlideContext;
   /**
    * Huh names the Grilling questions of the round that Text sends as Huh?.
    */
@@ -3368,6 +3380,15 @@ export const StaleRowMessage = "changed, reselect";
 export interface ModelVersion {
   major: number /* int */;
   minor: number /* int */;
+}
+/**
+ * SlideContext is the presentation slide a chat message was sent from.
+ */
+export interface SlideContext {
+  presentation: string;
+  number: number /* int */;
+  id: string;
+  title: string;
 }
 /**
  * SessionModelRow is one model the picker offers, by full resolved ID. Latest is
@@ -3667,7 +3688,7 @@ export interface SessionActionable {
    */
   images?: string[];
   /**
-   * CopyText is the text of a delivery card (see IsDelivery), as sent and not stripped.
+   * CopyText is the text of a delivery card (see IsDelivery), as sent but without slide blocks.
    */
   copy_text?: string;
   /**

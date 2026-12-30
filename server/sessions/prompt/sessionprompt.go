@@ -156,7 +156,7 @@ func (p *Prompt) promptSession(req wire.SessionPromptRequest, source string) (wi
 				return wire.SessionResult{}, err
 			}
 		}
-		p.typeNow(dir, req.ID, text, imgs)
+		p.typeNow(dir, req.ID, plan.typed, imgs)
 		if name, ok := renameCommandArg(text); ok {
 			// The harness renames itself, but a typed name never follows the
 			// terminal title, so the Agents tab would keep the old one.
@@ -268,8 +268,9 @@ func (p *Prompt) promptQueueAgent(req wire.SessionPromptRequest, source string) 
 	if !row.Status.Promptable() {
 		return sessions.Refusal(wire.ReasonSessionNotIdle, fmt.Sprintf("session %s is %s, not idle", req.ID, row.Status.State)), nil
 	}
+	typed := chat.WithSlide(text, req.Slide)
 	p.sessions.Watches.Start(func() {
-		if err := send(text); err != nil {
+		if err := send(typed); err != nil {
 			p.log.Warn("prompt to Queue agent failed", "session", req.ID, "err", err)
 		}
 	})

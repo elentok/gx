@@ -38,6 +38,8 @@ type SessionCtx struct {
 	// Initiative identifies the `project:slug` of this plain chat.
 	Initiative     string
 	InitiativeStep string // Empty for initial shaping.
+	// Presentation is the address a plain chat records from its start.
+	Presentation string
 	// webChat marks the web's new plain chat path.
 	webChat bool
 }

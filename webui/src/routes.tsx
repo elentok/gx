@@ -500,7 +500,13 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
     },
     {
       path: "/presentations/:address",
-      element: <PresentationPage fetchPresentation={fetchers.presentation} />,
+      element: (
+        <PresentationPage
+          fetchPresentation={fetchers.presentation}
+          fetchChat={fetchers.chat}
+          fetchScreen={fetchers.screen}
+        />
+      ),
     },
     {
       path: "/follow-ups",
