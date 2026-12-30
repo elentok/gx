@@ -59,8 +59,9 @@ func (l ticketOpsLaunch) CompleteMergedRoot(addr tickets.Address) {
 	if !s.queue.RootQueued(queue.RootOf(addr)) {
 		return
 	}
-	if _, t, ok := s.FreshTicket(addr); ok && s.guards.Merges.Begin() {
-		defer s.guards.Merges.End()
+	root := queue.RootOf(addr).String()
+	if _, t, ok := s.FreshTicket(addr); ok && s.guards.Merges.Begin(root) {
+		defer s.guards.Merges.End(root)
 		s.merger.CompleteRootIfDone(queue.RootOf(addr), ralphloop.OneIteration{Epic: addr.Epic, Ticket: t})
 	}
 }

@@ -81,6 +81,13 @@ func (a *Admin) ConfigStatus(ctx context.Context) (wire.ConfigStatus, error) {
 	return st, err
 }
 
+// RestartBlockers lists the running work that refuses a restart.
+func (a *Admin) RestartBlockers(ctx context.Context) (ops.RestartBlockers, error) {
+	var res ops.RestartBlockers
+	err := a.t.get(ctx, "/v1/restart/blockers", &res)
+	return res, err
+}
+
 // RestartCheck runs the restart check from the binary a restart would start.
 func (a *Admin) RestartCheck(ctx context.Context) (ops.RestartCheckReport, error) {
 	var rep ops.RestartCheckReport

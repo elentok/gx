@@ -37,6 +37,7 @@ func (r rootRoutes) routes() []wire.Route {
 		{Pattern: "GET /v1/snapshot", Handler: r.snapshot, Web: wire.WebRead},
 		{Pattern: "GET /v1/events", Handler: r.streamEvents, Web: wire.WebRead},
 		{Pattern: "GET /v1/restart/check", Handler: r.restartCheck, Web: wire.WebRead},
+		{Pattern: "GET /v1/restart/blockers", Handler: r.restartBlockers, Web: wire.WebRead},
 		{Pattern: "POST /v1/restart", Handler: r.restartWrite, Web: wire.WebWrite},
 		{Pattern: "POST /v1/notify/send", Handler: r.notifySend},
 		{Pattern: "POST /v1/notify/test", Handler: r.notifyTest},
@@ -70,6 +71,10 @@ func notifyResult(outcomes []notify.ChannelOutcome) ops.NotifyResult {
 
 func (r rootRoutes) restartCheck(w http.ResponseWriter, req *http.Request) {
 	r.s.restarter.ServeCheck(w, req)
+}
+
+func (r rootRoutes) restartBlockers(w http.ResponseWriter, req *http.Request) {
+	r.s.restarter.ServeBlockers(w, req)
 }
 
 func (r rootRoutes) restartWrite(w http.ResponseWriter, req *http.Request) {

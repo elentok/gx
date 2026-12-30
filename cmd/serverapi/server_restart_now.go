@@ -101,6 +101,40 @@ func newServerRestartCheckCmd(d Deps) *cobra.Command {
 	return c
 }
 
+func newServerRestartBlockersCmd(d Deps) *cobra.Command {
+	var jsonOut bool
+	c := &cobra.Command{
+		Use:   "restart-blockers",
+		Short: "List the running work that makes the server refuse a restart-now",
+		Args:  cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			cl, err := d.Dial()()
+			if err != nil {
+				return err
+			}
+			ctx := c.Context()
+			if ctx == nil {
+				ctx = context.Background()
+			}
+			res, err := cl.Admin.RestartBlockers(ctx)
+			if err != nil {
+				return fmt.Errorf("server read failed: %w", err)
+			}
+			if jsonOut {
+				return cmdbase.EncodeProvenance(c.OutOrStdout(), res, cmdbase.ViaServer, cmdbase.CallerActor(os.Getwd))
+			}
+			for _, b := range res.Blockers {
+				if _, err := fmt.Fprintln(c.OutOrStdout(), b); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	}
+	c.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result as JSON")
+	return c
+}
+
 func writeRestartCheck(w io.Writer, rep ops.RestartCheckReport) error {
 	fmt.Fprintf(w, "running: %s\nbinary:  %s\n", rep.RunningVersion, rep.Binary)
 	switch rep.Status {

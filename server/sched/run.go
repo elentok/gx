@@ -737,11 +737,12 @@ func (l *Launcher) settleRun(rc runContext, err error) {
 	if err == nil {
 		// A stop that began while the agent settled leaves it for the next
 		// server, which reclaims it from the saved registry: keep it there.
-		if !l.Guards.Merges.Begin() {
+		root := rc.root.String()
+		if !l.Guards.Merges.Begin(root) {
 			keepRun = true
 			return
 		}
-		defer l.Guards.Merges.End()
+		defer l.Guards.Merges.End(root)
 		one.Model, one.Effort = l.Projects.RunAgentConfig(addr.Project, one.Agent, run)
 		one.KeepAskedAgent, one.LaunchedAt = keepsAskedAgent(run), run.LaunchedAt
 		// A run settled at reattach never went through finishRun.

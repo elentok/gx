@@ -285,6 +285,7 @@ func TestWeb_EverythingElseIs404(t *testing.T) {
 		"GET /v1/health",
 		"GET /v1/usage/summary",
 		"GET /v1/restart/check",
+		"GET /v1/restart/blockers",
 		"GET /v1/projects/worktrees",
 		"GET /v1/projects/folders",
 		"GET /v1/projects",

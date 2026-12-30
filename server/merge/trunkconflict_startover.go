@@ -46,8 +46,9 @@ func (s *Landing) StartOverTrunkConflict(req wire.RepairRequest, origin string, 
 		return repair.StartOverResult{}, fmt.Errorf("marking trunk-conflict ticket %s done: %w", addr.ID, err)
 	}
 	s.dropTrunkConflictBackup(addr)
-	if _, fresh, ok := s.host.FreshTicket(addr); ok && s.guards.Merges.Begin() {
-		defer s.guards.Merges.End()
+	root := queue.RootOf(addr).String()
+	if _, fresh, ok := s.host.FreshTicket(addr); ok && s.guards.Merges.Begin(root) {
+		defer s.guards.Merges.End(root)
 		s.merger.CompleteRootIfDone(queue.RootOf(addr), ralphloop.OneIteration{Epic: addr.Epic, Ticket: fresh})
 	}
 	return repair.StartOverResult{Ticket: addr.ID, Status: string(schema.StatusDone)}, nil

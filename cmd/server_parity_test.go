@@ -55,6 +55,7 @@ var routeVerbs = map[string]string{
 	"GET /v1/health":                            "server health",
 	"GET /v1/restart/check":                     "server restart-check",
 	"POST /v1/restart":                          "server restart-now",
+	"GET /v1/restart/blockers":                  "server restart-blockers",
 	"POST /v1/hosted-files/resolve":             "files resolve",
 	"POST /v1/hosted-files/url":                 "files url",
 	"GET /v1/hosted-files/roots":                "server files-roots list",

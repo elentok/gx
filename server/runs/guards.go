@@ -1,6 +1,8 @@
 package runs
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -59,26 +61,59 @@ func (r *Refusals) Has(addr string) bool {
 	return r.addr[addr]
 }
 
+// List returns the addresses Has reports, in no order.
+func (r *Refusals) List() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Collect(maps.Keys(r.addr))
+}
+
 // MergeGuard lets a stop wait for merges in flight and keeps new ones from
 // starting: a merge cut off halfway leaves a ticket the store cannot explain.
 type MergeGuard struct {
 	mu     sync.Mutex
 	closed bool
 	wg     sync.WaitGroup
+	// running counts the merges in flight by label.
+	running map[string]int
 }
 
-// Begin reports false once the server is stopping; the caller must then not merge.
-func (g *MergeGuard) Begin() bool {
+// Begin reports false once the server is stopping; the caller must then not
+// merge. label is the epic merging, or "" for short work that is no merge. End
+// takes the same label.
+func (g *MergeGuard) Begin(label string) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.closed {
 		return false
 	}
 	g.wg.Add(1)
+	if label != "" {
+		if g.running == nil {
+			g.running = map[string]int{}
+		}
+		g.running[label]++
+	}
 	return true
 }
 
-func (g *MergeGuard) End() { g.wg.Done() }
+func (g *MergeGuard) End(label string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if label != "" {
+		if g.running[label]--; g.running[label] == 0 {
+			delete(g.running, label)
+		}
+	}
+	g.wg.Done()
+}
+
+// Labels lists the labels of the merges in flight, in no order.
+func (g *MergeGuard) Labels() []string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return slices.Collect(maps.Keys(g.running))
+}
 
 // CloseAndWait refuses new merges, then reports whether the running ones
 // finished within timeout.

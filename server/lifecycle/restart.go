@@ -32,6 +32,8 @@ type Restarter struct {
 	cfg RestartConfig
 	// agents counts loop agents and live interactive sessions.
 	agents func() int
+	// blockers lists the work that refuses a restart.
+	blockers func() []ops.RestartBlocker
 	// instanceID is new on every start: a restart is done when it changes.
 	instanceID string
 	guard      Guard
@@ -41,8 +43,8 @@ type Restarter struct {
 func (rs *Restarter) Guard() *Guard { return &rs.guard }
 
 // NewRestarter returns a Restarter with a fresh instance id.
-func NewRestarter(cfg RestartConfig, agents func() int) *Restarter {
-	return &Restarter{cfg: cfg, agents: agents, instanceID: newInstanceID()}
+func NewRestarter(cfg RestartConfig, agents func() int, blockers func() []ops.RestartBlocker) *Restarter {
+	return &Restarter{cfg: cfg, agents: agents, blockers: blockers, instanceID: newInstanceID()}
 }
 
 func newInstanceID() string {
@@ -92,6 +94,10 @@ func (rs *Restarter) restart(r *http.Request, req ops.RestartRequest) ops.Restar
 	if !restartConfirmed(req, rep) {
 		return ops.RestartResult{Refused: true, Reason: ops.ReasonRestartChanged, Report: &rep,
 			Message: "the check changed since you looked at it"}
+	}
+	// Last, so that work begun during the check is seen.
+	if blockers := rs.blockers(); len(blockers) > 0 {
+		return ops.RestartResult{Refused: true, Reason: ops.ReasonRestartBlocked, Message: blockedMessage(blockers)}
 	}
 	spawn := rs.cfg.SpawnRestart
 	if spawn == nil {

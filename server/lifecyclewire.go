@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/server/lifecycle"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/ops"
 )
 
 // LogPath is the server's slog JSON file inside stateDir.
@@ -28,7 +29,7 @@ func (s *Server) newRestarter() *lifecycle.Restarter {
 	return lifecycle.NewRestarter(lifecycle.RestartConfig{
 		Build: s.cfg.Build, StateDir: s.cfg.StateDir, Env: s.cfg.Env,
 		RestartBinary: s.cfg.RestartBinary, SpawnRestart: s.cfg.SpawnRestart,
-	}, s.runningAgents)
+	}, s.runningAgents, func() []ops.RestartBlocker { return lifecycle.Blockers(s.registry, s.guards) })
 }
 
 // runningAgents counts loop agents and live interactive sessions.

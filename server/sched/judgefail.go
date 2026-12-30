@@ -76,10 +76,10 @@ func (l *Launcher) settleFailedJudge(rc runContext, addr tickets.Address, waitEr
 	}
 	// First: a stopping server touches no Judge, not even one whose ticket the
 	// next server has already reopened.
-	if !l.Guards.Merges.Begin() {
+	if !l.Guards.Merges.Begin("") {
 		return true
 	}
-	defer l.Guards.Merges.End()
+	defer l.Guards.Merges.End("")
 	t, err := schema.ParseTicket(rc.one.Ticket.Path)
 	if err != nil || t.Status != schema.StatusClaimed || t.IterationStatus == schema.IterationStatusFinished {
 		return false
@@ -104,10 +104,10 @@ func (l *Launcher) settleStoppedJudge(rc runContext, addr tickets.Address) (take
 	if claimed && t.IterationStatus == schema.IterationStatusFinished {
 		return false
 	}
-	if !l.Guards.Merges.Begin() {
+	if !l.Guards.Merges.Begin("") {
 		return true
 	}
-	defer l.Guards.Merges.End()
+	defer l.Guards.Merges.End("")
 	// Read before the take-down, which drops the mark with the registry entry.
 	stop, _, _ := l.Registry.ClaimStop(rc.ticketAddr)
 	// The stopping caller may still be closing the round; the reopen must not

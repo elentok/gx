@@ -1325,10 +1325,32 @@ export type AddRefused = typeof AddRefusedBadVCS | typeof AddRefusedRelativePath
 export const ReasonRestartChanged = "changed";
 export const ReasonRestartInProgress = "in_progress";
 export const ReasonRestartCheck = "check_failed";
+export const ReasonRestartBlocked = "blocked";
 /**
  * Restart refusal reasons.
  */
-export type ReasonRestart = typeof ReasonRestartChanged | typeof ReasonRestartInProgress | typeof ReasonRestartCheck;
+export type ReasonRestart = typeof ReasonRestartChanged | typeof ReasonRestartInProgress | typeof ReasonRestartCheck | typeof ReasonRestartBlocked;
+/**
+ * RestartBlockerKind is the kind of work that turns the web restart off.
+ */
+export const RestartBlockerKindMockCheck = "mock_check";
+export const RestartBlockerKindMerge = "merge";
+export const RestartBlockerKindAgentStarting = "agent_starting";
+export type RestartBlockerKind = typeof RestartBlockerKindMockCheck | typeof RestartBlockerKindMerge | typeof RestartBlockerKindAgentStarting;
+/**
+ * RestartBlocker is one piece of running work. Label is the ticket address, or
+ * the epic for a merge.
+ */
+export interface RestartBlocker {
+  kind: RestartBlockerKind;
+  label: string;
+}
+/**
+ * RestartBlockers is the blockers route's answer; Blockers is never null.
+ */
+export interface RestartBlockers {
+  blockers: RestartBlocker[];
+}
 /**
  * RestartRequest carries the values the dialog confirmed. Only these decide
  * whether the check changed: a new file list or error text does not.

@@ -218,10 +218,11 @@ func (s *Reconciler) adoptLateFinish(lf lateFinish) bool {
 			return false
 		}
 	}
-	if !s.guards.Merges.Begin() {
+	root := queue.RootOf(addr).String()
+	if !s.guards.Merges.Begin(root) {
 		return false
 	}
-	defer s.guards.Merges.End()
+	defer s.guards.Merges.End(root)
 	// The finish makes the ticket's investigations claimable; the claim waits
 	// until the unstarted ones are cancelled.
 	s.guards.AdoptMu.Lock()

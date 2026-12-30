@@ -7,7 +7,39 @@ const (
 	ReasonRestartChanged    = "changed"
 	ReasonRestartInProgress = "in_progress"
 	ReasonRestartCheck      = "check_failed"
+	ReasonRestartBlocked    = "blocked"
 )
+
+// RestartBlockerKind is the kind of work that turns the web restart off.
+type RestartBlockerKind string
+
+const (
+	RestartBlockerKindMockCheck     RestartBlockerKind = "mock_check"
+	RestartBlockerKindMerge         RestartBlockerKind = "merge"
+	RestartBlockerKindAgentStarting RestartBlockerKind = "agent_starting"
+)
+
+// RestartBlocker is one piece of running work. Label is the ticket address, or
+// the epic for a merge.
+type RestartBlocker struct {
+	Kind  RestartBlockerKind `json:"kind"`
+	Label string             `json:"label"`
+}
+
+// String is the line that names the blocker.
+func (b RestartBlocker) String() string {
+	name := map[RestartBlockerKind]string{
+		RestartBlockerKindMockCheck:     "Mock check",
+		RestartBlockerKindMerge:         "Merge",
+		RestartBlockerKindAgentStarting: "Agent starting",
+	}[b.Kind]
+	return name + ": " + b.Label
+}
+
+// RestartBlockers is the blockers route's answer; Blockers is never null.
+type RestartBlockers struct {
+	Blockers []RestartBlocker `json:"blockers"`
+}
 
 // RestartRequest carries the values the dialog confirmed. Only these decide
 // whether the check changed: a new file list or error text does not.
