@@ -56,7 +56,12 @@ func breakTrunk(t *testing.T, store string) {
 func TestStartSessionRoute_AnswersTheRunningSessionUntilItExits(t *testing.T) {
 	t.Parallel()
 	f, _ := start(t)
-	first := sessionID(t, call(t, f, initiative))
+	res := call(t, f, initiative)
+	first := sessionID(t, res)
+	wantLink := wire.BackLink{Initiative: "finisher", InitiativeAddress: initiative}
+	if res.Session.BackLink != wantLink {
+		t.Errorf("shaping session back-link = %+v, want %+v", res.Session.BackLink, wantLink)
+	}
 	if again := sessionID(t, call(t, f, initiative)); again != first {
 		t.Errorf("second call = %s, want %s", again, first)
 	}
@@ -184,7 +189,12 @@ func TestStartSessionRoute_PlansInANewSessionAfterReview(t *testing.T) {
 		t.Fatalf("plan before Gate = %+v, want refusal", res)
 	}
 	checkPage(review, "")
-	reviewID := sessionID(t, launch(review))
+	reviewed := launch(review)
+	reviewID := sessionID(t, reviewed)
+	wantLink := wire.BackLink{Milestone: 1, Initiative: "next", InitiativeAddress: address}
+	if got := reviewed.Session.BackLink; got != wantLink {
+		t.Errorf("review session back-link = %+v, want %+v", got, wantLink)
+	}
 	checkPage(review, reviewID)
 
 	rigs.WriteEpicFiles(t, store, "next", initiativeMD+milestones+"\n## Gate notes\n\n### first\noutcome: continue\n", nil)

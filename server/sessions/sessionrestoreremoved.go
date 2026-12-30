@@ -172,7 +172,7 @@ func (rs *Resumer) removedChatMeta(id string, from closedchats.Restorable) Meta 
 		Name: closed.Name, AutoName: closed.Name != "" && !closed.HandNamed,
 		Model: closed.Model, Effort: closed.Effort, SwitchedByHand: closed.SwitchedByHand,
 		Tier: agent.Tier(closed.Tier), MadeWorktree: closed.MadeWorktree,
-		Initiative: from.Initiative, InitiativeStep: from.InitiativeStep,
+		Initiative: from.Initiative, InitiativeStep: from.InitiativeStep, InitiativeMilestone: from.InitiativeMilestone,
 		RestoredAfterRemove: true, CreatedAt: now, RestoredAt: now,
 	}
 	if fi, err := os.Stat(closed.LinkedWorktree); err == nil && fi.IsDir() {

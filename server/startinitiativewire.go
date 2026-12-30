@@ -38,8 +38,8 @@ func (h initiativeHost) TrunkCheckout(project string) string {
 	return ticketgit.TrunkCheckout(h.cfg.TicketStore, project)
 }
 
-func (h initiativeHost) CreateSession(req wire.CreateSessionRequest, initiative, step string) (wire.SessionResult, error) {
-	return h.sessions.CreateSession(req, sessions.SessionCtx{Initiative: initiative, InitiativeStep: step})
+func (h initiativeHost) CreateSession(req wire.CreateSessionRequest, initiative, step string, milestone int) (wire.SessionResult, error) {
+	return h.sessions.CreateSession(req, sessions.SessionCtx{Initiative: initiative, InitiativeStep: step, InitiativeMilestone: milestone})
 }
 
 func (h initiativeHost) Workspace(key string) string { return h.workspaces.Workspace(key) }

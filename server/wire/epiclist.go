@@ -59,8 +59,9 @@ const (
 	ProgressDone           ProgressStep = "done"
 )
 
-// BackLink is the "Milestone N of <Initiative>" data of a Design or its -impl
-// epic. All three fields are empty when the epic has no resolvable Milestone.
+// BackLink is the "Milestone N of <Initiative>" data of a Design, its -impl
+// epic or an Initiative's chat. All three fields are empty when there is no
+// Initiative to link; Milestone alone is zero for a chat with no Milestone.
 type BackLink struct {
 	Milestone         int    `json:"milestone,omitempty"`
 	Initiative        string `json:"initiative,omitempty"`

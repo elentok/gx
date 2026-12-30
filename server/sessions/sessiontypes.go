@@ -39,8 +39,9 @@ type SessionCtx struct {
 	// claimed last; while it is still claimed, the pick hands it over again.
 	PrevDesignTicket string
 	// Initiative identifies the `project:slug` of this plain chat.
-	Initiative     string
-	InitiativeStep string // Empty for initial shaping.
+	Initiative          string
+	InitiativeStep      string // Empty for initial shaping.
+	InitiativeMilestone int    // The step's Milestone number; 0 for initial shaping.
 	// Presentation is the address a plain chat records from its start.
 	Presentation string
 	// webChat marks the web's new plain chat path.

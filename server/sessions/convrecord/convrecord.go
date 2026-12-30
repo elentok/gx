@@ -33,7 +33,9 @@ type Session struct {
 	Flow           string
 	Initiative     string
 	InitiativeStep string
-	ChatID         string
+	// InitiativeMilestone is the step's Milestone number.
+	InitiativeMilestone int
+	ChatID              string
 }
 
 // Recorder writes conversation records under Dir.
@@ -61,7 +63,7 @@ func (r *Recorder) save(s Session, usedAt time.Time, closed *conversations.Close
 	}
 	rec := conversations.Record{
 		ID: s.ConversationID, Dir: s.Dir, Harness: s.Harness, Ticket: s.Ticket, Design: s.Design, RecordedAt: time.Now(),
-		Name: s.Name, Flow: s.Flow, Initiative: s.Initiative, InitiativeStep: s.InitiativeStep,
+		Name: s.Name, Flow: s.Flow, Initiative: s.Initiative, InitiativeStep: s.InitiativeStep, InitiativeMilestone: s.InitiativeMilestone,
 		ChatID: s.ChatID, LastUsedAt: usedAt, Closed: closed,
 	}
 	if s.Ticket == "" {

@@ -452,7 +452,7 @@ func TestResumeSession_RestoresAnOldRecord(t *testing.T) {
 	conv := agentfake.NewConversationID(t)
 	if err := conversations.Save(h.ConversationsDir, conversations.Record{
 		ID: conv, Kind: conversations.KindSession, Harness: string(agentfake.HarnessKind), Name: "old name",
-		Dir: filepath.Join(repo, "feat"), Initiative: "init", InitiativeStep: "step", RecordedAt: time.Now(),
+		Dir: filepath.Join(repo, "feat"), Initiative: "init", InitiativeStep: "step", InitiativeMilestone: 3, RecordedAt: time.Now(),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -461,7 +461,7 @@ func TestResumeSession_RestoresAnOldRecord(t *testing.T) {
 
 	for key, want := range map[string]any{
 		"name": "old name", "auto_name": nil, "project": "app", "tier": "worker", "switched_by_hand": nil,
-		"initiative": "init", "initiative_step": "step", "chat_id": conv,
+		"initiative": "init", "initiative_step": "step", "initiative_milestone": 3.0, "chat_id": conv,
 	} {
 		if meta[key] != want {
 			t.Errorf("meta[%s] = %v, want %v", key, meta[key], want)

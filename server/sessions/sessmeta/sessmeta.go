@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/elentok/gx/conversations"
@@ -44,9 +45,10 @@ type Meta struct {
 	FlowKey string       `json:"flow_key,omitempty"`
 	// FixOf is the ticket address (or project name) a Fix agent fixes.
 	FixOf string `json:"fix_of,omitempty"`
-	// Initiative and InitiativeStep come from SessionCtx.
-	Initiative     string `json:"initiative,omitempty"`
-	InitiativeStep string `json:"initiative_step,omitempty"`
+	// Initiative, InitiativeStep and InitiativeMilestone come from SessionCtx.
+	Initiative          string `json:"initiative,omitempty"`
+	InitiativeStep      string `json:"initiative_step,omitempty"`
+	InitiativeMilestone int    `json:"initiative_milestone,omitempty"`
 	// RunTicket is the ticket a Queue agent works on; only ReadableSession sets it.
 	RunTicket string `json:"-"`
 	// LaunchDesign is set only by a design launch path. Design alone (set by
@@ -231,7 +233,7 @@ func (m Meta) key() string {
 func (m Meta) FlowRef() chat.FlowRef { return chat.FlowRef{Flow: m.Flow, Key: m.key()} }
 
 func (m Meta) ConvSession() convrecord.Session {
-	return convrecord.Session{ID: m.ID, Dir: m.Dir, Harness: m.Harness, Ticket: m.Ticket, ConversationID: m.ConversationID, ChatID: m.ChatIdentity(), Design: m.IsDesign(), Name: m.Name, Flow: string(m.Flow), Initiative: m.Initiative, InitiativeStep: m.InitiativeStep}
+	return convrecord.Session{ID: m.ID, Dir: m.Dir, Harness: m.Harness, Ticket: m.Ticket, ConversationID: m.ConversationID, ChatID: m.ChatIdentity(), Design: m.IsDesign(), Name: m.Name, Flow: string(m.Flow), Initiative: m.Initiative, InitiativeStep: m.InitiativeStep, InitiativeMilestone: m.InitiativeMilestone}
 }
 
 // ChatIdentity is what stays the same as the chat moves between conversations.
@@ -306,6 +308,9 @@ func (m Meta) Info() wire.SessionInfo {
 		Next:               m.NextPrompt,
 	}
 	info.LinkedWorktree = m.LinkedWorktree
+	if _, slug, ok := strings.Cut(m.Initiative, ":"); ok {
+		info.BackLink = wire.BackLink{Milestone: m.InitiativeMilestone, Initiative: slug, InitiativeAddress: m.Initiative}
+	}
 	if m.MadeWorktree && m.IsPlainChat() {
 		info.OwnWorktree = m.Dir
 	}

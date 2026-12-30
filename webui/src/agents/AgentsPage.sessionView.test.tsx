@@ -16,6 +16,7 @@ import {
   type SessionRoundCard,
 } from "../generated/server"
 import { roundCards } from "../design/roundFixture"
+import { initiativeHref } from "../hrefs"
 import {
   accepted,
   refused,
@@ -62,6 +63,26 @@ test("the header names the session, dir and ticket in its subtitle, with no mode
   )
   const header2 = within((await screen.findByRole("heading", { name: /two/ })).closest("header")!)
   expect(header2.queryByText("Codex CLI default")).toBeNull()
+})
+
+test.each<[string, Partial<SessionInfo>, string | null]>([
+  ["a Milestone chat", { milestone: 2 }, "Milestone 2 of big"],
+  ["a shaping chat", {}, "Initiative big"],
+  ["a hand-started chat", { initiative: undefined, initiative_address: undefined }, null],
+])("the header of %s links back to its Initiative", async (_, fields, line) => {
+  const s = session("s-1", "p", {
+    name: "one",
+    initiative: "big",
+    initiative_address: "p:big",
+    ...fields,
+  })
+  render([s], "/agents/s-1", true, chatOf(chat()))
+  const header = within((await screen.findByRole("heading", { name: /one/ })).closest("header")!)
+  expect(header.queryByTestId("back-link")?.textContent ?? null).toBe(line)
+  if (line) {
+    const link = header.getByRole("link", { name: "big" })
+    expect(link.getAttribute("href")).toBe(initiativeHref("p:big"))
+  }
 })
 
 const buttonNames = () =>

@@ -35,7 +35,7 @@ type Host interface {
 	// TrunkCheckout is the project's trunk checkout; empty when it has none.
 	TrunkCheckout(project string) string
 	// CreateSession creates a session that records initiative in its meta.
-	CreateSession(req wire.CreateSessionRequest, initiative, step string) (wire.SessionResult, error)
+	CreateSession(req wire.CreateSessionRequest, initiative, step string, milestone int) (wire.SessionResult, error)
 	// Workspace and SetMember are the workspace store's.
 	Workspace(key string) string
 	SetMember(key, workspace string) error
@@ -94,14 +94,14 @@ func (s *Starter) StartError(project, slug, step string) string {
 func (s *Starter) Start(project, slug string) wire.SessionResult {
 	s.startMu.Lock()
 	defer s.startMu.Unlock()
-	return s.startAndRecord(project, slug, "")
+	return s.startAndRecord(project, slug, "", 0)
 }
 
 func errorKey(address, step string) string { return address + "/" + step }
 
 // startAndRecord runs under startMu so duplicate requests share one session.
-func (s *Starter) startAndRecord(project, slug, step string) wire.SessionResult {
-	res := s.start(project, slug, step)
+func (s *Starter) startAndRecord(project, slug, step string, milestone int) wire.SessionResult {
+	res := s.start(project, slug, step, milestone)
 	msg := ""
 	if res.Refused {
 		msg = res.Message
@@ -129,7 +129,7 @@ func (s *Starter) keepError(key, msg string) bool {
 	return true
 }
 
-func (s *Starter) start(project, slug, step string) wire.SessionResult {
+func (s *Starter) start(project, slug, step string, milestone int) wire.SessionResult {
 	running, err := s.Running(project, slug, step)
 	if err != nil {
 		return refusal(err.Error())
@@ -148,7 +148,7 @@ func (s *Starter) start(project, slug, step string) wire.SessionResult {
 		Dir:     checkout,
 		Prompt:  Prompt(s.host.LaunchHarness(project), project, slug),
 		Tier:    agent.TierStrongest,
-	}, address, step)
+	}, address, step, milestone)
 	if err != nil {
 		return refusal(err.Error())
 	}
@@ -177,6 +177,7 @@ func (s *Starter) StartSession(req wireinitiative.StartSessionRequest) wire.Sess
 	if i < 0 {
 		return refusal("no initiative " + address)
 	}
+	number := 0 // Initial shaping has no Milestone.
 	if req.MilestoneAction == nil {
 		if !initiative.Read(epics[i], epics, nil).Unshaped() {
 			return refusal(address + " already has a Design")
@@ -186,12 +187,14 @@ func (s *Starter) StartSession(req wireinitiative.StartSessionRequest) wire.Sess
 		if err != nil {
 			return refusal(err.Error())
 		}
-		kind, milestone := initiative.Read(epics[i], epics, archived).MilestoneAction()
+		view := initiative.Read(epics[i], epics, archived)
+		kind, milestone := view.MilestoneAction()
 		if kind == "" || *req.MilestoneAction != (wireinitiative.MilestoneAction{Kind: kind, Milestone: milestone}) {
 			return refusal("This Milestone action is no longer available.")
 		}
+		number = view.Milestones[slices.IndexFunc(view.Milestones, func(m initiative.MilestoneView) bool { return m.Slug == milestone })].Number
 	}
-	return s.startAndRecord(root.Project, root.Epic, req.MilestoneAction.Key())
+	return s.startAndRecord(root.Project, root.Epic, req.MilestoneAction.Key(), number)
 }
 
 // Routes lists the endpoints. starter is called per request, so the routes can

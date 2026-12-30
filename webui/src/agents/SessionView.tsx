@@ -9,6 +9,7 @@ import type { SessionInfo } from "../generated/server"
 import { designHref } from "../hrefs"
 import { useDevice, useWide } from "../useWide"
 import { useKeyboardOpen } from "../page/useKeyboardOpen"
+import { BackLinkLine } from "../page/initiatives/BackLinkLine"
 import { PageHeader } from "../page/PageHeader"
 import { ChatBody, type ChatHeaderParts } from "./ChatBody"
 import { tildePath } from "./homePath"
@@ -49,7 +50,12 @@ function SessionHeader({
       <PageHeader
         title={s.name || s.id}
         inline={starred ? <StarMark /> : undefined}
-        subtitle={subtitle}
+        subtitle={
+          <>
+            {subtitle}
+            <BackLinkLine link={s} />
+          </>
+        }
         wrapSubtitle
         separator
         actions={

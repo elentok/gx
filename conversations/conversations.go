@@ -42,12 +42,13 @@ type Record struct {
 	// Huh lists the questions of a Design round the person sent as Huh?. Records
 	// written before it existed lack it.
 	Huh []HuhItem `json:"huh,omitempty"`
-	// Name, Flow, Initiative and InitiativeStep are the session's, kept so its
-	// name survives removing the session. Records written before lack them.
-	Name           string `json:"name,omitempty"`
-	Flow           string `json:"flow,omitempty"`
-	Initiative     string `json:"initiative,omitempty"`
-	InitiativeStep string `json:"initiative_step,omitempty"`
+	// Name, Flow and the Initiative fields are the session's, kept so they
+	// survive removing the session. Records written before lack them.
+	Name                string `json:"name,omitempty"`
+	Flow                string `json:"flow,omitempty"`
+	Initiative          string `json:"initiative,omitempty"`
+	InitiativeStep      string `json:"initiative_step,omitempty"`
+	InitiativeMilestone int    `json:"initiative_milestone,omitempty"`
 	// Kind is KindSession on a record written for a session with no ticket, and
 	// empty on every other record, including one that later got a ticket.
 	Kind string `json:"kind,omitempty"`

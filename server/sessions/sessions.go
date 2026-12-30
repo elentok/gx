@@ -132,7 +132,7 @@ func (mg *Manager) CreateSession(req wire.CreateSessionRequest, sc SessionCtx) (
 		Ticket:         req.Ticket,
 		FixOf:          req.FixOf,
 		Initiative:     sc.Initiative,
-		InitiativeStep: sc.InitiativeStep,
+		InitiativeStep: sc.InitiativeStep, InitiativeMilestone: sc.InitiativeMilestone,
 		LaunchDesign:   sc.LaunchDesign,
 		FirstPrompt:    req.Prompt,
 		RemoteControl:  sc.RemoteControl,

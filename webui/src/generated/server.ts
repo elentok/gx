@@ -1272,8 +1272,9 @@ export const ProgressCreateTickets: ProgressStep = "create-tickets";
 export const ProgressBranch: ProgressStep = "branch";
 export const ProgressDone: ProgressStep = "done";
 /**
- * BackLink is the "Milestone N of <Initiative>" data of a Design or its -impl
- * epic. All three fields are empty when the epic has no resolvable Milestone.
+ * BackLink is the "Milestone N of <Initiative>" data of a Design, its -impl
+ * epic or an Initiative's chat. All three fields are empty when there is no
+ * Initiative to link; Milestone alone is zero for a chat with no Milestone.
  */
 export interface BackLink {
   milestone?: number /* int */;
@@ -3454,7 +3455,7 @@ export interface SessionModelsResponse {
  * SessionInfo is an interactive session on the wire: everything the Agents
  * tab shows.
  */
-export interface SessionInfo {
+export interface SessionInfo extends BackLink {
   id: string;
   name?: string;
   /**

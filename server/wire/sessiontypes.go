@@ -114,6 +114,8 @@ type SessionInfo struct {
 	OwnWorktree string `json:"own_worktree,omitempty"`
 	// LinkedWorktree is the worktree folder a person linked to the chat.
 	LinkedWorktree string `json:"linked_worktree,omitempty"`
+	// BackLink names the Initiative whose page started the chat.
+	BackLink `tstype:",extends"`
 	// WaitingLabel is the Queue row's check-lock label (see checkWaitingLabel).
 	WaitingLabel string `json:"waiting_label,omitempty"`
 	// LoginHold is set on a Queue row that waits for the Claude login.

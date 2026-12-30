@@ -100,9 +100,10 @@ type Restorable struct {
 	// Lost reports that none of the chat's conversations has a file.
 	Lost bool
 	// The rest is set only for a removed chat.
-	Closed         conversations.Closed
-	Initiative     string
-	InitiativeStep string
+	Closed              conversations.Closed
+	Initiative          string
+	InitiativeStep      string
+	InitiativeMilestone int
 }
 
 // FindRestorable returns what a Restore of the chat id works on. session is the
@@ -141,6 +142,7 @@ func FindRestorable(metas []sessmeta.Meta, conv *convrecord.Recorder, folders ma
 			return Restorable{}, false, nil
 		}
 		out.Closed, out.Initiative, out.InitiativeStep = *last.Closed, last.Initiative, last.InitiativeStep
+		out.InitiativeMilestone = last.InitiativeMilestone
 	}
 	if len(candidates) == 0 {
 		return out, true, nil
@@ -153,6 +155,7 @@ func FindRestorable(metas []sessmeta.Meta, conv *convrecord.Recorder, folders ma
 		row := oldRow(*c.old, files.path(c.old.Harness, c.old.ID), folders, log)
 		out.Closed = conversations.Closed{Project: row.Project, Name: row.Title, HandNamed: true}
 		out.Initiative, out.InitiativeStep = c.old.Initiative, c.old.InitiativeStep
+		out.InitiativeMilestone = c.old.InitiativeMilestone
 	}
 	slices.SortStableFunc(candidates, func(a, b conversations.Record) int { return b.LastUsedAt.Compare(a.LastUsedAt) })
 	i := slices.IndexFunc(candidates, func(r conversations.Record) bool { return !files.lost(r.Harness, r.ID) })

@@ -26,7 +26,7 @@ func (h *fakeHost) Workspace(string) string     { return "default" }
 func (h *fakeHost) SetMember(_, _ string) error { return nil }
 func (h *fakeHost) Changed(string)              {}
 
-func (h *fakeHost) CreateSession(req wire.CreateSessionRequest, _, _ string) (wire.SessionResult, error) {
+func (h *fakeHost) CreateSession(req wire.CreateSessionRequest, _, _ string, _ int) (wire.SessionResult, error) {
 	h.created = append(h.created, req)
 	return wire.SessionResult{Session: &wire.SessionInfo{ID: "new"}}, h.err
 }
