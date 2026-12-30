@@ -1,16 +1,17 @@
 ---
 name: gx-initiative
 description: >-
-  Run an Initiative one step: shape its Milestones and first Design, run the Gate of a merged Milestone, or
-  shape the next one. Run `/gx-initiative <project:initiative>` in a plain session in the trunk checkout. Manual.
+  Advance an Initiative: shape its Milestones and first Design, run the Gate of a merged Milestone and go on
+  to the next Design, or create a missing next one. Run `/gx-initiative <project:initiative>` in a plain session
+  in the trunk checkout. Manual.
 disable-model-invocation: true
 ---
 
 # gx Initiative
 
-`/gx-initiative <project:initiative>` takes an Initiative one step forward and stops. It runs in a plain
-agent session in the trunk checkout: no worktree, no `gx agent link`, no Flow, no Progress, no Continue
-or auto-advance.
+`/gx-initiative <project:initiative>` takes an Initiative one step forward and stops; only a Gate goes on,
+to the next Design. It runs in a plain agent session in the trunk checkout: no worktree, no `gx agent link`,
+no Flow, no Progress, no Continue or auto-advance.
 
 Read [gx-grilling](../gx-grilling/SKILL.md), [gx-domain-modeling](../gx-domain-modeling/SKILL.md) and
 [gx-unslop](../gx-unslop/SKILL.md) before the first round. Print every round in the `gx-grilling` format,
@@ -34,7 +35,8 @@ read the Initiative's `## Initial prompt` and every image listed under `Images:`
 
 ## Steps
 
-Run the steps in this order. The first one that matches runs and the rest are skipped.
+Run the steps in this order. The first one that matches runs and the rest are skipped, except that step 3
+can go on to step 4.
 
 1. **Broken link or unparseable Milestones section.** Check the full Milestone list, not one link. If a
    link is broken or the Milestones section does not parse, stop and name it. Each of these kinds stops
@@ -79,19 +81,23 @@ Run the steps in this order. The first one that matches runs and the rest are sk
    6. `stop` records why with `--reason` and sets every open deferred item to `dropped` with that reason.
       `done` does the same with the reason "Initiative done". The Initiative stays open either way.
    7. One gate per Milestone, never re-run. A wrong note is fixed by a later gate entry or by hand.
+   8. After `continue` or `reshape`, go on to step 4 in the same run. After `stop` or `done`, create nothing
+      and stop.
 
 4. **Resume: the latest gated Milestone has outcome `continue` or `reshape`, and the next Milestone has no
-   Design.** Do not repeat the Gate. Confirm the next Milestone fits one reviewable PR, then run
-   [Create the Design](#create-the-design).
+   Design.** Do not repeat the Gate. Check that the next Milestone fits one reviewable PR, and ask in a round
+   whether to create its Design. On yes, run [Create the Design](#create-the-design). On no, create nothing
+   and say that `/gx-initiative <project:initiative>` comes back to this question.
 
 5. **Otherwise** (a Design exists and not every Slice is merged, the Initiative is stopped, or it is
    done): print a pointer to the next step and stop. On a re-run where the latest Milestone already has a
-   Design, the pointer names that Design, and the skill shapes nothing twice.
+   Design, the pointer names that Design, and the skill shapes nothing twice. A pointer to a Design is its
+   [Design link](#design-link).
 
 ## Create the Design
 
 Used by steps 2 and 4. It runs only for the one Milestone the person just confirmed. Never create a Design
-for any other Milestone.
+for any other Milestone. The confirm question says that the Design will be created and also started.
 
 1. **Check the names before any write.** `<initiative>-<milestone-slug>`, its `-design` name and its `-impl`
    name must all be free, as `gx initiatives new` checks. If one is taken, stop and write nothing. The
@@ -104,5 +110,11 @@ for any other Milestone.
    `to:` is that Milestone, shown as candidates and not decisions. `gx tickets epic add --initiative`
    brings the images along, so do not copy or list them yourself.
 3. **Link it** with `gx initiatives milestone set <project:initiative> <slug> --design <project:epic>`.
+4. **Start it** with `gx designs open <project:epic>`. If the session does not start, say why. Do not retry,
+   and delete nothing.
 
-Then print the pointer to the new Design and stop.
+Then print the [Design link](#design-link), whether or not the session started, and stop.
+
+### Design link
+
+`[<name>](#/d/<project:epic>)`, written exactly so: the web chat makes `#/` links clickable.

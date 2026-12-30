@@ -152,6 +152,31 @@ func TestGxInitiativeGateStep(t *testing.T) {
 	}
 }
 
+func TestGxInitiativeGateGoesOnToNextDesign(t *testing.T) {
+	text := initiativeSkill(t)
+	gate := section(t, text, "3. **Gate", "4. **Resume")
+	requireAll(t, gate,
+		"After `continue` or `reshape`, go on to step 4 in the same run",
+		"After `stop` or `done`, create nothing and stop")
+	resume := section(t, text, "4. **Resume", "5. **Otherwise**")
+	requireAll(t, resume,
+		"fits one reviewable PR, and ask in a round whether to create its Design",
+		"On no, create nothing",
+		"`/gx-initiative <project:initiative>` comes back to this question")
+}
+
+func TestGxInitiativeStartsDesignAndLinksIt(t *testing.T) {
+	text := initiativeSkill(t)
+	create := section(t, text, "## Create the Design", "")
+	requireAll(t, create,
+		"The confirm question says that the Design will be created and also started",
+		"`gx designs open <project:epic>`",
+		"If the session does not start, say why. Do not retry, and delete nothing",
+		"whether or not the session started",
+		"`[<name>](#/d/<project:epic>)`")
+	requireAll(t, section(t, text, "5. **Otherwise**", "## Create the Design"), "[Design link](#design-link)")
+}
+
 func TestGxInitiativeUsesVerbsOnly(t *testing.T) {
 	text := initiativeSkill(t)
 	requireAll(t, text,
