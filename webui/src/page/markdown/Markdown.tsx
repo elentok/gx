@@ -160,6 +160,8 @@ function buildComponents(
         }
         return <ExternalLink href={href}>{children}</ExternalLink>
       }
+      // A page of this app: only a hash route, so it cannot carry a scheme.
+      if (href?.startsWith("#/")) return <a href={href}>{children}</a>
       const id = href?.match(siblingTicketLink)?.[1]
       const isAddress = !!href && ticketAddressLink.test(href)
       if (plainTicketLinks && (id || isAddress)) return <>{children}</>

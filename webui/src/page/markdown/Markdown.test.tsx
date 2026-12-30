@@ -85,6 +85,13 @@ it("links a ticket-address link to the ticket page and blanks other unsafe schem
   expect(container.textContent).toBe("a b c d")
 })
 
+it("links an in-app hash route in the same tab", () => {
+  const { container } = renderThemed(<Markdown>{"[open the design](#/d/gx:my-design)"}</Markdown>)
+  const link = container.querySelector("a")
+  expect(link?.getAttribute("href")).toBe("#/d/gx:my-design")
+  expect(link?.hasAttribute("target")).toBe(false)
+})
+
 it("renders both ticket link forms as plain text when asked, and keeps web links", () => {
   const { container } = renderThemed(
     <Markdown epic="demo:epic" plainTicketLinks>
