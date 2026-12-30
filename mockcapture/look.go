@@ -67,6 +67,9 @@ type lookReading struct {
 	Moot []string `json:"moot"`
 	// Sample is a part inside a data-mock-sample element.
 	Sample bool `json:"sample"`
+	// Live is a part inside a data-mock-live element: its content follows the
+	// clock. Older mocks lack the mark, so either side's counts.
+	Live bool `json:"live"`
 	// Rect is where the element is on its side's picture.
 	Rect mockreview.Box `json:"rect"`
 }
@@ -388,7 +391,8 @@ func (r *lookReport) compare(state, part string, pair lookPair) error {
 	case "present":
 		r.matched++
 		sample := pair.Mock.Sample || pair.Built.Sample
-		aged := onlyAgeDiffers(partWords(pair.Mock), partWords(pair.Built))
+		live := pair.Mock.Live || pair.Built.Live
+		aged := !live && onlyAgeDiffers(partWords(pair.Mock), partWords(pair.Built))
 		for _, property := range lookProperties {
 			expected, mockOK := pair.Mock.Values[property.name]
 			actual, builtOK := pair.Built.Values[property.name]
@@ -398,7 +402,7 @@ func (r *lookReport) compare(state, part string, pair lookPair) error {
 				return fmt.Errorf("browser omitted %q for part %q", property.name, part)
 			}
 			equal, counts := comparison(property.name, property.equal, sample, aged)
-			if !mockOK || !builtOK || !counts || moot(property.name, pair.Mock.Moot, pair.Built.Moot) {
+			if !mockOK || !builtOK || !counts || live && property.name == "text" || moot(property.name, pair.Mock.Moot, pair.Built.Moot) {
 				continue
 			}
 			verdict := "ok"
@@ -407,7 +411,9 @@ func (r *lookReport) compare(state, part string, pair lookPair) error {
 			}
 			r.add(state, part, property.name, expected, actual, verdict, at)
 		}
-		r.compareNodes(state, part, "", pair.Mock.Tree, pair.Built.Tree)
+		if !live {
+			r.compareNodes(state, part, "", pair.Mock.Tree, pair.Built.Tree)
+		}
 	default:
 		return fmt.Errorf("browser returned invalid built status %q for part %q", pair.Built.Status, part)
 	}

@@ -210,6 +210,7 @@ async page => {
         moot: some.moot,
         tree,
         sample: inSample(element),
+        live: element.closest('[data-mock-live]') !== null,
         ...rectOf(element),
       };
     });

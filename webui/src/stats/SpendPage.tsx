@@ -430,7 +430,7 @@ function WindowCard({
     return <RangeCard w={w} days={days} view={view} phone={phone} opened={opened} onOpen={onOpen} />
   if (!w.open) {
     return (
-      <Card title={titleOf(w)} data-mock-part={cardPart(w)}>
+      <Card title={titleOf(w)} data-mock-part={cardPart(w)} data-mock-live>
         <Text fontWeight="600">{w.gateway ? "No open period yet" : "No open window yet"}</Text>
         <Text color="text.dim" fontSize="sm">
           {w.gateway
@@ -459,7 +459,7 @@ function WindowCard({
     .map((line) => (/[.!?]$/.test(line) ? line : `${line}.`))
     .join(" ")
   return (
-    <Card data-mock-part={opened ? "spend-card" : cardPart(w)}>
+    <Card data-mock-part={opened ? "spend-card" : cardPart(w)} data-mock-live>
       <Box
         display="flex"
         justifyContent="space-between"

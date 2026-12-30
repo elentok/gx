@@ -18,6 +18,8 @@ interface CardProps {
   maxHeight?: string
   /** Names the card's outer box for the mock check. */
   "data-mock-part"?: string
+  /** The content follows the clock: the mock check compares the outer box only. */
+  "data-mock-live"?: boolean
 }
 
 export function Card({
@@ -30,6 +32,7 @@ export function Card({
   children,
   maxHeight,
   "data-mock-part": mockPart,
+  "data-mock-live": mockLive,
 }: CardProps) {
   const column =
     maxHeight === undefined
@@ -65,6 +68,7 @@ export function Card({
       <Box
         data-tone={tone}
         data-mock-part={mockPart}
+        data-mock-live={mockLive}
         bg="surface.raised"
         borderWidth="1px"
         borderColor="border"
@@ -82,6 +86,7 @@ export function Card({
       data-tone={tone}
       data-live
       data-mock-part={mockPart}
+      data-mock-live={mockLive}
       borderRadius="box"
       p="1px"
       animation="orbit 6s linear infinite"

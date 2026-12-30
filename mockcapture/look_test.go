@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -272,6 +273,43 @@ func TestElementRowValues(t *testing.T) {
 	report.compareNodes("s", "card", "", aged("9s ago", "40px 20px"), aged("12s ago", "46px 20px"))
 	if len(report.differences) != 0 {
 		t.Errorf("an aged element's width gave rows: %+v", report.differences)
+	}
+}
+
+func TestLook_LivePartSkipsItsContent(t *testing.T) {
+	reading := func(text, box string, live bool) lookReading {
+		return lookReading{
+			Status: "present", Live: live,
+			Values: map[string]string{"opacity": "1", "box": box, "box-x": "0px", "box-y": "0px", "text": text},
+			Tree:   []lookNode{{Tag: "p", Words: text, Values: map[string]string{"text": text}}},
+		}
+	}
+	// The ages alone would let the width differ on a part that is not live.
+	mock := reading("seen 9s ago", "100px 40px", false)
+	other := reading("12 dollars", "100px 40px", true)
+	other.Tree = append(other.Tree, lookNode{Tag: "svg", Values: map[string]string{"box": "1px 1px"}})
+	for _, tc := range []struct {
+		name  string
+		built lookReading
+		want  []string
+	}{
+		{"differing content", other, nil},
+		{"differing box", reading("seen 12s ago", "110px 40px", true), []string{"box"}},
+		{"missing part", lookReading{Status: "missing"}, []string{"part"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			report := lookReport{counts: map[string]int{}}
+			if err := report.compare("s", "card", lookPair{Mock: mock, Built: tc.built}); err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, row := range report.differences {
+				got = append(got, row.property)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("differences = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

@@ -109,6 +109,9 @@ under `## Spec deviations` and finish without asking. It does not block `finishe
 - A later decision wins on behaviour.
 - A difference in wording inside a `data-mock-sample` element is not a failure. Compare its layout
   and style as usual.
+- A part inside a `data-mock-live` element (on either side) shows content that follows the clock.
+  Check that it is there, and its outer position, size and style. Its text and what it holds are not
+  compared.
 - A time length, a clock time and a date are not compared.
 - A relative age (`36s ago`, `2h 5m ago`) matches any other age, and an element that differs only by
   age keeps its height check but not its width. The words around it still compare.

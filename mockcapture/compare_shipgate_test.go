@@ -93,6 +93,27 @@ func TestShipGate_CompareStateBoxesAndPictures(t *testing.T) {
 	}
 }
 
+// Only the built page marks the part, as beside a mock stored before the mark.
+func TestShipGate_CompareStateLivePart(t *testing.T) {
+	b := openShipGateBrowser(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, `<body style="margin:0"><div data-mock-part="card" data-mock-live style="width:100px;height:80px">now<p>12</p><hr></div>`)
+	}))
+	t.Cleanup(server.Close)
+	req := compareRequest(t, `<div data-mock-part="card" style="width:100px;height:80px">then<p>7</p></div>`, "card")
+	req.State.Clicks, req.State.BuildClicks = nil, nil
+	req.URL = server.URL
+
+	got, err := CompareState(context.Background(), b, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if differences := got.Parts[0].Differences; len(differences) != 0 {
+		t.Errorf("differences = %+v, want none", differences)
+	}
+}
+
 func TestShipGate_CompareStateFindsAbsentUnlistedParts(t *testing.T) {
 	b := openShipGateBrowser(t)
 	mock := `<div data-mock-part="card">A</div><div data-mock-part="shown">B</div><div data-mock-part="gone">C</div>` +
