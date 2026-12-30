@@ -1,6 +1,10 @@
 package ops
 
-import "time"
+import (
+	"time"
+
+	"github.com/elentok/gx/server/wire"
+)
 
 // Chat draft folder choices.
 const (
@@ -36,8 +40,11 @@ type ChatDraft struct {
 	StartError string    `json:"start_error"`
 	Revision   int       `json:"revision"`
 	EditedAt   time.Time `json:"edited_at"`
-	// Images lists image ids the server alone writes (upload and delete routes).
+	// Images lists the image and file ids, in attach order; the server alone
+	// writes it (upload and delete routes).
 	Images []string `json:"images"`
+	// Files describes the file ids of Images, computed on read (never stored).
+	Files []wire.PromptFile `json:"files"`
 	// Label is computed by the server on every read (never stored).
 	Label string `json:"label"`
 }

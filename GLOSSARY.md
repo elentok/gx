@@ -1462,6 +1462,11 @@ inline vi box with a **mode pill**. The **big prompt box** setting (Leader then 
 prompt box's rows.
 _Avoid_: input, composer (that is one kind of prompt box), text area
 
+**Prompt file** — a file of any type but PNG, JPEG, GIF or WebP that the person adds to a prompt. The
+agent gets its path, not its content. Those four types are prompt images, which the agent sees as
+pictures.
+_Avoid_: attachment, document, upload (as a noun)
+
 **Large editor** — the full-size vi editor a **Prompt box** opens with its expand button or
 Cmd/Ctrl-G. It ignores the **big prompt box** setting.
 _Avoid_: big editor, editor sheet, modal editor

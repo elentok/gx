@@ -53,7 +53,7 @@ func runTicketsEpicAddFields(cfgDirs config.Dirs, cwd, arg string, fields epicwr
 	if err != nil {
 		return err
 	}
-	if err := addInitiativeImages(projectDir, epicPath); err != nil {
+	if err := addInitiativeInputs(projectDir, epicPath); err != nil {
 		return errors.Join(err, os.RemoveAll(epicPath))
 	}
 	_, err = fmt.Fprintf(w, "%s:%s\n", project, name)

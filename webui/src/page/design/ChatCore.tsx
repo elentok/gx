@@ -7,6 +7,7 @@ import { fetchArchive } from "../../design/chat"
 import {
   SubagentCallFinished,
   SubagentCallRunning,
+  type PromptFile,
   type SessionChatImage,
   type SessionChatMessage,
   type SessionChatResponse,
@@ -14,6 +15,8 @@ import {
 } from "../../generated/server"
 import { subagentHref } from "../../hrefs"
 import { SubagentOriginContext } from "../../subagentOrigin"
+import { FileChips } from "./FileChips"
+import { FilePage } from "./FilePage"
 import { ImageViewer } from "./ImageViewer"
 import { withKeys } from "../../uniqueKeys"
 import { sessionImageUrl } from "../../design/sessionImages"
@@ -128,6 +131,23 @@ function ChatImageGrid({
   )
 }
 
+// A sent message's chips. A press opens that file, and the page steps through this message's files only.
+function ChatFileList({ files, part }: { files: PromptFile[]; part?: string }) {
+  const [viewing, setViewing] = useState<number>()
+  return (
+    <>
+      <FileChips
+        files={files.map((f) => ({ ...f, key: f.id }))}
+        part={part}
+        onOpen={(key) => setViewing(files.findIndex((f) => f.id === key))}
+      />
+      {viewing !== undefined && (
+        <FilePage files={files} start={viewing} onClose={() => setViewing(undefined)} />
+      )}
+    </>
+  )
+}
+
 function Separator({ children }: { children: string }) {
   return (
     <Text
@@ -176,12 +196,14 @@ function Entry({
   sessionId,
   textPart,
   thumbsPart,
+  filesPart,
 }: {
   m: SessionChatMessage
   showTools: boolean
   sessionId: string
   textPart?: string
   thumbsPart?: string
+  filesPart?: string
 }) {
   const bionic = useBionicReading()
   if (m.kind === "compacted") return <Separator>Context compacted</Separator>
@@ -195,13 +217,15 @@ function Entry({
     const images = m.images ?? []
     const hasImages = images.length > 0
     const slides = [...new Set(m.slides?.map((s) => `Slide ${s.number}`))].join(" · ")
+    const files = m.files ?? []
+    const attached = hasImages || files.length > 0
     return (
       <Box
         alignSelf="flex-end"
         maxW="85%"
         bg="surface.raised"
-        border={hasImages ? "1px solid" : undefined}
-        borderColor={hasImages ? "border" : undefined}
+        border={attached ? "1px solid" : undefined}
+        borderColor={attached ? "border" : undefined}
         borderRadius="box"
         px="3"
         py="2"
@@ -216,6 +240,7 @@ function Entry({
           </Box>
         )}
         {hasImages && <ChatImageGrid images={images} sessionId={sessionId} part={thumbsPart} />}
+        <ChatFileList files={files} part={filesPart} />
         {m.text && (
           <Box as="span" data-mock-part={textPart} whiteSpace="pre-wrap">
             <LinkedText bionic={bionic}>{m.text}</LinkedText>
@@ -544,10 +569,12 @@ export function ChatMessages({
     time?: ChatTime
     textPart?: string
     thumbsPart?: string
+    filesPart?: string
   }[] = []
   let day: string | undefined
   const nextText = partNumbering("chat-text")
   const nextThumbs = partNumbering("chat-thumbs")
+  const nextFiles = partNumbering("chat-files")
   shownMessages.forEach((m, i) => {
     const key = m.id || hiddenCount + i
     const t = rendersSomething(m, showTools) ? formatChatTime(m.at, now) : undefined
@@ -562,6 +589,7 @@ export function ChatMessages({
       time: timed ? t : undefined,
       textPart: sent && m.text ? nextText() : undefined,
       thumbsPart: sent && m.images?.length ? nextThumbs() : undefined,
+      filesPart: sent && m.files?.length ? nextFiles() : undefined,
     })
   })
   const timedKeys = rows.flatMap((r) => (r.time ? [r.key] : []))

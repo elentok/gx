@@ -15,6 +15,10 @@ Images:
 /ROOT/data/gx/tickets/demo/.archive/map-old/images/img-1-00000001.png
 /ROOT/data/gx/tickets/demo/.archive/map-old/images/img-2-00000002.png
 
+Files:
+/ROOT/data/gx/tickets/demo/.archive/map-old/.attached-files/0000f001/server.log
+/ROOT/data/gx/tickets/demo/.archive/map-old/.attached-files/0000f002/design.pdf
+
 ## Destination
 
 A **Map page** that shows every section of a map and its images.

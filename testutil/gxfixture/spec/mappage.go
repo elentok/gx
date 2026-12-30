@@ -1,14 +1,13 @@
 package spec
 
 import (
-	"fmt"
-	"strings"
+	"maps"
 	"time"
 
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/testutil/gxfixture/mapfiles"
 	"github.com/elentok/gx/tickets"
 	sliceslist "github.com/elentok/gx/tickets/slices"
-	"github.com/elentok/gx/transcript"
 )
 
 // The map-page epics, all in the demo project. Each Design but MapPageNoImpl has
@@ -35,8 +34,12 @@ func MapPageScenario(now time.Time) Scenario {
 	const design = "status: open\nkind: map\n"
 	archivedMeta := "status: open\narchived_at: " + stamp(now) + "\n"
 	live, solo := project+":"+MapPageLive, project+":"+MapPageNoImpl
+	liveBlock, files := mapfiles.Seed(RootToken, project+"/"+MapPageLive)
+	oldBlock, oldFiles := mapfiles.Seed(RootToken, project+"/.archive/"+MapPageArchived)
+	maps.Copy(files, oldFiles)
 
 	return Scenario{
+		Files: files,
 		Epics: []Epic{
 			{project, MapPageLive, questions},
 			{project, sliceslist.FirstEpic(MapPageLive), built},
@@ -46,15 +49,15 @@ func MapPageScenario(now time.Time) Scenario {
 		DesignSteps: map[string]string{live: string(tickets.StepDone), solo: string(tickets.StepChart)},
 		EpicMeta:    map[string]string{live: design + ImplSlicesMeta(MapPageLive), solo: design},
 		EpicBody: map[string]string{
-			live: mapPageBody(MapPageLive, MapPageLive, MapPageImages),
-			solo: mapPageBody(MapPageNoImpl, MapPageNoImpl, 0),
+			live: mapPageBody(MapPageLive, MapPageLive, MapPageImages, liveBlock),
+			solo: mapPageBody(MapPageNoImpl, MapPageNoImpl, 0, ""),
 		},
 		EpicImages: map[string]int{live: MapPageImages},
 		Archived: []ArchivedEpic{
 			{
 				Project: project, Name: MapPageArchived, Tickets: questions,
 				Meta:   archivedMeta + "kind: map\ndesign_step: done\n" + ImplSlicesMeta(MapPageArchived),
-				Body:   mapPageBody(MapPageArchived, ".archive/"+MapPageArchived, MapPageImages),
+				Body:   mapPageBody(MapPageArchived, ".archive/"+MapPageArchived, MapPageImages, oldBlock),
 				Images: MapPageImages,
 			},
 			{Project: project, Name: sliceslist.FirstEpic(MapPageArchived), Meta: archivedMeta, Tickets: built},
@@ -63,20 +66,17 @@ func MapPageScenario(now time.Time) Scenario {
 }
 
 // mapPageBody is the body of the map named name, kept in the project's folder
-// dir, listing images saved images. "Parked" is its empty section.
-func mapPageBody(name, dir string, images int) string {
-	var list strings.Builder
+// dir, listing images saved images and then the "Files:" block files. "Parked"
+// is its empty section.
+func mapPageBody(name, dir string, images int, files string) string {
+	var list string
 	if images > 0 {
-		list.WriteString("\nImages:\n")
-		for i := 1; i <= images; i++ {
-			file := transcript.SavedImageName(i, fmt.Sprintf("%08x", i), ".png")
-			fmt.Fprintf(&list, "%s/data/gx/tickets/%s/%s/images/%s\n", RootToken, project, dir, file)
-		}
+		list = "\n" + SeededImagesList(dir, images) + "\n\n" + files + "\n"
 	}
 	return `## Initial prompt
 
 Show a map on its own page, so a person can read a Design without opening files.
-` + list.String() + `
+` + list + `
 ## Destination
 
 A **Map page** that shows every section of a map and its images.

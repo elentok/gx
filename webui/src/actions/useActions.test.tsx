@@ -372,7 +372,7 @@ test("Remove on an empty draft or chat draft deletes at once; a full or unreadab
   act(() => full.act1("remove").run())
   await waitFor(() => expect(currentConfirm()).not.toBeNull())
   expect(currentConfirm()?.dismissLabel).toBe("Cancel")
-  expect(currentConfirm()?.body.lines[0]).toContain("Its prompt and images are deleted.")
+  expect(currentConfirm()?.body.lines[0]).toContain("Its prompt, images and files are deleted.")
   closeConfirm()
   const readDraft = vi.fn(async () => {
     throw new Error("gone")

@@ -5,6 +5,7 @@ import (
 
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/sessions/prompt/promptimages"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -25,16 +26,16 @@ func (p *turnSettler) TakeNext(m *sessions.Meta) *wire.NextPrompt {
 
 // SendNext types a Next prompt TakeNext took, alone, through the web send path:
 // one Sent messages entry first, then the slash watch and the typing. Its images
-// are copied into history with the entry. Images that no longer resolve are
-// left out; the text still goes.
+// and files are copied into history with the entry. If one no longer resolves,
+// all are left out; the text still goes.
 func (p *turnSettler) SendNext(dir, id string, meta sessions.Meta, next *wire.NextPrompt) {
-	var imgs imageSet
+	var imgs promptimages.Set
 	if paths, refusal := p.images.ResolveImages(dir, next.Images, false); refusal != nil {
 		p.log.Warn("sending next prompt: images dropped", "session", id, "reason", refusal.Reason)
 	} else {
-		imgs = p.imageSetOf(dir, next.Images, paths)
+		imgs = p.images.SetOf(p.log, dir, next.Images, paths)
 	}
-	saveSent(p.history, p.log, meta, next.Text, imgs.paths)
+	saveSent(p.history, p.log, meta, next.Text, imgs.Paths)
 	p.typeNow(dir, id, chat.TypedNext(next), imgs)
 	if name, ok := renameCommandArg(next.Text); ok { // pinned like a plain send's
 		p.sessions.UpdateSessionMetaOrWarn(dir, id, func(m *sessions.Meta) bool { m.Name, m.AutoName = name, false; return true })

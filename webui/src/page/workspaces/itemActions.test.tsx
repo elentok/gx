@@ -415,7 +415,7 @@ test.each([
   arrange()
   await removeDraftRow()
   const dialog = await screen.findByRole("alertdialog")
-  expect(dialog.textContent).toContain("Its prompt and images are deleted.")
+  expect(dialog.textContent).toContain("Its prompt, images and files are deleted.")
   expect(await screen.findByRole("button", { name: /^Cancel/ })).toBeTruthy()
   expect(deleteDraft).not.toHaveBeenCalled()
 })

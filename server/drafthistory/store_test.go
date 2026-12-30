@@ -235,7 +235,7 @@ func TestImageFiles_ReturnsTheFilesOfKnownIDsInOrder(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		res, err := imagestore.Save(dir, b)
+		res, err := imagestore.Save(filepath.Join(dir, imagestore.ImagesDir), b)
 		if err != nil || res.Refused {
 			t.Fatalf("save: %+v %v", res, err)
 		}
@@ -246,7 +246,7 @@ func TestImageFiles_ReturnsTheFilesOfKnownIDsInOrder(t *testing.T) {
 		t.Fatalf("paths = %v, want the two known files", got)
 	}
 	for i, id := range []string{ids[1], ids[0]} {
-		if want, _ := imagestore.Find(dir, id); got[i] != want {
+		if want, _ := imagestore.Find(filepath.Join(dir, imagestore.ImagesDir), id); got[i] != want {
 			t.Fatalf("paths[%d] = %q, want %q", i, got[i], want)
 		}
 	}

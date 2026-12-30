@@ -25,8 +25,8 @@ const (
 	imagesDir = chat.ImagesDir
 )
 
-// ImageUploadHandler serves POST /v1/sessions/images?id=<session>: the body is
-// one image's raw bytes.
+// ImageUploadHandler serves POST /v1/sessions/images?id=<session>[&name=<name>]:
+// the body is one attachment's raw bytes. Without name it has to be an image.
 func (p *Store) ImageUploadHandler(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, imageBodyCap))
 	var tooBig *http.MaxBytesError
@@ -38,7 +38,8 @@ func (p *Store) ImageUploadHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	res, err := p.saveSessionImage(r.URL.Query().Get("id"), body)
+	q := r.URL.Query()
+	res, err := p.saveAttachment(q.Get("id"), q.Has("name"), q.Get("name"), body)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -46,14 +47,14 @@ func (p *Store) ImageUploadHandler(w http.ResponseWriter, r *http.Request) {
 	wire.WriteJSON(w, res)
 }
 
-// saveSessionImage stores one Prompt image in the session's images folder
-// under the session gates.
-func (p *Store) saveSessionImage(sessionID string, data []byte) (wire.SessionImageResult, error) {
+// saveAttachment stores one upload in the session's state dir under the session
+// gates.
+func (p *Store) saveAttachment(sessionID string, named bool, name string, data []byte) (wire.SessionImageResult, error) {
 	dir, gate, err := p.imageSessionDir(sessionID)
 	if gate.Refused || err != nil {
 		return gate, err
 	}
-	return imagestore.Save(filepath.Join(dir, imagesDir), data)
+	return imagestore.SaveAttachment(dir, named, name, data)
 }
 
 // imageSessionDir is the session gate of the upload and delete routes: the
@@ -75,13 +76,9 @@ func (p *Store) imageSessionDir(sessionID string) (string, wire.SessionImageResu
 	return dir, wire.SessionImageResult{}, nil
 }
 
-func findImage(sessionDir, id string) (string, bool) {
-	return imagestore.Find(filepath.Join(sessionDir, imagesDir), id)
-}
-
-// sentMarker is the empty file that marks an image as pasted into the session.
-// A marker beside the image keeps the image's path, which the chat shows, and
-// is not matched by imageFileName.
+// sentMarker is the empty file that marks an image or a file as pasted into the
+// session. A marker beside the images keeps the image's path, which the chat
+// shows, and is not matched by imageFileName.
 func sentMarker(sessionDir, id string) string {
 	return filepath.Join(sessionDir, imagesDir, ".sent-"+id)
 }
@@ -91,19 +88,19 @@ func imageSent(sessionDir, id string) bool {
 	return err == nil
 }
 
-// ResolveImages is the absolute paths of the saved, unsent images ids name, in
-// order, or the refusal that stops the prompt. resend allows images already
-// marked sent: a failed send's replay pastes them again.
+// ResolveImages is the absolute paths of the saved, unsent images and files ids
+// name, in order, or the refusal that stops the prompt. resend allows those
+// already marked sent: a failed send's replay sends them again.
 func (p *Store) ResolveImages(sessionDir string, ids []string, resend bool) ([]string, *wire.SessionResult) {
 	if len(ids) > wire.MaxPromptImages {
-		r := sessions.Refusal(wire.ReasonImageTooMany, fmt.Sprintf("at most %d images per prompt", wire.MaxPromptImages))
+		r := sessions.Refusal(wire.ReasonImageTooMany, fmt.Sprintf("at most %d attachments per prompt", wire.MaxPromptImages))
 		return nil, &r
 	}
 	p.imageMu.Lock()
 	defer p.imageMu.Unlock()
 	paths := make([]string, 0, len(ids))
 	for _, id := range ids {
-		path, ok := findImage(sessionDir, id)
+		path, _, ok := imagestore.FindAttachment(sessionDir, id)
 		if !ok {
 			r := sessions.Refusal(wire.ReasonImageNotFound, fmt.Sprintf("no image %s in this session", id))
 			return nil, &r
@@ -122,6 +119,10 @@ func (p *Store) MarkImagesSent(sessionDir string, ids []string) error {
 	p.imageMu.Lock()
 	defer p.imageMu.Unlock()
 	for _, id := range ids {
+		// A session that holds only files has no images folder yet.
+		if err := os.MkdirAll(filepath.Join(sessionDir, imagesDir), 0o755); err != nil {
+			return err
+		}
 		if err := os.WriteFile(sentMarker(sessionDir, id), nil, 0o644); err != nil {
 			return err
 		}
@@ -129,7 +130,8 @@ func (p *Store) MarkImagesSent(sessionDir string, ids []string) error {
 	return nil
 }
 
-// DeleteImages removes the saved, unsent images ids name. A missing one is skipped.
+// DeleteImages removes the saved, unsent images and files ids name. A missing
+// one is skipped.
 func (p *Store) DeleteImages(sessionDir string, ids []string) error {
 	p.imageMu.Lock()
 	defer p.imageMu.Unlock()
@@ -137,7 +139,7 @@ func (p *Store) DeleteImages(sessionDir string, ids []string) error {
 		if imageSent(sessionDir, id) {
 			continue
 		}
-		if _, _, err := imagestore.Remove(filepath.Join(sessionDir, imagesDir), id); err != nil {
+		if _, _, err := imagestore.RemoveAttachment(sessionDir, id); err != nil {
 			return err
 		}
 	}
@@ -175,8 +177,8 @@ func (p *Store) ImageDeleteHandler(w http.ResponseWriter, r *http.Request) {
 	wire.WriteJSON(w, res)
 }
 
-// deleteSessionImage removes a saved image under the upload's session gates.
-// A refusal of an already-sent image goes here, after the lookup.
+// deleteSessionImage removes a saved image or file under the upload's session
+// gates. A refusal of an already-sent one goes here, after the lookup.
 func (p *Store) deleteSessionImage(req wire.SessionImageRequest) (wire.SessionImageResult, error) {
 	dir, gate, err := p.imageSessionDir(req.ID)
 	if gate.Refused || err != nil {
@@ -184,13 +186,13 @@ func (p *Store) deleteSessionImage(req wire.SessionImageRequest) (wire.SessionIm
 	}
 	p.imageMu.Lock()
 	defer p.imageMu.Unlock()
-	if _, ok := findImage(dir, req.Image); !ok {
-		return imageRefusal(wire.ReasonImageNotFound, fmt.Sprintf("no image %s in session %s", req.Image, req.ID)), nil
+	if _, _, ok := imagestore.FindAttachment(dir, req.Image); !ok {
+		return imageRefusal(wire.ReasonImageNotFound, fmt.Sprintf("no attachment %s in session %s", req.Image, req.ID)), nil
 	}
 	if imageSent(dir, req.Image) {
-		return imageRefusal(wire.ReasonImageSent, fmt.Sprintf("image %s was already sent", req.Image)), nil
+		return imageRefusal(wire.ReasonImageSent, fmt.Sprintf("attachment %s was already sent", req.Image)), nil
 	}
-	name, _, err := imagestore.Remove(filepath.Join(dir, imagesDir), req.Image)
+	name, _, err := imagestore.RemoveAttachment(dir, req.Image)
 	if err != nil {
 		return wire.SessionImageResult{}, err
 	}

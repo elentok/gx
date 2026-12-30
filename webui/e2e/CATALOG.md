@@ -497,7 +497,7 @@ Each item gives the route, its page and the page's main labels.
 - `/agents/*`: Agents (the splat is the session label)
   - heading "Agents";
   - bare `/agents` shows "Pick a chat" ("No chats yet" when empty) and a "New chat" button;
-  - with a label: heading = session name, "More actions" button, "Composer" form with "Message" textbox, "Add image",
+  - with a label: heading = session name, "More actions" button, "Composer" form with "Message" textbox, "Add file",
     "History" and "Send" buttons; a Blocked notice's "Show screen" ("Screen" on a Stalled one) opens the "Screen"
     dialog; a hook question card has "Answer on screen"
 - `/map/*`, `/archive-map/*`: Map of a live or an archived epic (the splat is the epic address)
@@ -640,6 +640,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - (scenario `map-page`) View map from an epic card, a sidebar row, both epic pages and an archived Design's Archive
     row opens the Map page; `no-map-impl` offers no View map;
   - the sections in file order without the empty one, no ticket list, both thumbnails and the image viewer;
+  - a file chip below the thumbnails opens the file page, and Escape returns focus to the chip;
   - the menu and the "Open design" and "Open implementation epic" buttons, with and without an implementation epic;
   - both ticket link forms open the ticket page and a `gx tickets section` change shows with no reload;
   - at 390px one column with no sideways scroll; the Design page has no image row;
@@ -927,6 +928,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     upload, the viewer, Start refused with the images kept, a good Start that moves the files (`Images:` paths in the
     map ticket, draft folder gone, draft row gone, bare skill command) and the second context following it to the Design
     page;
+  - a file added beside the images is listed under `Files:` in the map ticket, and the Map page shows its chip and no
+    `Files:` text;
   - the old draft URL landing on the Design page and an unknown id on the Epics page with "This draft was removed.";
   - Remove from the composer menu (an `alertdialog` popover with Cancel and Remove when the draft has a prompt or
     images, no confirmation on an empty draft) with the second context following (the started Design's Dismiss toast
@@ -2003,7 +2006,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
 - **`draft-history.e2e.ts` Draft history popup:**
   - scenario `draft-history` (one flow, one reload). Parts, in order, each a `test.step`: Design draft page (the History
     button beside the save icon's slot, Leader then `h`, popup 640 px wide and at most 480 px tall, filter focus and
-    typing, rows with pill and details, "images not kept", an image icon and count, one click restores and closes, a
+    typing, rows with pill and details, "images not kept", a paperclip and count, one click restores and closes, a
     taken slug is cleared with a notice, a deleted image gives "1 images missing", the earlier text is the newest row, a
     pick after the server holds the typed text keeps the project and checks `gx designs drafts show` and
     `gx designs drafts list`, the "2 of 10 images" line, the only reload);

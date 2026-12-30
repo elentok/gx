@@ -38,9 +38,11 @@ type WebCreateSessionRequest struct {
 	// Slide is the slide the person sees there.
 	Presentation string             `json:"presentation,omitempty"`
 	Slide        *wire.SlideContext `json:"slide,omitempty"`
-	// ImagePaths (server-side image files pasted before the prompt) and
-	// MadeWorktree (a Dir gx made for this chat) are never read from a body.
+	// ImagePaths (server-side image files pasted before the prompt), FilePaths
+	// (server-side files the chat keeps) and MadeWorktree (a Dir gx made for
+	// this chat) are never read from a body.
 	ImagePaths   []string `json:"-"`
+	FilePaths    []string `json:"-"`
 	MadeWorktree bool     `json:"-"`
 }
 
@@ -115,7 +117,7 @@ func (mg *Manager) CreateWebSession(req WebCreateSessionRequest) (wire.SessionRe
 		Tier:         req.Tier,
 		Harness:      req.Harness,
 		MadeWorktree: req.MadeWorktree,
-	}, SessionCtx{Model: req.Model, Effort: req.Effort, ImagePaths: req.ImagePaths, Presentation: req.Presentation, webChat: true})
+	}, SessionCtx{Model: req.Model, Effort: req.Effort, ImagePaths: req.ImagePaths, FilePaths: req.FilePaths, Presentation: req.Presentation, webChat: true})
 	if err == nil && res.Session != nil && req.Workspace != "" && mg.workspaces != nil {
 		// An unknown name is refused by SetMember and the chat stays in Default.
 		if err := mg.workspaces.SetMember(res.Session.ID, req.Workspace); err != nil {

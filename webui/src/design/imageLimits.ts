@@ -1,9 +1,8 @@
 export const MAX_IMAGES = 10
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024
 
-export const MSG_MAX_IMAGES = "Max 10 images"
+export const MSG_MAX_IMAGES = "Max 10 files"
 export const MSG_TOO_LARGE = "Too large, max 20 MB"
-export const MSG_BAD_TYPE = "Not a supported image type"
 
 function startsWith(b: Uint8Array, sig: number[], at = 0): boolean {
   return sig.every((v, i) => b[at + i] === v)
@@ -28,30 +27,40 @@ async function headBytes(file: File): Promise<Uint8Array> {
   })
 }
 
+/** One picked file: to upload, or refused for its size. `info` marks the ones that are not images, by their bytes. */
+export type CheckedFile = { info?: { name: string; size: number } } & (
+  | { upload: File; refused?: undefined }
+  | { upload?: undefined; refused: string }
+)
+
 export interface ImageCheck {
-  accepted: File[]
-  /** The first refusal message, or "" when every file passed. */
+  /** In the order picked, without the files over the count. */
+  checked: CheckedFile[]
+  /** The line to show for this call, or "". A too large file that is not an image says it on its own chip. */
   error: string
-  /** Files refused for their size, type or the count limit, each with its reason. */
-  refused: { name: string; message: string }[]
 }
 
 /** Runs before any upload. `existing` counts the images already in the draft. */
 export async function checkImages(files: File[], existing: number): Promise<ImageCheck> {
-  const accepted: File[] = []
-  const refused: ImageCheck["refused"] = []
+  const checked: CheckedFile[] = []
+  let accepted = 0
   let error = ""
+  let over = false
   for (const file of files) {
-    let message = ""
-    if (existing + accepted.length >= MAX_IMAGES) message = MSG_MAX_IMAGES
-    else if (file.size > MAX_IMAGE_BYTES) message = MSG_TOO_LARGE
-    else if (!isSupportedImageBytes(await headBytes(file))) message = MSG_BAD_TYPE
-    if (message) {
-      refused.push({ name: file.name, message })
-      error = error || message
+    // A file over the count gets no tile at all, only the line.
+    if (existing + accepted >= MAX_IMAGES) {
+      over = true
+      continue
+    }
+    const image = isSupportedImageBytes(await headBytes(file))
+    const info = image ? undefined : { name: file.name, size: file.size }
+    if (file.size > MAX_IMAGE_BYTES) {
+      checked.push({ refused: MSG_TOO_LARGE, info })
+      if (image) error = MSG_TOO_LARGE
     } else {
-      accepted.push(file)
+      checked.push({ upload: file, info })
+      accepted++
     }
   }
-  return { accepted, error, refused }
+  return { checked, error: over ? MSG_MAX_IMAGES : error }
 }

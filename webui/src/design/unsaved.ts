@@ -71,6 +71,7 @@ export async function saveUnsaved(
       draft: {
         id,
         images: [],
+        files: [],
         edited_at: "",
         label: "",
         project: "",

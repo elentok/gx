@@ -43,6 +43,7 @@ function state(images: ComposerImage[], over: Partial<State> = {}): State {
   return {
     images,
     readyIds: [],
+    readyFiles: [],
     uploading: images.filter((i) => i.state === "uploading").length,
     failed: images.filter((i) => i.state === "failed").length,
     blocking: false,
@@ -100,15 +101,56 @@ test("drop adds the dropped files", () => {
   expect(s.addFiles).toHaveBeenCalledWith([file])
 })
 
+const notes = () => new File(["hello"], "notes.txt", { type: "text/plain" })
+
+test("drop and paste add a file that is not an image", () => {
+  const s = state([])
+  render(s)
+  const file = notes()
+  fireEvent.paste(screen.getByLabelText("Message"), { clipboardData: { files: [file] } })
+  fireEvent.drop(screen.getByLabelText("Message"), {
+    dataTransfer: { files: [file], types: ["Files"] },
+  })
+  expect(vi.mocked(s.addFiles).mock.calls).toEqual([[[file]], [[file]]])
+})
+
+const chipFile = (key: string, name: string, over: Partial<ComposerImage> = {}): ComposerImage => ({
+  ...ready(key),
+  file: { name, size: 2048 },
+  ...over,
+})
+
+test("a file is a chip with its name and size, and never part of the image badge", () => {
+  const long = "a-very-long-report-name-that-goes-on-final-v2.pdf"
+  render(state([chipFile("a", long), chipFile("b", "b.txt", { state: "uploading" })]))
+  expect(screen.queryByRole("button", { name: /Review images/ })).toBeNull()
+  const chip = screen.getByTitle(long)
+  expect(chip.textContent).toContain("2 KB")
+  expect(chip.textContent).toContain("final-v2.pdf")
+  expect(screen.getByRole("button", { name: `Remove ${long}` })).toBeTruthy()
+  expect(screen.getByTitle("b.txt").textContent).toContain("uploading…")
+  const list = document.querySelector('[data-mock-part="file-chips"]')!
+  expect(getComputedStyle(list).maxHeight).toBe("132px")
+  expect(getComputedStyle(list).overflowY).toBe("auto")
+})
+
+test("an archive and a video have their own icon", () => {
+  render(state(["a.log", "b.ZIP", "c.mp4"].map((name) => chipFile(name, name))))
+  const icon = (name: string) => screen.getByTitle(name).querySelector("svg")!.innerHTML
+  expect(icon("b.ZIP")).not.toBe(icon("a.log"))
+  expect(icon("c.mp4")).not.toBe(icon("a.log"))
+  expect(icon("c.mp4")).not.toBe(icon("b.ZIP"))
+})
+
 test("the hidden input feeds the same attach function and has no capture", () => {
   const s = state([])
   render(s)
-  const add = screen.getByRole("button", { name: "Add image" })
+  const add = screen.getByRole("button", { name: "Add file" })
   expect(add.textContent).not.toContain("Add")
   expect(add.textContent).not.toContain("📎")
   expect(add.querySelector("svg")).not.toBeNull()
   const input = screen.getByTestId("image-input") as HTMLInputElement
-  expect(input.accept).toBe("image/*")
+  expect(input.accept).toBe("")
   expect(input.multiple).toBe(true)
   expect(input.hasAttribute("capture")).toBe(false)
   const file = png()
@@ -131,8 +173,7 @@ test("inset image actions retain status, file input, paste and drop", () => {
   )
   const prompt = within(screen.getByRole("group", { name: "Prompt" }))
   expect(prompt.getByRole("button", { name: "1 image. Review images" })).toBeTruthy()
-  // The thumbnail takes the paperclip's place; Add image lives in the viewer then.
-  expect(prompt.queryByRole("button", { name: "Add image" })).toBeNull()
+  expect(prompt.getByRole("button", { name: "Add file" })).toBeTruthy()
   const input = prompt.getByTestId("image-input")
   const file = png()
   fireEvent.change(input, { target: { files: [file] } })
@@ -155,15 +196,15 @@ test.each([
       </ComposerImages>
     </DeviceContext.Provider>,
   )
-  const add = screen.getByRole("button", { name: "Add image" })
+  const add = screen.getByRole("button", { name: "Add file" })
   expect(add.textContent?.includes("Add")).toBe(labelled)
-  expect(add.getAttribute("title")).toBe(labelled ? null : "Add image")
+  expect(add.getAttribute("title")).toBe(labelled ? null : "Add file")
 })
 
 test("no images shows only the attach icon", () => {
   render(state([]))
   expect(screen.queryByRole("button", { name: /Review images/ })).toBeNull()
-  expect(screen.getByRole("button", { name: "Add image" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Add file" })).toBeTruthy()
 })
 
 test("ready images show one 44px thumbnail with the count; the badge opens the viewer and Close returns focus", () => {
@@ -215,8 +256,8 @@ test("Retry in the viewer reaches the state", () => {
 })
 
 test("the line shows the max message", () => {
-  render(state([ready("a")], { error: "Max 10 images" }))
-  expect(screen.getByText("Max 10 images")).toBeTruthy()
+  render(state([ready("a")], { error: "Max 10 files" }))
+  expect(screen.getByText("Max 10 files")).toBeTruthy()
 })
 
 test("a refused tile counts as failed in the line and turns it red", () => {
@@ -240,14 +281,14 @@ const realPng = () =>
 
 test("removing an image while it uploads deletes the saved file once the upload completes", async () => {
   localStorage.clear()
-  let finish: (id: string) => void = () => undefined
+  let finish: (saved: { id: string }) => void = () => undefined
   vi.mocked(uploadSessionImage).mockReturnValue(new Promise((r) => (finish = r)))
   const { result } = renderHook(() => useComposerImages("s1"))
   await act(() => result.current.addFiles([realPng()]))
   expect(result.current.uploading).toBe(1)
   act(() => result.current.remove(result.current.images[0].key))
   expect(deleteSessionImage).not.toHaveBeenCalled()
-  await act(async () => finish("img-1"))
+  await act(async () => finish({ id: "img-1" }))
   await waitFor(() => expect(deleteSessionImage).toHaveBeenCalledExactlyOnceWith("s1", "img-1"))
   expect(result.current.images).toHaveLength(0)
 })
@@ -262,20 +303,17 @@ test("each refused file keeps its own reason on its thumbnail while another imag
     { type: "image/png" },
   )
   Object.defineProperty(big, "size", { value: 21 * 1024 * 1024 })
-  const text = new File(["just text"], "n.png", { type: "image/png" })
-  await act(() => result.current.addFiles([realPng(), big, text]))
-  expect(result.current.images.map((i) => i.message).filter(Boolean)).toEqual([
-    MSG_TOO_LARGE,
-    "Not a supported image type",
-  ])
-  expect(result.current.uploading).toBe(1)
+  await act(() => result.current.addFiles([big, ...Array.from({ length: 11 }, realPng)]))
+  expect(result.current.images.map((i) => i.message).filter(Boolean)).toEqual([MSG_TOO_LARGE])
+  expect(result.current.error).toBe("Max 10 files")
+  expect(result.current.uploading).toBe(10)
   expect(result.current.failed).toBe(0)
 })
 
 test("removing a ready image deletes the saved file", async () => {
   localStorage.clear()
   vi.mocked(deleteSessionImage).mockClear()
-  vi.mocked(uploadSessionImage).mockResolvedValue("img-r")
+  vi.mocked(uploadSessionImage).mockResolvedValue({ id: "img-r" })
   const { result } = renderHook(() => useComposerImages("s3"))
   await act(() => result.current.addFiles([realPng()]))
   await waitFor(() => expect(result.current.images[0].state).toBe("ready"))
@@ -287,21 +325,28 @@ test("removing a ready image deletes the saved file", async () => {
 test("eleven files added to a draft with one keep ten and refuse two", async () => {
   localStorage.clear()
   let n = 0
-  vi.mocked(uploadSessionImage).mockImplementation(async () => `img-${n++}`)
+  vi.mocked(uploadSessionImage).mockImplementation(async () => ({ id: `img-${n++}` }))
   const { result } = renderHook(() => useComposerImages("s4"))
   await act(() => result.current.addFiles([realPng()]))
   await act(() => result.current.addFiles(Array.from({ length: 11 }, realPng)))
   await waitFor(() =>
     expect(result.current.images.filter((i) => i.state === "ready")).toHaveLength(10),
   )
-  expect(result.current.images.filter((i) => i.state === "failed")).toHaveLength(2)
-  expect(result.current.error).toBe("Max 10 images")
+  expect(result.current.images).toHaveLength(10)
+  expect(result.current.error).toBe("Max 10 files")
 })
 
 function Harness({ id }: { id: string }) {
   const s = useComposerImages(id)
   return (
-    <ComposerImages state={s} send={<button type="button">Send</button>}>
+    <ComposerImages
+      state={s}
+      send={
+        <button type="button" disabled={s.blocking}>
+          Send
+        </button>
+      }
+    >
       <output aria-label="payload">{JSON.stringify(s.payload)}</output>
     </ComposerImages>
   )
@@ -310,7 +355,7 @@ function Harness({ id }: { id: string }) {
 async function removeInViewer(id: string) {
   localStorage.clear()
   vi.mocked(deleteSessionImage).mockClear()
-  vi.mocked(uploadSessionImage).mockResolvedValue("img-v")
+  vi.mocked(uploadSessionImage).mockResolvedValue({ id: "img-v" })
   const view = renderThemed(<Harness id={id} />)
   fireEvent.change(screen.getByTestId("image-input"), { target: { files: [realPng(), realPng()] } })
   await waitFor(() => expect(screen.getByLabelText("payload").textContent).toContain("img-v"))
@@ -331,7 +376,7 @@ test("an image removed in the viewer is out of the send payload while Undo is op
 async function removeLastInViewer(id: string) {
   localStorage.clear()
   vi.mocked(deleteSessionImage).mockClear()
-  vi.mocked(uploadSessionImage).mockResolvedValue("img-v")
+  vi.mocked(uploadSessionImage).mockResolvedValue({ id: "img-v" })
   const view = renderThemed(<Harness id={id} />)
   fireEvent.change(screen.getByTestId("image-input"), { target: { files: [realPng()] } })
   await waitFor(() => expect(screen.getByLabelText("payload").textContent).toContain("img-v"))
@@ -370,6 +415,74 @@ test("unmounting inside the Undo window still removes the image", async () => {
   const view = await removeInViewer("v2")
   view.unmount()
   await waitFor(() => expect(deleteSessionImage).toHaveBeenCalledExactlyOnceWith("v2", "img-v"))
+})
+
+/** Adds the named text files to a real draft and waits until the server has answered for all. */
+async function addFileChips(id: string, names: string[]) {
+  localStorage.clear()
+  vi.mocked(deleteSessionImage).mockClear()
+  vi.mocked(uploadSessionImage).mockImplementation(async (_, f) => {
+    const { name } = f as File
+    return { id: `id-${name}`, name }
+  })
+  const view = renderThemed(<Harness id={id} />)
+  const files = names.map((n) => new File(["hello"], n))
+  fireEvent.change(screen.getByTestId("image-input"), { target: { files } })
+  await waitFor(() => expect(sent()).toHaveLength(names.length))
+  return view
+}
+
+const sent = (): string[] =>
+  JSON.parse(screen.getByLabelText("payload").textContent ?? "").images ?? []
+const button = (name: string) => screen.getByRole("button", { name })
+
+test.each([
+  ["the middle chip", "b.txt", "Remove c.txt"],
+  ["the last chip", "c.txt", "Remove b.txt"],
+])("removing %s moves focus to a neighbour, and Undo returns it", async (_, name, next) => {
+  await addFileChips(`f-${name}`, ["a.txt", "b.txt", "c.txt"])
+  fireEvent.click(button(`Remove ${name}`))
+  expect(screen.getByText("File removed")).toBeTruthy()
+  expect(document.activeElement).toBe(button(next))
+  expect(sent()).not.toContain(`id-${name}`)
+  expect(deleteSessionImage).not.toHaveBeenCalled()
+  fireEvent.click(button("Undo"))
+  expect(document.activeElement).toBe(button(`Remove ${name}`))
+  expect(sent()).toContain(`id-${name}`)
+})
+
+test("removing the only chip moves focus to Add file, and the file is deleted once after 5 s", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    await addFileChips("f-only", ["a.txt"])
+    expect(screen.queryByRole("button", { name: /Review images/ })).toBeNull()
+    fireEvent.click(button("Remove a.txt"))
+    expect(document.activeElement).toBe(button("Add file"))
+    await act(async () => {
+      vi.advanceTimersByTime(5100)
+    })
+    expect(deleteSessionImage).toHaveBeenCalledExactlyOnceWith("f-only", "id-a.txt")
+    expect(screen.queryByText("File removed")).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test("an image the server names stays an image", async () => {
+  localStorage.clear()
+  vi.mocked(uploadSessionImage).mockResolvedValue({ id: "img-n", name: "img-1-ab.png" })
+  const { result } = renderHook(() => useComposerImages("f-image"))
+  await act(() => result.current.addFiles([realPng()]))
+  await waitFor(() => expect(result.current.readyIds).toEqual(["img-n"]))
+  expect(result.current.images[0].file).toBeUndefined()
+})
+
+test("a files-only draft can send,and a remount keeps the chip's name and size", async () => {
+  const view = await addFileChips("f-reload", ["a.txt"])
+  view.unmount()
+  const { result } = renderHook(() => useComposerImages("f-reload"))
+  expect(result.current.images[0].file).toEqual({ name: "a.txt", size: 5 })
+  expect(result.current.canSend("")).toBe(true)
 })
 
 test.each(["phone", "tablet", "desktop"] as const)(
@@ -420,7 +533,7 @@ test("a failed upload keeps its picture, a retry reuses one URL, and success swa
   vi.mocked(uploadSessionImage)
     .mockReset()
     .mockRejectedValueOnce(new Error("boom"))
-    .mockResolvedValueOnce("img-p2")
+    .mockResolvedValueOnce({ id: "img-p2" })
   await addOne("p2")
   await waitFor(() => expect(badgePicture()).toContain("blob:local-1"))
   fireEvent.click(badge())
@@ -459,12 +572,178 @@ test("removing an uploading image, clearing, and unmounting revoke the local URL
 test("a cut-off failed image and a refused file have no picture", async () => {
   localStorage.clear()
   localStorage.setItem("gx.draft.images.p4", JSON.stringify([{ key: "k" }]))
-  const text = new File(["just text"], "n.png", { type: "image/png" })
+  const big = realPng()
+  Object.defineProperty(big, "size", { value: 21 * 1024 * 1024 })
   const { result } = renderHook(() => useComposerImages("p4"))
-  await act(() => result.current.addFiles([text]))
+  await act(() => result.current.addFiles([big]))
   expect(createObjectURL).not.toHaveBeenCalled()
   expect(result.current.images.map((i) => [i.message, i.url, i.canRetry])).toEqual([
     ["Upload cut off", undefined, false],
-    ["Not a supported image type", undefined, false],
+    [MSG_TOO_LARGE, undefined, false],
   ])
+})
+
+const chip = (over: Partial<ComposerImage>): ComposerImage => ({
+  key: "f",
+  state: "failed",
+  canRetry: false,
+  file: { name: "traces.zip", size: 5 },
+  ...over,
+})
+const uploadingChip = chip({ state: "uploading" })
+const failedChip = chip({ message: "boom", canRetry: true })
+const cutChip = chip({ message: "Upload cut off" })
+const largeChip = chip({ message: MSG_TOO_LARGE })
+
+test.each([
+  ["uploading…", uploadingChip],
+  ["failed, retry", failedChip],
+  ["cut off", cutChip],
+  ["too large", largeChip],
+])("a file chip says %s", (words, entry) => {
+  render(state([entry]))
+  expect(screen.getByText(words)).toBeTruthy()
+  expect(button("Remove traces.zip")).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Retry traces.zip" }) !== null).toBe(
+    words === "failed, retry",
+  )
+})
+
+test("pressing a failed chip uploads again", () => {
+  const s = state([failedChip])
+  render(s)
+  fireEvent.click(button("Retry traces.zip"))
+  expect(s.retry).toHaveBeenCalledExactlyOnceWith("f")
+})
+
+const image: ComposerImage = { key: "i", state: "failed", message: "boom", canRetry: true }
+
+test.each([
+  ["one file", [failedChip], "1 file failed to upload. Retry or remove it to send."],
+  [
+    "a file and an image",
+    [cutChip, image],
+    "2 files failed to upload. Retry or remove them to send.",
+  ],
+  [
+    "two images",
+    [image, { ...image, key: "j" }],
+    "2 images failed to upload. Retry or remove them to send.",
+  ],
+  ["a too large file", [largeChip], MSG_TOO_LARGE],
+  [
+    "a failed and a too large file",
+    [largeChip, { ...failedChip, key: "g" }],
+    "1 file failed to upload. Retry or remove it to send.",
+  ],
+  ["an uploading and a too large file", [largeChip, { ...uploadingChip, key: "g" }], "1 uploading"],
+])("the line with %s", (_, images, line) => {
+  render(state(images))
+  expect(screen.getByText(line)).toBeTruthy()
+})
+
+/** Adds the files to a real draft in the composer. */
+function addToHarness(id: string, files: File[]) {
+  localStorage.clear()
+  renderThemed(<Harness id={id} />)
+  fireEvent.change(screen.getByTestId("image-input"), { target: { files } })
+}
+const sendOff = () => (button("Send") as HTMLButtonElement).disabled
+
+const tooBig = (file: File) => {
+  Object.defineProperty(file, "size", { value: 21 * 1024 * 1024 })
+  return file
+}
+
+test("a pending file restored after a reload reads cut off and keeps Send off", () => {
+  localStorage.clear()
+  localStorage.setItem(
+    "gx.draft.images.c1",
+    JSON.stringify([{ key: "k", file: { name: "traces.zip", size: 5 } }]),
+  )
+  renderThemed(<Harness id="c1" />)
+  expect(screen.getByText("cut off")).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Retry traces.zip" })).toBeNull()
+  expect(screen.getByText("1 file failed to upload. Retry or remove it to send.")).toBeTruthy()
+  expect(sendOff()).toBe(true)
+})
+
+test("a rejected file upload reads failed, keeps Send off, and pressing the chip retries", async () => {
+  let reject: () => void = () => {}
+  vi.mocked(uploadSessionImage)
+    .mockReset()
+    .mockImplementationOnce(() => new Promise((_, no) => (reject = () => no(new Error("boom")))))
+    .mockResolvedValueOnce({ id: "id-t", name: "traces.zip" })
+  addToHarness("c2", [new File(["hello"], "traces.zip")])
+  expect(await screen.findByText("uploading…")).toBeTruthy()
+  expect(sendOff()).toBe(true)
+  await act(async () => reject())
+  expect(await screen.findByText("failed, retry")).toBeTruthy()
+  expect(sendOff()).toBe(true)
+  fireEvent.click(button("Retry traces.zip"))
+  await waitFor(() => expect(sent()).toEqual(["id-t"]))
+  expect(screen.queryByText("failed, retry")).toBeNull()
+  expect(sendOff()).toBe(false)
+})
+
+test("a file over 20 MB reads too large, leaves Send on, and its line goes with it", async () => {
+  vi.mocked(uploadSessionImage).mockReset()
+  addToHarness("c3", [tooBig(new File(["hello"], "movie.mov"))])
+  expect(await screen.findByText("too large")).toBeTruthy()
+  expect(screen.getByText(MSG_TOO_LARGE)).toBeTruthy()
+  expect(sendOff()).toBe(false)
+  expect(uploadSessionImage).not.toHaveBeenCalled()
+  fireEvent.click(button("Remove movie.mov"))
+  expect(screen.queryByText(MSG_TOO_LARGE)).toBeNull()
+})
+
+const txt = (name: string) => new File(["hello"], name)
+const names = (images: ComposerImage[]) => images.map((i) => i.file?.name)
+
+test.each([
+  ["across adds", [["movie.mov"], ["a.txt"]], ["movie.mov", "a.txt"]],
+  ["within one add", [["a.txt", "movie.mov", "b.txt"]], ["a.txt", "movie.mov", "b.txt"]],
+])("a too large file keeps its place in the add order %s", async (kind, adds, order) => {
+  localStorage.clear()
+  vi.mocked(uploadSessionImage)
+    .mockReset()
+    .mockReturnValue(new Promise(() => undefined))
+  const { result } = renderHook(() => useComposerImages(`o-${kind}`))
+  for (const add of adds) {
+    const files = add.map((n) => (n === "movie.mov" ? tooBig(txt(n)) : txt(n)))
+    await act(() => result.current.addFiles(files))
+  }
+  expect(names(result.current.images)).toEqual(order)
+})
+
+test("removing the entry before a too large file leaves it before the later ones", async () => {
+  localStorage.clear()
+  vi.mocked(uploadSessionImage)
+    .mockReset()
+    .mockReturnValue(new Promise(() => undefined))
+  const { result } = renderHook(() => useComposerImages("o-remove"))
+  await act(() => result.current.addFiles([txt("a.txt"), tooBig(txt("movie.mov"))]))
+  await act(() => result.current.addFiles([txt("b.txt")]))
+  act(() => result.current.remove(result.current.images.find((i) => i.file?.name === "a.txt")!.key))
+  expect(names(result.current.images)).toEqual(["movie.mov", "b.txt"])
+})
+
+test.each([
+  ["files", (n: number) => new File(["hello"], `${n}.txt`)],
+  ["images", () => realPng()],
+])("the 11th of %s gets no tile, only the max line", async (kind, make) => {
+  let n = 0
+  vi.mocked(uploadSessionImage)
+    .mockReset()
+    .mockImplementation(async (_, f) => ({ id: `id-${n++}`, name: (f as File).name }))
+  addToHarness(
+    `c4-${kind}`,
+    Array.from({ length: 11 }, (_, i) => make(i)),
+  )
+  await waitFor(() => expect(sent()).toHaveLength(10))
+  expect(screen.getByText("Max 10 files")).toBeTruthy()
+  expect(screen.queryByText(/failed/)).toBeNull()
+  expect(screen.queryAllByRole("button", { name: /^Remove / })).toHaveLength(
+    kind === "files" ? 10 : 0,
+  )
 })

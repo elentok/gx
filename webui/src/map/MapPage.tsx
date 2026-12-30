@@ -2,6 +2,8 @@ import { Box, Text } from "@chakra-ui/react"
 import { useCallback, useState } from "react"
 import { Navigate } from "react-router"
 import { useConnectionContext } from "../connection"
+import { FileChips } from "../page/design/FileChips"
+import { FilePage } from "../page/design/FilePage"
 import { ImageViewer } from "../page/design/ImageViewer"
 import { fetchMapImages, mapImageUrl, type FetchMapImages } from "../design/mapImages"
 import { useEpicDetail, type FetchEpicDetail } from "../epic/detail"
@@ -130,8 +132,11 @@ function MapLoading({ address }: { address: string }) {
   )
 }
 
-// The `Images:` line and the absolute paths under it, as the server writes them into a new map.
+// The `Images:` and `Files:` lines with the absolute paths under them, as the server writes them into
+// a new map. The attachments take the place of the images block, which the files block follows.
+// The files block matches attached-file paths only, so a person's own `Files:` list stays.
 const imageList = /^Images:[ \t]*\r?\n(?:\/.*(?:\r?\n|$))+/m
+const fileList = /^Files:[ \t]*\r?\n(?:\/.*\/\.attached-files\/[^/\r\n]+\/[^/\r\n]+(?:\r?\n|$))+/m
 
 // The `div` in each selector outranks the rules Markdown sets on its own box.
 const bodyStyles = {
@@ -181,7 +186,9 @@ function MapBody({
     >
       {sections.map((s, i) => {
         const isPrompt = s.heading === "Initial prompt"
-        const [before, after] = isPrompt ? s.markdown.split(imageList) : [s.markdown]
+        const [before, after] = isPrompt
+          ? s.markdown.replace(fileList, "").split(imageList)
+          : [s.markdown]
         return (
           // Two sections of one file may carry the same heading, and a section holds no state.
           // biome-ignore lint/suspicious/noArrayIndexKey: the heading alone is not unique
@@ -199,7 +206,7 @@ function MapBody({
             </Text>
             {text(before)}
             {isPrompt && (
-              <Thumbnails address={address} archived={archived} fetchImages={fetchImages} />
+              <Attachments address={address} archived={archived} fetchImages={fetchImages} />
             )}
             {after?.trim() ? text(after) : null}
           </Box>
@@ -209,7 +216,7 @@ function MapBody({
   )
 }
 
-function Thumbnails({
+function Attachments({
   address,
   archived,
   fetchImages = fetchMapImages,
@@ -221,41 +228,60 @@ function Thumbnails({
   const fetcher = useCallback((a: string) => fetchImages(a, archived), [fetchImages, archived])
   const { detail } = useDetail(address, useConnectionContext(), fetcher)
   const [viewing, setViewing] = useState<number>()
-  const images = Array.isArray(detail) ? detail.filter((i) => i.id) : []
-  if (images.length === 0) return null
+  const [viewingFile, setViewingFile] = useState<number>()
+  // The list holds the map's images and its files, which are the entries with a size.
+  const entries = Array.isArray(detail) ? detail : []
+  const images = entries.filter((i) => i.id && i.size === undefined)
+  const files = entries
+    .flatMap(({ id, name = "", size }) => (id && size !== undefined ? [{ id, name, size }] : []))
+    .sort((a, b) => a.name.localeCompare(b.name))
   const url = (id = "") => mapImageUrl(address, id, archived)
   return (
     <>
-      <Box
-        role="group"
-        aria-label="Images"
-        data-mock-part="thumbnails"
-        display="flex"
-        flexWrap="wrap"
-        gap="10px"
-      >
-        {images.map((img, i) => (
-          <Box
-            as="button"
-            key={img.id}
-            aria-label={`Open image ${i + 1}`}
-            onClick={() => setViewing(i)}
-            boxSize="72px"
-            flexShrink={0}
-            borderRadius="control"
-            borderWidth="1px"
-            borderColor="border"
-            overflow="hidden"
-            cursor="pointer"
-          >
-            <img
-              src={url(img.id)}
-              alt=""
-              style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-            />
-          </Box>
-        ))}
-      </Box>
+      {images.length > 0 && (
+        <Box
+          role="group"
+          aria-label="Images"
+          data-mock-part="thumbnails"
+          display="flex"
+          flexWrap="wrap"
+          gap="10px"
+        >
+          {images.map((img, i) => (
+            <Box
+              as="button"
+              key={img.id}
+              aria-label={`Open image ${i + 1}`}
+              onClick={() => setViewing(i)}
+              boxSize="72px"
+              flexShrink={0}
+              borderRadius="control"
+              borderWidth="1px"
+              borderColor="border"
+              overflow="hidden"
+              cursor="pointer"
+            >
+              <img
+                src={url(img.id)}
+                alt=""
+                style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+              />
+            </Box>
+          ))}
+        </Box>
+      )}
+      {files.length > 0 && (
+        <Box color="text" mt={images.length > 0 ? "8px" : undefined}>
+          <FileChips
+            part="map-files"
+            files={files.map((f) => ({ key: f.id, name: f.name, size: f.size }))}
+            onOpen={(id) => setViewingFile(files.findIndex((f) => f.id === id))}
+          />
+        </Box>
+      )}
+      {viewingFile !== undefined && (
+        <FilePage files={files} start={viewingFile} onClose={() => setViewingFile(undefined)} />
+      )}
       {viewing !== undefined && (
         <ImageViewer
           images={images.map((i) => ({ id: i.id }))}

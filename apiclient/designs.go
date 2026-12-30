@@ -118,11 +118,16 @@ func (s *designs) SetDesignDraftTarget(ctx context.Context, req ops.DesignDraftT
 	return res, err
 }
 
-// AddDesignDraftImage saves one image, as its raw bytes, on a draft. A refusal
-// is a result (Refused set), not an error.
-func (s *designs) AddDesignDraftImage(ctx context.Context, id string, data []byte) (wire.SessionImageResult, error) {
+// AddDesignDraftImage saves one image or file, as its raw bytes, on a draft.
+// With an empty name the server takes images only. A refusal is a result
+// (Refused set), not an error.
+func (s *designs) AddDesignDraftImage(ctx context.Context, id, name string, data []byte) (wire.SessionImageResult, error) {
 	var res wire.SessionImageResult
-	err := s.t.postBody(ctx, "/v1/designs/drafts/images?id="+url.QueryEscape(id), "application/octet-stream", data, &res)
+	q := url.Values{"id": {id}}
+	if name != "" {
+		q.Set("name", name)
+	}
+	err := s.t.postBody(ctx, "/v1/designs/drafts/images?"+q.Encode(), "application/octet-stream", data, &res)
 	return res, err
 }
 

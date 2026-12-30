@@ -6,13 +6,21 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"time"
 
 	"github.com/elentok/gx/server/drafthistory"
+	"github.com/elentok/gx/server/imagestore"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 )
 
-// tinyImageCap is smaller than one PNG, so an entry saved under it keeps no images.
-const tinyImageCap = 1
+const (
+	// tinyImageCap is smaller than one PNG, so an entry saved under it keeps no images.
+	tinyImageCap = 1
+	// fileCap drops an entry whose files are larger, and still holds the older
+	// entries' images, which tinyImageCap would evict.
+	fileCap = 64 << 10
+)
 
 // Seed stores the entries with the real draft history store, so the server reads
 // them as it reads entries a person made. pngBase64 is the image every entry uses.
@@ -27,7 +35,7 @@ func Seed(stateDir string, list []spec.HistoryEntry, pngBase64 string) error {
 	}
 	defer os.RemoveAll(src)
 
-	normal, tiny := drafthistory.New(stateDir), drafthistory.NewWith(stateDir, tinyImageCap, nil)
+	normal := drafthistory.New(stateDir)
 	for n, h := range list {
 		var paths []string
 		for i := 0; i < h.Images; i++ {
@@ -37,10 +45,25 @@ func Seed(stateDir string, list []spec.HistoryEntry, pngBase64 string) error {
 			}
 			paths = append(paths, p)
 		}
-		store := normal
-		if h.DropImages {
-			store = tiny
+		for i, f := range h.Files {
+			p := filepath.Join(src, imagestore.FilesDir, fmt.Sprintf("%d-%d", n, i), f.Name)
+			if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+				return err
+			}
+			if err := os.WriteFile(p, make([]byte, f.Bytes), 0o644); err != nil {
+				return err
+			}
+			paths = append(paths, p)
 		}
+		var capBytes int64
+		switch {
+		case h.DropImages && len(h.Files) > 0:
+			capBytes = fileCap
+		case h.DropImages:
+			capBytes = tinyImageCap
+		}
+		savedAt := time.Now().Add(-h.Age)
+		store := drafthistory.NewWith(stateDir, capBytes, func() time.Time { return savedAt })
 		l := drafthistory.List(h.List)
 		e := drafthistory.Entry{
 			Text: h.Text, Project: h.Project, Slug: h.Slug, Name: h.Name, Harness: h.Harness,
@@ -50,7 +73,7 @@ func Seed(stateDir string, list []spec.HistoryEntry, pngBase64 string) error {
 		if err != nil || res != drafthistory.Saved {
 			return fmt.Errorf("draft history entry %q: %v (result %v)", h.Text, err, res)
 		}
-		if !h.DeleteImages {
+		if !h.DeleteImages && len(h.DeleteFiles) == 0 {
 			continue
 		}
 		// The new entry is the newest of its list.
@@ -63,6 +86,9 @@ func Seed(stateDir string, list []spec.HistoryEntry, pngBase64 string) error {
 			return err
 		}
 		for _, p := range picked.Paths {
+			if !h.DeleteImages && !slices.Contains(h.DeleteFiles, filepath.Base(p)) {
+				continue
+			}
 			if err := os.Remove(p); err != nil {
 				return err
 			}

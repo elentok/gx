@@ -496,6 +496,8 @@ type SessionSpec struct {
 	Next string
 	// NextImage gives the Next prompt one saved image, the thumbnail of the queued strip.
 	NextImage bool
+	// NextAttached gives the Next prompt two saved images and two saved files (see imageseed.Queue).
+	NextAttached bool
 	// NextHeld holds the Next prompt, as Stop or a restore does: nothing sends at the next idle.
 	NextHeld bool
 	// Deliver sends one controlled prompt that ends in a delivery card.

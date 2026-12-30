@@ -52,7 +52,7 @@ const chatIdOf = async (page: Page) => {
 // on the draft's model and effort, and a failed Start keeps the draft and removes its unchanged worktree.
 test("209. Chat draft page", async ({ page, start }) => {
   test.setTimeout(120_000)
-  const fx = await start("chat-draft", { reloads: 1 })
+  const fx = await start("chat-draft", { reloads: 2 })
   await stillMotion(page)
   const { sidebar } = sidebarKit(page)
   // A draft row is found by its link: the chat it becomes keeps the draft's name.
@@ -166,6 +166,27 @@ test("209. Chat draft page", async ({ page, start }) => {
         ...flags,
       )
     ).trim()
+
+  // A file added to a draft survives a reload and goes out with the first message.
+  const fileBrief = "Brief of the file draft"
+  const fileId = await makeDraft("keep-file", fileBrief)
+  await goto(page, `#/chat-drafts/${fileId}`)
+  await expect(d.brief).toHaveValue(fileBrief)
+  await addInput(page).setInputFiles([
+    { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("notes") },
+  ])
+  const removeFile = page.getByRole("button", nav("Remove notes.txt"))
+  await expect
+    .poll(async () => JSON.stringify(await savedDraft(page, fileId)))
+    .toContain("notes.txt")
+  await page.reload()
+  await expect(d.brief).toHaveValue(fileBrief)
+  await expect(removeFile).toBeVisible()
+  await d.start.click()
+  await chatIdOf(page)
+  const sent = page.getByText(fileBrief, { exact: true }).locator("..")
+  await expect(sent.getByTitle("notes.txt", { exact: true })).toBeVisible()
+  await expect(removeFile).toHaveCount(0)
 
   // A blocked Start has no hint text: its reason is a tooltip that opens on focus.
   const tipId = await makeDraft("tip-me", "Brief of the tip draft")

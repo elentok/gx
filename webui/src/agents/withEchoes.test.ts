@@ -34,6 +34,30 @@ test("an images-only echo matches images-only prompts with the same count, not t
 })
 const ids = (all: { id: string }[]) => all.map((m) => m.id)
 
+const log = { id: "f1", name: "server.log", size: 49152 }
+const sent = (files: { id: string }[], images?: { id: string }[]) => ({
+  kind: "prompt",
+  text: "",
+  files,
+  images,
+})
+
+test("an echo carries its files with names and sizes", () => {
+  const [e] = withEchoes<{ id: string; files?: unknown[] }>(
+    [],
+    [{ text: "", images: [], files: [log] }],
+  )
+  expect(e.files).toEqual([log])
+})
+
+test("a files-only echo matches only files-only prompts with the same file and image counts", () => {
+  const e = { text: "", images: [], files: [log] }
+  expect(echoMatches([sent([{ id: "a" }])], e)).toBe(1)
+  expect(echoMatches([sent([{ id: "a" }, { id: "b" }])], e)).toBe(0)
+  expect(echoMatches([sent([{ id: "a" }], [{ id: "i" }])], e)).toBe(0)
+  expect(echoMatches([prompt("")], e)).toBe(0)
+})
+
 test("an echo sits after the message that was last when it was sent, so later replies land below it", () => {
   const out = withEchoes(
     [msg("a"), msg("b"), msg("reply")],

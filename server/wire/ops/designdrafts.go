@@ -1,6 +1,10 @@
 package ops
 
-import "time"
+import (
+	"time"
+
+	"github.com/elentok/gx/server/wire"
+)
 
 // Refusal reasons of a draft text save.
 const (
@@ -15,13 +19,16 @@ const (
 )
 
 // DesignDraft is one New Design form kept on the server. Slug may be empty;
-// Images lists image ids the server alone writes.
+// Images lists the image and file ids, in attach order; the server alone
+// writes it.
 type DesignDraft struct {
-	ID       string             `json:"id"`
-	Project  string             `json:"project"`
-	Slug     string             `json:"slug"`
-	Idea     string             `json:"idea"`
-	Images   []string           `json:"images"`
+	ID      string   `json:"id"`
+	Project string   `json:"project"`
+	Slug    string   `json:"slug"`
+	Idea    string   `json:"idea"`
+	Images  []string `json:"images"`
+	// Files describes the file ids of Images, computed on read (never stored).
+	Files    []wire.PromptFile  `json:"files"`
 	Revision int                `json:"revision"`
 	EditedAt time.Time          `json:"edited_at"`
 	Launch   *DesignDraftLaunch `json:"launch,omitempty"`

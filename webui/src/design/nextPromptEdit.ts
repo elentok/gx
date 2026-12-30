@@ -5,7 +5,7 @@ export const MOVED_NOTE = "Edit moved your Next prompt back into the box. It is 
 
 /**
  * Puts an Edited Next prompt back into a prompt box: its text first, a blank line, then the draft
- * already there; its images follow the ones already attached.
+ * already there; its images and files follow the ones already attached.
  */
 export function moveNextPromptBack(
   back: NextPrompt,
@@ -14,5 +14,5 @@ export function moveNextPromptBack(
   images: ComposerImages,
 ) {
   setText(text.trim() ? `${back.text}\n\n${text}` : back.text)
-  images.append(back.images ?? [])
+  images.append(back.images ?? [], back.files)
 }

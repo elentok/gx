@@ -253,6 +253,8 @@ export interface Fixture {
   readStoreFile(path: string): Promise<string>
   /** The uploaded image files in `<DataDir>/sessions/<id>/images`, without the sent markers. */
   sessionImages(id: string): Promise<string[]>
+  /** The entries of `<DataDir>/sessions/<id>/files`, one per saved file. */
+  sessionFiles(id: string): Promise<string[]>
   /** The state-dir folder of New Design draft `id`, whether or not it exists. */
   draftDir(id: string): string
   /** Merges `patch` into the top-level keys of `project`'s `project.json`. */
@@ -686,6 +688,8 @@ async function startFixture(
       )
       return names.filter((n) => !n.startsWith("."))
     },
+    sessionFiles: (id) =>
+      readdir(join(env.XDG_DATA_HOME!, "gx", "sessions", id, "files")).catch(() => [] as string[]),
     async patchProjectConfig(project, patch) {
       const path = join(env.XDG_DATA_HOME!, "gx", "tickets", project, "project.json")
       const next = { ...JSON.parse(await readFile(path, "utf8")), ...patch }

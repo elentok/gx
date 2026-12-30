@@ -1,6 +1,6 @@
-// Package imagestore is the rules for Prompt images kept in a folder: which
-// bytes are accepted, how a saved file is named, how an id is found and
-// removed. Session images and draft images share it so the rules exist once.
+// Package imagestore is the rules for Prompt images and files kept in a folder:
+// which bytes are accepted, how a saved file is named, how an id is found and
+// removed. Sessions and drafts share it so the rules exist once.
 package imagestore
 
 import (
@@ -45,9 +45,15 @@ func Refusal(reason, msg string) wire.SessionImageResult {
 	return wire.SessionImageResult{Refused: true, Reason: reason, Message: msg}
 }
 
-// TooLarge is the refusal for an image over MaxBytes.
+// TooLarge is the refusal for an image or a file over MaxBytes.
 func TooLarge() wire.SessionImageResult {
-	return Refusal(wire.ReasonImageTooLarge, fmt.Sprintf("image is over %d MB", MaxBytes>>20))
+	return Refusal(wire.ReasonImageTooLarge, fmt.Sprintf("file is over %d MB", MaxBytes>>20))
+}
+
+// IsImage reports whether the bytes show a type that is kept as a Prompt image.
+func IsImage(data []byte) bool {
+	_, ok := exts[DetectType(data)]
+	return ok
 }
 
 // DetectType is the media type the bytes show, without any parameters.

@@ -20,6 +20,7 @@ import (
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/sessions/prompt/promptimages"
 	"github.com/elentok/gx/server/sessions/prompt/startclock"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/transcript"
@@ -126,7 +127,7 @@ func (f *firstPrompt) releaseBlockedHold() {
 // Action. A blocking kind lets Retry run it again.
 func (f *firstPrompt) raise(prompt, reason, blocking string) {
 	f.log.Warn("first prompt failed", "reason", reason)
-	raiseBlocking(f.p, f.dir, reason, blocking, []string{prompt})
+	f.p.raiseActionable(f.dir, wire.SessionActionable{Reason: reason, Action: []string{prompt}, GxRaised: true, Blocking: blocking, Images: f.attachmentIDs()})
 }
 
 // failed raises the Actionable for a nudge that gave up. Where the input is
@@ -145,6 +146,7 @@ func (f *firstPrompt) failed(prompt string, err error) {
 		}
 	}
 	a := deliveryCard(prompt, err)
+	a.Images = f.attachmentIDs()
 	if a.Kind == wire.DeliverySendFailed {
 		a.Reason, _ = slidecontext.Strip(reason)
 	}
@@ -182,7 +184,7 @@ func (f *firstPrompt) clearLeftover(prompt string) (cleared, cancelled bool) {
 		f.log.Warn("clear leftover first prompt", "err", err)
 		return false, false
 	}
-	cleared, err = deliver.ClearInput(f.target(c, 0), prompt)
+	cleared, err = deliver.ClearInput(f.target(c, 0), f.firstImages().Typed(prompt))
 	if errors.Is(err, errNudgeCancelled) {
 		return false, true
 	}
@@ -312,20 +314,20 @@ func (f *firstPrompt) deliverFirstSlash(c *holder.HolderClient, prompt string) e
 		return errSessionBlocked
 	}
 	source := f.launchSource() // counts before the first send
-	return f.typePrompt(c, prompt, func(err error) error {
+	return f.typePrompt(c, prompt, func(text string, err error) error {
 		if source == nil || (err != nil && !errors.Is(err, deliver.ErrMaybeUnsent)) {
 			return err
 		}
 		if err != nil {
 			f.log.Info("slash first prompt undecided; the launch proof decides", "err", err)
 		}
-		return f.proveDelivered(c, prompt, source)
+		return f.proveDelivered(c, text, source)
 	})
 }
 
 // typePrompt types the first prompt. then, when set, settles Deliver's result;
 // a failed Deliver on a stopping server is dropped without it.
-func (f *firstPrompt) typePrompt(c *holder.HolderClient, prompt string, then func(error) error) error {
+func (f *firstPrompt) typePrompt(c *holder.HolderClient, prompt string, then func(text string, err error) error) error {
 	_, turn, err := c.Status()
 	if err != nil {
 		return err
@@ -336,7 +338,9 @@ func (f *firstPrompt) typePrompt(c *holder.HolderClient, prompt string, then fun
 	// The first Submit inherits this lock, so the clear and the first type are
 	// one unit; the batch ends with that Submit's Enter, or on any error return.
 	return p.WithHeld(func() error {
-		f.firstImages().onto(p)
+		set := f.firstImages()
+		set.Onto(p)
+		text := set.Typed(prompt)
 		if !f.typing().ReadyToType(f.p.projects.TypingIO(f.dir, c, "first-prompt")) {
 			return claudeui.ErrNotReadyToType
 		}
@@ -348,7 +352,7 @@ func (f *firstPrompt) typePrompt(c *holder.HolderClient, prompt string, then fun
 		}
 		// A swallowed first Enter is pressed again after seconds, not after the
 		// grace: a person who started this chat is watching an empty page.
-		policy := f.p.deliverPolicy(f.dir, prompt, cmp.Or(f.p.cfg.PromptGrace, deliver.DefaultNudgeCaps.Grace), policyOpts{noDraftClear: true})
+		policy := f.p.deliverPolicy(f.dir, text, cmp.Or(f.p.cfg.PromptGrace, deliver.DefaultNudgeCaps.Grace), policyOpts{noDraftClear: true})
 		policy.Caps.Settle = min(sendSettle, policy.Caps.Grace)
 		policy.Launch = f.launchCaps(policy.Slash)
 		// A nudge means the first Enter did not start the turn. The pane at that
@@ -358,12 +362,12 @@ func (f *firstPrompt) typePrompt(c *holder.HolderClient, prompt string, then fun
 			screen, _ := p.Screen()
 			f.log.Info("first prompt nudge", "decision", string(d), "since_deliver", time.Since(typedAt).Round(time.Millisecond).String(), "screen", screen)
 		}
-		err := deliver.Deliver(p, prompt, policy)
+		err := deliver.Deliver(p, text, policy)
 		switch {
 		case f.p.sessions.Watches.IsStopped() && err != nil:
 			return nil
 		case then != nil:
-			return then(err)
+			return then(text, err)
 		}
 		return err
 	})
@@ -512,19 +516,29 @@ func PromptHead(prompt string) string {
 	return prompt
 }
 
-// firstImages is the saved images the chat started with, pasted before the
-// first prompt. A missing one is logged and skipped: the text still goes.
-func (f *firstPrompt) firstImages() imageSet {
+// attachmentIDs is what a card of the first prompt sends again with it.
+func (f *firstPrompt) attachmentIDs() []string {
 	meta, err := sessions.ReadMeta(f.dir)
-	if err != nil || len(meta.FirstImages) == 0 {
-		return imageSet{}
+	if err != nil {
+		return nil
 	}
-	paths, refusal := f.p.images.ResolveImages(f.dir, meta.FirstImages, true)
+	return meta.FirstAttachments()
+}
+
+// firstImages is the saved attachments the chat started with: images pasted
+// before the first prompt, files named after it. A missing one is logged and
+// the text goes alone.
+func (f *firstPrompt) firstImages() promptimages.Set {
+	ids := f.attachmentIDs()
+	if len(ids) == 0 {
+		return promptimages.Set{}
+	}
+	paths, refusal := f.p.images.ResolveImages(f.dir, ids, true)
 	if refusal != nil {
 		f.log.Warn("first prompt images", "reason", refusal.Message)
-		return imageSet{}
+		return promptimages.Set{}
 	}
-	return f.p.imageSetOf(f.dir, meta.FirstImages, paths)
+	return f.p.images.SetOf(f.p.log, f.dir, ids, paths)
 }
 
 // prefillShown reports whether the launch passed prompt as --prefill and the

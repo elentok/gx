@@ -60,10 +60,12 @@ export function useChatDraftAutosave({
   drafts,
   initial,
   onGone,
+  onTheirs,
 }: {
   drafts: ChatDraftsClient
   initial: ChatDraft
   onGone: (started?: string) => void
+  onTheirs: (draft: ChatDraft) => void
 }) {
   const [facts, setFacts] = useState(initial)
   // Held during a conflict, while `facts` keeps following the server.
@@ -84,6 +86,7 @@ export function useChatDraftAutosave({
     },
     same: (a, b) => a.brief === b.brief && Object.keys(changedSettings(a, b)).length === 0,
     onGone,
+    onTheirs,
     // The start folder moves with a draft this page saved or loaded.
     onAccept: (draft) => {
       setFacts(draft)

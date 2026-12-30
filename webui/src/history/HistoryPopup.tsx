@@ -1,6 +1,6 @@
 import { Box, Text } from "@chakra-ui/react"
 import { useEffect, useMemo, useState } from "react"
-import { LuImage, LuSearch } from "react-icons/lu"
+import { LuPaperclip, LuSearch } from "react-icons/lu"
 import type { DraftHistoryEntry } from "../generated/ops"
 import { Button } from "../ui/button/Button"
 import { BottomSheet } from "../ui/modal/BottomSheet"
@@ -59,10 +59,15 @@ function Row({
 }) {
   const pill = pillOf(list, entry)
   const colors = pillColors[pill.tone]
-  const hasImages = entry.imageCount > 0 || entry.imagesDropped
+  const emptyText = entry.hasFile
+    ? "(files only)"
+    : entry.imageCount > 0 || entry.imagesDropped
+      ? "(images only)"
+      : ""
   return (
     <Box
       id={id}
+      data-mock-part={id}
       role="option"
       aria-selected={active}
       px="10px"
@@ -74,7 +79,7 @@ function Row({
       _hover={{ bg: "sidebar.hover" }}
       onClick={onPick}
     >
-      <Text lineClamp="1">{entry.text || (hasImages ? "(images only)" : "")}</Text>
+      <Text lineClamp="1">{entry.text || emptyText}</Text>
       <Box display="flex" alignItems="center" gap="2" mt="1px" fontSize="12px" color="text.dim">
         <Text
           as="span"
@@ -98,12 +103,12 @@ function Row({
         </Text>
         {entry.imagesDropped ? (
           <Text as="span" whiteSpace="nowrap">
-            images not kept
+            {entry.hasFile ? "files" : "images"} not kept
           </Text>
         ) : (
           entry.imageCount > 0 && (
             <Box as="span" display="inline-flex" alignItems="center" gap="1">
-              <LuImage size={12} aria-hidden />
+              <LuPaperclip size={12} aria-hidden />
               {entry.imageCount}
             </Box>
           )

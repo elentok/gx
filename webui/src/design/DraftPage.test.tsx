@@ -45,6 +45,7 @@ function fakeDrafts(over: Partial<DesignDraft> = {}) {
     idea: "",
     label: "Untitled design",
     images: [],
+    files: [],
     revision: 3,
     edited_at: "",
     ...over,
@@ -73,7 +74,7 @@ function fakeDrafts(over: Partial<DesignDraft> = {}) {
     getLastProject: async () => "",
     setLastProject: vi.fn(async () => {}),
     slugTaken: vi.fn(async () => false),
-    uploadImage: vi.fn(async () => "img1"),
+    uploadImage: vi.fn(async () => ({ id: "img1" })),
     removeImage: vi.fn(async () => ({})),
   }
   return { client, save, saveFields, stored }
@@ -340,7 +341,7 @@ test("the composer card has no menu, and Start does not wrap", async () => {
 test("the card holds the prompt, the attach button and the Start pill, with no expand icon", async () => {
   await mount(fakeDrafts({ slug: "my-epic", idea: "y" }))
   const card = screen.getByLabelText("Composer")
-  expect(card.contains(screen.getByRole("button", { name: /add image/i }))).toBe(true)
+  expect(card.contains(screen.getByRole("button", { name: /add file/i }))).toBe(true)
   expect(card.contains(start())).toBe(true)
   expect(card.contains(screen.getByRole("textbox", { name: "Prompt" }))).toBe(true)
   expect(screen.queryByRole("button", { name: /expand/i })).toBeNull()
@@ -576,11 +577,11 @@ const big = () => {
   return f
 }
 
-test("Add image opens the file picker, and a chosen file uploads at once with a count", async () => {
+test("Add file opens the file picker, and a chosen file uploads at once with a count", async () => {
   const fake = fakeDrafts()
   await mount(fake)
   const click = vi.spyOn(screen.getByTestId("image-input"), "click")
-  fireEvent.click(screen.getByRole("button", { name: "Add image" }))
+  fireEvent.click(screen.getByRole("button", { name: "Add file" }))
   expect(click).toHaveBeenCalled()
   addImages(png())
   await screen.findByRole("button", { name: /^1 image\b.*Review images/ })
@@ -613,14 +614,14 @@ test("Start names a held upload and a failed one, and a refused file is never up
   const fake = fakeDrafts({ slug: "x", idea: "y" })
   await mount(fake)
   expect(startBlocked()).toBe(false)
-  let land: (id: string) => void = () => {}
+  let land: (saved: { id: string }) => void = () => {}
   vi.mocked(fake.client.uploadImage).mockImplementationOnce(
-    () => new Promise<string>((ok) => (land = ok)),
+    () => new Promise<{ id: string }>((ok) => (land = ok)),
   )
   addImages(png())
   await waitFor(() => expect(startReason()).toBe("Wait for the upload to finish"))
   expect(startBlocked()).toBe(true)
-  await act(async () => land("i9"))
+  await act(async () => land({ id: "i9" }))
   expect(startReason()).toBeNull()
   expect(startBlocked()).toBe(false)
 
@@ -770,6 +771,32 @@ test("Remove on a draft with only an image asks first", async () => {
   await screen.findByRole("button", { name: /^1 image\b.*Review images/ })
   await removeDraft()
   expect(await screen.findByRole("alertdialog")).toBeTruthy()
+})
+
+const savedFile = (id: string, name: string) => ({
+  images: [id],
+  files: [{ id, name, size: 2048 }],
+})
+
+test("a loaded draft with only a file shows its chip, asks before Remove and cannot start", async () => {
+  await mount(fakeDrafts(savedFile("f1", "notes.txt")))
+  expect(screen.getByTitle("notes.txt").textContent).toBe("notes.txt2 KB✕")
+  expect(startBlocked()).toBe(true)
+  await removeDraft()
+  expect(await screen.findByRole("alertdialog")).toBeTruthy()
+})
+
+test("Load theirs replaces the file chips with the server's", async () => {
+  vi.useFakeTimers()
+  const fake = fakeDrafts(savedFile("f1", "mine.txt"))
+  fake.save.mockResolvedValueOnce({ kind: "conflict" })
+  await mount(fake)
+  type("Prompt", "mine")
+  await wait(800)
+  Object.assign(fake.stored, savedFile("f2", "theirs.txt"), { revision: 9 })
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Load theirs" })))
+  expect(screen.getByTitle("theirs.txt").textContent).toBe("theirs.txt2 KB✕")
+  expect(screen.queryByTitle("mine.txt")).toBeNull()
 })
 
 test("a good Start goes to the Design page with the draft id and no workspace", async () => {
@@ -938,6 +965,7 @@ describe("History", () => {
     savedAt: new Date().toISOString(),
     text: "Rework the sidebar",
     imageCount: 0,
+    hasFile: false,
     imagesDropped: false,
     project: "gx",
     slug: "sidebar",
@@ -962,6 +990,7 @@ describe("History", () => {
       idea: "Rework the sidebar",
       label: "Untitled design",
       images: [],
+      files: [],
       revision: 10,
       edited_at: "",
     },
@@ -992,6 +1021,17 @@ describe("History", () => {
     expect(listHistory).toHaveBeenCalledWith({ list: "design-drafts" })
     expect(screen.getByText("Rework the sidebar")).toBeTruthy()
     expect(screen.queryByText("Chat drafts")).toBeNull()
+  })
+
+  test("a pick replaces the file chips with the picked entry's", async () => {
+    const fake = fakeDrafts(savedFile("f1", "old.txt"))
+    const picked = pickResult()
+    Object.assign(picked.draft!, savedFile("f2", "picked.txt"))
+    await mount(fake, { ...phone, pickHistory: async () => picked })
+    await openPopup()
+    await act(async () => void fireEvent.click(restore()))
+    expect(screen.getByTitle("picked.txt").textContent).toBe("picked.txt2 KB✕")
+    expect(screen.queryByTitle("old.txt")).toBeNull()
   })
 
   test("a pick sends the revision, fills the page and leaves it saved with the Prompt focused", async () => {
@@ -1161,4 +1201,42 @@ describe("Claude cannot start", () => {
     expect(startBlocked()).toBe(false)
     expect(screen.queryByRole("button", { name: /Log in to Claude|Check again/ })).toBeNull()
   })
+})
+
+test.each([
+  [["a.txt"], "Remove the failed file first"],
+  [["a.txt", "b.txt"], "Remove the failed files first"],
+])("Start names the failed %s", async (names, reason) => {
+  const fake = fakeDrafts({ slug: "x", idea: "y" })
+  vi.mocked(fake.client.uploadImage).mockRejectedValue(new Error("boom"))
+  await mount(fake)
+  addImages(...names.map((n) => new File(["hello"], n)))
+  await waitFor(() => expect(startReason()).toBe(reason))
+})
+
+test("chips of one add keep the pick order with a too large file among them", async () => {
+  const fake = fakeDrafts({ slug: "x", idea: "y" })
+  await mount(fake)
+  const movie = new File(["hello"], "movie.mov")
+  Object.defineProperty(movie, "size", { value: 21 * 1024 * 1024 })
+  addImages(new File(["hello"], "a.txt"), movie)
+  await screen.findByText("too large")
+  await waitFor(() =>
+    expect(
+      screen
+        .getAllByRole("button", { name: /^Remove (a\.txt|movie\.mov)$/ })
+        .map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["Remove a.txt", "Remove movie.mov"]),
+  )
+})
+
+test("a too large file leaves Start on", async () => {
+  const fake = fakeDrafts({ slug: "x", idea: "y" })
+  await mount(fake)
+  const file = new File(["hello"], "movie.mov")
+  Object.defineProperty(file, "size", { value: 21 * 1024 * 1024 })
+  addImages(file)
+  expect(await screen.findByText("too large")).toBeTruthy()
+  expect(startBlocked()).toBe(false)
+  expect(startReason()).toBeNull()
 })

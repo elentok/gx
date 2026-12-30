@@ -187,3 +187,43 @@ func TestReadChat_FallbackServesTheImageFromTheRollout(t *testing.T) {
 		}
 	}
 }
+
+func TestReadChat_AttachedFiles(t *testing.T) {
+	root := t.TempDir()
+	images := filepath.Join(root, "images")
+	files := filepath.Join(root, transcript.FilesDirName)
+	folder := filepath.Join(files, "aaaa0001")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	log := savedPNG(t, folder, "a.log")
+	gone := filepath.Join(files, "aaaa0002", "gone.txt")
+	size := int64(len("png"))
+	both := []transcript.ChatFile{{ID: "aaaa0001", Name: "a.log", Size: &size}, {ID: "aaaa0002", Name: "gone.txt"}}
+	block := transcript.AttachedFilesHeader + "\n" + log + "\n" + gone
+	outside := transcript.AttachedFilesHeader + "\n/etc/hosts"
+	long := strings.Repeat("long line\n", 200) + "end"
+
+	for _, c := range []struct {
+		name, content, want string
+		files               []transcript.ChatFile
+	}{
+		{name: "missing file keeps its name", content: "look\n\n" + block, want: "look", files: both},
+		{name: "path outside the folder", content: "look\n\n" + outside, want: "look\n\n" + outside},
+		{name: "long prompt", content: long + "\n\n" + block, want: long, files: both},
+		{name: "skill with a block", content: "$gx-go " + block, want: "$gx-go", files: both},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			msgs := readImages(t, images, imageUserLine(t, text(c.content)))
+			if len(msgs) != 1 {
+				t.Fatalf("messages = %+v", msgs)
+			}
+			if msgs[0].Text != c.want {
+				t.Errorf("text = %q, want %q", msgs[0].Text, c.want)
+			}
+			if !reflect.DeepEqual(msgs[0].Files, c.files) {
+				t.Errorf("files = %+v, want %+v", msgs[0].Files, c.files)
+			}
+		})
+	}
+}

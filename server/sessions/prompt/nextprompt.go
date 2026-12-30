@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elentok/gx/server/imagestore"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/sessions/prompt/promptimages"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/prompttext"
 )
@@ -33,7 +35,7 @@ type nextPlan struct {
 // stays in the box. Round answers keep their own behaviour. The caller holds
 // MetaMu, so the status read and the meta write sit in one hold: the Idle edge
 // either sees the stored Next prompt or this call saw a promptable status.
-func planNext(req wire.SessionPromptRequest, source string, meta sessions.Meta, text string) nextPlan {
+func planNext(req wire.SessionPromptRequest, source string, meta sessions.Meta, text, dir string) nextPlan {
 	plan := nextPlan{kind: nextNone, text: text, typed: chat.WithSlide(text, req.Slide), images: req.Images}
 	st := meta.Info().Status
 	if source != promptSourceWeb || req.Continue || req.Promote {
@@ -52,7 +54,8 @@ func planNext(req wire.SessionPromptRequest, source string, meta sessions.Meta, 
 		}
 		images := append(append([]string{}, next.Images...), req.Images...)
 		if len(images) > wire.MaxPromptImages {
-			return refuse(sessions.Refusal(wire.ReasonImageTooMany, fmt.Sprintf("at most %d images per prompt; the Next prompt keeps its images", wire.MaxPromptImages)))
+			noun := promptimages.Noun(dir, images)
+			return refuse(sessions.Refusal(wire.ReasonImageTooMany, fmt.Sprintf("at most %d %s per prompt; the Next prompt keeps its %s", wire.MaxPromptImages, noun, noun)))
 		}
 		typed := joined
 		if n := chat.NewNext(next, text, req.Slide, images); n.Slides != nil {
@@ -71,6 +74,7 @@ func planNext(req wire.SessionPromptRequest, source string, meta sessions.Meta, 
 
 func (p *Prompt) storeNext(req wire.SessionPromptRequest, dir string, meta sessions.Meta, plan nextPlan) (wire.SessionResult, error) {
 	meta.NextPrompt = chat.NewNext(meta.NextPrompt, req.Text, req.Slide, plan.images)
+	meta.NextPrompt.Files = imagestore.PromptFiles(dir, plan.images)
 	if err := sessions.WriteMeta(dir, meta); err != nil {
 		return wire.SessionResult{}, err
 	}

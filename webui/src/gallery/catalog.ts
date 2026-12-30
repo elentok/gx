@@ -184,7 +184,8 @@ export const sharedParts: CatalogRow[] = [
     "The project and folder pickers of a chat draft.",
   ),
   row("ComposerCard", "page/design/ComposerCard.tsx", "The sticky card around the composer."),
-  row("AttachButton", "page/design/ComposerImages.tsx", "The attach-image button."),
+  row("AttachButton", "page/design/ComposerImages.tsx", "The add-file button."),
+  row("FileChips", "page/design/FileChips.tsx", "The chip list of files.", "FileChips"),
   row(
     "ComposerImages",
     "page/design/ComposerImages.tsx",
@@ -202,6 +203,7 @@ export const sharedParts: CatalogRow[] = [
   row("FailureBanner", "page/design/FailureBanner.tsx", "Why a session needs the person."),
   row("GxStopped", "page/design/FailureBanner.tsx", "Why gx could not finish a step."),
   row("FooterLine", "page/design/FooterLine.tsx", "The model and usage line in a composer."),
+  row("FilePage", "page/design/FilePage.tsx", "A full-screen read-only view of sent files."),
   row("ImageViewer", "page/design/ImageViewer.tsx", "A full-screen image viewer."),
   row("StopControl", "page/design/StopControl.tsx", "The Stop button and its confirm."),
   row("MovedNote", "page/design/MovedNote.tsx", "Says the next prompt moved back into the box."),

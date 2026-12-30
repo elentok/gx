@@ -56,10 +56,10 @@ project, `dir`, harness, name, model and effort from the same row.
    - A Design: `gx designs drafts create --project <project> --slug <slug> --idea - < <brief file>`, with
      the slug from the approved card.
    - Both print the new draft id.
-   - A Design draft with images: after the create, run
-     `gx designs drafts image add <draft id> <file>` once for every image the brief names. Start
-     copies them into the map. So a Design brief names an image by file name only: leave session
-     folder paths out of it, as that folder can be removed.
+   - A Design draft with images or other files: after the create, run
+     `gx designs drafts image add <draft id> <file>` once for every image or file the brief names.
+     Start copies them into the map. So a Design brief names each one by file name only: leave
+     session folder paths out of it, as that folder can be removed.
    - A failed image add is reported, with the draft and the file. The draft stays, and the rest go on.
    - A failed save is reported and the rest go on; its topic stays with the source. After a failed
      save, name each saved draft whose **Handled elsewhere** line still names the failed fork, and

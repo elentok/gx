@@ -68,7 +68,7 @@ func TestRestore_SentEntryEqualInTextAndImagesChangesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	saved, err := imagestore.Save(dir, b)
+	saved, err := imagestore.Save(filepath.Join(dir, imagestore.ImagesDir), b)
 	if err != nil || saved.Refused {
 		t.Fatalf("save image: %+v %v", saved, err)
 	}

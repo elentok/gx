@@ -21,6 +21,8 @@ func (f designsFixture) openNew(t *testing.T, slug, idea string) wire.SessionRes
 	return f.shared().OpenNew(t, slug, idea)
 }
 
+const pngMagic = "\x89PNG\r\n\x1a\n"
+
 func (f designsFixture) mapPath(slug string) string {
 	return filepath.Join(f.h.TicketStore, "proj", slug, "ticket.md")
 }
@@ -148,7 +150,7 @@ func TestDesignsOpenNew_CopiesTheImagesIntoTheMap(t *testing.T) {
 	src := t.TempDir()
 	a, b := filepath.Join(src, "a.png"), filepath.Join(src, "b.png")
 	for _, p := range []string{a, b} {
-		if err := os.WriteFile(p, []byte(filepath.Base(p)), 0o644); err != nil {
+		if err := os.WriteFile(p, []byte(pngMagic+filepath.Base(p)), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -169,7 +171,7 @@ func TestDesignsOpenNew_CopiesTheImagesIntoTheMap(t *testing.T) {
 		t.Errorf("map lacks %q:\n%s", want, raw)
 	}
 	for _, name := range []string{"a.png", "b.png"} {
-		if got, err := os.ReadFile(filepath.Join(imagesDir, name)); err != nil || string(got) != name {
+		if got, err := os.ReadFile(filepath.Join(imagesDir, name)); err != nil || string(got) != pngMagic+name {
 			t.Errorf("copy %s = %q, %v", name, got, err)
 		}
 	}
@@ -179,7 +181,7 @@ func TestDesignsOpenNew_IdeaHeadingsStayInTheInitialPrompt(t *testing.T) {
 	t.Parallel()
 	f := startDesigns(t)
 	img := filepath.Join(t.TempDir(), "a.png")
-	if err := os.WriteFile(img, []byte("a.png"), 0o644); err != nil {
+	if err := os.WriteFile(img, []byte(pngMagic), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	idea := "an idea\n\n## Destination"
@@ -220,7 +222,7 @@ func TestDesignsOpen_ImagePathRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	for p, mode := range map[string]os.FileMode{good: 0o644, twin: 0o644, locked: 0} {
-		if err := os.WriteFile(p, []byte("x"), mode); err != nil {
+		if err := os.WriteFile(p, []byte(pngMagic), mode); err != nil {
 			t.Fatal(err)
 		}
 	}

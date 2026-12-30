@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/server/workspaces"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicwrite"
 )
 
 func (s *Drafts) draftList(w http.ResponseWriter, _ *http.Request) {
@@ -181,8 +182,9 @@ func (s *Drafts) lastProjectSet(w http.ResponseWriter, r *http.Request) {
 	wire.WriteJSON(w, req)
 }
 
-// draftImageUpload serves POST /v1/designs/drafts/images?id=<draft>: the body
-// is one image's raw bytes, capped like a session image upload.
+// draftImageUpload serves POST /v1/designs/drafts/images?id=<draft>[&name=<name>]:
+// the body is one attachment's raw bytes, capped like a session image upload.
+// Without name it has to be an image.
 func (s *Drafts) draftImageUpload(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, imagestore.MaxBytes+64<<10))
 	var tooBig *http.MaxBytesError
@@ -194,7 +196,8 @@ func (s *Drafts) draftImageUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	res, err := s.drafts.AddImage(r.URL.Query().Get("id"), body)
+	q := r.URL.Query()
+	res, err := s.drafts.AddAttachment(q.Get("id"), q.Has("name"), q.Get("name"), body)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -228,41 +231,44 @@ func (s *Drafts) draftImageServe(w http.ResponseWriter, r *http.Request) {
 	imagestore.Serve(w, r, s.drafts.ImagesDir(id), r.URL.Query().Get("image"))
 }
 
-// mapImages serves the images/ folder of the live or archived map epic named by
-// ?epic=project:epic. With serve false it is GET /v1/designs/images: the ids
-// and file names, where anything unusable lists nothing. With serve true it is
-// GET /v1/designs/images/read?...&id=<image>. A live map wins over an archived
+// mapImages serves the images and attached files of the live or archived map
+// epic named by ?epic=project:epic. With serve false it is GET
+// /v1/designs/images: ids and names, where anything unusable lists nothing. With
+// serve true it is GET /v1/designs/images/read?...&id=<id>, which reads images
+// only: a file's bytes never go to the browser. A live map wins over an archived
 // one at the same address, unless &archived=true asks for the reverse.
 func (s *Designs) mapImages(w http.ResponseWriter, r *http.Request, serve bool) {
-	folder, ok := "", false
+	epicDir, ok := "", false
 	project, epic, found := strings.Cut(r.URL.Query().Get("epic"), ":")
 	if found && project != "" && epic != "" && !strings.ContainsAny(epic, `/\`) && epic != ".." {
 		if dir, err := s.projects.Dir(project); err == nil {
-			folder, ok = mapImagesDir(dir, epic, r.URL.Query().Get("archived") == "true")
+			epicDir, ok = mapEpicDir(dir, epic, r.URL.Query().Get("archived") == "true")
 		}
 	}
+	images := filepath.Join(epicDir, "images")
+	files := filepath.Join(epicDir, epicwrite.AttachedFilesDir)
 	switch {
 	case serve && !ok:
 		http.NotFound(w, r)
 	case serve:
-		imagestore.Serve(w, r, folder, r.URL.Query().Get("id"))
+		imagestore.Serve(w, r, images, r.URL.Query().Get("id"))
 	case ok:
-		wire.WriteJSON(w, imagestore.List(folder))
+		wire.WriteJSON(w, append(imagestore.List(images), imagestore.ListFiles(files)...))
 	default:
 		wire.WriteJSON(w, []wire.SessionImageResult{})
 	}
 }
 
-// mapImagesDir is the images/ folder of the first map epic of that name among
-// the live and the archived epics of the project at dir.
-func mapImagesDir(dir, epic string, archivedFirst bool) (string, bool) {
+// mapEpicDir is the folder of the first map epic of that name among the live
+// and the archived epics of the project at dir.
+func mapEpicDir(dir, epic string, archivedFirst bool) (string, bool) {
 	roots := []string{dir, tickets.ArchiveDir(dir)}
 	if archivedFirst {
 		slices.Reverse(roots)
 	}
 	for _, root := range roots {
 		if epicDir := filepath.Join(root, epic); tickets.IsMapEpic(epicDir) {
-			return filepath.Join(epicDir, "images"), true
+			return epicDir, true
 		}
 	}
 	return "", false

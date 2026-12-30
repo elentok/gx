@@ -39,8 +39,8 @@ var idPattern = regexp.MustCompile(`^[0-9a-f]{16}$`)
 var SlugRe = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // Store reads and writes drafts under <stateDir>/design-drafts. Each draft
-// lives in <id>/draft.json, with its images in <id>/images (written by the
-// image ops; the store reaches that folder by path only).
+// lives in <id>/draft.json, with its images in <id>/images and its files in
+// <id>/files.
 type Store struct {
 	root    string
 	now     func() time.Time
@@ -68,7 +68,10 @@ func NewWith(stateDir string, h *drafthistory.Store) *Store {
 }
 
 // ImagesDir is the folder a draft's images live in.
-func (s *Store) ImagesDir(id string) string { return filepath.Join(s.root, id, "images") }
+func (s *Store) ImagesDir(id string) string { return filepath.Join(s.dir(id), imagestore.ImagesDir) }
+
+// Dir is the draft's own folder, which holds its images and files.
+func (s *Store) Dir(id string) string { return s.dir(id) }
 
 func (s *Store) dir(id string) string    { return filepath.Join(s.root, id) }
 func (s *Store) record(id string) string { return filepath.Join(s.dir(id), recordName) }
@@ -80,7 +83,7 @@ func (s *Store) lock(id string) func() {
 	return mu.Unlock
 }
 
-// isEmpty: no prompt, images, slug or launch overrides. The project never counts.
+// isEmpty: no prompt, attachments, slug or launch overrides. The project never counts.
 func isEmpty(d *ops.DesignDraft) bool {
 	return d.Slug == "" && d.Idea == "" && len(d.Images) == 0 && d.Launch == nil
 }
@@ -124,6 +127,7 @@ func (s *Store) Create(project, slug, idea string) (*ops.DesignDraft, error) {
 		return nil, err
 	}
 	d.Label = Label(d.Slug, d.Idea)
+	d.Files = imagestore.PromptFiles(s.dir(d.ID), d.Images)
 	return d, nil
 }
 
@@ -147,6 +151,7 @@ func (s *Store) Get(id string) (*ops.DesignDraft, error) {
 		d.Images = []string{}
 	}
 	d.Label = Label(d.Slug, d.Idea)
+	d.Files = imagestore.PromptFiles(s.dir(id), d.Images)
 	return &d, nil
 }
 
@@ -170,7 +175,7 @@ func (s *Store) List() ([]ops.DesignDraftItem, error) {
 		}
 		items = append(items, ops.DesignDraftItem{
 			ID: d.ID, Project: d.Project, Slug: d.Slug, Idea: d.Idea, Label: d.Label,
-			ImageCount: len(d.Images), EditedAt: d.EditedAt,
+			ImageCount: len(d.Images) - len(d.Files), EditedAt: d.EditedAt,
 		})
 	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].EditedAt.After(items[j].EditedAt) })
@@ -326,10 +331,16 @@ func goneImage() wire.SessionImageResult {
 	return imagestore.Refusal(ops.ReasonDraftGone, "draft is gone")
 }
 
-// AddImage stores one image in the draft's folder and lists its id on the
-// record. It changes the image list only: the text revision stays, so a text
-// save in flight never conflicts with it. A missing draft is a refused result.
+// AddImage is AddAttachment for an upload with no name, which has to be an image.
 func (s *Store) AddImage(id string, data []byte) (wire.SessionImageResult, error) {
+	return s.AddAttachment(id, false, "", data)
+}
+
+// AddAttachment stores one image or named file in the draft's folder and lists
+// its id on the record; an upload with no name has to be an image. It changes
+// the id list only: the text revision stays, so a text save in flight never
+// conflicts with it. A missing draft is a refused result.
+func (s *Store) AddAttachment(id string, named bool, name string, data []byte) (wire.SessionImageResult, error) {
 	if !idPattern.MatchString(id) {
 		return goneImage(), nil
 	}
@@ -343,22 +354,22 @@ func (s *Store) AddImage(id string, data []byte) (wire.SessionImageResult, error
 		return wire.SessionImageResult{}, err
 	}
 	if len(d.Images) >= wire.MaxPromptImages {
-		return imagestore.Refusal(wire.ReasonImageTooMany, fmt.Sprintf("a draft holds at most %d images", wire.MaxPromptImages)), nil
+		return imagestore.Refusal(wire.ReasonImageTooMany, fmt.Sprintf("a draft holds at most %d attachments", wire.MaxPromptImages)), nil
 	}
-	res, err := imagestore.Save(s.ImagesDir(id), data)
+	res, err := imagestore.SaveAttachment(s.dir(id), named, name, data)
 	if res.Refused || err != nil {
 		return res, err
 	}
 	d.Images = append(d.Images, res.ID)
 	if err := s.write(d); err != nil {
-		_, _, _ = imagestore.Remove(s.ImagesDir(id), res.ID)
+		_, _, _ = imagestore.RemoveAttachment(s.dir(id), res.ID)
 		return wire.SessionImageResult{}, err
 	}
 	return res, nil
 }
 
-// RemoveImage deletes one image file and drops its id from the record, leaving
-// the text revision alone.
+// RemoveImage deletes one image or file and drops its id from the record,
+// leaving the text revision alone.
 func (s *Store) RemoveImage(id, image string) (wire.SessionImageResult, error) {
 	if !idPattern.MatchString(id) {
 		return goneImage(), nil
@@ -376,7 +387,7 @@ func (s *Store) RemoveImage(id, image string) (wire.SessionImageResult, error) {
 	if i < 0 {
 		return imagestore.Refusal(wire.ReasonImageNotFound, fmt.Sprintf("no image %s in draft %s", image, id)), nil
 	}
-	name, _, err := imagestore.Remove(s.ImagesDir(id), image)
+	name, _, err := imagestore.RemoveAttachment(s.dir(id), image)
 	if err != nil {
 		return wire.SessionImageResult{}, err
 	}
@@ -423,7 +434,7 @@ func (s *Store) saveHistoryAsLocked(id string, over *[2]string) error {
 	}
 	_, err = s.history.Save(drafthistory.DesignDrafts,
 		drafthistory.Entry{Text: d.Idea, Project: d.Project, Slug: d.Slug},
-		drafthistory.ImageFiles(s.ImagesDir(id), d.Images))
+		drafthistory.ImageFiles(s.dir(id), d.Images))
 	return err
 }
 
@@ -494,6 +505,8 @@ func (s *Store) Pick(id string, revision int, apply func(d *ops.DesignDraft) (ch
 		return nil, "", err
 	}
 	d.Label = Label(d.Slug, d.Idea)
+	// apply may have replaced the id list.
+	d.Files = imagestore.PromptFiles(s.dir(id), d.Images)
 	return d, "", nil
 }
 
@@ -501,7 +514,7 @@ func (s *Store) Pick(id string, revision int, apply func(d *ops.DesignDraft) (ch
 // the draft's lock. The page goes to the history first.
 func (s *Store) RestoreHistory(p drafthistory.Picked, d *ops.DesignDraft) (drafthistory.Restored, error) {
 	page := drafthistory.Entry{Text: d.Idea, Slug: d.Slug}
-	return s.history.Restore(drafthistory.DesignDrafts, p, page, s.ImagesDir(d.ID), d.Images,
+	return s.history.Restore(drafthistory.DesignDrafts, p, page, s.dir(d.ID), d.Images,
 		func() error { return s.SaveHistoryLocked(d.ID) })
 }
 
@@ -705,7 +718,7 @@ func (s *Store) pruneStarts() {
 
 func (s *Store) write(d *ops.DesignDraft) error {
 	rec := *d
-	rec.Label = "" // computed on read, never stored
+	rec.Label, rec.Files = "", nil // computed on read, never stored
 	b, err := json.MarshalIndent(&rec, "", "  ")
 	if err != nil {
 		return err

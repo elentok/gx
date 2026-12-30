@@ -484,11 +484,11 @@ const png = (name = "a.png") =>
     type: "image/png",
   })
 
-test("Add image opens the file picker, and a chosen file uploads to the draft", async () => {
-  const upload = vi.spyOn(chatDraftImages, "upload").mockResolvedValue("img1")
+test("Add file opens the file picker, and a chosen file uploads to the draft", async () => {
+  const upload = vi.spyOn(chatDraftImages, "upload").mockResolvedValue({ id: "img1" })
   await mount(fakeDrafts())
   const click = vi.spyOn(screen.getByTestId("image-input"), "click")
-  fireEvent.click(screen.getByRole("button", { name: "Add image" }))
+  fireEvent.click(screen.getByRole("button", { name: "Add file" }))
   expect(click).toHaveBeenCalled()
   await act(async () =>
     fireEvent.change(screen.getByTestId("image-input"), { target: { files: [png()] } }),
@@ -499,7 +499,7 @@ test("Add image opens the file picker, and a chosen file uploads to the draft", 
 })
 
 test("a pasted image uploads, and Start waits for an upload in flight", async () => {
-  let finish: (id: string) => void = () => {}
+  let finish: (saved: { id: string }) => void = () => {}
   const upload = vi
     .spyOn(chatDraftImages, "upload")
     .mockImplementation(() => new Promise((resolve) => (finish = resolve)))
@@ -510,7 +510,7 @@ test("a pasted image uploads, and Start waits for an upload in flight", async ()
   await waitFor(() => expect(upload).toHaveBeenCalledWith("c1", expect.any(File)))
   expect(startBlocked()).toBe(true)
   expect(startReason()).toBe("Uploading images...")
-  await act(async () => finish("img1"))
+  await act(async () => finish({ id: "img1" }))
   expect(startBlocked()).toBe(false)
   upload.mockRestore()
 })
@@ -552,6 +552,32 @@ test("typing saves after 800 ms with the draft's revision", async () => {
   typeBrief("A newer brief")
   await wait(800)
   expect(fake.save).toHaveBeenLastCalledWith({ id: "c1", brief: "A newer brief", revision: 4 })
+})
+
+const savedFile = (id: string, name: string) => ({
+  images: [id],
+  files: [{ id, name, size: 2048 }],
+})
+
+test("a loaded draft with only a file shows its chip, asks before Remove and cannot start", async () => {
+  await mount(fakeDrafts({ brief: "", ...savedFile("f1", "notes.txt") }))
+  expect(screen.getByTitle("notes.txt").textContent).toBe("notes.txt2 KB✕")
+  expect(startBlocked()).toBe(true)
+  await removeDraft()
+  expect(await screen.findByRole("alertdialog")).toBeTruthy()
+})
+
+test("Load theirs replaces the file chips with the server's", async () => {
+  vi.useFakeTimers()
+  const fake = fakeDrafts(savedFile("f1", "mine.txt"))
+  fake.save.mockResolvedValueOnce({ kind: "conflict" })
+  await mount(fake)
+  typeBrief("Mine")
+  await wait(800)
+  Object.assign(fake.stored, savedFile("f2", "theirs.txt"), { revision: 9 })
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Load theirs" })))
+  expect(screen.getByTitle("theirs.txt").textContent).toBe("theirs.txt2 KB✕")
+  expect(screen.queryByTitle("mine.txt")).toBeNull()
 })
 
 test("a stale revision shows the banner and Load theirs takes the server's copy", async () => {
@@ -809,7 +835,7 @@ test("on a wide screen the model button sits in the card, and the paperclip is i
   await openPicker()
   expect(screen.getByRole("tablist", { name: "Harness" })).toBeTruthy()
   expect(screen.queryByRole("combobox", { name: "Effort" })).toBeNull()
-  const attach = screen.getByRole("button", { name: "Add image" })
+  const attach = screen.getByRole("button", { name: "Add file" })
   // The settings button, the text, attach and Start all sit in one card; the title does not.
   const card = screen.getByRole("group", { name: "Composer" })
   expect(card.contains(attach)).toBe(true)
@@ -850,6 +876,7 @@ describe("History", () => {
     savedAt: new Date().toISOString(),
     text: "Restored brief",
     imageCount: 1,
+    hasFile: false,
     imagesDropped: false,
     project: "other",
     slug: "",
@@ -929,6 +956,16 @@ describe("History", () => {
     expect(fake.save).toHaveBeenCalledWith({ id: "c1", brief: "more", revision: 10 })
   })
 
+  test("a pick replaces the file chips with the picked entry's", async () => {
+    const picked = pickResult()
+    Object.assign(picked.draft!, savedFile("f2", "picked.txt"))
+    await mountPhone(fakeDrafts(savedFile("f1", "old.txt")), async () => picked)
+    await openPopup()
+    await act(async () => void fireEvent.click(restore()))
+    expect(screen.getByTitle("picked.txt").textContent).toBe("picked.txt2 KB✕")
+    expect(screen.queryByTitle("old.txt")).toBeNull()
+  })
+
   test("Restore stays enabled while the person types", async () => {
     vi.useFakeTimers()
     const pickHistory = vi.fn<PickChatHistory>(async () => pickResult())
@@ -993,4 +1030,26 @@ describe("Claude cannot start", () => {
     expect(startBlocked()).toBe(false)
     expect(screen.queryByRole("button", { name: /Log in to Claude|Check again/ })).toBeNull()
   })
+})
+
+test.each([
+  [["a.txt"], "files"],
+  [["a.txt", "b.txt"], "files"],
+])("Start's reasons for %s say %s", async (names, noun) => {
+  const fails: (() => void)[] = []
+  const upload = vi
+    .spyOn(chatDraftImages, "upload")
+    .mockImplementation(
+      () => new Promise((_, reject) => void fails.push(() => reject(new Error("boom")))),
+    )
+  await mount(fakeDrafts())
+  const files = names.map((n) => new File(["hello"], n))
+  await act(async () => fireEvent.paste(brief(), { clipboardData: { files, types: ["Files"] } }))
+  await waitFor(() => expect(startReason()).toBe(`Uploading ${noun}...`))
+  await waitFor(() => expect(fails).toHaveLength(names.length))
+  await act(async () => {
+    for (const fail of fails) fail()
+  })
+  expect(startReason()).toBe(`Remove or retry the failed ${noun}.`)
+  upload.mockRestore()
 })

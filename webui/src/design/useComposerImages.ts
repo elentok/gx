@@ -1,10 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useImageDraft } from "../drafts"
+import type { PromptFile } from "../generated/server"
 import { useLatest } from "../hooks"
-import { checkImages } from "./imageLimits"
+import { savedFile } from "./draftImageApi"
+import { checkImages, MSG_TOO_LARGE } from "./imageLimits"
 import { deleteSessionImage, sessionImageUrl, uploadSessionImage } from "./sessionImages"
 
 export const MSG_CUT_OFF = "Upload cut off"
+
+/** A file refused for its size. An oversized image is a failed tile instead. */
+export const isTooLarge = (i: ComposerImage) => !!i.file && i.message === MSG_TOO_LARGE
+
+export const failedUploads = (images: ComposerImage[]) =>
+  images.filter((i) => i.state === "failed" && !isTooLarge(i))
+
+/** What a message about these entries calls them, in the singular. */
+export const attachmentNoun = (images: ComposerImage[]) =>
+  images.some((i) => i.file) ? "file" : "image"
 
 export interface ComposerImage {
   key: string
@@ -19,12 +31,16 @@ export interface ComposerImage {
   canRetry: boolean
   /** The file's name, known only for an image this tab uploaded; the viewer shows it. */
   name?: string
+  /** Set for a file that is not an image: it shows as a chip, never in the image badge. */
+  file?: { name: string; size?: number }
 }
 
 export interface ComposerImages {
   images: ComposerImage[]
   /** Ready ids in draft order. */
   readyIds: string[]
+  /** The ready entries that are files, not images; their ids are in `readyIds` too. */
+  readyFiles: PromptFile[]
   uploading: number
   failed: number
   /** An upload still runs or failed: Send stays off. */
@@ -46,9 +62,15 @@ export interface ComposerImages {
   /** Empties the draft once a send succeeded. */
   clear: () => void
   /** Swaps the draft for these ready ids; the server already removed the old files, so none are deleted. */
-  replace: (ids: string[]) => void
-  /** Adds these ready ids after the draft's own entries; nothing is deleted. */
-  append: (ids: string[]) => void
+  replace: (ids: string[], files?: PromptFile[]) => void
+  /** Adds these ready ids after the draft's own entries, those in `files` as files; nothing is deleted. */
+  append: (ids: string[], files?: PromptFile[]) => void
+}
+
+/** A draft entry for an upload the server already holds; one listed in `files` is a file. */
+function readyEntry(id: string, files: PromptFile[]) {
+  const file = files.find((f) => f.id === id)
+  return { key: crypto.randomUUID(), id, file: file && { name: file.name, size: file.size ?? 0 } }
 }
 
 /** Image draft of a session plus the uploads this tab runs. A pending entry this tab does not run reads as cut off. */
@@ -69,7 +91,7 @@ export function useComposerImages(sessionId: string): ComposerImages {
   useEffect(() => dropAllLocal, [dropAllLocal])
   // File names outlive the upload, so a ready image keeps its name in the viewer.
   const names = useRef(new Map<string, string>())
-  const count = useLatest(draft.length)
+  const latestDraft = useLatest(draft)
   const [, rerender] = useState(0)
   const touch = useCallback(() => rerender((n) => n + 1), [])
 
@@ -81,14 +103,17 @@ export function useComposerImages(sessionId: string): ComposerImages {
       if (file.name) names.current.set(key, file.name)
       touch()
       uploadSessionImage(sessionId, file).then(
-        (id) => {
+        (saved) => {
+          const { id } = saved
           // Removed while uploading: the file just saved has no owner left.
           if (!local.current.has(key)) {
             void deleteSessionImage(sessionId, id).catch(() => undefined)
             return
           }
           dropLocal(key)
-          update((cur) => cur.map((e) => (e.key === key ? { ...e, id } : e)))
+          update((cur) =>
+            cur.map((e) => (e.key === key ? { key, id, file: savedFile(e.file, saved) } : e)),
+          )
           touch()
         },
         (err) => {
@@ -107,19 +132,26 @@ export function useComposerImages(sessionId: string): ComposerImages {
 
   const [error, setError] = useState("")
   // Refused files stay as removable thumbnails with their own reason; they never reach the draft.
-  const [refused, setRefused] = useState<{ key: string; message: string }[]>([])
+  // `after` holds every key listed when the file was added: the draft cannot store a refused entry's place.
+  const [refused, setRefused] = useState<
+    { key: string; message: string; file?: ComposerImage["file"]; after: Set<string> }[]
+  >([])
+  const latestRefused = useLatest(refused)
   const addFiles = useCallback(
     async (files: File[]) => {
-      const { accepted, error, refused: bad } = await checkImages(files, count.current)
+      const { checked, error } = await checkImages(files, latestDraft.current.length)
       setError(error)
-      setRefused((cur) => [
-        ...cur,
-        ...bad.map((b) => ({ key: crypto.randomUUID(), message: b.message })),
-      ])
-      for (const file of accepted) {
+      const before = [...latestDraft.current, ...latestRefused.current].map((e) => e.key)
+      for (const { upload: file, refused: message, info } of checked) {
         const key = crypto.randomUUID()
-        update((cur) => [...cur, { key }])
-        upload(key, file)
+        if (file) {
+          update((cur) => [...cur, { key, file: info }])
+          upload(key, file)
+        } else {
+          const entry = { key, message, file: info, after: new Set(before) }
+          setRefused((cur) => [...cur, entry])
+        }
+        before.push(key)
       }
     },
     [update, upload],
@@ -160,27 +192,27 @@ export function useComposerImages(sessionId: string): ComposerImages {
   }, [update, touch, dropAllLocal])
 
   const replace = useCallback(
-    (ids: string[]) => {
+    (ids: string[], files: PromptFile[] = []) => {
       dropAllLocal()
       setRefused([])
-      update(() => ids.map((id) => ({ key: crypto.randomUUID(), id })))
+      update(() => ids.map((id) => readyEntry(id, files)))
       touch()
     },
     [update, touch, dropAllLocal],
   )
 
   const append = useCallback(
-    (ids: string[]) => {
-      update((cur) => [...cur, ...ids.map((id) => ({ key: crypto.randomUUID(), id }))])
+    (ids: string[], files: PromptFile[] = []) => {
+      update((cur) => [...cur, ...ids.map((id) => readyEntry(id, files))])
       touch()
     },
     [update, touch],
   )
 
   const shown = draft.filter((e) => !pending.includes(e.key))
-  const images: ComposerImage[] = shown.map((e) => {
+  const tile = (e: (typeof shown)[number]): ComposerImage => {
     const mine = local.current.get(e.key)
-    const name = names.current.get(e.key)
+    const name = e.file?.name ?? names.current.get(e.key)
     if (e.id)
       return {
         key: e.key,
@@ -201,21 +233,24 @@ export function useComposerImages(sessionId: string): ComposerImages {
         name,
       }
     return { key: e.key, state: "failed", message: MSG_CUT_OFF, canRetry: false, name }
-  })
-  // Refused thumbnails do not count as failed uploads: they never block a send.
+  }
+  const images = shown.map((e): ComposerImage => ({ ...tile(e), file: e.file }))
+  // Refused entries do not count as failed uploads: they never block a send.
   const failed = images.filter((i) => i.state === "failed").length
-  images.push(
-    ...refused.map(
-      (r): ComposerImage => ({ key: r.key, state: "failed", message: r.message, canRetry: false }),
-    ),
-  )
+  for (const { after, ...r } of refused) {
+    if (pending.includes(r.key)) continue
+    const at = Math.max(-1, ...images.map((i, n) => (after.has(i.key) ? n : -1))) + 1
+    images.splice(at, 0, { ...r, state: "failed", canRetry: false })
+  }
   const readyIds = shown.flatMap((e) => (e.id ? [e.id] : []))
+  const readyFiles = shown.flatMap((e) => (e.id && e.file ? [{ id: e.id, ...e.file }] : []))
   const uploading = images.filter((i) => i.state === "uploading").length
   const blocking = uploading > 0 || failed > 0
   const hasContent = (text: string) => text.trim() !== "" || readyIds.length > 0
   return {
     images,
     readyIds,
+    readyFiles,
     uploading,
     failed,
     blocking,

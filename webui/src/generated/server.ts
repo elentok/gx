@@ -2727,6 +2727,10 @@ export interface SessionChatMessage {
    * Slides are the slides a person message was sent from.
    */
   slides?: SlideContext[];
+  /**
+   * Files are the Prompt files a person message names; its Text has no paths.
+   */
+  files?: PromptFile[];
 }
 export interface SessionChatSubagentCall {
   index: number /* int */;
@@ -3042,9 +3046,21 @@ export interface SessionImageRequest {
 export interface SessionImageResult {
   id?: string;
   name?: string;
+  /**
+   * Size is set on the files in a map's list, and tells them from its images.
+   */
+  size?: number /* int64 */;
   refused?: boolean;
   reason?: string;
   message?: string;
+}
+/**
+ * PromptFile is a file in an id list or a chat message; Size is nil when the file is missing.
+ */
+export interface PromptFile {
+  id: string;
+  name: string;
+  size?: number /* int64 */;
 }
 /**
  * NextPrompt is what a person queued mid-turn; Held skips the Idle edge, Parts are joined sends.
@@ -3052,6 +3068,10 @@ export interface SessionImageResult {
 export interface NextPrompt {
   text: string;
   images?: string[];
+  /**
+   * Files are the ids in Images that are files.
+   */
+  files?: PromptFile[];
   held?: boolean;
   parts?: string[];
   /**

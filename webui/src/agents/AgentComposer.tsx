@@ -28,7 +28,7 @@ import { PromptBox } from "../ui/expandable-text/PromptBox"
 import type { PostPrompt } from "../design/prompt"
 import { usePromptSend } from "../design/usePromptSend"
 import { useComposerDraft } from "../drafts"
-import type { SessionInfo, SlideContext } from "../generated/server"
+import type { PromptFile, SessionInfo, SlideContext } from "../generated/server"
 import { refusalText } from "../useWrite"
 import { useWide } from "../useWide"
 import { Button } from "../ui/button/Button"
@@ -77,7 +77,14 @@ export function AgentComposer({
   reason?: string
   /** Called with the text once the server took the prompt, so the chat can show it before the transcript catches up. */
   /** `queued` is a Send next: the strip shows that text, so the chat log must not echo it. */
-  onSent?: (text: string, images: string[], queued: boolean, slide?: SlideContext) => void
+  /** `images` is the sent id list; `files` are the ones in it that are not images. */
+  onSent?: (
+    text: string,
+    images: string[],
+    queued: boolean,
+    files: PromptFile[],
+    slide?: SlideContext,
+  ) => void
   /** Tests inject fakes for the History list and pick calls. */
   historyCalls?: HistoryCalls
   /** Set while the composer is off: a card replaces the box and its buttons, and calls this to turn it on. */
@@ -133,7 +140,7 @@ export function AgentComposer({
   const sentSlide = text.trimStart().startsWith("/") ? undefined : slide
   // The slide is the one at the send, which the person may have left by the time the server answers.
   const sentWith = (queued: boolean) => () => {
-    onSent?.(text, images.readyIds, queued, sentSlide)
+    onSent?.(text, images.readyIds, queued, images.readyFiles, sentSlide)
     clearMoved()
     setText("")
     images.clear()

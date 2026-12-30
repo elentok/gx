@@ -1,6 +1,8 @@
 package spec
 
 import (
+	"time"
+
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/tickets"
@@ -64,13 +66,50 @@ type HistoryEntry struct {
 	List                                                                string
 	Text, Project, Slug, Name, Harness, Model, Effort, Folder, Composer string
 	Images                                                              int
+	// Files are attached after the images.
+	Files []HistoryFile
+	// Age is how long before the fixture started the entry was saved.
+	Age time.Duration
 	// DeleteImages removes the saved image files from disk after the save, so the
 	// record still lists them.
 	DeleteImages bool
+	// DeleteFiles removes the saved copies of these Files the same way.
+	DeleteFiles []string
 	// DropImages saves the entry with a tiny cap, so its images are not kept. It
 	// must be the oldest entry of its list: a later save under the same cap would
 	// evict the others.
 	DropImages bool
+}
+
+// HistoryFile is one attached file of a HistoryEntry.
+type HistoryFile struct {
+	Name  string
+	Bytes int
+}
+
+// ImagesSentHistory is the Sent messages list of the agents-images scenario,
+// oldest first.
+func ImagesSentHistory() []HistoryEntry {
+	log := HistoryFile{Name: "server.log", Bytes: 48 << 10}
+	pdf := HistoryFile{Name: "design.pdf", Bytes: 1258291}
+	sent := func(text string, age time.Duration, images int, files ...HistoryFile) HistoryEntry {
+		return HistoryEntry{
+			List: HistoryListSent, Text: text, Age: age, Images: images, Files: files,
+			Project: project, Name: "repo", Harness: "claude", Composer: "chat",
+		}
+	}
+	dropped := sent("Compare these traces", time.Hour, 0, pdf)
+	dropped.DropImages = true
+	// The oldest, so the rows above it stay as the history mock shows them.
+	gone := sent("", 6*time.Hour, 0, log, HistoryFile{Name: "trace.txt", Bytes: 100}, HistoryFile{Name: "notes.md", Bytes: 100})
+	gone.DeleteFiles = []string{"trace.txt", "notes.md"}
+	return []HistoryEntry{
+		gone,
+		sent("", 5*time.Hour, 1),
+		dropped,
+		sent("", 25*time.Minute, 0, log, pdf),
+		sent("Why does the upload fail? See the log.", 3*time.Minute, 2, log, pdf),
+	}
 }
 
 // DraftHistoryScenario starts a server whose Draft history holds entries in all

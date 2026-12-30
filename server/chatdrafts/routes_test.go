@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -446,6 +448,28 @@ func TestChatDraftEvents_CreateAndDeletePublishOneEachBriefSaveNone(t *testing.T
 	}
 	if n := draftEvents(t, f, func() { post(t, f, "delete", ops.ChatDraftReadRequest{ID: d.ID}) }); n != 1 {
 		t.Errorf("delete published %d events, want 1", n)
+	}
+}
+
+func TestChatDraftStart_TheNewChatKeepsTheDraftsFiles(t *testing.T) {
+	t.Parallel()
+	f := rigs.StartDesigns(t)
+	d := mustCreate(t, f, ops.ChatDraftCreateRequest{})
+	code, out := servertest.WebPostJSON(t, f.Base+"/v1/agents/drafts/images?id="+d.ID+"&name=notes.txt", "hello", f.Ck, "", servertest.JSONPost(f.Base))
+	if code != http.StatusOK {
+		t.Fatalf("upload = %d %s", code, out)
+	}
+	if res := post(t, f, "save", ops.ChatDraftSaveRequest{ID: d.ID, Brief: "do the thing", Revision: d.Revision}); res.Refused {
+		t.Fatalf("save = %+v", res)
+	}
+	sid, meta := startOK(t, f, d.ID)
+	ids, _ := meta["first_files"].([]any)
+	if len(ids) != 1 || meta["first_images"] != nil {
+		t.Fatalf("meta = %+v, want one first file and no first image", meta)
+	}
+	path := filepath.Join(f.H.SessionsDir, sid, "files", ids[0].(string), "notes.txt")
+	if got, err := os.ReadFile(path); err != nil || string(got) != "hello" {
+		t.Errorf("session file = %q, %v", got, err)
 	}
 }
 

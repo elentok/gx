@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
-import type { EpicDetail, EpicListRow, SessionInfo } from "../generated/server"
+import type { EpicDetail, EpicListRow, SessionImageResult, SessionInfo } from "../generated/server"
 import { appRoutes, type RouteFetchers } from "../routes"
 import { renderThemed } from "../ui/render"
 
@@ -76,6 +76,8 @@ function render(
   answers: { live?: Answer; archived?: Answer },
   sessions: SessionInfo[] = [],
   epics: EpicListRow[] = [],
+  // A file, which has a size, is no thumbnail.
+  images: SessionImageResult[] = [{ id: "1.png" }, { id: "2.png" }],
 ) {
   let state = {
     snapshot: { sessions, pending: [] },
@@ -105,7 +107,7 @@ function render(
   }
   const mapImages = vi.fn<NonNullable<RouteFetchers["mapImages"]>>(async () => ({
     kind: "ok",
-    detail: [{ id: "1.png" }, { id: "2.png" }],
+    detail: images,
   }))
   const router = createMemoryRouter(
     appRoutes({
@@ -372,6 +374,7 @@ test("thumbnails replace the Images lines and a click opens the viewer at that i
   expect(body().textContent).not.toContain("Images:")
   expect(body().textContent).not.toContain("/data/tickets")
   expect(mapImages).toHaveBeenCalledWith("demo:m", false)
+  expect(within(thumbs).getAllByRole("button")).toHaveLength(2)
   fireEvent.click(within(thumbs).getAllByRole("button")[1])
   const img = await screen.findByAltText("Image 2 of 2")
   expect(img.getAttribute("src")).toBe("/v1/designs/images/read?epic=demo%3Am&id=2.png")
@@ -384,6 +387,75 @@ test("an archived map loads the archived images", async () => {
   expect(thumbs.querySelector("img")?.getAttribute("src")).toBe(
     "/v1/designs/images/read?epic=demo%3Am&id=1.png&archived=true",
   )
+})
+
+const files = [
+  { id: "f1", name: "server.log", size: 48 * 1024 },
+  { id: "f2", name: "design.pdf", size: 3 },
+]
+const withFiles = map({
+  sections: [
+    {
+      heading: "Initial prompt",
+      markdown: `${prompt}\nFiles:\n/data/tickets/demo/m/.attached-files/f1/server.log\n\nAfter the lists.\n`,
+    },
+  ],
+})
+
+test("file chips follow the thumbnails by name, and a press opens the file page", async () => {
+  render("/map/demo:m", { live: withFiles }, [], [], [{ id: "1.png" }, ...files])
+  const chip = await screen.findByRole("button", { name: /design\.pdf/ })
+  const list = chip.parentElement as HTMLElement
+  expect(
+    within(list)
+      .getAllByRole("button")
+      .map((b) => b.textContent),
+  ).toEqual(["design.pdf3 B", "server.log48 KB"])
+  const thumbs = screen.getByRole("group", { name: "Images" })
+  expect(thumbs.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(body().textContent).toContain("Show a map.")
+  expect(body().textContent).toContain("After the lists.")
+  expect(body().textContent).not.toContain("Files:")
+  expect(body().textContent).not.toContain("/data/tickets")
+
+  chip.focus()
+  fireEvent.click(chip)
+  const viewer = await screen.findByRole("dialog", { name: "File" })
+  expect(viewer.textContent).toContain("design.pdf")
+  fireEvent.keyDown(viewer, { key: "Escape" })
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  expect(document.activeElement).toBe(chip)
+})
+
+const promptMap = (markdown: string) => map({ sections: [{ heading: "Initial prompt", markdown }] })
+const ownList = "Check these.\n\nFiles:\n/etc/hosts\n"
+
+test("a person's own Files list stays on a map with no files", async () => {
+  render("/map/demo:m", { live: promptMap(ownList) }, [], [], [])
+  await screen.findByRole("heading", { name: "Initial prompt" })
+  expect(body().textContent).toContain("Files:")
+  expect(body().textContent).toContain("/etc/hosts")
+})
+
+test("a person's own Files list stays and gx's Files block is hidden", async () => {
+  const gxList = "Files:\n/data/tickets/demo/m/.attached-files/f1/server.log\n"
+  render("/map/demo:m", { live: promptMap(`${ownList}\n${gxList}`) }, [], [], files)
+  await screen.findByRole("button", { name: /server\.log/ })
+  expect(body().textContent).toContain("Files:")
+  expect(body().textContent).toContain("/etc/hosts")
+  expect(body().textContent).not.toContain("/data/tickets")
+})
+
+test("a map with files and no images shows the chips only", async () => {
+  render("/map/demo:m", { live: withFiles }, [], [], files)
+  await screen.findByRole("button", { name: /server\.log/ })
+  expect(screen.queryByRole("group", { name: "Images" })).toBeNull()
+})
+
+test("an archived map asks for the archived files", async () => {
+  const { mapImages } = render("/archive-map/demo:m", { archived: withFiles }, [], [], files)
+  await screen.findByRole("button", { name: /server\.log/ })
+  expect(mapImages).toHaveBeenCalledWith("demo:m", true)
 })
 
 test("a live map links both ticket forms to the ticket page", async () => {

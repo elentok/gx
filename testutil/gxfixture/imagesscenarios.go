@@ -80,6 +80,9 @@ func (f sessionSeeder) seedImageMessages(id, harness string, messages []imagesee
 				return err
 			}
 		}
+		if m, err = imageseed.AttachFiles(dir, n, m); err != nil {
+			return err
+		}
 		if harness == "codex" {
 			lines = append(lines, imageseed.CodexLine(m, paths))
 		} else {

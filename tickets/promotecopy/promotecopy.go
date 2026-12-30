@@ -2,7 +2,8 @@
 // deletes a Design before it creates the Initiative, so until it finishes the
 // copy is the only holder of the inputs, and it holds the Initiative's names.
 //
-// A copy is the folder <projectDir>/.promotes/<name>: copy.json and images/.
+// A copy is the folder <projectDir>/.promotes/<name>: copy.json, images/ and
+// .attached-files/<id>/<name>, which the store's .gitignore keeps out of git.
 // It is renamed into place whole and renamed away before it is deleted, and
 // every dot-prefixed or file-less folder is ignored.
 package promotecopy
@@ -18,6 +19,7 @@ import (
 	"syscall"
 
 	"github.com/elentok/gx/fsutil"
+	"github.com/elentok/gx/tickets/epicwrite"
 )
 
 const (
@@ -38,9 +40,12 @@ type Copy struct {
 	Findings string `json:"findings"`
 	// Images are file names in the stored copy; Read returns the paths of the
 	// copy's own files. Save ignores it.
-	Images     []string `json:"images"`
-	Workspace  string   `json:"workspace"`
-	Unfinished bool     `json:"unfinished"`
+	Images []string `json:"images"`
+	// Files are the attached files. Save copies each Src into the copy, and Read
+	// returns the copy's own paths.
+	Files      []epicwrite.AttachedFile `json:"files,omitempty"`
+	Workspace  string                   `json:"workspace"`
+	Unfinished bool                     `json:"unfinished"`
 }
 
 // Dir is the folder of the project's copy name.
@@ -52,8 +57,9 @@ func validName(name string) bool {
 	return name != "" && !strings.HasPrefix(name, ".") && filepath.Base(name) == name
 }
 
-// Save stores c and its own copies of the files imageSrcs. It refuses a name
-// that already has a copy.
+// Save stores c and its own copies of the images imageSrcs and of c.Files. It
+// refuses a name that already has a copy. The caller runs
+// epicwrite.IgnoreAttachedFiles first.
 func Save(projectDir string, c Copy, imageSrcs []string) error {
 	if !validName(c.Name) {
 		return fmt.Errorf("%q is not a promote name", c.Name)
@@ -85,6 +91,15 @@ func Save(projectDir string, c Copy, imageSrcs []string) error {
 	for _, src := range imageSrcs {
 		c.Images = append(c.Images, filepath.Base(src))
 	}
+	if err := epicwrite.CopyAttachedFiles(c.Files, tmp); err != nil {
+		return err
+	}
+	// The stored copy moves, so it keeps names only.
+	stored := make([]epicwrite.AttachedFile, len(c.Files))
+	for i, f := range c.Files {
+		stored[i] = epicwrite.AttachedFile{ID: f.ID, Src: filepath.Base(f.Src)}
+	}
+	c.Files = stored
 	raw, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err
@@ -128,6 +143,9 @@ func Read(projectDir, name string) (Copy, error) {
 	}
 	for i, image := range c.Images {
 		c.Images[i] = filepath.Join(dir, imagesDir, image)
+	}
+	for i, f := range c.Files {
+		c.Files[i].Src = epicwrite.AttachedPath(dir, f)
 	}
 	return c, nil
 }

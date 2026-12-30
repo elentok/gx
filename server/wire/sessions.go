@@ -140,6 +140,8 @@ type SessionChatMessage struct {
 	Images []SessionChatImage `json:"images,omitempty"`
 	// Slides are the slides a person message was sent from.
 	Slides []SlideContext `json:"slides,omitempty"`
+	// Files are the Prompt files a person message names; its Text has no paths.
+	Files []PromptFile `json:"files,omitempty"`
 }
 
 type SessionChatSubagentCall struct {
@@ -401,19 +403,30 @@ type SessionImageRequest struct {
 // SessionImageResult is the answer of POST /v1/sessions/images. ID names the
 // saved Prompt image; Name is its file name in the session's images folder.
 type SessionImageResult struct {
-	ID      string `json:"id,omitempty"`
-	Name    string `json:"name,omitempty"`
+	ID   string `json:"id,omitempty"`
+	Name string `json:"name,omitempty"`
+	// Size is set on the files in a map's list, and tells them from its images.
+	Size    *int64 `json:"size,omitempty"`
 	Refused bool   `json:"refused,omitempty"`
 	Reason  string `json:"reason,omitempty"`
 	Message string `json:"message,omitempty"`
+}
+
+// PromptFile is a file in an id list or a chat message; Size is nil when the file is missing.
+type PromptFile struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Size *int64 `json:"size,omitempty"`
 }
 
 // NextPrompt is what a person queued mid-turn; Held skips the Idle edge, Parts are joined sends.
 type NextPrompt struct {
 	Text   string   `json:"text"`
 	Images []string `json:"images,omitempty"`
-	Held   bool     `json:"held,omitempty"`
-	Parts  []string `json:"parts,omitempty"`
+	// Files are the ids in Images that are files.
+	Files []PromptFile `json:"files,omitempty"`
+	Held  bool         `json:"held,omitempty"`
+	Parts []string     `json:"parts,omitempty"`
 	// Slides holds one entry per send, nil for a send without a slide.
 	Slides []*SlideContext `json:"slides,omitempty"`
 }

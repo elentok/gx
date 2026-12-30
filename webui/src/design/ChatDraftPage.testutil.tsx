@@ -36,6 +36,7 @@ export function fakeDrafts(over: Partial<ChatDraft> = {}) {
     edited_at: "",
     label: "split-auth",
     images: [],
+    files: [],
     ...over,
   }
   const save = vi.fn(async (body: ChatDraftSaveRequest): Promise<ChatDraftOutcome> => {

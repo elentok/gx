@@ -252,7 +252,7 @@ export function SidebarBulkActions({
             ...(live.length > 0
               ? [`Live and stopped first: ${live.map((s) => sel.nameOf(s.id)).join(", ")}.`]
               : []),
-            ...(drafts.length > 0 ? ["A draft's prompt and images are deleted."] : []),
+            ...(drafts.length > 0 ? ["A draft's prompt, images and files are deleted."] : []),
           ],
         },
       })

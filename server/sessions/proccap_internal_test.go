@@ -30,6 +30,7 @@ func TestCanPrefill(t *testing.T) {
 		{"slash command", Meta{Harness: claude, FirstPrompt: "/gx-design x"}, true, false},
 		{"images go in as pastes", Meta{Harness: claude, FirstPrompt: "look", FirstImages: []string{"a"}}, true, false},
 		{"too long for argv", Meta{Harness: claude, FirstPrompt: strings.Repeat("x", harness.PrefillMaxBytes+1)}, true, false},
+		{"files are typed by path", Meta{Harness: claude, FirstPrompt: "look", FirstFiles: []string{"a"}}, true, false},
 		{"another harness", Meta{Harness: string(harness.Codex), FirstPrompt: "fix the bug"}, true, false},
 	}
 	for _, tt := range tests {
@@ -70,7 +71,6 @@ func TestSessionWatches_CloseCancelsTheLaunchContext(t *testing.T) {
 	w := NewSessionWatches()
 	ctx, release := w.Context()
 	defer release()
-
 	w.Close()
 
 	select {

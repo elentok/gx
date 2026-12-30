@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/elentok/gx/tickets/promotecopy"
 )
 
@@ -70,6 +71,48 @@ func TestSaveThenReadKeepsEveryInputAndItsOwnImages(t *testing.T) {
 	epics, err := tickets.Load(project)
 	if err != nil || len(epics) != 0 {
 		t.Errorf("epics = %v, %v, want none", epics, err)
+	}
+}
+
+func TestSaveThenReadKeepsItsOwnFiles(t *testing.T) {
+	store := t.TempDir()
+	project, src := filepath.Join(store, "proj"), t.TempDir()
+	// Two files with one name: their ids keep both.
+	var files []epicwrite.AttachedFile
+	for _, id := range []string{"aaaa", "bbbb"} {
+		p := filepath.Join(src, id, "notes.txt")
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("bytes of "+id), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, epicwrite.AttachedFile{ID: id, Src: p})
+	}
+	c := inputs("x")
+	c.Files = files
+	if err := promotecopy.Save(project, c, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(src); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := promotecopy.Read(project, "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Files) != 2 {
+		t.Fatalf("files = %v, want 2", got.Files)
+	}
+	for i, id := range []string{"aaaa", "bbbb"} {
+		want := filepath.Join(promotecopy.Dir(project, "x"), ".attached-files", id, "notes.txt")
+		if got.Files[i] != (epicwrite.AttachedFile{ID: id, Src: want}) {
+			t.Errorf("file %d = %+v, want %s at %s", i, got.Files[i], id, want)
+		}
+		if raw, err := os.ReadFile(want); err != nil || string(raw) != "bytes of "+id {
+			t.Errorf("file %d = %q, %v", i, raw, err)
+		}
 	}
 }
 

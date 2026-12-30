@@ -12,33 +12,118 @@ import {
 import { LuPaperclip } from "react-icons/lu"
 import { useLatest } from "../../hooks"
 import { Button } from "../../ui/button/Button"
-import { MSG_MAX_IMAGES } from "../../design/imageLimits"
+import { MSG_MAX_IMAGES, MSG_TOO_LARGE } from "../../design/imageLimits"
 import { HeaderBand } from "../../ui/expandable-text/PromptBox"
 import { ImageViewer, UNDO_MS } from "./ImageViewer"
+import { FileChips, type FileChip } from "./FileChips"
 import { ROW_PAD } from "./sendSlot"
 import { RefusalLine } from "./RefusalLine"
 import { ViewerToast } from "../../design/ViewerParts"
-import type { ComposerImages as State } from "../../design/useComposerImages"
+import {
+  attachmentNoun,
+  failedUploads,
+  isTooLarge,
+  type ComposerImage,
+  type ComposerImages as State,
+} from "../../design/useComposerImages"
 
-export const imageFiles = (list: FileList | null | undefined): File[] =>
-  Array.from(list ?? []).filter((f) => f.type.startsWith("image/") || f.type === "")
+function chipStatus(i: ComposerImage): FileChip["status"] {
+  if (i.state === "uploading") return "uploading"
+  if (i.state !== "failed") return undefined
+  if (i.canRetry) return "failed"
+  return isTooLarge(i) ? "tooLarge" : "cutOff"
+}
+
+const listed = (list: FileList | null | undefined): File[] => Array.from(list ?? [])
 
 function lineText(state: State): { text: string; red: boolean } | undefined {
-  if (state.error === MSG_MAX_IMAGES) return { text: MSG_MAX_IMAGES, red: true }
-  // Counts every failed tile, refused ones included; state.failed only counts what blocks a send.
-  const failed = state.images.filter((i) => i.state === "failed").length
-  if (failed) {
+  // Counts refused images too; state.failed only counts what blocks a send.
+  const failed = failedUploads(state.images)
+  if (failed.length) {
+    const noun = attachmentNoun(failed)
     return {
       text:
-        failed === 1
-          ? "1 image failed to upload. Retry or remove it to send."
-          : `${failed} images failed to upload. Retry or remove them to send.`,
+        failed.length === 1
+          ? `1 ${noun} failed to upload. Retry or remove it to send.`
+          : `${failed.length} ${noun}s failed to upload. Retry or remove them to send.`,
       red: true,
     }
   }
   if (state.uploading) return { text: `${state.uploading} uploading`, red: false }
+  if (state.error === MSG_MAX_IMAGES) return { text: state.error, red: true }
+  if (state.images.some(isTooLarge)) return { text: MSG_TOO_LARGE, red: true }
   if (state.error) return { text: state.error, red: true }
   return undefined
+}
+
+/**
+ * The Undo window of a removal. `hold` the key of a hidden entry: the timeout, a newer removal and
+ * unmounting all call `remove` for it; `undo` does not, and returns the key to restore.
+ */
+function useUndoRemove(remove: (key: string) => void) {
+  const [held, hold] = useState<string>()
+  const removeKey = useLatest(remove)
+  const undone = useRef(false)
+  useEffect(() => {
+    if (!held) return
+    undone.current = false
+    const t = setTimeout(() => hold(undefined), UNDO_MS)
+    return () => {
+      clearTimeout(t)
+      if (!undone.current) removeKey.current(held)
+    }
+  }, [held])
+  const undo = () => {
+    undone.current = true
+    hold(undefined)
+    return held!
+  }
+  return { held, hold, undo }
+}
+
+/** The files of the draft as chips, with their Undo. `onFocusAttach` takes focus when no chip is left. */
+function ComposerFiles({ state, onFocusAttach }: { state: State; onFocusAttach: () => void }) {
+  const root = useRef<HTMLDivElement>(null)
+  const { held, hold, undo } = useUndoRemove(state.remove)
+  const [restored, setRestored] = useState<string>()
+  useEffect(() => {
+    if (!restored) return
+    root.current?.querySelector<HTMLElement>(`[data-chip-remove="${restored}"]`)?.focus()
+    setRestored(undefined)
+  }, [restored])
+  const files = state.images.flatMap((i) =>
+    i.file ? [{ key: i.key, ...i.file, status: chipStatus(i) }] : [],
+  )
+  // No empty wrapper: the composer's layout counts its direct children.
+  if (files.length === 0 && !held) return null
+  return (
+    <Box ref={root} display="contents">
+      <FileChips
+        files={files}
+        onRetry={state.retry}
+        onRemove={(key, button) => {
+          const buttons = [...root.current!.querySelectorAll<HTMLElement>("[data-chip-remove]")]
+          const at = buttons.indexOf(button)
+          const next = buttons[at + 1] ?? buttons[at - 1]
+          if (next) next.focus()
+          else onFocusAttach()
+          state.hide(key)
+          hold(key)
+        }}
+      />
+      {held && (
+        <ViewerToast
+          inComposer
+          text="File removed"
+          onUndo={() => {
+            const key = undo()
+            state.unhide(key)
+            setRestored(key)
+          }}
+        />
+      )}
+    </Box>
+  )
 }
 
 /** One 44px thumbnail of the first image with a count badge; the badge opens the viewer. */
@@ -53,32 +138,11 @@ function ImageBadge({
 }) {
   const [viewing, setViewing] = useState(false)
   // The last image's Undo outlives the viewer, so it lives here. Other removals are the viewer's.
-  const [lastRemoved, setLastRemoved] = useState<string>()
-  const removeKey = useLatest(state.remove)
-  const undone = useRef(false)
-  useEffect(() => {
-    if (!lastRemoved) return
-    undone.current = false
-    const t = setTimeout(() => setLastRemoved(undefined), UNDO_MS)
-    // Timeout, a newer removal and unmounting all make it final; Undo does not.
-    return () => {
-      clearTimeout(t)
-      if (!undone.current) removeKey.current(lastRemoved)
-    }
-  }, [lastRemoved])
+  const { held, hold, undo } = useUndoRemove(state.remove)
   // A viewer Remove only hides the image (out of the payload too), so Undo can bring it back; the viewer commits the removal.
-  const visible = state.images
+  const visible = state.images.filter((i) => !i.file)
   const first = visible[0]
-  const toast = lastRemoved && (
-    <ViewerToast
-      inComposer
-      onUndo={() => {
-        undone.current = true
-        state.unhide(lastRemoved)
-        setLastRemoved(undefined)
-      }}
-    />
-  )
+  const toast = held && <ViewerToast inComposer onUndo={() => state.unhide(undo())} />
   if (!first) return toast || null
   const failed = visible.filter((i) => i.state === "failed").length
   const uploading = visible.some((i) => i.state === "uploading")
@@ -155,7 +219,7 @@ function ImageBadge({
             onRetry: (img) => state.retry(img.key),
             onRemove: (img) => {
               state.hide(img.key)
-              if (visible.length === 1) setLastRemoved(img.key)
+              if (visible.length === 1) hold(img.key)
             },
             onRestore: (img) => state.unhide(img.key),
           }}
@@ -191,8 +255,9 @@ export function AttachButton({
       type="button"
       emphasis="ghost"
       tone="muted"
-      aria-label="Add image"
-      title={icon ? "Add image" : undefined}
+      aria-label="Add file"
+      title={icon ? "Add file" : undefined}
+      data-mock-part="file-add"
       {...(icon
         ? { w: "32px", minW: "32px", h: "44px", px: "0", justifyContent: "flex-start" }
         : {})}
@@ -206,7 +271,7 @@ export function AttachButton({
 }
 
 /**
- * `children` (the text box), then Add, the image badge and the status line beside `send`. Paste and drop anywhere inside add images.
+ * `children` (the text box), the file chips, then Add, the image badge and the status line beside `send`. Paste and drop anywhere inside add files.
  * Add follows `useAttachIcon`; `phone` moves the status line above the row.
  */
 export function ComposerImages({
@@ -246,7 +311,7 @@ export function ComposerImages({
   const input = inputRef ?? ownInput
   const attach = useRef<HTMLButtonElement>(null)
   const onPaste = (e: ClipboardEvent) => {
-    const files = imageFiles(e.clipboardData?.files)
+    const files = listed(e.clipboardData?.files)
     if (files.length === 0) return
     e.preventDefault()
     void state.addFiles(files)
@@ -255,7 +320,7 @@ export function ComposerImages({
     if (Array.from(e.dataTransfer?.types ?? []).includes("Files")) e.preventDefault()
   }
   const onDrop = (e: DragEvent) => {
-    const files = imageFiles(e.dataTransfer?.files)
+    const files = listed(e.dataTransfer?.files)
     if (files.length === 0) return
     e.preventDefault()
     void state.addFiles(files)
@@ -278,10 +343,7 @@ export function ComposerImages({
       alignItems="center"
       {...ROW_PAD}
     >
-      {/* The thumbnail takes the paperclip's place; Add image moves into the viewer. */}
-      {!hideAttach && state.images.length === 0 && (
-        <AttachButton buttonRef={attach} onClick={() => input.current?.click()} />
-      )}
+      {!hideAttach && <AttachButton buttonRef={attach} onClick={() => input.current?.click()} />}
       <ImageBadge
         state={state}
         onAdd={() => input.current?.click()}
@@ -290,12 +352,11 @@ export function ComposerImages({
       <input
         ref={input}
         type="file"
-        accept="image/*"
         multiple
         hidden
         data-testid="image-input"
         onChange={(e) => {
-          void state.addFiles(imageFiles(e.target.files))
+          void state.addFiles(listed(e.target.files))
           e.target.value = ""
         }}
       />
@@ -306,6 +367,7 @@ export function ComposerImages({
       {send}
     </Box>
   )
+  const chips = <ComposerFiles state={state} onFocusAttach={() => attach.current?.focus()} />
   return (
     <Box
       display="flex"
@@ -319,8 +381,13 @@ export function ComposerImages({
       {inset ? (
         children(
           <>
+            {chips}
             {alert}
-            {status}
+            {status && (
+              <Box px="12px" pt="4px">
+                {status}
+              </Box>
+            )}
             {row}
           </>,
         )
@@ -332,6 +399,7 @@ export function ComposerImages({
         children
       )}
       {footer}
+      {!inset && chips}
       {!inset && alert}
       {phone && !inset && status && (
         <Box px="12px" pt="6px">

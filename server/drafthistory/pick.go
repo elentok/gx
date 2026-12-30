@@ -3,11 +3,13 @@ package drafthistory
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/elentok/gx/server/imagestore"
+	"github.com/elentok/gx/server/wire"
 )
 
-// Picked is an entry loaded for a restore, with the paths of its image files.
+// Picked is an entry loaded for a restore, with the paths of its attachments.
 type Picked struct {
 	Entry Entry
 	Paths []string
@@ -29,16 +31,23 @@ func (s *Store) Load(l List, id string) (Picked, error) {
 	return Picked{}, os.ErrNotExist
 }
 
-// MissingNotice is the notice for a restore that skipped n image files.
-func MissingNotice(n int) string { return fmt.Sprintf("%d images missing", n) }
+// MissingNotice is the notice for a restore of e that skipped n attachments.
+// It goes by the entry's names, so it holds when the file itself is gone.
+func MissingNotice(e Entry, n int) string {
+	noun := "images"
+	if hasFile(e) {
+		noun = "files"
+	}
+	return fmt.Sprintf("%d %s missing", n, noun)
+}
 
-// Restored says what Restore did to the page's images.
+// Restored says what Restore did to the page's attachments.
 type Restored struct {
 	// Changed is false when the page already equals the entry: nothing was touched.
 	Changed bool
-	// Images are the draft's new image ids, in the entry's order.
+	// Images are the draft's new image and file ids, in the entry's order.
 	Images []string
-	// Missing counts the entry's image files that could not be restored.
+	// Missing counts the entry's attachments that could not be restored.
 	Missing int
 }
 
@@ -53,21 +62,25 @@ func compared(l List, e Entry) Entry {
 	return out
 }
 
-// Restore swaps a page's images for the entry's. The page is the draft's
+// Restore swaps a page's images and files for the entry's. The page is the draft's
 // current text and settings (only what a pick changes matters) and pageImages
-// are the ids in imagesDir. The caller holds the draft's lock, so the page
+// are the ids under dir. The caller holds the draft's lock, so the page
 // cannot change in between. In order: saveCurrent saves the page to its own
 // list (the list's empty and repeat rules apply there), the entry's files are
 // read into memory (saving the page can evict the entry from a full list),
 // the page's images are removed and the entry's are saved as the draft's own.
 // A page equal to the entry changes nothing.
-func (s *Store) Restore(l List, p Picked, page Entry, imagesDir string, pageImages []string, saveCurrent func() error) (Restored, error) {
-	pagePaths := ImageFiles(imagesDir, pageImages)
+func (s *Store) Restore(l List, p Picked, page Entry, dir string, pageImages []string, saveCurrent func() error) (Restored, error) {
+	pagePaths := ImageFiles(dir, pageImages)
 	if s.sameAsNewest(l, compared(l, p.Entry), compared(l, page), pagePaths) {
 		return Restored{Images: pageImages}, nil
 	}
 	// Read before saving: the save can evict this entry from a full list.
-	var data [][]byte
+	type attachment struct {
+		fileName string
+		data     []byte
+	}
+	var held []attachment
 	missing := 0
 	for _, path := range p.Paths {
 		b, err := os.ReadFile(path)
@@ -75,19 +88,27 @@ func (s *Store) Restore(l List, p Picked, page Entry, imagesDir string, pageImag
 			missing++
 			continue
 		}
-		data = append(data, b)
+		held = append(held, attachment{fileName(path), b})
 	}
 	if err := saveCurrent(); err != nil {
 		return Restored{}, fmt.Errorf("save page to history: %w", err)
 	}
 	for _, id := range pageImages {
-		if _, _, err := imagestore.Remove(imagesDir, id); err != nil {
+		if _, _, err := imagestore.RemoveAttachment(dir, id); err != nil {
 			return Restored{}, err
 		}
 	}
+	imagesDir := filepath.Join(dir, imagestore.ImagesDir)
+	filesDir := filepath.Join(dir, imagestore.FilesDir)
 	ids := []string{}
-	for _, b := range data {
-		res, err := imagestore.Save(imagesDir, b)
+	for _, a := range held {
+		var res wire.SessionImageResult
+		var err error
+		if a.fileName != "" {
+			res, err = imagestore.SaveFile(filesDir, a.fileName, a.data)
+		} else {
+			res, err = imagestore.Save(imagesDir, a.data)
+		}
 		if err != nil {
 			return Restored{}, err
 		}

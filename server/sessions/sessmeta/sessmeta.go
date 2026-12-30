@@ -4,6 +4,7 @@ package sessmeta
 import (
 	"cmp"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/elentok/gx/conversations"
@@ -94,8 +95,11 @@ type Meta struct {
 	// FirstPrefilled: the launch passed FirstPrompt as --prefill, so it only needs Enter.
 	FirstPrefilled bool `json:"first_prefilled,omitempty"`
 	// FirstImages are the saved image ids pasted before FirstPrompt.
-	FirstImages []string         `json:"first_images,omitempty"`
-	NextPrompt  *wire.NextPrompt `json:"next_prompt,omitempty"`
+	FirstImages []string `json:"first_images,omitempty"`
+	// FirstFiles are the saved file ids the chat started with. They are apart
+	// from FirstImages, which are pasted as images.
+	FirstFiles []string         `json:"first_files,omitempty"`
+	NextPrompt *wire.NextPrompt `json:"next_prompt,omitempty"`
 	// ConversationID is the newest one the harness reported; a resume
 	// continues it.
 	ConversationID string `json:"conversation_id"`
@@ -177,6 +181,10 @@ func (m *Meta) UnmarshalJSON(b []byte) error {
 	}
 	return nil
 }
+
+// FirstAttachments are the ids of everything the chat started with, images
+// first.
+func (m Meta) FirstAttachments() []string { return slices.Concat(m.FirstImages, m.FirstFiles) }
 
 // IsDesign reports whether the session runs the design flow.
 func (m Meta) IsDesign() bool { return m.Flow == tickets.FlowDesign }

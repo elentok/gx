@@ -35,10 +35,11 @@ import { DraftModelPicker } from "../page/design/DraftModelPicker"
 import { useLaunchDefaults } from "./launchState"
 import type { FetchHarnessModels } from "../shell/modelPickerOpen"
 import { chatDraftImages } from "./draftImageApi"
-import { DraftSlots, useDraftImages } from "./useDraftImages"
+import { ImageSlot, useDraftImages } from "./useDraftImages"
 import { DraftBanner } from "./DraftBanner"
 import { ComposerMenu } from "../page/design/ComposerMenu"
 import { DraftCard } from "./DraftCard"
+import { attachmentNoun, failedUploads } from "./useComposerImages"
 import { useDraftMenu } from "./useDraftMenu"
 import { DRAFT_SAVE_LABELS } from "./draftSaveLabels"
 import { SaveIndicator } from "./SaveIndicator"
@@ -148,6 +149,17 @@ function ChatDraftForm({
 }) {
   const navigate = useNavigate()
   const leaveGone = useLeaveGone(agentPath, CREATING_STATE)
+  // An upload or failed tile stays with its draft.
+  const [slot] = useState(() => new ImageSlot(initial))
+  // The draft exists from the start, so an upload never has to save the text first.
+  const imgs = useDraftImages({
+    slot,
+    draftId: () => initial.id,
+    ensureDraft: async () => initial.id,
+    upload: chatDraftImages.upload,
+    remove: chatDraftImages.remove,
+    url: chatDraftImages.url,
+  })
   const {
     facts,
     startFolder,
@@ -163,27 +175,16 @@ function ChatDraftForm({
     start,
     starting,
     startError,
-  } = useChatDraftAutosave({ drafts, initial, onGone: leaveGone })
+  } = useChatDraftAutosave({ drafts, initial, onGone: leaveGone, onTheirs: imgs.reset })
   const { trees, status: treesStatus } = useTrees(fetchTrees)
   const harness = settings.harness === "codex" ? "codex" : "claude"
   const defaults = useLaunchDefaults(harness, fetchDefaults)
-  // An upload or failed tile stays with its draft.
-  const slot = useRef(new DraftSlots()).current.current(initial.images)
-  // The draft exists from the start, so an upload never has to save the text first.
-  const imgs = useDraftImages({
-    slot,
-    draftId: () => initial.id,
-    ensureDraft: async () => initial.id,
-    upload: chatDraftImages.upload,
-    remove: chatDraftImages.remove,
-    url: chatDraftImages.url,
-  })
   // An empty draft is a normal state: it opens with the placeholder and cannot start yet.
   // The empty brief and a pending save block Start with no reason text.
   const startReason = imgs.uploading
-    ? "Uploading images..."
+    ? `Uploading ${attachmentNoun(imgs.images.filter((i) => i.state === "uploading"))}s...`
     : imgs.failed
-      ? "Remove or retry the failed images."
+      ? `Remove or retry the failed ${attachmentNoun(failedUploads(imgs.images))}s.`
       : undefined
   const gate = useClaudeGate(harness)
   const startBlocked = !brief.trim() || !!startReason || banner || starting || !!gate
@@ -230,7 +231,7 @@ function ChatDraftForm({
   const history = useDraftHistory({
     pick: (entry) =>
       pick((revision) => pickHistory({ entry_id: entry.id, draft_id: initial.id, revision })),
-    onPicked: (draft) => imgs.reset(draft?.images ?? []),
+    onPicked: (draft) => imgs.reset(draft ?? { images: [], files: [] }),
     focus: focusBrief,
   })
 

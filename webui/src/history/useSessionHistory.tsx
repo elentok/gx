@@ -83,7 +83,7 @@ export function useSessionHistory({
     }
     pickState.current = { text: res.text, ids: res.images.join(",") }
     setText(res.text)
-    images.replace(res.images)
+    images.replace(res.images, res.files)
     setNotice(res.notices.join(" · "))
     setFocusTick((n) => n + 1)
   }

@@ -58,9 +58,9 @@ test("269. Send and draft", async ({ page, start }) => {
   await expect(sent.rows.first()).toContainText(`Chat · ${idle.name}`)
   await sent.close()
 
-  // Add image is an icon-only paperclip at every width: narrower than the round Send, as the mock draws it,
+  // Add file is an icon-only paperclip at every width: narrower than the round Send, as the mock draws it,
   // and as tall as Send.
-  const add = composer(page).getByRole("button", { name: "Add image" })
+  const add = composer(page).getByRole("button", { name: "Add file" })
   for (const width of [1280, 744, 390]) {
     await page.setViewportSize({ width, height: 800 })
     await expect(add).not.toContainText("Add")
@@ -290,6 +290,51 @@ test("275. Next prompt", async ({ page, start }) => {
   await fixture.controlClaude(conv, { action: "finish" })
   await expect(nextStrip(page)).toHaveCount(0)
   await expect.poll(() => fixture.input(conv)).toContain("phone next [slow]")
+
+  // A file waits with a Next prompt: the strip counts and opens it, Edit brings the chip back, and it goes with the text.
+  const notes = { name: "notes.log", mimeType: "text/plain", buffer: Buffer.from("log") }
+  const chip = composer(page).getByText("notes.log")
+  // The "phone next [slow]" turn is still running.
+  await expect(messageBox(page)).toHaveAttribute("placeholder", "Sends when the agent is idle")
+  await addInput(page).setInputFiles(notes)
+  await expect(chip).toBeVisible()
+  await sendNext(page, "read the notes [slow]")
+  await expect(nextStrip(page)).toContainText("Files open read-only.")
+  await expect(chip).toHaveCount(0)
+  await stripButton(page, "1 file").click()
+  const filePage = page.getByRole("dialog", { name: "File" })
+  await expect(filePage).toContainText("File 1 of 1 · read only")
+  await filePage.getByRole("button", { name: "Close viewer" }).click()
+  await expect(filePage).toHaveCount(0)
+  await stripButton(page, "Edit").click()
+  await expect(chip).toBeVisible()
+  await expect(messageBox(page)).toHaveValue("read the notes [slow]")
+  await composer(page).getByRole("button", { name: "Send next", exact: true }).click()
+  await expect(stripButton(page, "1 file")).toBeVisible()
+  await fixture.controlClaude(conv, { action: "finish" })
+  await expect(nextStrip(page)).toHaveCount(0)
+  await expect.poll(() => fixture.input(conv)).toMatch(/read the notes \[slow\][\s\S]*notes\.log/)
+
+  // Cancel on a queued file leaves no saved file behind. The "[slow]" turn just sent keeps running.
+  const sent = await fixture.sessionFiles(chat.id)
+  await expect(messageBox(page)).toHaveAttribute("placeholder", "Sends when the agent is idle")
+  await addInput(page).setInputFiles(notes)
+  await expect(chip).toBeVisible()
+  await sendNext(page, "drop the notes")
+  await expect(stripButton(page, "1 file")).toBeVisible()
+  await expect.poll(() => fixture.sessionFiles(chat.id)).toHaveLength(sent.length + 1)
+  await page.getByRole("button", { name: "Stop", exact: true }).click()
+  await page
+    .getByRole("alertdialog", nav("Stop the agent?"))
+    .getByRole("button", { name: "Stop", exact: true })
+    .click()
+  await stripButton(page, "Cancel").click()
+  await expect(nextStrip(page)).toHaveCount(0)
+  await expect.poll(() => fixture.sessionFiles(chat.id)).toEqual(sent)
+  // The steps below need a running turn again.
+  await messageBox(page).fill("working again [slow]")
+  await sendButton(page).click()
+  await expect(messageBox(page)).toHaveValue("")
 
   // The Design session shows the strip with the Auto-advance note and the same placeholder.
   await go(page, "#/d/demo:design-epic")

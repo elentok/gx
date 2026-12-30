@@ -1,6 +1,10 @@
 package ops
 
-import "time"
+import (
+	"time"
+
+	"github.com/elentok/gx/server/wire"
+)
 
 // DraftHistoryListRequest names one of the three lists: "chat-drafts",
 // "design-drafts" or "sent".
@@ -10,11 +14,13 @@ type DraftHistoryListRequest struct {
 
 // DraftHistoryEntry is one popup row. Fields that do not apply to the list's
 // entry kind are empty. ImagesDropped replaces the count in the popup.
+// ImageCount counts images and files; HasFile says at least one is a file.
 type DraftHistoryEntry struct {
 	ID            string    `json:"id"`
 	SavedAt       time.Time `json:"savedAt"`
 	Text          string    `json:"text"`
 	ImageCount    int       `json:"imageCount"`
+	HasFile       bool      `json:"hasFile"`
 	ImagesDropped bool      `json:"imagesDropped"`
 	Project       string    `json:"project"`
 	Slug          string    `json:"slug"`
@@ -65,7 +71,9 @@ type ComposerPickResult struct {
 	Message string   `json:"message,omitempty"`
 	Text    string   `json:"text"`
 	Images  []string `json:"images"`
-	Notices []string `json:"notices"`
+	// Files are the ids in Images that are files.
+	Files   []wire.PromptFile `json:"files"`
+	Notices []string          `json:"notices"`
 }
 
 // DesignDraftPickResult answers a pick on a Design draft page. Draft is the

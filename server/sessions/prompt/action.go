@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/agentrunner/deliver"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/sessions/prompt/promptimages"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -43,13 +44,13 @@ func (p *Prompt) SendSessionAction(req wire.SessionRequest, auto bool) (wire.Ses
 		return res, nil
 	}
 	// A failed send's images go back through the prompt route's send.
-	var imgs imageSet
+	var imgs promptimages.Set
 	if ids := meta.Actionable.Images; len(ids) > 0 && len(action) == 1 {
 		paths, refusal := p.images.ResolveImages(dir, ids, true)
 		if refusal != nil {
 			return *refusal, nil
 		}
-		imgs = p.imageSetOf(dir, ids, paths)
+		imgs = p.images.SetOf(p.log, dir, ids, paths)
 	}
 	deliveryText := ""
 	if meta.Actionable.IsDelivery() {
@@ -69,7 +70,7 @@ func (p *Prompt) SendSessionAction(req wire.SessionRequest, auto bool) (wire.Ses
 	if deliveryText != "" {
 		// Through the chat send path, so a second failure raises the same card.
 		p.sessions.Watches.Start(func() { p.sendPrompt(dir, deliveryText, imgs) })
-	} else if len(imgs.ids) > 0 {
+	} else if len(imgs.IDs) > 0 {
 		p.sessions.Watches.Start(func() { p.sendPrompt(dir, action[0], imgs) })
 	} else {
 		p.resumer.StartContinue(dir, meta, "Action", action, isContinue)
@@ -232,7 +233,7 @@ func (r *actionRun) ClearPersonTyped()            { r.personTyped = false }
 
 // TypeStep types one prompt and presses its Enter, without waiting.
 func (r *actionRun) TypeStep(i int, prompt string) error {
-	_, err := r.typeStepWith(i, prompt, imageSet{})
+	_, err := r.typeStepWith(i, prompt, promptimages.Set{})
 	return err
 }
 
@@ -248,22 +249,23 @@ type stepStart struct {
 // the prompt, and returns how the step began. The lock, the draft clear, the
 // paste, the keys and the nudges are deliver.Deliver's; the run's status watch
 // is its start signal.
-func (r *actionRun) typeStepWith(i int, prompt string, imgs imageSet) (stepStart, error) {
+func (r *actionRun) typeStepWith(i int, prompt string, imgs promptimages.Set) (stepStart, error) {
 	id := filepath.Base(r.dir)
 	slash := strings.HasPrefix(prompt, "/")
 	var start stepStart
 	t := newTarget(r.p, r.dir, r.holder, "action-step", r.Cancel)
 	t.Cancel, t.OnTyped = r.Cancel, r.OnTyped
 	t.Start = func(timeout time.Duration) (bool, error) { return r.waitStepStart(timeout, slash, &start) }
-	imgs.onto(t)
+	imgs.Onto(t)
 	send := func() error {
 		r.convChanged = false
 		r.p.log.Info("action step typing", "session", id, "step", i, "len", len(prompt), "head", PromptHead(prompt))
-		policy := r.p.deliverPolicy(r.dir, prompt, r.started, policyOpts{report: "action step nudge"})
+		typed := imgs.Typed(prompt)
+		policy := r.p.deliverPolicy(r.dir, typed, r.started, policyOpts{report: "action step nudge"})
 		if r.resetWorktree && policy.Slash != nil && policy.Slash.Settle == 0 {
 			policy.Slash.UseCurrentWorktree = t.ConfirmCurrentWorktree
 		}
-		if err := deliver.Deliver(t, prompt, policy); err != nil {
+		if err := deliver.Deliver(t, typed, policy); err != nil {
 			return err
 		}
 		r.p.log.Info("action step typed", "session", id, "step", i)
@@ -316,7 +318,7 @@ func (r *actionRun) waitStepStart(timeout time.Duration, slash bool, start *step
 // Step types one prompt and waits for it to end.
 func (r *actionRun) Step(i int, prompt string) error {
 	begin := time.Now()
-	start, err := r.typeStepWith(i, prompt, imageSet{})
+	start, err := r.typeStepWith(i, prompt, promptimages.Set{})
 	if err != nil {
 		if errors.Is(err, claudeui.ErrStartTimeout) || errors.Is(err, claudeui.ErrStuckSubmission) {
 			r.p.log.Info("action step done", "session", filepath.Base(r.dir), "step", i, "signal", signalStartTimeout, "elapsed", time.Since(begin))

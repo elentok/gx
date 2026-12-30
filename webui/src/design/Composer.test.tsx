@@ -520,8 +520,8 @@ test("the box is 3 rows and has the expand button; no round: Message to the agen
   expect(box.rows).toBe(3)
   fireEvent.click(expand())
   expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe("Message")
-  // The card has the band, Add image and Send.
-  expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Add image" })).toBeTruthy()
+  // The card has the band, Add file and Send.
+  expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Add file" })).toBeTruthy()
   expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Send" })).toBeTruthy()
   await typeInLargeEditor("Message to the agent", "from the modal")
   fireEvent.click(screen.getByText("Done"))
@@ -574,7 +574,7 @@ const openAuto = async () => {
   return screen.findByRole("menu")
 }
 
-test("one line: the Add a note row, Auto, then Send; Add image only once the box is open", async () => {
+test("one line: the Add a note row, Auto, then Send; Add file only once the box is open", async () => {
   render({ post: vi.fn<PostPrompt>(async () => ok) })
   const auto = await autoButton()
   const note = screen.getByRole("button", { name: "Add a note" })
@@ -582,11 +582,11 @@ test("one line: the Add a note row, Auto, then Send; Add image only once the box
   const follows = (a: Node, b: Node) =>
     !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
   expect(screen.queryByRole("button", { name: "Note" })).toBeNull()
-  expect(screen.queryByRole("button", { name: "Add image" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Add file" })).toBeNull()
   expect(follows(auto, note)).toBe(true)
   expect(follows(note, send)).toBe(true)
   const box = await openNote()
-  expect(screen.getByRole("button", { name: "Add image" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Add file" })).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Add a note" })).toBeNull()
   expect(follows(auto, box)).toBe(true)
   const menu = await openAuto()
@@ -894,20 +894,20 @@ test.each([true, false])(
 
 test("the Add a note row opens the focused box with attach; an empty blur closes it again", async () => {
   render({})
-  expect(screen.queryByRole("button", { name: "Add image" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Add file" })).toBeNull()
   const box = await openNote()
   expect(document.activeElement).toBe(box)
-  expect(screen.getByRole("button", { name: "Add image" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Add file" })).toBeTruthy()
   fireEvent.blur(box)
   await waitFor(() => expect(screen.queryByLabelText("Message")).toBeNull())
   expect(screen.getByRole("button", { name: "Add a note" })).toBeTruthy()
-  expect(screen.queryByRole("button", { name: "Add image" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Add file" })).toBeNull()
 })
 
-test("a blur keeps the box open with text, and while focus moves to Add image", async () => {
+test("a blur keeps the box open with text, and while focus moves to Add file", async () => {
   render({})
   const box = await openNote()
-  fireEvent.blur(box, { relatedTarget: screen.getByRole("button", { name: "Add image" }) })
+  fireEvent.blur(box, { relatedTarget: screen.getByRole("button", { name: "Add file" }) })
   expect(box.isConnected).toBe(true)
   fireEvent.change(box, { target: { value: "hi" } })
   fireEvent.blur(box)
@@ -1728,8 +1728,8 @@ test("images: busy keeps the thumbnail working and the note enabled, and Interru
   render({ state: "working" })
   await screen.findByRole("button", { name: "Stop" })
   expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
-  // The thumbnail replaces Add image; it opens the viewer, which has Add.
-  expect(screen.queryByRole("button", { name: "Add image" })).toBeNull()
+  // Add file stays beside the thumbnail.
+  expect(screen.getByRole("button", { name: "Add file" })).toBeTruthy()
   expect(
     (screen.getByRole("button", { name: /^1 image\. Review images$/ }) as HTMLButtonElement)
       .disabled,
@@ -1738,7 +1738,7 @@ test("images: busy keeps the thumbnail working and the note enabled, and Interru
 })
 
 test("images: adding one while busy leaves the note closed", async () => {
-  uploads.upload.mockResolvedValueOnce("i1")
+  uploads.upload.mockResolvedValueOnce({ id: "i1" })
   render({ state: "working" })
   await screen.findByRole("button", { name: "Stop" })
   fireEvent.change(screen.getByTestId("image-input"), { target: { files: [pngFile()] } })

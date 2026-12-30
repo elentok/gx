@@ -150,7 +150,15 @@ export function ViewerBanner({
 }
 
 /** In the viewer it floats above the filmstrip; `inComposer` pins it above the composer, for a removal that closed the viewer. */
-export function ViewerToast({ onUndo, inComposer }: { onUndo: () => void; inComposer?: boolean }) {
+export function ViewerToast({
+  onUndo,
+  inComposer,
+  text = "Image removed",
+}: {
+  onUndo: () => void
+  inComposer?: boolean
+  text?: string
+}) {
   return (
     <Box
       position={inComposer ? "fixed" : "absolute"}
@@ -170,7 +178,7 @@ export function ViewerToast({ onUndo, inComposer }: { onUndo: () => void; inComp
       fontSize="sm"
       data-testid="viewer-toast"
     >
-      <Text flex="1">Image removed</Text>
+      <Text flex="1">{text}</Text>
       <chakra.button
         type="button"
         h="36px"

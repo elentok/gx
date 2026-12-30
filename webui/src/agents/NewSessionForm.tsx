@@ -110,6 +110,7 @@ function PromptField({
 const NO_IMAGES: ComposerState = {
   images: [],
   readyIds: [],
+  readyFiles: [],
   uploading: 0,
   failed: 0,
   blocking: false,

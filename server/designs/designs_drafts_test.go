@@ -233,7 +233,7 @@ func TestWebDesignDrafts_EventSilentAutosave(t *testing.T) {
 	f.wantDraftEvents(t, "slug-labelled prompt save", 0, save(slugged.ID, "other words entirely"))
 
 	f.wantDraftEvents(t, "image add and remove", 0, func() {
-		img, err := f.h.Client.Sessions.AddDesignDraftImage(ctx, d.ID, imageBytes("\x89PNG\r\n\x1a\n", 40))
+		img, err := f.h.Client.Sessions.AddDesignDraftImage(ctx, d.ID, "", imageBytes("\x89PNG\r\n\x1a\n", 40))
 		if err != nil || img.ID == "" {
 			t.Fatalf("add image = %+v, %v", img, err)
 		}

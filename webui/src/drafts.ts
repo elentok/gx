@@ -6,10 +6,12 @@ const COMPOSER = "gx.draft.composer."
 const ROUND = "gx.draft.round."
 const IMAGES = "gx.draft.images."
 
-/** One image of a draft: `id` is set once the upload finished, a missing `id` is an upload in flight. */
+/** One image or file of a draft: `id` is set once the upload finished, a missing `id` is an upload in flight. */
 export interface DraftImage {
   key: string
   id?: string
+  /** Set for a file, when it is added, so a reload can still name it. */
+  file?: { name: string; size: number }
 }
 
 function readImages(key: string): DraftImage[] {

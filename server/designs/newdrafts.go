@@ -76,15 +76,15 @@ func (s *Drafts) dropDrafts(ids ...string) {
 
 // startDraft is what Start needs from a draft before the map is written.
 type startDraft struct {
-	// images are the draft's image files, in the draft's order.
-	images    []string
+	// files are the draft's images and files, in the draft's order.
+	files     []newFile
 	workspace string
 	starred   bool
 	existed   bool
 }
 
 // beforeStart reads a draft for a Start. A draft that is gone must not block
-// Start: it brings no images and saves no history entry. The workspace is read
+// Start: it brings no files and saves no history entry. The workspace is read
 // whether or not the draft exists, and before afterStart drops the membership.
 // An empty id does nothing.
 func (s *Drafts) beforeStart(id, slug, idea string) startDraft {
@@ -102,8 +102,8 @@ func (s *Drafts) beforeStart(id, slug, idea string) startDraft {
 	}
 	out.existed = true
 	for _, img := range d.Images {
-		if p, ok := imagestore.Find(s.drafts.ImagesDir(id), img); ok {
-			out.images = append(out.images, p)
+		if p, _, ok := imagestore.FindAttachment(s.drafts.Dir(id), img); ok {
+			out.files = append(out.files, newFile{path: p, id: img})
 		}
 	}
 	// Saved before createMap: a Start that fails there keeps the draft and its
@@ -115,7 +115,7 @@ func (s *Drafts) beforeStart(id, slug, idea string) startDraft {
 	return out
 }
 
-// afterStart removes a draft once its map exists: the draft's images are
+// afterStart removes a draft once its map exists: the draft's files are
 // copied into the map, so the draft goes. It records the start against addr
 // only when the draft existed. An empty id does nothing.
 func (s *Drafts) afterStart(id, addr string, existed bool) {

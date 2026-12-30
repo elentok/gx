@@ -207,13 +207,15 @@ func (f promoteFixture) initiative() string {
 func TestPromoteMakesAnInitiative(t *testing.T) {
 	src := t.TempDir()
 	images := []string{filepath.Join(src, "one.png"), filepath.Join(src, "two.png")}
+	// The open sorts a source by its bytes: without the PNG signature it is a file.
+	const pngMagic = "\x89PNG\r\n\x1a\n"
 	for _, image := range images {
-		writeFile(t, image, "bytes of "+filepath.Base(image))
+		writeFile(t, image, pngMagic+"bytes of "+filepath.Base(image))
 	}
 	// The idea's own headings are demoted when the map is written, so text under
 	// them does not read as charted.
 	f := startPromoteWith(t, "the idea\n\n## Destination\n\nsome place\n\n## Goal\n\na goal", images)
-	writeFile(t, filepath.Join(f.mapDir, "images", "unlisted.png"), "bytes of unlisted.png")
+	writeFile(t, filepath.Join(f.mapDir, "images", "unlisted.png"), pngMagic+"bytes of unlisted.png")
 	f.dirtyWorktree(t)
 
 	res, err := f.promote(t, "proj:idea", "what we found")
@@ -237,7 +239,7 @@ func TestPromoteMakesAnInitiative(t *testing.T) {
 	}
 	for _, name := range []string{"one.png", "two.png", "unlisted.png"} {
 		got, err := os.ReadFile(filepath.Join(f.mapDir, "images", name))
-		if err != nil || string(got) != "bytes of "+name {
+		if err != nil || string(got) != pngMagic+"bytes of "+name {
 			t.Errorf("image %s = %q, %v", name, got, err)
 		}
 	}

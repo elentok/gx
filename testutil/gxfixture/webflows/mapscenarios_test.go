@@ -59,13 +59,22 @@ func TestMapPageScenario(t *testing.T) {
 
 		var images []wire.SessionImageResult
 		get(&images, "designs", "images", "list", "demo:"+c.name)
-		if len(images) != spec.MapPageImages {
-			t.Errorf("%s images = %d, want %d", c.name, len(images), spec.MapPageImages)
-		}
+		var files []string
 		for _, im := range images {
-			if path := filepath.Join(c.dir, "images", im.Name); !strings.Contains(body, "\n"+path+"\n") {
-				t.Errorf("%s: the Images list lacks %s", c.name, path)
+			path := filepath.Join(c.dir, "images", im.Name)
+			if im.Size != nil {
+				files = append(files, im.Name)
+				path = filepath.Join(c.dir, ".attached-files", im.ID, im.Name)
 			}
+			if !strings.Contains(body, "\n"+path+"\n") {
+				t.Errorf("%s: the initial prompt lacks %s", c.name, path)
+			}
+		}
+		if len(images)-len(files) != spec.MapPageImages {
+			t.Errorf("%s images = %d, want %d", c.name, len(images)-len(files), spec.MapPageImages)
+		}
+		if want := []string{"server.log", "design.pdf"}; !slices.Equal(files, want) {
+			t.Errorf("%s files = %q, want %q", c.name, files, want)
 		}
 	}
 

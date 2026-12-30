@@ -8,7 +8,12 @@ import { NoChatNotice } from "../page/design/NoChatNotice"
 import type { FetchScreen } from "../design/screen"
 import { switchRunning } from "../page/design/modelSwitch"
 import { isTriage, promptable } from "../design/view"
-import { FailureKindCrashed, type SessionInfo, type SlideContext } from "../generated/server"
+import {
+  FailureKindCrashed,
+  type PromptFile,
+  type SessionInfo,
+  type SlideContext,
+} from "../generated/server"
 import { useRestartSession } from "./useRestartSession"
 import { useWide } from "../useWide"
 import { Button } from "../ui/button/Button"
@@ -348,15 +353,18 @@ export function ChatBody({
               lastMessage={chat?.messages.at(-1)?.id}
               onStale={refetch}
               slide={slide}
-              onSent={(sent, images, queued, sentSlide) => {
+              onSent={(sent, ids, queued, files, sentSlide) => {
                 chatView.toChat()
                 if (queued) return
+                // `ids` is the whole payload; files never show in the image grid.
+                const images = ids.filter((id) => !files.some((f) => f.id === id))
                 const echo = {
                   text: stripChips(sent),
                   images,
+                  files,
                   ...(sentSlide && { slides: [sentSlide] }),
                 }
-                if (session.harness === "codex" && echo.text === "/clear" && images.length === 0) {
+                if (session.harness === "codex" && echo.text === "/clear" && ids.length === 0) {
                   setCleared({ sessionId: session.id, conversationId: chat?.conversation_id ?? "" })
                   setEchoed((all) => all.filter((e) => e.sessionId !== session.id))
                   return
@@ -385,7 +393,12 @@ export function ChatBody({
   )
 }
 
-export type EchoPrompt = { text: string; images: string[]; slides?: SlideContext[] }
+export type EchoPrompt = {
+  text: string
+  images: string[]
+  files?: PromptFile[]
+  slides?: SlideContext[]
+}
 
 // The transcript text carries "[Image #N]" chips the sent text does not, and stores it trimmed, so both sides drop the chips and the edges.
 const stripChips = (text: string) => text.replace(/\[Image #\d+\]/g, "").trim()
@@ -393,17 +406,20 @@ const stripChips = (text: string) => text.replace(/\[Image #\d+\]/g, "").trim()
 // Whitespace runs collapse for matching only: the transcript can store "2.  x" as "2. x", and an echo that misses its message shows twice.
 const sameText = (a: string, b: string) => a.replace(/\s+/g, " ") === b.replace(/\s+/g, " ")
 
-// How many transcript messages are this prompt. A slash command shows up as a "command" message, so it counts too. An images-only prompt has
-// no text to match, so it matches the images-only prompts with the same image count.
+// How many transcript messages are this prompt. A slash command shows up as a "command" message, so it counts too. A prompt of only images
+// and files has no text to match, so it matches the textless prompts with the same counts of both.
 export function echoMatches(
-  messages: { kind: string; text?: string; images?: unknown[] }[],
+  messages: { kind: string; text?: string; images?: unknown[]; files?: unknown[] }[],
   e: EchoPrompt,
 ): number {
+  const files = e.files?.length ?? 0
   return messages.filter((m) => {
     if (m.kind !== "prompt" && m.kind !== "command") return false
     const text = stripChips(m.text ?? "")
-    return e.text === "" && e.images.length > 0
-      ? text === "" && (m.images?.length ?? 0) === e.images.length
+    return e.text === "" && e.images.length + files > 0
+      ? text === "" &&
+          (m.images?.length ?? 0) === e.images.length &&
+          (m.files?.length ?? 0) === files
       : sameText(text, e.text)
   }).length
 }
@@ -421,6 +437,7 @@ export function withEchoes<M extends { id: string }>(
       text: e.text,
       at: "",
       ...(e.images.length > 0 && { images: e.images.map((id) => ({ id })) }),
+      ...(e.files?.length && { files: e.files }),
       slides: e.slides,
     }) as unknown as M
   const known = new Set(messages.map((m) => m.id))

@@ -1,11 +1,13 @@
 package designs_test
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/server/servertest"
@@ -82,13 +84,26 @@ func (f designsFixture) postDraftDelete(t *testing.T, id string) {
 	}
 }
 
+// listed is one "id name [size]" per entry of a map's list.
+func listed(list []wire.SessionImageResult) string {
+	out := make([]string, len(list))
+	for i, e := range list {
+		out[i] = e.ID + " " + e.Name
+		if e.Size != nil {
+			out[i] += fmt.Sprintf(" %d", *e.Size)
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
 func TestWebDesignMapImages(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()
 	servertest.WriteTicketWith(t, store, "proj", "map", "01", "first", servertest.TicketOpts{})
 	servertest.WriteTicketWith(t, store, "proj", "plain", "01", "first", servertest.TicketOpts{})
 	servertest.WriteTicketWith(t, store, "proj", "bare", "01", "first", servertest.TicketOpts{})
-	for _, epic := range []string{"map", "bare"} {
+	servertest.WriteTicketWith(t, store, "proj", ".archive/oldfiles", "01", "first", servertest.TicketOpts{})
+	for _, epic := range []string{"map", "bare", ".archive/oldfiles"} {
 		if err := os.WriteFile(filepath.Join(store, "proj", epic, "ticket.md"), []byte("---\nkind: map\n---\nsecret\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -102,12 +117,15 @@ func TestWebDesignMapImages(t *testing.T) {
 		}
 	}
 	for path, data := range map[string][]byte{
-		"map/images/img-2-bbbbbbbb.png":               png,
-		"map/images/img-1-aaaaaaaa.png":               png,
-		"map/images/notes.txt":                        []byte("not an image gx wrote"),
-		".archive/map/images/img-1-dddddddd.png":      png,
-		".archive/old/images/img-1-eeeeeeee.png":      png,
-		".archive/oldplain/images/img-1-ffffffff.png": png,
+		"map/images/img-2-bbbbbbbb.png":                         png,
+		"map/images/img-1-aaaaaaaa.png":                         png,
+		"map/images/notes.txt":                                  []byte("not an image gx wrote"),
+		".archive/map/images/img-1-dddddddd.png":                png,
+		".archive/old/images/img-1-eeeeeeee.png":                png,
+		".archive/oldplain/images/img-1-ffffffff.png":           png,
+		"map/.attached-files/11111111/server.log":               []byte("log"),
+		"map/.attached-files/22222222/page.html":                []byte("<html></html>"),
+		".archive/oldfiles/.attached-files/33333333/design.pdf": []byte("%PDF-1"),
 	} {
 		file := filepath.Join(store, "proj", path)
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
@@ -144,16 +162,23 @@ func TestWebDesignMapImages(t *testing.T) {
 
 	var list []wire.SessionImageResult
 	f.webGet(t, "/v1/designs/images?epic=proj:map", &list)
-	if len(list) != 2 || list[0].ID != "aaaaaaaa" || list[1].ID != "bbbbbbbb" || list[0].Name != "img-1-aaaaaaaa.png" {
-		t.Errorf("list = %+v, want the two images in order", list)
+	if got, want := listed(list), "aaaaaaaa img-1-aaaaaaaa.png, bbbbbbbb img-2-bbbbbbbb.png, 11111111 server.log 3, 22222222 page.html 13"; got != want {
+		t.Errorf("list = %s, want %s", got, want)
 	}
-
+	var archived []wire.SessionImageResult
+	f.webGet(t, "/v1/designs/images?epic=proj:oldfiles", &archived)
+	if got, want := listed(archived), "33333333 design.pdf 6"; got != want {
+		t.Errorf("list of an archived map with only files = %s, want %s", got, want)
+	}
 	code, ct, body := f.webGetRaw(t, "/v1/designs/images/read?epic=proj:map&id=aaaaaaaa")
 	if code != http.StatusOK || ct != "image/png" || string(body) != string(png) {
 		t.Errorf("serve = %d %q, want 200 image/png", code, ct)
 	}
 
 	for name, path := range map[string]string{
+		// A listed file is never served: only its name and size leave the server.
+		"file id":           "/v1/designs/images/read?epic=proj:map&id=22222222",
+		"archived file id":  "/v1/designs/images/read?epic=proj:oldfiles&id=33333333",
 		"unknown id":        "/v1/designs/images/read?epic=proj:map&id=cccccccc",
 		"traversal id":      "/v1/designs/images/read?epic=proj:map&id=..%2Fticket.md",
 		"ticket.md":         "/v1/designs/images/read?epic=proj:map&id=ticket.md",

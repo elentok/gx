@@ -390,7 +390,7 @@ test("Sidebar rows", async ({ page, start }) => {
   const removeDraft = page.getByRole("alertdialog", { name: /^Remove / })
   await frameButton(draftLink).click()
   await page.getByRole("menuitem", nav("Remove")).click()
-  await expect(removeDraft).toContainText("Its prompt and images are deleted.")
+  await expect(removeDraft).toContainText("Its prompt, images and files are deleted.")
   await expect(removeDraft.getByRole("button", { name: /^Cancel/ })).toBeFocused()
   await removeDraft.getByRole("button", { name: /^Cancel/ }).click()
   await expect(removeDraft).toHaveCount(0)

@@ -21,7 +21,7 @@ func (c *ChatDrafts) pickHistory(w http.ResponseWriter, r *http.Request) {
 		Pick: c.store.Pick,
 		Restore: func(p drafthistory.Picked, d *ops.ChatDraft) (drafthistory.Restored, error) {
 			page := drafthistory.Entry{Text: d.Brief, Name: d.Name}
-			return c.history.Restore(drafthistory.ChatDrafts, p, page, c.store.ImagesDir(d.ID), d.Images,
+			return c.history.Restore(drafthistory.ChatDrafts, p, page, c.store.dir(d.ID), d.Images,
 				func() error { return c.saveHistory(d) })
 		},
 		Apply: func(d *ops.ChatDraft, e drafthistory.Entry, images []string) []string {
@@ -52,6 +52,6 @@ func (c *ChatDrafts) saveHistory(d *ops.ChatDraft) error {
 	_, err := c.history.Save(drafthistory.ChatDrafts, drafthistory.Entry{
 		Text: d.Brief, Project: d.Project, Name: d.Name, Harness: d.Harness,
 		Model: d.Model, Effort: d.Effort, Folder: d.Folder,
-	}, drafthistory.ImageFiles(c.store.ImagesDir(d.ID), d.Images))
+	}, drafthistory.ImageFiles(c.store.dir(d.ID), d.Images))
 	return err
 }

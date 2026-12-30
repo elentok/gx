@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/elentok/gx/testutil/gxfixture/mapfiles"
 	"github.com/elentok/gx/tickets"
 )
 
@@ -224,6 +225,10 @@ const DesignImagesCount = 4
 func DesignImages() scenario {
 	sc := DesignScript(tickets.StepResolveTickets, agentfake.DesignTurnRound)
 	sc.EpicImages = map[string]int{project + ":design-epic": DesignImagesCount}
+	block, files := mapfiles.Seed(RootToken, project+"/design-epic")
+	sc.EpicBody = map[string]string{project + ":design-epic": "## Initial prompt\n\nPlan the screens in these.\n\n" +
+		SeededImagesList("design-epic", DesignImagesCount) + "\n\n" + block + "\n"}
+	sc.Files = files
 	sc.OpenDesigns = []string{project + ":design-epic"}
 	return sc
 }

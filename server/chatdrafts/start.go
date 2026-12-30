@@ -88,13 +88,13 @@ func (c *ChatDrafts) StartWithEdit(id string, edit *ops.ChatDraftEdit) (out ops.
 	if c.Workspaces != nil {
 		ws = c.Workspaces.Workspace(MemberKey(id))
 	}
-	// The draft goes once the chat runs, so its images are copied out first.
-	images, err := c.store.CopyImages(d)
+	// The draft goes once the chat runs, so its attachments are copied out first.
+	images, files, err := c.store.CopyAttachments(d)
 	if err != nil {
 		return c.startFailed(d, made, ops.ReasonChatDraftStartFailed, err.Error())
 	}
 	res, err := c.CreateChat(sessions.WebCreateSessionRequest{
-		Project: d.Project, Dir: dir, Name: d.Name, Prompt: d.Brief, ImagePaths: images,
+		Project: d.Project, Dir: dir, Name: d.Name, Prompt: d.Brief, ImagePaths: images, FilePaths: files,
 		Harness: d.Harness, Model: d.Model, Effort: d.Effort, Workspace: ws,
 		MadeWorktree: made != "",
 	})

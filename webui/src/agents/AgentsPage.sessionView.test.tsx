@@ -458,7 +458,7 @@ test("an idle Fix chat shows the shared composer: attach and Send, no locked lin
   await screen.findByRole("heading", { name: /f/ })
   await screen.findByPlaceholderText(PLACEHOLDER)
   const card = within(document.querySelector<HTMLElement>("[data-composer-card]")!)
-  expect(card.getByRole("button", { name: "Add image" })).toBeTruthy()
+  expect(card.getByRole("button", { name: "Add file" })).toBeTruthy()
   expect(card.getByRole("button", { name: "Send" })).toBeTruthy()
   expect(screen.queryByText("Composer off")).toBeNull()
 })

@@ -343,6 +343,11 @@ func (f sessionSeeder) settleSession(s sessionSpec, id string) error {
 					return err
 				}
 			}
+			if s.NextAttached {
+				if err := imageseed.Queue(dir, meta.NextPrompt); err != nil {
+					return err
+				}
+			}
 		}
 		if err := sessions.WriteMeta(dir, meta); err != nil {
 			return err

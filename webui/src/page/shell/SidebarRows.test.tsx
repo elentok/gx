@@ -336,7 +336,7 @@ test("the draft row has a menu; removing the open draft from it navigates to /ep
   fireEvent.click(within(link.closest("li")!).getByRole("button", { name: "More actions" }))
   fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" }))
   expect(
-    await screen.findByText("Remove Checkout redesign? Its prompt and images are deleted."),
+    await screen.findByText("Remove Checkout redesign? Its prompt, images and files are deleted."),
   ).toBeTruthy()
   expect(await screen.findByRole("alertdialog")).toBeTruthy()
   fireEvent.click(await screen.findByRole("button", { name: /^Remove/ }))

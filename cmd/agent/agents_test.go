@@ -221,6 +221,8 @@ func TestAgentsChat_ListsAnImagesOnlyMessage(t *testing.T) {
 		{wire.SessionChatMessage{Role: "person", Kind: "prompt", Images: imgs}, "person\tprompt\t[2 images]"},
 		{wire.SessionChatMessage{Role: "person", Kind: "prompt", Text: "look", Images: imgs[:1]}, "person\tprompt\tlook [1 image]"},
 		{wire.SessionChatMessage{Role: "agent", Kind: "text", Text: "hi"}, "agent\ttext\thi"},
+		{wire.SessionChatMessage{Role: "person", Kind: "prompt", Files: []wire.PromptFile{{Name: "a"}}}, "person\tprompt\t[1 file]"},
+		{wire.SessionChatMessage{Role: "person", Kind: "prompt", Text: "look", Images: imgs, Files: []wire.PromptFile{{Name: "a"}, {Name: "b"}}}, "person\tprompt\tlook [2 images] [2 files]"},
 	} {
 		if got := chatLine(c.msg); got != c.want {
 			t.Errorf("chatLine(%+v) = %q, want %q", c.msg, got, c.want)

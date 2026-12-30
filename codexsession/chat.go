@@ -342,6 +342,7 @@ func (cp *chatParser) addLine(line chatRolloutLine) {
 		default:
 			msg.Role, msg.Kind = transcript.ChatRolePerson, transcript.ChatKindPrompt
 		}
+		msg.SplitFiles(cp.images.Dir)
 		cp.chat.Messages = append(cp.chat.Messages, msg)
 	}
 }

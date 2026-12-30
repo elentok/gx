@@ -305,7 +305,7 @@ export function useActions(entity: Entity | undefined, ctx: ActionContext) {
         ask(decl, e, {
           confirmLabel: "Remove",
           title: `Remove ${e.name}`,
-          body: { lines: [`Remove ${e.name}? Its prompt and images are deleted.`] },
+          body: { lines: [`Remove ${e.name}? Its prompt, images and files are deleted.`] },
           onConfirm: del,
         })
       const decide = async () => {

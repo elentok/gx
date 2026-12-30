@@ -1,9 +1,10 @@
 // Package drafthistory keeps the Draft history: three capped lists (Chat
 // drafts, Design drafts and Sent messages) in the gx state dir. Each entry owns
-// its own copies of the image files.
+// its own copies of the attached images and files.
 //
 // Layout: <stateDir>/draft-history/<list>/list.json holds the entries newest
-// first; <list>/<entry id>/ holds that entry's image files.
+// first; <list>/<entry id>/ holds that entry's images, and its files as
+// files/<file id>/<name>.
 package drafthistory
 
 import (
@@ -15,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -59,13 +61,16 @@ type Entry struct {
 	ID      string    `json:"id"`
 	SavedAt time.Time `json:"savedAt"`
 	Text    string    `json:"text"`
-	// Images are the file names kept in the entry's own folder.
+	// Images are the attachments in attach order, images and files alike, as
+	// paths inside the entry's own folder.
 	Images []string `json:"images"`
 	// ImagesDropped is the "images not kept" mark: the images were too big for the cap.
 	ImagesDropped bool `json:"imagesDropped,omitempty"`
 	// DroppedHashes are the sha256 of the dropped images, so a repeat Save of the
 	// same oversize draft is still seen as a repeat.
 	DroppedHashes []string `json:"droppedHashes,omitempty"`
+	// DroppedFile says one of the dropped attachments was a file: Images is empty, so no name shows it.
+	DroppedFile bool `json:"droppedFile,omitempty"`
 
 	Project string `json:"project,omitempty"`
 	// Slug: Design drafts, and Design Sent messages (the epic part of the Ticket key).
@@ -82,7 +87,8 @@ type Entry struct {
 // Item is an entry as List returns it.
 type Item struct {
 	Entry
-	ImageCount int `json:"imageCount"`
+	ImageCount int  `json:"imageCount"`
+	HasFile    bool `json:"hasFile"`
 }
 
 // Result says what Save did.
@@ -176,21 +182,36 @@ func (s *Store) List(l List) ([]Item, error) {
 		if e.Images == nil {
 			e.Images = []string{}
 		}
-		out[i] = Item{Entry: e, ImageCount: len(e.Images)}
+		out[i] = Item{Entry: e, ImageCount: len(e.Images), HasFile: hasFile(e)}
 	}
 	return out, nil
 }
 
-// ImageFiles returns the paths of the image files ids name in dir. An id with
-// no file is left out.
+// ImageFiles returns the paths of the images and files under dir that ids name.
+// An id with neither is left out.
 func ImageFiles(dir string, ids []string) []string {
 	var paths []string
 	for _, id := range ids {
-		if p, ok := imagestore.Find(dir, id); ok {
+		if p, _, ok := imagestore.FindAttachment(dir, id); ok {
 			paths = append(paths, p)
 		}
 	}
 	return paths
+}
+
+// fileName is the name of the file at path, or "" for an image: a file sits at
+// files/<id>/<name>, and only its name is the person's own.
+func fileName(path string) string {
+	if filepath.Base(filepath.Dir(filepath.Dir(path))) != imagestore.FilesDir {
+		return ""
+	}
+	return filepath.Base(path)
+}
+
+func hasFile(e Entry) bool {
+	return e.DroppedFile || slices.ContainsFunc(e.Images, func(n string) bool {
+		return strings.HasPrefix(n, imagestore.FilesDir+"/")
+	})
 }
 
 func (s *Store) paths(l List, e Entry) []string {
@@ -205,7 +226,8 @@ func (s *Store) paths(l List, e Entry) []string {
 // An entry with no text and no images is skipped as empty. Whitespace-only
 // text counts as no text: a draft of blanks is nothing worth recalling.
 // An entry equal to the newest one (same text, same settings, byte-identical
-// images in the same order) is skipped as a repeat. ID, SavedAt and Images of e
+// attachments in the same order, files under the same names) is skipped as a
+// repeat. ID, SavedAt and Images of e
 // are ignored.
 func (s *Store) Save(l List, e Entry, imagePaths []string) (Result, error) {
 	if strings.TrimSpace(e.Text) == "" && len(imagePaths) == 0 {
@@ -230,6 +252,7 @@ func (s *Store) Save(l List, e Entry, imagePaths []string) (Result, error) {
 	e.Images = []string{}
 	e.ImagesDropped = false
 	e.DroppedHashes = nil
+	e.DroppedFile = false
 	if err := s.copyImages(l, &e, imagePaths); err != nil {
 		_ = os.RemoveAll(filepath.Join(s.dir(l), e.ID))
 		return 0, err
@@ -276,19 +299,24 @@ func (s *Store) copyImages(l List, e *Entry, src []string) error {
 	if total > s.cap {
 		e.ImagesDropped = true
 		e.DroppedHashes = hashFiles(src)
+		e.DroppedFile = slices.ContainsFunc(src, func(p string) bool { return fileName(p) != "" })
 		return nil
 	}
 	dir := filepath.Join(s.dir(l), e.ID)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
 	for _, p := range src {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			return err
 		}
 		name := filepath.Base(p)
-		if err := os.WriteFile(filepath.Join(dir, name), b, 0o600); err != nil {
+		if fileName(p) != "" {
+			name = path.Join(imagestore.FilesDir, filepath.Base(filepath.Dir(p)), name)
+		}
+		to := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(to, b, 0o600); err != nil {
 			return err
 		}
 		e.Images = append(e.Images, name)
@@ -296,13 +324,17 @@ func (s *Store) copyImages(l List, e *Entry, src []string) error {
 	return nil
 }
 
-// hashFiles returns the sha256 of each file, or nil when one cannot be read.
+// hashFiles returns the sha256 of each attachment, a file's name included, or
+// nil when one cannot be read.
 func hashFiles(paths []string) []string {
 	out := make([]string, len(paths))
 	for i, p := range paths {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			return nil
+		}
+		if name := fileName(p); name != "" {
+			b = append([]byte(name+"\x00"), b...)
 		}
 		sum := sha256.Sum256(b)
 		out[i] = hex.EncodeToString(sum[:])
@@ -329,6 +361,7 @@ func (s *Store) sameAsNewest(l List, newest, e Entry, imagePaths []string) bool 
 	a.Images, b.Images = nil, nil
 	a.ImagesDropped = false
 	a.DroppedHashes = nil
+	a.DroppedFile = false
 	if !reflect.DeepEqual(a, b) {
 		return false
 	}
@@ -343,7 +376,7 @@ func (s *Store) sameAsNewest(l List, newest, e Entry, imagePaths []string) bool 
 	for i, p := range imagePaths {
 		x, err1 := os.ReadFile(p)
 		y, err2 := os.ReadFile(held[i])
-		if err1 != nil || err2 != nil || !bytes.Equal(x, y) {
+		if err1 != nil || err2 != nil || !bytes.Equal(x, y) || fileName(p) != fileName(held[i]) {
 			return false
 		}
 	}

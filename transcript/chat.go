@@ -56,6 +56,8 @@ type ChatMessage struct {
 	SubagentCalls []SubagentCall
 	// Images are the Prompt images a person message carries, in chip order.
 	Images []ChatImage
+	// Files are the Prompt files a person message names, in block order.
+	Files []ChatFile
 	// Pasted marks a prompt Claude Code recorded as pasted text; Text holds it
 	// without the wrapper, so a reader that cares (the launch proof) needs this.
 	Pasted bool
@@ -73,6 +75,9 @@ type SubagentCall struct {
 	Type        string
 	Description string
 }
+
+// AttachedFilesHeader heads the file paths gx types after a prompt's text.
+const AttachedFilesHeader = "Attached files:"
 
 // ChatImage is one image of a person message. ID names the saved image gx can
 // serve; Placeholder is set instead when the file is outside the images folder
@@ -264,6 +269,7 @@ func (p *chatParser) add(raw []byte) {
 	}
 	if msg, visible := line.message(); visible {
 		p.flush()
+		msg.SplitFiles(p.images.Dir)
 		if len(msg.Images) > 0 {
 			line.resolveInline(&msg, p.images)
 		}

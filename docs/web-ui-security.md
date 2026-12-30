@@ -111,22 +111,31 @@ The same flow has command-line verbs:
 
 ## Prompt images
 
-Three routes carry the images pasted into a session's Prompt box. All three need a signed-in web login.
+Three routes carry the images and files attached to a session's Prompt box. All three need a signed-in
+web login.
 
-- **Upload** (`POST /v1/sessions/images?id=<session>`). The body is the image's raw bytes, so this is
-  the one web write that skips the JSON `Content-Type` rule. It keeps the `Origin` check, which a
-  cross-site page cannot forge. It accepts PNG, JPEG, GIF and WebP up to 20 MB, decided from the
-  bytes and never from the upload's name or type. gx picks the saved file name. An unknown session,
-  an Exited session and a session with no chat reader are refused.
+- **Upload** (`POST /v1/sessions/images?id=<session>[&name=<name>]`). The body is the raw bytes, so
+  this is the one web write that skips the JSON `Content-Type` rule. It keeps the `Origin` check,
+  which a cross-site page cannot forge. The limit is 20 MB. PNG, JPEG, GIF and WebP are images,
+  decided from the bytes and never from the upload's name or type, and gx picks their saved name.
+  Without `name`, anything else is refused. With `name`, anything else (HEIC, SVG and BMP included,
+  and an empty body) is saved as a file at `files/<id>/<name>`. An unknown session, an Exited session
+  and a session with no chat reader are refused.
+- **Saved file names.** Only the base name is kept. `/`, `\` and control characters are replaced,
+  every character the typing step strips is removed (so a typed path equals the path on disk),
+  leading dots are dropped, spaces are trimmed and the name is cut to 200 bytes, keeping the
+  extension. An empty result becomes `file`. No part of a request ever becomes a path: the id is
+  matched against the folders gx wrote, and only a regular file counts.
+- **File bytes are never served.** The serve route is for images only, and a file id is a 404.
 - **Serve** (`GET /v1/sessions/images?session=<id>&id=<image>`). The image id is matched against the
   file names gx wrote in that session's `images` folder. No part of the request becomes a path, so
   `..`, an absolute path, another session's id and an unknown id all return 404. The response has
   `Content-Type` detected from the file bytes, `X-Content-Type-Options: nosniff` and a long
   `private` cache header.
-- **Delete** (`POST /v1/sessions/images/delete`, JSON `{id, image}`). It removes an image that has
-  not been sent, under the upload's session rules. A second delete answers `image-not-found`.
+- **Delete** (`POST /v1/sessions/images/delete`, JSON `{id, image}`). It removes an image or a file
+  that has not been sent, under the upload's session rules. A second delete answers `image-not-found`.
 
-Removing an Exited session deletes its state folder, images included.
+Removing an Exited session deletes its state folder, images and files included.
 
 CLI: `gx agents image add|get|rm`.
 

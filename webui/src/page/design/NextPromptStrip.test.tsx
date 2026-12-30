@@ -1,5 +1,7 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, renderHook, screen, within } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
+import { moveNextPromptBack } from "../../design/nextPromptEdit"
+import { useComposerImages } from "../../design/useComposerImages"
 import { NextOpCancel, NextOpEdit, NextOpSendNow } from "../../generated/ops"
 import type { NextPrompt } from "../../generated/server"
 import { renderThemed } from "../../ui/render"
@@ -44,6 +46,53 @@ test("the thumbnail opens the viewer with no remove or add control", () => {
   const viewer = screen.getByRole("dialog")
   expect(within(viewer).queryByRole("button", { name: /Remove/ })).toBeNull()
   expect(within(viewer).queryByRole("button", { name: /Add/ })).toBeNull()
+})
+
+const file = (id: string, name: string) => ({ id, name, size: 49152 })
+
+test("a file button counts the files and the badge counts images only", () => {
+  render()
+  expect(screen.queryByRole("button", { name: /files?$/ })).toBeNull()
+  cleanup()
+  render({ images: ["f1"], files: [file("f1", "server.log")] })
+  expect(screen.getByRole("button", { name: "1 file" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: /View queued image/ })).toBeNull()
+  cleanup()
+  render({
+    images: ["a", "f1", "f2"],
+    files: [file("f1", "server.log"), file("f2", "design.pdf")],
+  })
+  expect(screen.getByRole("button", { name: "2 files" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: /View queued image/ }).textContent).toBe("1")
+})
+
+test("the note says files open read-only when a file is held", () => {
+  render({ images: ["f1"], files: [file("f1", "server.log")] })
+  expect(screen.getByText("Sent when the agent is free. Files open read-only.")).toBeTruthy()
+})
+
+test("the file button opens the file page over the queued files", () => {
+  render({
+    images: ["f1", "f2"],
+    files: [file("f1", "server.log"), file("f2", "design.pdf")],
+  })
+  fireEvent.click(screen.getByRole("button", { name: "2 files" }))
+  const page = screen.getByRole("dialog", { name: "File" })
+  expect(within(page).getByText("File 1 of 2 · read only")).toBeTruthy()
+  fireEvent.click(within(page).getByRole("button", { name: "Close viewer" }))
+  expect(screen.queryByRole("dialog")).toBeNull()
+})
+
+test("Edit hands the files back to the box with their names and sizes", () => {
+  const { result } = renderHook(() => useComposerImages("s-edit"))
+  const next = {
+    text: "read these",
+    images: ["a", "f1"],
+    files: [file("f1", "server.log")],
+  } as NextPrompt
+  act(() => moveNextPromptBack(next, "", () => {}, result.current))
+  expect(result.current.readyIds).toEqual(["a", "f1"])
+  expect(result.current.readyFiles).toEqual([file("f1", "server.log")])
 })
 
 test("offers Send now only for a held prompt on a promptable session", () => {

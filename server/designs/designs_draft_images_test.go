@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -19,8 +20,18 @@ import (
 
 func (f designsFixture) uploadDraftImage(t *testing.T, draft string, data []byte) wire.SessionImageResult {
 	t.Helper()
+	return f.postDraftUpload(t, "id="+url.QueryEscape(draft), data)
+}
+
+func (f designsFixture) uploadDraftFile(t *testing.T, draft, name string, data []byte) wire.SessionImageResult {
+	t.Helper()
+	return f.postDraftUpload(t, "id="+url.QueryEscape(draft)+"&name="+url.QueryEscape(name), data)
+}
+
+func (f designsFixture) postDraftUpload(t *testing.T, query string, data []byte) wire.SessionImageResult {
+	t.Helper()
 	h := map[string]string{"Origin": f.base, "Content-Type": "application/octet-stream"}
-	code, out := servertest.WebPostJSON(t, f.base+"/v1/designs/drafts/images?id="+url.QueryEscape(draft), string(data), f.ck, "", h)
+	code, out := servertest.WebPostJSON(t, f.base+"/v1/designs/drafts/images?"+query, string(data), f.ck, "", h)
 	if code != http.StatusOK {
 		t.Fatalf("upload = %d %s", code, out)
 	}
@@ -173,6 +184,69 @@ func TestWebDesignDraftImages_RemoveAndDelete(t *testing.T) {
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Errorf("image folder survived the delete: %v", err)
+	}
+}
+
+func TestWebDesignDraftFiles_ListedCountedServedAndRemoved(t *testing.T) {
+	t.Parallel()
+	f := startDesigns(t)
+	d := f.seedDraft(t, "proj", "s", "idea")
+	png := imageBytes("\x89PNG\r\n\x1a\n", 40)
+	img := f.uploadDraftFile(t, d.ID, "shot.png", png)
+	up := f.uploadDraftFile(t, d.ID, "notes.txt", []byte("hello"))
+	if up.Refused {
+		t.Fatalf("upload = %+v, want the named file accepted", up)
+	}
+	store := drafts.New(f.h.StateDir)
+	path := filepath.Join(filepath.Dir(store.ImagesDir(d.ID)), imagestore.FilesDir, up.ID, "notes.txt")
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("saved file: %v", err)
+	}
+
+	got := f.readDraft(t, d.ID)
+	size := int64(5)
+	want := []wire.PromptFile{{ID: up.ID, Name: "notes.txt", Size: &size}}
+	if !slices.Equal(got.Images, []string{img.ID, up.ID}) || !reflect.DeepEqual(got.Files, want) {
+		t.Errorf("draft = %+v", got)
+	}
+	var items []ops.DesignDraftItem
+	f.webGet(t, "/v1/designs/drafts", &items)
+	if len(items) != 1 || items[0].ImageCount != 1 {
+		t.Errorf("list = %+v, want 1 image", items)
+	}
+	if code, _, _ := f.webGetRaw(t, "/v1/designs/drafts/images?id="+d.ID+"&image="+up.ID); code != http.StatusNotFound {
+		t.Errorf("serving a file id = %d, want 404", code)
+	}
+
+	for range wire.MaxPromptImages - 2 {
+		f.uploadDraftImage(t, d.ID, png)
+	}
+	if res := f.uploadDraftFile(t, d.ID, "more.txt", []byte("hello")); res.Reason != wire.ReasonImageTooMany {
+		t.Errorf("11th attachment = %+v, want too-many-images", res)
+	}
+
+	if res := f.removeDraftImage(t, d.ID, up.ID); res.Refused || res.Name != "notes.txt" {
+		t.Errorf("remove = %+v", res)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("removed file still on disk: %v", err)
+	}
+}
+
+func TestWebDesignDraftFiles_FileOnlyDraftIsNotEmpty(t *testing.T) {
+	t.Parallel()
+	f := startDesigns(t)
+	d := f.seedDraft(t, "proj", "", "")
+	up := f.uploadDraftFile(t, d.ID, "notes.txt", []byte("hello"))
+	if up.Refused {
+		t.Fatalf("upload = %+v, want the named file accepted", up)
+	}
+	res, err := drafts.New(f.h.StateDir).DeleteIfEmpty(d.ID)
+	if err != nil || res.Deleted || res.Reason != ops.ReasonDraftNotEmpty {
+		t.Errorf("delete if empty = %+v, %v, want draft-not-empty", res, err)
+	}
+	if got := f.readDraft(t, d.ID).Label; got != "Untitled design" {
+		t.Errorf("label = %q", got)
 	}
 }
 

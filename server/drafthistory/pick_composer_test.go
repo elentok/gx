@@ -95,6 +95,33 @@ func TestPickComposer_ChatRestoresTextAndImagesAndKeepsTheSession(t *testing.T) 
 	}
 }
 
+func TestPickComposer_ReturnsTheEntrysFiles(t *testing.T) {
+	t.Parallel()
+	f := chatSession(t)
+	entry := seedFileEntry(t, f.DesignsFixture, drafthistory.Sent, drafthistory.Entry{Text: "with file", Composer: drafthistory.ComposerChat}, "notes.txt", "hello")
+	session := filepath.Join(f.H.SessionsDir, f.ID)
+	old, err := imagestore.SaveFile(filepath.Join(session, imagestore.FilesDir), "old.txt", []byte("old"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res := pickComposer(t, f, entry, "draft", []string{old.ID})
+
+	if len(res.Images) != 1 || len(res.Files) != 1 {
+		t.Fatalf("pick = %+v, want one file", res)
+	}
+	got := res.Files[0]
+	if got.ID != res.Images[0] || got.Name != "notes.txt" || got.Size == nil || *got.Size != 5 {
+		t.Errorf("file = %+v", got)
+	}
+	if _, ok := imagestore.FindFile(filepath.Join(session, imagestore.FilesDir), old.ID); ok {
+		t.Error("the composer's old file is still in the session folder")
+	}
+	if items := listOf(t, f.DesignsFixture, drafthistory.Sent); len(items) != 2 || !items[0].HasFile {
+		t.Errorf("sent = %+v, want the composer's own file saved on top", items)
+	}
+}
+
 func TestPickComposer_DesignRestores(t *testing.T) {
 	t.Parallel()
 	f := rigs.StartPromptSession(t, 0)

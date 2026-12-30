@@ -1,9 +1,11 @@
 import { Box, chakra } from "@chakra-ui/react"
 import { useState } from "react"
+import { LuFileText } from "react-icons/lu"
 import { NextOpCancel, NextOpEdit, NextOpSendNow, type NextOp } from "../../generated/ops"
 import type { NextPrompt } from "../../generated/server"
 import { Button } from "../../ui/button/Button"
 import { useKeyboardCompact } from "../useKeyboardOpen"
+import { FilePage } from "./FilePage"
 import { ImageViewer } from "./ImageViewer"
 import { sessionImageUrl } from "../../design/sessionImages"
 
@@ -59,7 +61,10 @@ export function NextPromptStrip({
   const [viewing, setViewing] = useState(false)
   const joined = (next.parts?.length ?? 0) > 1
   const parts = joined ? next.parts!.filter(Boolean) : [next.text]
-  const images = next.images ?? []
+  const files = next.files ?? []
+  // `next.images` lists every attached id, the files' too.
+  const images = (next.images ?? []).filter((id) => !files.some((f) => f.id === id))
+  const [viewingFiles, setViewingFiles] = useState(false)
   const held = !!next.held
   // With the keyboard open the strip is one line: the joined messages fold into a count.
   const oneRow = useKeyboardCompact()
@@ -154,6 +159,28 @@ export function NextPromptStrip({
             </Box>
           </chakra.button>
         )}
+        {files.length > 0 && (
+          <chakra.button
+            type="button"
+            data-mock-part="next-files"
+            onClick={() => setViewingFiles(true)}
+            display="inline-flex"
+            alignItems="center"
+            flex="none"
+            gap="4px"
+            h="36px"
+            px="8px"
+            borderWidth="1px"
+            borderColor="#3d4654"
+            borderRadius="8px"
+            bg="surface"
+            fontSize="13px"
+            cursor="pointer"
+          >
+            <LuFileText size={16} aria-hidden />
+            {files.length === 1 ? "1 file" : `${files.length} files`}
+          </chakra.button>
+        )}
         <Box flex="1" minW="0" fontSize="14px">
           <Box truncate color="text">
             <Box as="span" fontWeight="600" title={held ? undefined : next.text}>
@@ -173,7 +200,7 @@ export function NextPromptStrip({
           )}
           {!held && !joined && (
             <Box color="text.muted" fontSize="13px">
-              Sent when the agent is free. Images open read-only.
+              Sent when the agent is free. {files.length > 0 ? "Files" : "Images"} open read-only.
             </Box>
           )}
         </Box>
@@ -206,6 +233,9 @@ export function NextPromptStrip({
           mode="queued"
           onClose={() => setViewing(false)}
         />
+      )}
+      {viewingFiles && files.length > 0 && (
+        <FilePage files={files} start={0} onClose={() => setViewingFiles(false)} />
       )}
     </Box>
   )

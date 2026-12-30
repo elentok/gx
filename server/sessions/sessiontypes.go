@@ -26,6 +26,9 @@ type SessionCtx struct {
 	// ImagePaths are image files copied into the new session's image folder and
 	// pasted before its first prompt.
 	ImagePaths []string
+	// FilePaths are files copied into the new session's files folder under
+	// their own names. They are not images, so they are never pasted.
+	FilePaths []string
 	// AutoSends carries the count of the session this one replaces.
 	AutoSends int
 	// PickDesignTicket makes a Design launch claim the next map ticket and

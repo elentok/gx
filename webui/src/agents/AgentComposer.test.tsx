@@ -319,7 +319,7 @@ test("the Message field has an expand button and its editor is titled for the se
   const dialog = screen.getByRole("dialog")
   expect(dialog.getAttribute("aria-label")).toBe("Message")
   // The card has the header band, Add image and Send, as on Design.
-  expect(within(dialog).getByRole("button", { name: "Add image" })).toBeTruthy()
+  expect(within(dialog).getByRole("button", { name: "Add file" })).toBeTruthy()
   expect(within(dialog).getByRole("button", { name: "Send" })).toBeTruthy()
   expect(dialog.querySelector('[data-mock-part="composer"]')).toBeTruthy()
   await typeInLargeEditor(`Message to ${session().id}`, "from editor")
@@ -348,15 +348,15 @@ const pngFile = () =>
   })
 
 test("Add image works while the session is busy and Send stays off until the upload is ready", async () => {
-  let finish: (id: string) => void = () => undefined
-  uploads.upload.mockReturnValueOnce(new Promise<string>((r) => (finish = r)))
+  let finish: (saved: { id: string }) => void = () => undefined
+  uploads.upload.mockReturnValueOnce(new Promise<{ id: string }>((r) => (finish = r)))
   render({ s: session("running") })
   fireEvent.change(box(), { target: { value: "hi" } })
   fireEvent.change(screen.getByTestId("image-input"), { target: { files: [pngFile()] } })
   await screen.findByLabelText("Uploading")
   expect(screen.getByText("1 uploading")).toBeTruthy()
   expect((send() as HTMLButtonElement).disabled).toBe(true)
-  finish("i1")
+  finish({ id: "i1" })
   await screen.findByRole("button", { name: "1 image. Review images" })
 })
 
@@ -371,7 +371,7 @@ test("Send stays off while an image failed", async () => {
 
 async function addImages(...ids: string[]) {
   for (const id of ids) {
-    uploads.upload.mockResolvedValueOnce(id)
+    uploads.upload.mockResolvedValueOnce({ id })
     fireEvent.change(screen.getByTestId("image-input"), { target: { files: [pngFile()] } })
   }
   await screen.findByRole("button", { name: reviewName(ids.length) })
@@ -483,8 +483,8 @@ test.each([false, true])(
   (wide) => {
     const part = (name: string) => screen.getByRole("button", { name })
     render({ s: chat(), wide })
-    expect(getComputedStyle(part("Add image")).height).toBe("44px")
-    expect(getComputedStyle(part("Add image")).width).toBe("32px")
+    expect(getComputedStyle(part("Add file")).height).toBe("44px")
+    expect(getComputedStyle(part("Add file")).width).toBe("32px")
     expect(getComputedStyle(part("Send")).height).toBe("44px")
     expect(getComputedStyle(part("Send")).width).toBe("44px")
     expect(getComputedStyle(part("Send")).borderRadius).toBe("var(--chakra-radii-box)")
@@ -551,9 +551,27 @@ test("a pick sends the unsent content, fills text and images, shows notices, foc
   await waitFor(() => expect(document.activeElement).toBe(box()))
 })
 
+test("a picked entry shows its file chips below the missing-files notice", async () => {
+  const c = {
+    list: fakeCalls().list,
+    pick: vi.fn(async () => ({
+      text: "old msg",
+      images: ["f1"],
+      files: [{ id: "f1", name: "server.log", size: 49152 }],
+      notices: ["2 files missing"],
+    })),
+  }
+  render({ s: chat(), historyCalls: c as unknown as HistoryCalls })
+  await openHistory()
+  fireEvent.click(await screen.findByText("old msg"))
+  const notice = await screen.findByText("2 files missing")
+  const chip = await screen.findByTitle("server.log")
+  expect(notice.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
 test("with an upload in flight the popup shows Saving… and restores nothing until it ends", async () => {
-  let finish: (id: string) => void = () => undefined
-  uploads.upload.mockReturnValueOnce(new Promise<string>((r) => (finish = r)))
+  let finish: (saved: { id: string }) => void = () => undefined
+  uploads.upload.mockReturnValueOnce(new Promise<{ id: string }>((r) => (finish = r)))
   const c = fakeCalls()
   render({ s: chat(), historyCalls: c as unknown as HistoryCalls })
   fireEvent.change(screen.getByTestId("image-input"), { target: { files: [pngFile()] } })
@@ -561,7 +579,7 @@ test("with an upload in flight the popup shows Saving… and restores nothing un
   await openHistory()
   fireEvent.click(await screen.findByText("Saving…"))
   expect(c.pick).not.toHaveBeenCalled()
-  finish("up1")
+  finish({ id: "up1" })
   fireEvent.click(await screen.findByText("old msg"))
   await waitFor(() => expect(c.pick).toHaveBeenCalledTimes(1))
 })
@@ -984,7 +1002,7 @@ test("the phone Working composer puts its actions below the metadata and Interru
   const metadata = within(frame).getByTestId("header-model")
   expect(within(frame).getByText("Composer note")).toBeTruthy()
   expect(metadata.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  for (const name of ["Add image", "Send next"]) {
+  for (const name of ["Add file", "Send next"]) {
     const b = within(frame).getByRole("button", { name })
     expect(getComputedStyle(b).height).toBe("44px")
   }
@@ -1032,14 +1050,14 @@ test("the mobile toolbar stays in place when Send next becomes Send", async () =
     wrapper: ({ children }) => <ChakraProvider value={system}>{children}</ChakraProvider>,
   })
   const toolbar = screen.getByTestId("phone-send-row")
-  const attach = within(toolbar).getByRole("button", { name: "Add image" })
+  const attach = within(toolbar).getByRole("button", { name: "Add file" })
   const send = within(toolbar).getByRole("button", { name: "Send next" })
   expect(send.getAttribute("data-send-slot")).toBe("square")
   fireEvent.change(box(), { target: { value: "Keep this draft" } })
 
   rerender(composer("idle"))
   expect(screen.getByTestId("phone-send-row")).toBe(toolbar)
-  expect(within(toolbar).getByRole("button", { name: "Add image" })).toBe(attach)
+  expect(within(toolbar).getByRole("button", { name: "Add file" })).toBe(attach)
   expect(within(toolbar).getByRole("button", { name: "Send" })).toBe(send)
   expect(send.getAttribute("data-emphasis")).toBe("main")
   expect(screen.queryByRole("button", { name: "Stop" })).toBeNull()

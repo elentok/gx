@@ -268,7 +268,7 @@ func newDesignsOpenCmd(d Deps) *cobra.Command {
 	cmd.Flags().BoolVar(&fresh, "new", false, "stop the live session and start a fresh one")
 	cmd.Flags().StringVar(&idea, "idea", "", "start a New Design for this idea, or - to read it from stdin (the argument is the map's slug)")
 	cmd.Flags().StringVar(&project, "project", "", "project the New Design's map will live in")
-	cmd.Flags().StringArrayVar(&images, "image", nil, "image file to copy into the New Design's map (repeatable)")
+	cmd.Flags().StringArrayVar(&images, "image", nil, "image or other file to copy into the New Design's map (repeatable)")
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
 	return cmd
 }

@@ -48,7 +48,7 @@ func PickDraft[D any](h *Store, k DraftPick[D], req ops.DraftHistoryPickRequest)
 		}
 		out.Notices = append(out.Notices, k.Apply(d, p.Entry, res.Images)...)
 		if res.Missing > 0 {
-			out.Notices = append(out.Notices, MissingNotice(res.Missing))
+			out.Notices = append(out.Notices, MissingNotice(p.Entry, res.Missing))
 		}
 		out.Changed = true
 		return true, nil

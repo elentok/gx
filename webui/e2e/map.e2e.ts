@@ -78,6 +78,22 @@ test("231. Map page", async ({ page, start }) => {
   await expect(page.locator("[data-indent]")).toHaveCount(0)
   await expectImages(page)
 
+  // A file's chip sits below the thumbnails, and closing its page puts focus back on it.
+  const chip = button("design.pdf 1.2 MB")
+  await expect
+    .poll(async () => {
+      const thumbs = await page.getByRole("group", nav("Images")).boundingBox()
+      const box = await chip.boundingBox()
+      return !!thumbs && !!box && box.y >= thumbs.y + thumbs.height
+    })
+    .toBe(true)
+  await chip.press("Enter")
+  const filePage = page.getByRole("dialog", nav("File"))
+  await expect(filePage).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(filePage).toHaveCount(0)
+  await expect(chip).toBeFocused()
+
   await more.click()
   // The card's actions moved on with the implementation epic.
   await expect(page.getByRole("menuitem")).toHaveText(["Open design epic", /^Show diff/, "Copy ID"])

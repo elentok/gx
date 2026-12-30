@@ -445,7 +445,7 @@ test("a chat and a draft share one confirmation, and Remove calls both removes o
   fireEvent.click(bar().getByRole("button", { name: "Remove 2" }))
   const dialog = await screen.findByRole("alertdialog")
   expect(dialog.textContent).toContain("You can restore them later from Closed chats.")
-  expect(dialog.textContent).toContain("A draft's prompt and images are deleted.")
+  expect(dialog.textContent).toContain("A draft's prompt, images and files are deleted.")
   fireEvent.click(within(dialog).getByRole("button", { name: /^Remove 2/ }))
   await waitFor(() => expect(ctl.calls).toHaveLength(2))
   expect(ctl.calls.filter((c) => /sessions\/remove/.test(c.url))).toHaveLength(1)

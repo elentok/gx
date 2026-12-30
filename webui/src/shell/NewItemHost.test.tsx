@@ -132,6 +132,7 @@ test("New design renders no dialog, creates a draft, opens its page and closes t
     idea: "",
     label: "Untitled design",
     images: [],
+    files: [],
     revision: 1,
     edited_at: "",
   }

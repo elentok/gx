@@ -90,6 +90,8 @@ func ChatDraftScenario() scenario {
 		Epics:     []epic{{project, "chat-draft-epic", []ticket{{"01", "first", servertest.TicketOpts{}}}}},
 		ForkHooks: true,
 		Codex:     true,
+		// A started chat's typed first prompt gets a transcript record, so its page shows it.
+		Chat: true,
 		ChatDrafts: []ChatDraft{
 			{Project: project, Name: "claude-draft", Harness: "claude", Model: StrongestModel, Effort: "max",
 				Folder: ops.ChatDraftFolderSource, Brief: BriefForkClaude, Workspace: WorkspaceFork},

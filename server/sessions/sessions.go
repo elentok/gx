@@ -180,7 +180,7 @@ func (mg *Manager) CreateSession(req wire.CreateSessionRequest, sc SessionCtx) (
 	if err != nil {
 		return wire.SessionResult{}, err
 	}
-	if err := mg.saveFirstImages(dir, &meta, sc.ImagePaths); err != nil {
+	if err := mg.saveFirstAttachments(dir, &meta, sc.ImagePaths, sc.FilePaths); err != nil {
 		mg.endFailedStart(dir, &meta)
 		return wire.SessionResult{}, err
 	}
@@ -386,7 +386,17 @@ func (l *Launcher) startSessionHolderAs(dir string, meta *Meta, override *launch
 		FilesOnly: true,
 	}
 	home := harness.LookupEnv(env, "HOME")
-	opts.Args = harness.WritableDirectoryArgs(agentrunner.Kind(meta.Harness), opts.Args, agentsCfg.WritableDirectories, home, harness.CodexHomeIn(env), meta.Dir)
+	granted := agentsCfg.WritableDirectories
+	// Claude reads a sent file by its path. Codex needs no grant to read, and
+	// one there would be a writable root.
+	if meta.Harness == string(harness.Claude) {
+		files := filepath.Join(dir, imagestore.FilesDir)
+		if err := os.MkdirAll(files, 0o700); err != nil {
+			return err
+		}
+		granted = slices.Concat(granted, []string{files})
+	}
+	opts.Args = harness.WritableDirectoryArgs(agentrunner.Kind(meta.Harness), opts.Args, granted, home, harness.CodexHomeIn(env), meta.Dir)
 	launch := h.Launch(opts)
 	if resume {
 		var ok bool
@@ -874,13 +884,13 @@ func (mg *Manager) UpdateSessionMetaOrWarn(dir, id string, change func(*Meta) bo
 	}
 }
 
-// saveFirstImages copies the image files into the session's image folder and
-// records their ids on the meta, for the first prompt to paste.
-func (mg *Manager) saveFirstImages(dir string, meta *Meta, paths []string) error {
-	if len(paths) == 0 {
+// saveFirstAttachments copies the images and files into the session's folders
+// and records their ids on the meta, for the first prompt.
+func (mg *Manager) saveFirstAttachments(dir string, meta *Meta, images, files []string) error {
+	if len(images) == 0 && len(files) == 0 {
 		return nil
 	}
-	for _, p := range paths {
+	for _, p := range images {
 		data, err := os.ReadFile(p)
 		if err != nil {
 			return err
@@ -894,6 +904,20 @@ func (mg *Manager) saveFirstImages(dir string, meta *Meta, paths []string) error
 		}
 		meta.FirstImages = append(meta.FirstImages, res.ID)
 	}
+	for _, p := range files {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		res, err := imagestore.SaveFile(filepath.Join(dir, imagestore.FilesDir), filepath.Base(p), data)
+		if err != nil {
+			return err
+		}
+		if res.Refused {
+			return fmt.Errorf("first prompt file %s: %s", filepath.Base(p), res.Message)
+		}
+		meta.FirstFiles = append(meta.FirstFiles, res.ID)
+	}
 	return WriteMeta(dir, *meta)
 }
 
@@ -901,12 +925,12 @@ func (mg *Manager) saveFirstImages(dir string, meta *Meta, paths []string) error
 var claudeSupportsPrefill = harness.ClaudeSupportsPrefill
 
 // canPrefill reports whether a launch should hand the first prompt to claude
-// as --prefill: plain text, no images, a claude that knows the flag. Anything
-// else is typed once the session is ready, as before.
+// as --prefill: plain text, no attachments, a claude that knows the flag.
+// Anything else is typed once the session is ready, as before.
 func (mg *Manager) canPrefill(meta *Meta) bool {
 	p := meta.FirstPrompt
 	return meta.Harness == string(harness.Claude) &&
 		p != "" && !strings.HasPrefix(p, "/") && len(p) <= harness.PrefillMaxBytes &&
-		len(meta.FirstImages) == 0 &&
+		len(meta.FirstAttachments()) == 0 &&
 		claudeSupportsPrefill(mg.projects.LaunchEnv(meta.Project))
 }

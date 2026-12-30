@@ -739,18 +739,22 @@ func writeSubagentChat(w io.Writer, chat wire.SessionChatResponse) error {
 	return nil
 }
 
-// chatLine is one message as a tab-separated line; a message with images ends
-// in a short mark of how many, so an images-only message still shows.
+// chatLine is one message as a tab-separated line; a message with images or
+// files ends in a short mark of how many, so one with no text still shows.
 func chatLine(m wire.SessionChatMessage) string {
-	text := m.Text
-	switch n := len(m.Images); n {
-	case 0:
-	case 1:
-		text = strings.TrimSpace(text + " [1 image]")
-	default:
-		text = strings.TrimSpace(fmt.Sprintf("%s [%d images]", text, n))
-	}
+	text := markCount(markCount(m.Text, len(m.Images), "image"), len(m.Files), "file")
 	return m.Role + "\t" + m.Kind + "\t" + text
+}
+
+func markCount(text string, n int, noun string) string {
+	switch n {
+	case 0:
+		return text
+	case 1:
+		return strings.TrimSpace(text + " [1 " + noun + "]")
+	default:
+		return strings.TrimSpace(fmt.Sprintf("%s [%d %ss]", text, n, noun))
+	}
 }
 
 func newAgentsScreenCmd(d Deps) *cobra.Command {

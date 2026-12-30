@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/elentok/gx/tickets/promotecopy"
 )
 
@@ -169,31 +170,53 @@ func (p *Promoter) finishPromote(projectDir, project, name string, start func(pr
 }
 
 // finishCreated removes the copy of an Initiative that was already created,
-// after writing the images the cut left out.
+// after writing the images and files the cut left out.
 func (p *Promoter) finishCreated(projectDir, addr, name string) outcome {
-	if err := restoreImages(projectDir, name, filepath.Join(projectDir, name, "images")); err != nil {
+	if err := p.restoreInputs(projectDir, name, filepath.Join(projectDir, name)); err != nil {
 		return unfinished(projectDir, addr, name, err)
 	}
 	p.removeCopy(projectDir, name)
 	return created(wire.SessionResult{EpicCreated: true})
 }
 
-// restoreImages writes the images of the copy name that dest lacks.
-func restoreImages(projectDir, name, dest string) error {
+// restoreInputs writes the images and files of the copy name that the epic at
+// epicDir lacks.
+func (p *Promoter) restoreInputs(projectDir, name, epicDir string) error {
 	c, err := promotecopy.Read(projectDir, name)
 	if err != nil {
 		return err
 	}
-	var missing []string
-	for _, image := range c.Images {
-		_, err := os.Stat(filepath.Join(dest, filepath.Base(image)))
+	images := filepath.Join(epicDir, "images")
+	missingImages, err := lacking(c.Images, func(image string) string {
+		return filepath.Join(images, filepath.Base(image))
+	})
+	if err != nil {
+		return err
+	}
+	if err := fsutil.CopyFiles(missingImages, images); err != nil {
+		return err
+	}
+	missingFiles, err := lacking(c.Files, func(f epicwrite.AttachedFile) string {
+		return epicwrite.AttachedPath(epicDir, f)
+	})
+	if err != nil {
+		return err
+	}
+	return p.copyFiles(missingFiles, epicDir)
+}
+
+// lacking returns the items whose destination does not exist.
+func lacking[T any](items []T, dest func(T) string) ([]T, error) {
+	var missing []T
+	for _, item := range items {
+		_, err := os.Stat(dest(item))
 		if errors.Is(err, fs.ErrNotExist) {
-			missing = append(missing, image)
+			missing = append(missing, item)
 		} else if err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return fsutil.CopyFiles(missing, dest)
+	return missing, nil
 }
 
 // chartedLeftover reports whether a map file is still there and was given a

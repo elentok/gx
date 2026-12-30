@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/server/imagestore"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/tickets"
@@ -26,8 +27,8 @@ func startCodexAndReadEnv(t *testing.T, meta *Meta, override *launchOverride) st
 	return harness.LookupEnv(startHolderAndReadEnv(t, meta, override, nil), harness.CodexSwitchedAtEnv)
 }
 
-// startHolderAndReadEnv starts the holder of meta's harness through a stand-in
-// that writes its environment to a FIFO, and returns that environment.
+// startHolderAndReadEnv launches meta's holder (resumes, with a conversation)
+// through a stand-in, and returns the stand-in's environment then arguments.
 func startHolderAndReadEnv(t *testing.T, meta *Meta, override *launchOverride, serverEnv []string) []string {
 	t.Helper()
 	dir := t.TempDir()
@@ -40,10 +41,10 @@ func startHolderAndReadEnv(t *testing.T, meta *Meta, override *launchOverride, s
 	mg := &Manager{
 		settings: set,
 		projects: projects.NewRegistry(func() projects.Env { return projects.Env{} }, nil, nil, set, nil, nil, nil),
-		cfg:      SessionsConfig{Holder: []string{"/bin/sh", "-c", `env > "$1"`, "sh", envFile}, Env: serverEnv},
+		cfg:      SessionsConfig{Holder: []string{"/bin/sh", "-c", `f=$1; shift; { env; printf '%s\n' "$@"; } > "$f"`, "sh", envFile}, Env: serverEnv},
 	}
 	meta.Dir = dir
-	if err := (&Launcher{mg}).startSessionHolderAs(dir, meta, override, 80, 24, false); err != nil {
+	if err := (&Launcher{mg}).startSessionHolderAs(dir, meta, override, 80, 24, meta.ConversationID != ""); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(envFile)
@@ -55,7 +56,8 @@ func startHolderAndReadEnv(t *testing.T, meta *Meta, override *launchOverride, s
 
 // The server's env can carry the session names of the shell it started in; an
 // interactive session never passes them on, new or resumed, Claude or Codex.
-func TestStartSessionHolderAs_AgentGetsNoSessionNames(t *testing.T) {
+// Only Claude is granted the session's files folder.
+func TestStartSessionHolderAs_AgentEnvAndFilesGrant(t *testing.T) {
 	t.Parallel()
 	names := []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"}
 	serverEnv := []string{"KEEP_ME=1"}
@@ -64,7 +66,14 @@ func TestStartSessionHolderAs_AgentGetsNoSessionNames(t *testing.T) {
 	}
 	for _, h := range []agentrunner.Kind{harness.Claude, harness.Codex} {
 		for _, convID := range []string{"", "c"} {
-			env := startHolderAndReadEnv(t, &Meta{ID: "s", Harness: string(h), ConversationID: convID}, nil, serverEnv)
+			meta := &Meta{ID: "s", Harness: string(h), ConversationID: convID}
+			env := startHolderAndReadEnv(t, meta, nil, serverEnv)
+			files, claude := filepath.Join(meta.Dir, imagestore.FilesDir), h == harness.Claude
+			out := strings.Join(env, "\n")
+			granted := strings.Contains(out, `"additionalDirectories":["`+files+`"]`)
+			if _, err := os.Stat(files); granted != claude || (err == nil) != claude || !claude && strings.Contains(out, files) {
+				t.Errorf("%s session (conversation %q): files granted %v, stat %v", h, convID, granted, err)
+			}
 			for _, n := range names {
 				if v := harness.LookupEnv(env, n); v != "" {
 					t.Errorf("%s session (conversation %q) carries %s=%s", h, convID, n, v)
@@ -78,27 +87,18 @@ func TestStartSessionHolderAs_AgentGetsNoSessionNames(t *testing.T) {
 }
 
 // A switch launch carries its own time: the saved record still holds the
-// previous switch until the new agent is idle.
-func TestStartSessionHolderAs_CodexSwitchLaunchGetsTheNewSwitchTime(t *testing.T) {
+// previous switch until the new agent is idle. A plain launch keeps the saved one.
+func TestStartSessionHolderAs_CodexSwitchTime(t *testing.T) {
 	t.Parallel()
-	old := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	now := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
-	meta := &Meta{ID: "s", ConversationID: "c", SwitchedAt: old}
-	got := startCodexAndReadEnv(t, meta, &launchOverride{Model: "m", SwitchedAt: now})
-	if want := now.Format(time.RFC3339Nano); got != want {
-		t.Errorf("%s = %q, want %q", harness.CodexSwitchedAtEnv, got, want)
-	}
-	if !meta.SwitchedAt.Equal(old) {
-		t.Errorf("saved SwitchedAt = %v, want the old %v kept", meta.SwitchedAt, old)
-	}
-}
-
-func TestStartSessionHolderAs_CodexPlainLaunchKeepsTheSavedSwitchTime(t *testing.T) {
-	t.Parallel()
-	old := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	meta := &Meta{ID: "s", ConversationID: "c", SwitchedAt: old}
-	if got, want := startCodexAndReadEnv(t, meta, nil), old.Format(time.RFC3339Nano); got != want {
-		t.Errorf("%s = %q, want %q", harness.CodexSwitchedAtEnv, got, want)
+	old, now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
+	for want, override := range map[time.Time]*launchOverride{now: {Model: "m", SwitchedAt: now}, old: nil} {
+		meta := &Meta{ID: "s", ConversationID: "c", SwitchedAt: old}
+		if got := startCodexAndReadEnv(t, meta, override); got != want.Format(time.RFC3339Nano) {
+			t.Errorf("%s = %q, want %v", harness.CodexSwitchedAtEnv, got, want)
+		}
+		if !meta.SwitchedAt.Equal(old) {
+			t.Errorf("saved SwitchedAt = %v, want the old %v kept", meta.SwitchedAt, old)
+		}
 	}
 }
 

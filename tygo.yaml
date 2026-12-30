@@ -264,7 +264,7 @@ packages:
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/ops"
     output_path: "webui/src/generated/ops.ts"
-    frontmatter: "import type { HealthReason, HealthState, MapStep } from './server';"
+    frontmatter: "import type { HealthReason, HealthState, MapStep, PromptFile } from './server';"
     include_files:
       - brokenrules.go
       - chatdrafts.go
@@ -292,4 +292,5 @@ packages:
     type_mappings:
       time.Time: "string"
       json.RawMessage: "unknown"
+      wire.PromptFile: "PromptFile"
     enum_style: "union"

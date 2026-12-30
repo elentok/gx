@@ -88,6 +88,19 @@ func TestRead_ClaudeListsImagesAndPlaceholders(t *testing.T) {
 	}
 }
 
+func TestRead_ClaudeListsAttachedFiles(t *testing.T) {
+	t.Parallel()
+	f := newClaudeFixture(t)
+	f.src.dir = t.TempDir()
+	gone := filepath.Join(f.src.dir, "files", "aa11aa11", "a.log")
+	writeLines(t, f.path, `{"type":"user","uuid":"u1","timestamp":"2026-01-01T10:00:00Z","message":{"content":"look\n\nAttached files:\n`+gone+`"}}`)
+	got := f.chat(t, "/v1/sessions/chat")
+	want := []wire.PromptFile{{ID: "aa11aa11", Name: "a.log"}}
+	if len(got.Messages) != 1 || got.Messages[0].Text != "look" || !reflect.DeepEqual(got.Messages[0].Files, want) {
+		t.Errorf("messages = %+v, want one message with the file a.log", got.Messages)
+	}
+}
+
 func TestRead_CodexListsImages(t *testing.T) {
 	t.Parallel()
 	f := newCodexFixture(t)

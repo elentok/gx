@@ -148,6 +148,30 @@ func TestDesignsOpen_FailedStart(t *testing.T) {
 	}
 }
 
+func TestDesignsOpenCmd_ImageTakesAFileThatIsNotAnImage(t *testing.T) {
+	store := t.TempDir()
+	servertest.WriteTicket(t, store, "proj", "plain", "01", "first", "")
+	servertest.SetProjectRepoNoAutoMerge(t, store, "proj", testutil.TempRepo(t))
+	h := servertest.StartWithStore(t, store, servertest.WithTestHolder(), servertest.WithChatHarness(string(agentfake.HarnessKind)), servertest.WithDefaultHarness(string(agentfake.HarnessKind)))
+	file := filepath.Join(t.TempDir(), "notes.log")
+	if err := os.WriteFile(file, []byte("a log\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := runDesignsCmd(t, newDesignsOpenCmd, h.Client, "with-log", "--idea", "x", "--project", "proj", "--image", file); err != nil {
+		t.Fatal(err)
+	}
+	epic := filepath.Join(store, "proj", "with-log")
+	copies, err := filepath.Glob(filepath.Join(epic, ".attached-files", "*", "notes.log"))
+	if err != nil || len(copies) != 1 {
+		t.Fatalf("copies = %v, %v; want one notes.log", copies, err)
+	}
+	body, err := os.ReadFile(filepath.Join(epic, "ticket.md"))
+	if err != nil || !strings.Contains(string(body), "Files:\n"+copies[0]+"\n") {
+		t.Errorf("map = %q, %v; want %s under Files:", body, err, copies[0])
+	}
+}
+
 func TestDesignsOpenCmd_IdeaFromStdin(t *testing.T) {
 	store := t.TempDir()
 	servertest.WriteTicket(t, store, "proj", "plain", "01", "first", "")

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
@@ -103,7 +104,7 @@ func newDraftsImageAddCmd(d Deps) *cobra.Command {
 	var jsonOut bool
 	cmd := &cobra.Command{
 		Use:   "add <draft> <file>",
-		Short: "attach an image file to a draft",
+		Short: "attach an image or other file to a draft",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(c *cobra.Command, args []string) error {
 			cl, err := d.Dial()()
@@ -135,14 +136,14 @@ func newDraftsImageRmCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-// runDraftsImageAdd uploads the file's bytes; the server decides the type
-// from the bytes, never from the file name.
+// runDraftsImageAdd uploads the file's bytes; the server decides image or file
+// from the bytes, and keeps the base name for a file.
 func runDraftsImageAdd(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bool, draft, file string) error {
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return err
 	}
-	res, err := cl.Sessions.AddDesignDraftImage(ctx, draft, data)
+	res, err := cl.Sessions.AddDesignDraftImage(ctx, draft, filepath.Base(file), data)
 	return printDraftImageResult(w, jsonOut, res, err)
 }
 

@@ -30,6 +30,7 @@ export function useRevisionAutosave<V, D extends { revision: number }>({
   same,
   onGone,
   onAccept,
+  onTheirs,
   localCopy,
   takeEqual,
 }: {
@@ -43,6 +44,8 @@ export function useRevisionAutosave<V, D extends { revision: number }>({
   onGone?: (started?: string) => void
   /** A server document this page saved or loaded. */
   onAccept?: (doc: D) => void
+  /** The page took the server's copy over its own, for state the value does not hold. */
+  onTheirs?: (doc: D) => void
   /** For a caller that keeps unsent values outside the page. */
   localCopy?: {
     /** An edit, over the revision it will be saved from. */
@@ -81,7 +84,7 @@ export function useRevisionAutosave<V, D extends { revision: number }>({
   // A banner action is running.
   const acting = useRef(false)
   // `flush` runs from timers and effects of old renders, so it reads the caller's functions here.
-  const caller = useLatest({ save, read, same, onGone, onAccept, localCopy, takeEqual })
+  const caller = useLatest({ save, read, same, onGone, onAccept, onTheirs, localCopy, takeEqual })
 
   const dirty = () => !caller.current.same(latest.current, server.current.value)
 
@@ -230,6 +233,7 @@ export function useRevisionAutosave<V, D extends { revision: number }>({
         // The page's value is dropped on purpose, so no copy of it may stay behind.
         caller.current.localCopy?.held(latest.current, latest.current, server.current.revision)
         restore(() => theirs.value, theirs.doc)
+        caller.current.onTheirs?.(theirs.doc)
       }),
     /** Saves what `merge` makes of both values over the server's. */
     saveMerged: (merge: (theirs: V, mine: V) => V) =>

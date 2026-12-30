@@ -95,6 +95,13 @@ func (p *Promoter) promoteDesign(req ops.DesignPromoteRequest) (wire.SessionResu
 	if p.workspaces != nil {
 		saved.Workspace = p.workspaces.Workspace(req.Epic)
 	}
+	saved.Files, err = epicwrite.ListAttachedFiles(e.Path)
+	if err != nil {
+		return wire.SessionResult{}, err
+	}
+	if err := p.ignoreFiles(saved.Files); err != nil {
+		return copyUnwritableRefusal(err), nil
+	}
 	if err := promotecopy.Save(dir, saved, images); err != nil {
 		return copyUnwritableRefusal(err), nil
 	}
@@ -222,6 +229,9 @@ func (p *Promoter) createInitiative(projectDir string, c promotecopy.Copy) error
 	if err == nil {
 		err = fsutil.CopyFiles(c.Images, filepath.Join(epicPath, "images"))
 	}
+	if err == nil {
+		err = p.copyFiles(c.Files, epicPath)
+	}
 	// After the writes, so the hook also covers the removal of a half-made folder.
 	if err == nil && chatdrafts.HookArmed(p.hookDir, chatdrafts.HookPromoteCreateFail) {
 		err = errors.New("test hook: create forced to fail")
@@ -230,6 +240,21 @@ func (p *Promoter) createInitiative(projectDir string, c promotecopy.Copy) error
 		return errors.Join(err, os.RemoveAll(epicPath))
 	}
 	return nil
+}
+
+// ignoreFiles keeps files out of the store's git, before any copy of them.
+func (p *Promoter) ignoreFiles(files []epicwrite.AttachedFile) error {
+	if len(files) == 0 {
+		return nil
+	}
+	return epicwrite.IgnoreAttachedFiles(p.ticketStore)
+}
+
+func (p *Promoter) copyFiles(files []epicwrite.AttachedFile, epicDir string) error {
+	if err := p.ignoreFiles(files); err != nil {
+		return err
+	}
+	return epicwrite.CopyAttachedFiles(files, epicDir)
 }
 
 // designPrompt is a Design body without the heading that opens it: the new

@@ -1,12 +1,14 @@
 import { useState, useSyncExternalStore } from "react"
+import type { PromptFile } from "../generated/server"
 import {
   draftImageUrl,
   MSG_DRAFT_GONE,
+  savedFile,
   type RemoveDraftImage,
   type UploadDraftImage,
 } from "./draftImageApi"
 import { checkImages } from "./imageLimits"
-import type { ComposerImage } from "./useComposerImages"
+import { failedUploads, type ComposerImage } from "./useComposerImages"
 
 interface Entry {
   key: string
@@ -14,6 +16,8 @@ interface Entry {
   id?: string
   /** An upload this tab runs or can retry. */
   file?: File
+  /** Set for a file that is not an image; see `ComposerImage.file`. */
+  info?: ComposerImage["file"]
   failed?: string
   /** A file refused before any upload: its reason, remove only. */
   refused?: string
@@ -23,7 +27,7 @@ export interface DraftImages {
   images: ComposerImage[]
   readyIds: string[]
   uploading: number
-  /** Every failed tile, refused ones included. */
+  /** Every failed tile, refused images included; a too large file is not one. */
   failed: number
   /** The last limit refusal, "" when none. */
   error: string
@@ -33,19 +37,25 @@ export interface DraftImages {
   retry: (key: string) => void
   remove: (key: string) => void
   /** Replaces the list with the server's (a loaded or new draft). */
-  reset: (ids: string[]) => void
+  reset: (saved: SavedImages) => void
   urlOf: (id: string) => string
 }
 
-/**
- * One draft's tiles, outside the form so an upload outlives it: switching drafts remounts the form, and the upload
- * finishes into the slot of the draft it began on.
- */
+/** A draft's images and files as the server lists them: `files` describes the ids that are not images. */
+export interface SavedImages {
+  images: string[]
+  files: PromptFile[]
+}
+
+const savedEntries = ({ images, files }: SavedImages): Entry[] =>
+  images.map((id) => ({ key: id, id, info: files.find((f) => f.id === id) }))
+
+/** One draft's tiles. */
 export class ImageSlot {
   entries: Entry[]
   private subs = new Set<() => void>()
-  constructor(ids: string[] = []) {
-    this.entries = ids.map((id) => ({ key: id, id }))
+  constructor(saved: SavedImages) {
+    this.entries = savedEntries(saved)
   }
   set(entries: Entry[]) {
     this.entries = entries
@@ -54,35 +64,6 @@ export class ImageSlot {
   subscribe = (f: () => void) => {
     this.subs.add(f)
     return () => void this.subs.delete(f)
-  }
-  /** True while a tile is still an upload or a failure: the slot must outlive its form. */
-  get pending() {
-    return this.entries.some((e) => !e.id)
-  }
-  /** The server's list replaces the saved tiles; uploads and failures stay. */
-  syncSaved(ids: string[]) {
-    this.set([...ids.map((id) => ({ key: id, id })), ...this.entries.filter((e) => !e.id)])
-  }
-}
-
-/** The open draft's slot plus the slots of drafts left with an upload or failed tile, so returning to one finds it. */
-export class DraftSlots {
-  private kept = new Map<string, ImageSlot>()
-  private open: ImageSlot | undefined
-  /** The slot of the draft the form is on; made from `images` on first use. */
-  current(images?: string[]) {
-    this.open ??= new ImageSlot(images)
-    return this.open
-  }
-  /** Moves to `next`'s slot; `leaving` is the id of the draft being left. */
-  switchTo(next: { id: string; images: string[] } | null, leaving?: string) {
-    if (leaving && this.open?.pending) this.kept.set(leaving, this.open)
-    const back = next ? this.kept.get(next.id) : undefined
-    if (next) {
-      this.kept.delete(next.id)
-      back?.syncSaved(next.images)
-    }
-    this.open = back ?? new ImageSlot(next?.images)
   }
 }
 
@@ -116,13 +97,16 @@ export function useDraftImages({
   const upload = (key: string, file: File) => {
     patch(key, { file, failed: undefined })
     ensureDraft()
-      .then(async (draft) => ({ draft, id: await send(draft, file) }))
+      .then(async (draft) => ({ draft, saved: await send(draft, file) }))
       .then(
-        ({ draft, id }) => {
+        ({ draft, saved }) => {
+          const { id } = saved
           // Removed while uploading: the file just saved has no owner left.
           if (!slot.entries.some((e) => e.key === key))
             return void erase(draft, id).catch(() => undefined)
-          change((cur) => cur.map((e) => (e.key === key ? { key, id } : e)))
+          change((cur) =>
+            cur.map((e) => (e.key === key ? { key, id, info: savedFile(e.info, saved) } : e)),
+          )
         },
         (err) => {
           if (slot.entries.some((e) => e.key === key))
@@ -132,16 +116,12 @@ export function useDraftImages({
   }
 
   const addFiles = async (files: File[]) => {
-    const { accepted, error: err, refused } = await checkImages(files, counted())
+    const { checked, error: err } = await checkImages(files, counted())
     setError(err)
-    change((cur) => [
-      ...cur,
-      ...refused.map((r) => ({ key: crypto.randomUUID(), refused: r.message })),
-    ])
-    for (const file of accepted) {
+    for (const { upload: file, refused, info } of checked) {
       const key = crypto.randomUUID()
-      change((cur) => [...cur, { key }])
-      upload(key, file)
+      change((cur) => [...cur, { key, info, refused }])
+      if (file) upload(key, file)
     }
   }
 
@@ -157,13 +137,13 @@ export function useDraftImages({
     if (e?.id && draft) void erase(draft, e.id).catch(() => undefined)
   }
 
-  const reset = (ids: string[]) => {
+  const reset = (saved: SavedImages) => {
     setError("")
-    change(() => ids.map((id) => ({ key: id, id })))
+    change(() => savedEntries(saved))
   }
 
   const urlOf = (id: string) => url(draftId() ?? "", id)
-  const images = entries.map((e): ComposerImage => {
+  const tile = (e: Entry): ComposerImage => {
     if (e.id) return { key: e.key, state: "ready", url: urlOf(e.id), canRetry: false }
     if (e.refused) return { key: e.key, state: "failed", message: e.refused, canRetry: false }
     if (e.failed)
@@ -174,12 +154,13 @@ export function useDraftImages({
         canRetry: e.failed !== MSG_DRAFT_GONE,
       }
     return { key: e.key, state: "uploading", canRetry: false }
-  })
+  }
+  const images = entries.map((e): ComposerImage => ({ ...tile(e), file: e.info }))
   return {
     images,
     readyIds: entries.flatMap((e) => (e.id ? [e.id] : [])),
     uploading: images.filter((i) => i.state === "uploading").length,
-    failed: images.filter((i) => i.state === "failed").length,
+    failed: failedUploads(images).length,
     error,
     count: entries.filter((e) => !e.refused).length,
     addFiles,

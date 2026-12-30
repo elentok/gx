@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/grillround"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner"
+	"github.com/elentok/gx/server/imagestore"
 	"github.com/elentok/gx/server/sessions/chat/linkparse"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/chatlink"
@@ -102,7 +103,7 @@ func (c *Cache) entry(key string) *cacheEntry {
 }
 
 // ImagesDir is the folder of a session's Prompt images, inside its state dir.
-const ImagesDir = "images"
+const ImagesDir = imagestore.ImagesDir
 
 // Loader returns the load func for a session running ref's flow; final is
 // whether the flow is at a step with no Continue. followers are those of the
@@ -168,6 +169,10 @@ func wireMessages(loaded []transcript.ChatMessage) []wire.SessionChatMessage {
 		for _, im := range m.Images {
 			images = append(images, wire.SessionChatImage{ID: im.ID, Placeholder: im.Placeholder})
 		}
+		var files []wire.PromptFile
+		for _, f := range m.Files {
+			files = append(files, wire.PromptFile{ID: f.ID, Name: f.Name, Size: f.Size})
+		}
 		var subagents []wire.SessionChatSubagentCall
 		for _, s := range m.SubagentCalls {
 			subagents = append(subagents, wire.SessionChatSubagentCall{Index: s.Index, CallID: s.CallID, Type: s.Type, Description: s.Description})
@@ -176,7 +181,7 @@ func wireMessages(loaded []transcript.ChatMessage) []wire.SessionChatMessage {
 		for _, s := range m.Slides {
 			slides = append(slides, wire.SlideContext(s))
 		}
-		msgs = append(msgs, wire.SessionChatMessage{ID: m.ID, Role: m.Role, Kind: m.Kind, Text: text, At: m.At, ToolCount: m.ToolCount, LastTool: m.LastTool, Calls: m.Calls, SubagentCalls: subagents, Images: images, Slides: slides})
+		msgs = append(msgs, wire.SessionChatMessage{ID: m.ID, Role: m.Role, Kind: m.Kind, Text: text, At: m.At, ToolCount: m.ToolCount, LastTool: m.LastTool, Calls: m.Calls, SubagentCalls: subagents, Images: images, Slides: slides, Files: files})
 	}
 	return msgs
 }

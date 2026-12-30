@@ -2,6 +2,7 @@ import { Box, Spinner, Text } from "@chakra-ui/react"
 import { TextBox } from "../ui/text-box/TextBox"
 import { DraftHeader } from "./DraftHeader"
 import { DraftCard } from "./DraftCard"
+import { attachmentNoun, failedUploads } from "./useComposerImages"
 import { useDraftMenu } from "./useDraftMenu"
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react"
 import { useOnChange } from "../hooks"
@@ -29,7 +30,7 @@ import {
   type DraftsClient,
 } from "./drafts"
 import { removeDraftImage, uploadDraftImage } from "./draftImageApi"
-import { DraftSlots, type DraftImages as DraftImagesState } from "./useDraftImages"
+import { ImageSlot, type DraftImages as DraftImagesState } from "./useDraftImages"
 import { useShell } from "../shell/ShellContext"
 import { projectsOf, useEpicList } from "../epics/list"
 import { DetailPage } from "../page/DetailPage"
@@ -82,7 +83,7 @@ function startBlocker(
   const reason =
     slugError ||
     (imgs.failed
-      ? `Remove the failed ${imgs.failed === 1 ? "image" : "images"} first`
+      ? `Remove the failed ${attachmentNoun(failedUploads(imgs.images))}${imgs.failed === 1 ? "" : "s"} first`
       : imgs.uploading
         ? "Wait for the upload to finish"
         : undefined)
@@ -217,7 +218,7 @@ function DraftForm({
   const navigate = useNavigate()
   const slugInput = useRef<HTMLInputElement | null>(null)
   // An upload or failed tile stays with its draft.
-  const slot = useRef(new DraftSlots()).current.current(initial.images)
+  const [slot] = useState(() => new ImageSlot(initial))
   const autosave = useDraftAutosave({
     drafts,
     initial,

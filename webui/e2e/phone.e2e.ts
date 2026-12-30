@@ -211,7 +211,7 @@ test("41. Phone, Design draft page", async ({ page, start }) => {
   await expect(d.prompt).toBeFocused()
 
   // The page stack matches the desktop order: header, project and slug bar, then the composer card.
-  const clip = page.getByRole("button", nav("Add image"))
+  const clip = page.getByRole("button", nav("Add file"))
   await expect(clip).toHaveCount(1)
   await expect(d.start).toBeVisible()
   const card = page.getByRole("group", nav("Composer"))
@@ -453,7 +453,7 @@ test("24. Phone, Design page", async ({ page, start }) => {
   // The Add a note row has text; the composer menu button is an icon. Add image shows only with the box open.
   await expect(page.getByRole("button", nav("Add a note"))).toHaveText("Add a note")
   await expect(composerMenuButton(page)).toHaveText("")
-  await expect(page.getByRole("button", nav("Add image"))).toHaveCount(0)
+  await expect(page.getByRole("button", nav("Add file"))).toHaveCount(0)
 
   // The footer is one row at 390px: the Add a note row and Send, with a 44px row and Send. The menu is a 32px icon in the band above.
   await page.setViewportSize({ width: 390, height: 844 })

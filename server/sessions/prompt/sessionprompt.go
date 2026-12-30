@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/sessions/prompt/promptimages"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/prompttext"
 
@@ -89,15 +90,15 @@ func (p *Prompt) promptSession(req wire.SessionPromptRequest, source string) (wi
 			return sessions.Refusal(wire.ReasonEmptyPrompt, "text to type is required"), nil
 		}
 	}
-	plan := planNext(req, source, meta, text)
+	plan := planNext(req, source, meta, text, dir)
 	text = plan.text
-	var imgs imageSet
+	var imgs promptimages.Set
 	if !req.Continue && plan.kind != nextRefuse {
 		paths, refusal := p.images.ResolveImages(dir, plan.images, false)
 		if refusal != nil {
 			return *refusal, nil
 		}
-		imgs = p.imageSetOf(dir, plan.images, paths)
+		imgs = p.images.SetOf(p.log, dir, plan.images, paths)
 	}
 	switch plan.kind {
 	case nextRefuse:
@@ -149,7 +150,7 @@ func (p *Prompt) promptSession(req wire.SessionPromptRequest, source string) (wi
 			if req.SentText != nil {
 				saved = *req.SentText
 			}
-			saveSent(p.history, p.log, meta, saved, imgs.paths)
+			saveSent(p.history, p.log, meta, saved, imgs.Paths)
 		}
 		if plan.kind == nextJoin {
 			if err := p.dropNext(dir, &meta); err != nil {
@@ -179,7 +180,7 @@ func (p *Prompt) promptSession(req wire.SessionPromptRequest, source string) (wi
 // typeNow starts the send of text in the background. A slash command's output
 // watch starts first, so its baseline cannot already hold fast output. Shared
 // by the web send and the Idle edge's Next prompt.
-func (p *Prompt) typeNow(dir, id, text string, imgs imageSet) {
+func (p *Prompt) typeNow(dir, id, text string, imgs promptimages.Set) {
 	if strings.HasPrefix(text, "/") {
 		p.sessions.Watches.Start(p.sessionChat.WatchOutput(dir, id, slashOutputWindow))
 	}

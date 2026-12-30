@@ -268,7 +268,7 @@ export function useDraftAutosave({
       latest.current = next
       setDraft(next)
       setLabel(theirs.label)
-      imgs.reset(theirs.images)
+      imgs.reset(theirs)
       settle()
       resume()
     },
@@ -292,7 +292,7 @@ export function useDraftAutosave({
       latest.current = next
       setDraft(next)
       setLabel(picked.label)
-      imgs.reset(picked.images)
+      imgs.reset(picked)
       settle()
       setStatus(
         hasText(next) || hasLaunchOverrides(next.launch) || picked.images.length > 0

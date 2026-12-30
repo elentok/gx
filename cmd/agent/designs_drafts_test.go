@@ -8,10 +8,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/designs/drafts"
 	"github.com/elentok/gx/server/drafthistory"
+	"github.com/elentok/gx/server/imagestore"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
@@ -184,6 +186,45 @@ func TestDesignsDrafts_ImageAddRm(t *testing.T) {
 	}
 }
 
+func TestDesignsDrafts_ImageAddKeepsAFilesName(t *testing.T) {
+	h := servertest.StartWithStore(t, t.TempDir())
+	st := drafts.New(h.StateDir)
+	d, err := st.Create("proj", "s", "idea")
+	if err != nil || d == nil {
+		t.Fatal(d, err)
+	}
+	file := filepath.Join(t.TempDir(), "notes.log")
+	if err := os.WriteFile(file, []byte("a log\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := runDraftsImageAdd(context.Background(), h.Client, &out, false, d.ID, file); err != nil {
+		t.Fatalf("add notes.log: %v", err)
+	}
+	got, err := st.Get(d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := imagestore.PromptFiles(st.Dir(d.ID), got.Images)
+	if len(files) != 1 || files[0].Name != "notes.log" {
+		t.Errorf("draft files = %+v, want notes.log", files)
+	}
+}
+
+func TestDesignsDrafts_AgentsImageAddStillRefusesAFile(t *testing.T) {
+	f := rigs.StartPromptSession(t, time.Minute)
+	file := filepath.Join(t.TempDir(), "notes.log")
+	if err := os.WriteFile(file, []byte("a log\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err := runAgentsImageAdd(f.Ctx, f.H.Client, &out, false, f.ID, file)
+	if err == nil || !strings.Contains(err.Error(), wire.ReasonImageTypeNotAllowed) {
+		t.Errorf("agents image add of a log = %q, %v; want %s", out.String(), err, wire.ReasonImageTypeNotAllowed)
+	}
+}
+
 func TestDesignsDrafts_ImageGet(t *testing.T) {
 	h := servertest.StartWithStore(t, t.TempDir())
 	st := drafts.New(h.StateDir)
@@ -193,7 +234,7 @@ func TestDesignsDrafts_ImageGet(t *testing.T) {
 	}
 	ctx := context.Background()
 	png := append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 32)...)
-	res, err := h.Client.Sessions.AddDesignDraftImage(ctx, d.ID, png)
+	res, err := h.Client.Sessions.AddDesignDraftImage(ctx, d.ID, "", png)
 	if err != nil || res.Refused {
 		t.Fatal(res, err)
 	}

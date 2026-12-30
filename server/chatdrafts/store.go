@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elentok/gx/server/imagestore"
 	"github.com/elentok/gx/server/wire/ops"
 )
 
@@ -101,6 +102,7 @@ func (s *Store) Create(d *ops.ChatDraft) error {
 		return err
 	}
 	d.Label = Label(d.Name, d.Brief)
+	d.Files = imagestore.PromptFiles(s.dir(d.ID), d.Images)
 	return nil
 }
 
@@ -124,6 +126,7 @@ func (s *Store) Get(id string) (*ops.ChatDraft, error) {
 		d.Images = []string{}
 	}
 	d.Label = Label(d.Name, d.Brief)
+	d.Files = imagestore.PromptFiles(s.dir(id), d.Images)
 	return &d, nil
 }
 
@@ -244,6 +247,8 @@ func (s *Store) Pick(id string, revision int, apply func(d *ops.ChatDraft) (chan
 		return nil, "", err
 	}
 	d.Label = Label(d.Name, d.Brief)
+	// apply may have replaced the id list.
+	d.Files = imagestore.PromptFiles(s.dir(id), d.Images)
 	return d, "", nil
 }
 
@@ -280,7 +285,7 @@ func ParseMemberKey(key string) (id string, ok bool) {
 
 func (s *Store) write(d *ops.ChatDraft) error {
 	rec := *d
-	rec.Label = "" // computed on read, never stored
+	rec.Label, rec.Files = "", nil // computed on read, never stored
 	b, err := json.MarshalIndent(&rec, "", "  ")
 	if err != nil {
 		return err

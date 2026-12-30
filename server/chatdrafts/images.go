@@ -15,25 +15,28 @@ import (
 	"github.com/elentok/gx/server/wire/ops"
 )
 
-// imagesName is the folder of a draft's images, inside the draft's own folder,
-// so Delete removes them with the draft.
-const imagesName = "images"
-
 // startedImagesDir is the folder Start copies a draft's images to, under the
 // chat-drafts root but outside any draft, so they outlive the draft.
 const startedImagesDir = "started-images"
 
-// ImagesDir is the folder a draft's images live in.
-func (s *Store) ImagesDir(id string) string { return filepath.Join(s.dir(id), imagesName) }
+// ImagesDir is the folder a draft's images live in. It and the files folder are
+// inside the draft's own folder, so Delete removes them with the draft.
+func (s *Store) ImagesDir(id string) string { return filepath.Join(s.dir(id), imagestore.ImagesDir) }
 
 func goneImage() wire.SessionImageResult {
 	return imagestore.Refusal(ops.ReasonDraftGone, "draft is gone")
 }
 
-// AddImage stores one image in the draft's folder and lists its id on the
-// record. It changes the image list only: the text revision stays, so a text
-// save in flight never conflicts with it. A missing draft is a refused result.
+// AddImage is AddAttachment for an upload with no name, which has to be an image.
 func (s *Store) AddImage(id string, data []byte) (wire.SessionImageResult, error) {
+	return s.AddAttachment(id, false, "", data)
+}
+
+// AddAttachment stores one image or named file in the draft's folder and lists
+// its id on the record. It changes the id list only: the text revision stays, so
+// a text save in flight never conflicts with it. A missing draft is a refused
+// result.
+func (s *Store) AddAttachment(id string, named bool, name string, data []byte) (wire.SessionImageResult, error) {
 	if !idPattern.MatchString(id) {
 		return goneImage(), nil
 	}
@@ -47,22 +50,22 @@ func (s *Store) AddImage(id string, data []byte) (wire.SessionImageResult, error
 		return wire.SessionImageResult{}, err
 	}
 	if len(d.Images) >= wire.MaxPromptImages {
-		return imagestore.Refusal(wire.ReasonImageTooMany, fmt.Sprintf("a draft holds at most %d images", wire.MaxPromptImages)), nil
+		return imagestore.Refusal(wire.ReasonImageTooMany, fmt.Sprintf("a draft holds at most %d attachments", wire.MaxPromptImages)), nil
 	}
-	res, err := imagestore.Save(s.ImagesDir(id), data)
+	res, err := imagestore.SaveAttachment(s.dir(id), named, name, data)
 	if res.Refused || err != nil {
 		return res, err
 	}
 	d.Images = append(d.Images, res.ID)
 	if err := s.write(d); err != nil {
-		_, _, _ = imagestore.Remove(s.ImagesDir(id), res.ID)
+		_, _, _ = imagestore.RemoveAttachment(s.dir(id), res.ID)
 		return wire.SessionImageResult{}, err
 	}
 	return res, nil
 }
 
-// RemoveImage deletes one image file and drops its id from the record, leaving
-// the text revision alone.
+// RemoveImage deletes one image or file and drops its id from the record,
+// leaving the text revision alone.
 func (s *Store) RemoveImage(id, image string) (wire.SessionImageResult, error) {
 	if !idPattern.MatchString(id) {
 		return goneImage(), nil
@@ -80,7 +83,7 @@ func (s *Store) RemoveImage(id, image string) (wire.SessionImageResult, error) {
 	if i < 0 {
 		return imagestore.Refusal(wire.ReasonImageNotFound, fmt.Sprintf("no image %s in draft %s", image, id)), nil
 	}
-	name, _, err := imagestore.Remove(s.ImagesDir(id), image)
+	name, _, err := imagestore.RemoveAttachment(s.dir(id), image)
 	if err != nil {
 		return wire.SessionImageResult{}, err
 	}
@@ -91,35 +94,47 @@ func (s *Store) RemoveImage(id, image string) (wire.SessionImageResult, error) {
 	return wire.SessionImageResult{ID: image, Name: name}, nil
 }
 
-// CopyImages copies the draft's images to <root>/started-images/<id> and
-// returns their absolute paths in the draft's order. A listed image whose file
-// is missing is skipped. The caller holds the draft's lock.
-func (s *Store) CopyImages(d *ops.ChatDraft) ([]string, error) {
-	var paths []string
+// CopyAttachments copies the draft's images and files to
+// <root>/started-images/<id> and returns their absolute paths apart, each in
+// the draft's order. A file sits in its own <file id> folder, as two may share
+// a name. A listed id with nothing on disk is skipped. The caller holds the
+// draft's lock.
+func (s *Store) CopyAttachments(d *ops.ChatDraft) (images, files []string, err error) {
 	dest := filepath.Join(s.root, startedImagesDir, d.ID)
 	for _, id := range d.Images {
-		src, ok := imagestore.Find(s.ImagesDir(d.ID), id)
+		src, isFile, ok := imagestore.FindAttachment(s.dir(d.ID), id)
 		if !ok {
 			continue
 		}
-		b, err := os.ReadFile(src)
+		into, list := dest, &images
+		if isFile {
+			into, list = filepath.Join(dest, id), &files
+		}
+		to, err := copyInto(into, src)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		if err := os.MkdirAll(dest, 0o700); err != nil {
-			return nil, err
-		}
-		to := filepath.Join(dest, filepath.Base(src))
-		if err := os.WriteFile(to, b, 0o600); err != nil {
-			return nil, err
-		}
-		paths = append(paths, to)
+		*list = append(*list, to)
 	}
-	return paths, nil
+	return images, files, nil
 }
 
-// imageUpload serves POST /v1/agents/drafts/images?id=<draft>: the body is one
-// image's raw bytes, capped like a session image upload.
+// copyInto copies src into dir under its own name and returns the copy's path.
+func copyInto(dir, src string) (string, error) {
+	b, err := os.ReadFile(src)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	to := filepath.Join(dir, filepath.Base(src))
+	return to, os.WriteFile(to, b, 0o600)
+}
+
+// imageUpload serves POST /v1/agents/drafts/images?id=<draft>[&name=<name>]:
+// the body is one attachment's raw bytes, capped like a session image upload.
+// Without name it has to be an image.
 func (c *ChatDrafts) imageUpload(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, imagestore.MaxBytes+64<<10))
 	var tooBig *http.MaxBytesError
@@ -131,7 +146,8 @@ func (c *ChatDrafts) imageUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	res, err := c.store.AddImage(r.URL.Query().Get("id"), body)
+	q := r.URL.Query()
+	res, err := c.store.AddAttachment(q.Get("id"), q.Has("name"), q.Get("name"), body)
 	if err != nil {
 		serverError(w, err)
 		return

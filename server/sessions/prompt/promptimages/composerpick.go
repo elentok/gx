@@ -6,15 +6,15 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"path/filepath"
 
 	"github.com/elentok/gx/server/drafthistory"
+	"github.com/elentok/gx/server/imagestore"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 )
 
 func composerRefusal(reason, msg string) ops.ComposerPickResult {
-	return ops.ComposerPickResult{Refused: true, Reason: reason, Message: msg, Images: []string{}, Notices: []string{}}
+	return ops.ComposerPickResult{Refused: true, Reason: reason, Message: msg, Images: []string{}, Files: []wire.PromptFile{}, Notices: []string{}}
 }
 
 // ComposerPickHandler serves POST /v1/sessions/pick-history.
@@ -66,11 +66,10 @@ func (p *Store) pickComposer(req ops.ComposerPickRequest) (ops.ComposerPickResul
 	}
 	picked.Paths = picked.Paths[:min(len(picked.Paths), wire.MaxPromptImages)]
 
-	folder := filepath.Join(dir, imagesDir)
 	p.imageMu.Lock()
 	defer p.imageMu.Unlock()
-	res, err := p.history.Restore(drafthistory.Sent, picked, page, folder, req.Images, func() error {
-		_, err := p.history.Save(drafthistory.Sent, page, drafthistory.ImageFiles(folder, req.Images))
+	res, err := p.history.Restore(drafthistory.Sent, picked, page, dir, req.Images, func() error {
+		_, err := p.history.Save(drafthistory.Sent, page, drafthistory.ImageFiles(dir, req.Images))
 		return err
 	})
 	if err != nil {
@@ -80,10 +79,11 @@ func (p *Store) pickComposer(req ops.ComposerPickRequest) (ops.ComposerPickResul
 	if out.Images == nil {
 		out.Images = []string{}
 	}
+	out.Files = imagestore.PromptFiles(dir, out.Images)
 	if res.Changed {
 		out.Text = picked.Entry.Text
 		if res.Missing > 0 {
-			out.Notices = append(out.Notices, drafthistory.MissingNotice(res.Missing))
+			out.Notices = append(out.Notices, drafthistory.MissingNotice(picked.Entry, res.Missing))
 		}
 	}
 	return out, nil

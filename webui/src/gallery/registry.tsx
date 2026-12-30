@@ -21,6 +21,7 @@ import { PrototypeSwitcher } from "../dev/PrototypeSwitcher"
 import { DraftImages } from "../design/DraftImages"
 import { ContextBadge } from "../design/ContextBadge"
 import { ImageStrip } from "../design/ImageStrip"
+import { FileChips } from "../page/design/FileChips"
 import type { DraftImages as DraftImagesState } from "../design/useDraftImages"
 import type { ComposerImage } from "../design/useComposerImages"
 import { CoarsePointerContext, type Device, DeviceContext, WideContext } from "../useWide"
@@ -1367,6 +1368,26 @@ export const galleryEntries: GalleryEntry[] = [
           />
         ),
       },
+    ],
+  },
+  {
+    name: "FileChips",
+    cases: [
+      {
+        label: "removable",
+        node: (
+          <FileChips
+            files={[
+              { key: "a", name: "report.pdf", size: 482_000 },
+              { key: "b", name: "notes.txt", status: "uploading" },
+              { key: "c", name: "traces.zip", status: "failed" },
+              { key: "d", name: "screen.mov", status: "tooLarge" },
+            ]}
+            onRemove={() => {}}
+          />
+        ),
+      },
+      { label: "readOnly", node: <FileChips files={[{ key: "a", name: "report.pdf" }]} /> },
     ],
   },
   {

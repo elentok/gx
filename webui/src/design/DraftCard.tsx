@@ -3,7 +3,7 @@ import { useState, type ReactNode, type Ref } from "react"
 import { PROMPT_BOX_ATTR } from "../ui/expandable-text/look"
 import { ComposerImages } from "../page/design/ComposerImages"
 import { StartButton } from "../page/design/StartButton"
-import type { ComposerImages as ComposerState } from "./useComposerImages"
+import { failedUploads, type ComposerImages as ComposerState } from "./useComposerImages"
 import type { DraftImages } from "./useDraftImages"
 
 const CARD_RADIUS = 16
@@ -18,10 +18,11 @@ export function useDraftComposerImages(imgs: DraftImages): ComposerState {
   const images = imgs.images.filter((i) => !hidden.includes(i.key))
   const readyIds = imgs.readyIds
   const uploading = images.filter((i) => i.state === "uploading").length
-  const failed = images.filter((i) => i.state === "failed").length
+  const failed = failedUploads(images).length
   return {
     images,
     readyIds,
+    readyFiles: [],
     uploading,
     failed,
     blocking: uploading + failed > 0,
@@ -37,8 +38,8 @@ export function useDraftComposerImages(imgs: DraftImages): ComposerState {
     },
     hide: (key) => setHidden((cur) => [...cur, key]),
     unhide: (key) => setHidden((cur) => cur.filter((k) => k !== key)),
-    clear: () => imgs.reset([]),
-    replace: (ids) => imgs.reset(ids),
+    clear: () => imgs.reset({ images: [], files: [] }),
+    replace: (ids) => imgs.reset({ images: ids, files: [] }),
     append: () => undefined,
   }
 }

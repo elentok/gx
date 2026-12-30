@@ -57,6 +57,55 @@ func seedEntry(t *testing.T, f rigs.DesignsFixture, l drafthistory.List, e draft
 	return items[0].ID
 }
 
+// seedFileEntry saves e with one attached file and returns the new entry's id.
+func seedFileEntry(t *testing.T, f rigs.DesignsFixture, l drafthistory.List, e drafthistory.Entry, name, content string) string {
+	t.Helper()
+	folder := filepath.Join(t.TempDir(), imagestore.FilesDir)
+	res, err := imagestore.SaveFile(folder, name, []byte(content))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, _ := imagestore.FindFile(folder, res.ID)
+	if _, err := drafthistory.New(f.H.StateDir).Save(l, e, []string{path}); err != nil {
+		t.Fatal(err)
+	}
+	return listOf(t, f, l)[0].ID
+}
+
+func TestPickDraft_ReturnsTheEntrysFile(t *testing.T) {
+	f := rigs.StartDesigns(t)
+	t.Run("design", func(t *testing.T) {
+		d := designPage(t, f, "proj", "", "page")
+		entry := seedFileEntry(t, f, drafthistory.DesignDrafts, drafthistory.Entry{Text: "picked"}, "spec.md", "body")
+
+		res := pickDesign(t, f, entry, d)
+
+		if res.Draft == nil || len(res.Draft.Files) != 1 || res.Draft.Files[0].Name != "spec.md" {
+			t.Errorf("res = %+v", res.Draft)
+		}
+	})
+	t.Run("chat", func(t *testing.T) {
+		st := chatdrafts.New(f.H.StateDir)
+		var created ops.ChatDraftResult
+		body, _ := json.Marshal(ops.ChatDraftCreateRequest{Project: "proj", Brief: "page", Folder: ops.ChatDraftFolderTrunk, Harness: string(agentfake.HarnessKind)})
+		if code, out := servertest.WebPostJSON(t, f.Base+"/v1/agents/drafts/create", string(body), f.Ck, "", servertest.JSONPost(f.Base)); code != http.StatusOK || json.Unmarshal([]byte(out), &created) != nil || created.Draft == nil {
+			t.Fatalf("create = %d %s", code, out)
+		}
+		page, err := st.Get(created.Draft.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		entry := seedFileEntry(t, f, drafthistory.ChatDrafts, drafthistory.Entry{Text: "picked"}, "log.txt", "lines")
+
+		var res ops.ChatDraftPickResult
+		postPick(t, f, "/v1/agents/drafts/pick-history", ops.DraftHistoryPickRequest{EntryID: entry, DraftID: page.ID, Revision: page.Revision}, &res)
+
+		if res.Draft == nil || len(res.Draft.Files) != 1 || res.Draft.Files[0].Name != "log.txt" {
+			t.Errorf("res = %+v", res.Draft)
+		}
+	})
+}
+
 func listOf(t *testing.T, f rigs.DesignsFixture, l drafthistory.List) []drafthistory.Item {
 	t.Helper()
 	items, err := drafthistory.New(f.H.StateDir).List(l)

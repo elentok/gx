@@ -8,6 +8,7 @@ import (
 
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/sessions/prompt/promptimages"
 	"github.com/elentok/gx/server/sessions/sessionroute"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/prompttext"
@@ -62,7 +63,7 @@ func (p namer) finishRename(dir, id string, seq uint64, command string, err erro
 	if err == nil {
 		p.renames.Settle(id, seq)
 	}
-	finishSend(p.Prompt, dir, command, imageSet{}, err)
+	finishSend(p.Prompt, dir, command, promptimages.Set{}, err)
 }
 
 func (p namer) typeRename(dir, id string, seq uint64, command string) error {
@@ -154,7 +155,7 @@ func (p namer) releaseHeldRename(dir, id string) bool {
 		}
 		err := p.typeRename(dir, id, seq, command)
 		if !errors.Is(err, errRenameSkip) {
-			finishSend(p.Prompt, dir, command, imageSet{}, err)
+			finishSend(p.Prompt, dir, command, promptimages.Set{}, err)
 		} else if _, left := p.renames.Current(id); left != "" {
 			return false
 		}

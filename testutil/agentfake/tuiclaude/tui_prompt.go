@@ -329,7 +329,11 @@ func (t *tui) skillPromptKnobs(text string) (bool, error) {
 	if !o.unknownSkill && !o.unknownUntilInstalled && o.unknownUntilFile == "" && o.registryDelay == 0 && !o.noTurn && !o.launchRecord && o.pasteOver == 0 {
 		return false, nil
 	}
-	skill, _, _ := strings.Cut(text, " ")
+	// A line break ends the name too: a command without arguments can carry a block.
+	skill := text
+	if i := strings.IndexAny(text, " \n"); i >= 0 {
+		skill = text[:i]
+	}
 	path, err := t.transcriptPath()
 	if err != nil {
 		return false, err

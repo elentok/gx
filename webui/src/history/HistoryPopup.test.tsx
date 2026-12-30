@@ -1,4 +1,6 @@
 import { cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { LuPaperclip } from "react-icons/lu"
 import { afterEach, expect, test, vi } from "vitest"
 import type { DraftHistoryEntry } from "../generated/ops"
 import { renderThemed } from "../ui/render"
@@ -16,6 +18,7 @@ const entry = (over: Partial<DraftHistoryEntry>): DraftHistoryEntry => ({
   savedAt: ago(120_000),
   text: "",
   imageCount: 0,
+  hasFile: false,
   imagesDropped: false,
   project: "",
   slug: "",
@@ -117,6 +120,28 @@ test("shows images-only text, the image count and images not kept", () => {
   expect(screen.getByText("(images only)")).toBeTruthy()
   expect(within(rows()[0]!).getByText("2")).toBeTruthy()
   expect(within(rows()[3]!).getByText("images not kept")).toBeTruthy()
+  expect(within(rows()[1]!).queryByText("images not kept")).toBeNull()
+})
+
+test("a row with attachments shows one paperclip with their count", () => {
+  setup({ entries: [entry({ id: "a", text: "see", imageCount: 4, hasFile: true })] })
+  const clip = document.createElement("div")
+  clip.innerHTML = renderToStaticMarkup(<LuPaperclip size={12} aria-hidden />)
+  const icons = rows()[0]!.querySelectorAll("svg")
+  expect(icons).toHaveLength(1)
+  expect(icons[0]!.innerHTML).toBe(clip.querySelector("svg")!.innerHTML)
+  expect(within(rows()[0]!).getByText("4")).toBeTruthy()
+})
+
+test("a row with no text and a file says files only, and files not kept when dropped", () => {
+  setup({
+    entries: [
+      entry({ id: "a", imageCount: 2, hasFile: true }),
+      entry({ id: "b", text: "traces", hasFile: true, imagesDropped: true }),
+    ],
+  })
+  expect(within(rows()[0]!).getByText("(files only)")).toBeTruthy()
+  expect(within(rows()[1]!).getByText("files not kept")).toBeTruthy()
   expect(within(rows()[1]!).queryByText("images not kept")).toBeNull()
 })
 

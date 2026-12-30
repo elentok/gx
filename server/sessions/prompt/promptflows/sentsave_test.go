@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -84,6 +86,33 @@ func TestSentSave_WebSendsSaveForChatAndDesignOnly(t *testing.T) {
 				t.Errorf("entry = %+v, want %+v", e, *tc.want)
 			}
 		})
+	}
+}
+
+func (f promptFixture) attach(t *testing.T, name string, data string) wire.SessionImageResult {
+	t.Helper()
+	u := f.base + "/v1/sessions/images?id=" + url.QueryEscape(f.id) + "&name=" + url.QueryEscape(name)
+	_, body := servertest.WebPostJSON(t, u, data, f.ck, "", map[string]string{"Origin": f.base})
+	var res wire.SessionImageResult
+	if err := json.Unmarshal([]byte(body), &res); err != nil || res.Refused {
+		t.Fatalf("upload %q = %s (%v)", name, body, err)
+	}
+	return res
+}
+
+func TestSentSave_KeepsImagesAndFilesInAttachOrder(t *testing.T) {
+	t.Parallel()
+	f := fromPrompt(rigs.StartPromptSessionAs(t, longPromptGrace, wire.CreateSessionRequest{Name: "my chat"}))
+	file := f.attach(t, "design.pdf", "%PDF")
+	image := f.attach(t, "shot.png", "\x89PNG\r\n\x1a\n\x00\x00\x00\x00")
+	res := f.webPost(t, "/v1/sessions/prompt", wire.SessionPromptRequest{ID: f.id, Text: "look", Images: []string{file.ID, image.ID}})
+	if res.Refused {
+		t.Fatalf("prompt = %+v", res)
+	}
+	got := f.waitSent(t, 1)
+	want := []string{"files/" + file.ID + "/design.pdf", image.Name}
+	if !slices.Equal(got[0].Images, want) {
+		t.Errorf("attachments = %q, want %q", got[0].Images, want)
 	}
 }
 

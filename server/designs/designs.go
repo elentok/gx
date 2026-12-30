@@ -568,8 +568,15 @@ func (s *Designs) openNewDesign(req wire.DesignOpenRequest) (wire.SessionResult,
 	}
 
 	draft := s.Drafts.beforeStart(req.DraftID, slug, idea)
-	images := append(draft.images, req.ImagePaths...)
-	if err := createMap(s.conversationsDir, dir, slug, idea, images); err != nil {
+	sources := draft.files
+	for _, p := range req.ImagePaths {
+		sources = append(sources, newFile{path: p})
+	}
+	images, files, err := sortNewFiles(sources)
+	if err != nil {
+		return wire.SessionResult{}, err
+	}
+	if err := createMap(s.conversationsDir, s.ticketStore, dir, slug, idea, images, files); err != nil {
 		return wire.SessionResult{}, err
 	}
 	s.Drafts.afterStart(req.DraftID, addr, draft.existed)
@@ -616,8 +623,9 @@ func (s *Designs) openNewDesign(req wire.DesignOpenRequest) (wire.SessionResult,
 }
 
 // checkImagePaths says why paths cannot be copied into a new map, naming the
-// path, or returns "". Names are compared ignoring case, as a case-insensitive
-// filesystem would overwrite one copy with the other.
+// path, or returns "". Image names are compared ignoring case, as a
+// case-insensitive filesystem would overwrite one copy with the other; other
+// files get a folder each.
 func checkImagePaths(paths []string) string {
 	seen := map[string]bool{}
 	for _, p := range paths {
@@ -632,11 +640,13 @@ func checkImagePaths(paths []string) string {
 		if !fi.Mode().IsRegular() {
 			return fmt.Sprintf("image %s is not a regular file", p)
 		}
-		f, err := os.Open(p)
+		image, err := isImageFile(p)
 		if err != nil {
 			return fmt.Sprintf("image %s: %v", p, err)
 		}
-		_ = f.Close()
+		if !image {
+			continue
+		}
 		name := strings.ToLower(filepath.Base(p))
 		if seen[name] {
 			return fmt.Sprintf("image %s has the same file name as another image", p)
@@ -648,19 +658,33 @@ func checkImagePaths(paths []string) string {
 
 // createMap writes the uncharted map epic for a New Design, at the Chart step.
 // images are files copied into the epic's images/ folder under their own names
-// and listed after the idea; a copy that fails removes the epic again, so the
-// caller's source files are still the only copy.
-func createMap(conversationsDir, dir, slug, idea string, images []string) error {
-	imagesDir := filepath.Join(dir, slug, "images")
+// and listed after the idea, and files go to its attached-files folder, which
+// the store at storeRoot ignores. A copy that fails removes the epic again, so
+// the caller's source files are still the only copy.
+func createMap(conversationsDir, storeRoot, dir, slug, idea string, images []string, files []epicwrite.AttachedFile) error {
+	epicDir := filepath.Join(dir, slug)
+	imagesDir := filepath.Join(epicDir, "images")
 	body := initiative.PromptBody(idea, "")
 	if len(images) > 0 {
 		body += "\n" + epicwrite.ImagesList(images, imagesDir) + "\n"
+	}
+	if len(files) > 0 {
+		body += "\n" + epicwrite.FilesList(files, epicDir) + "\n"
+		// Before the map exists, so the store never commits a file and a
+		// failure here has no map to remove.
+		if err := epicwrite.IgnoreAttachedFiles(storeRoot); err != nil {
+			return err
+		}
 	}
 	epicPath, err := epicwrite.CreateEpic(conversationsDir, dir, slug, epicwrite.EpicFields{Kind: tickets.KindMap, Status: string(schema.StatusOpen)}, body)
 	if err != nil {
 		return err
 	}
-	if err := fsutil.CopyFiles(images, imagesDir); err != nil {
+	err = fsutil.CopyFiles(images, imagesDir)
+	if err == nil {
+		err = epicwrite.CopyAttachedFiles(files, epicDir)
+	}
+	if err != nil {
 		_ = os.RemoveAll(epicPath)
 		return err
 	}

@@ -71,10 +71,12 @@ test("26. New Design form", async ({ page, start }) => {
     await expect.poll(draftIds).toEqual([first])
     await expect(row("Untitled design")).toHaveCount(1)
 
-    // Two images, a prompt and a slug.
+    // Two images, a file, a prompt and a slug.
     await d.prompt.fill("Ready to type now")
-    await page.getByTestId("image-input").setInputFiles([png(0), png(1)])
+    const notes = { name: "notes.log", mimeType: "text/plain", buffer: Buffer.from("a line\n") }
+    await page.getByTestId("image-input").setInputFiles([png(0), png(1), notes])
     await expect(badge).toHaveAccessibleName(/^2 images\b/)
+    await expect(page.getByText("notes.log")).toBeVisible()
     await d.slug.fill("pictured")
     await designDraftHolds(fixture, first, "Ready to type now")
     await expect.poll(() => fixture.cli("designs", "drafts", "list")).toContain("pictured")
@@ -105,6 +107,14 @@ test("26. New Design form", async ({ page, start }) => {
       expect(path).toMatch(/^\/.*\/gx\/tickets\/demo\/pictured\/images\/[^/]+$/)
       await expect(access(path)).resolves.toBeUndefined()
     }
+    const attached = lines[lines.lastIndexOf("Files:") + 1]!
+    expect(lines.lastIndexOf("Files:")).toBeGreaterThan(0)
+    expect(attached).toMatch(/^\/.*\/gx\/tickets\/demo\/pictured\/.*notes\.log$/)
+    await expect(access(attached)).resolves.toBeUndefined()
+    // The Map page shows the file as a chip, in place of the `Files:` block.
+    await page.evaluate(() => (window.location.hash = "#/map/demo:pictured"))
+    await expect(page.getByRole("button", { name: /^notes\.log/ })).toBeVisible()
+    await expect(page.getByText("Files:")).toHaveCount(0)
     await expect.poll(() => exists(fixture.draftDir(first))).toBe(false)
     expect(await draftIds()).toEqual([])
     await expect.poll(async () => (await fixture.launches()).length).toBe(before + 1)
