@@ -60,6 +60,8 @@ type Config struct {
 	Now      func() time.Time
 	Host     Host
 	Blocked  func() []webtls.FailureRow // the refused-handshake rows; nil shows none
+	// RotationOn is whether cookie values are swapped; nil means on.
+	RotationOn func() bool
 }
 
 // Gate is the web login gate: the login store (embedded), the cookie checks and
@@ -75,11 +77,13 @@ type Gate struct {
 	renewed  sync.Map // map web login id -> time its cookie was last renewed
 	fileKey  []byte   // signs hosted-file tokens; lives in memory only
 	blocked  func() []webtls.FailureRow
+	// rotationOn is Config.RotationOn.
+	rotationOn func() bool
 }
 
 // NewGate returns the gate over cfg.Store.
 func NewGate(cfg Config) *Gate {
-	return &Gate{WebAuth: cfg.Store, cookie: cfg.Cookie, totpOn: cfg.TOTPOn, rootCert: cfg.RootCert, log: cfg.Log, now: cfg.Now, host: cfg.Host, blocked: cfg.Blocked, fileKey: newFileKey()}
+	return &Gate{WebAuth: cfg.Store, cookie: cfg.Cookie, totpOn: cfg.TOTPOn, rootCert: cfg.RootCert, log: cfg.Log, now: cfg.Now, host: cfg.Host, blocked: cfg.Blocked, fileKey: newFileKey(), rotationOn: cfg.RotationOn}
 }
 
 // RenewedCount counts the web logins the cookie renewal table remembers. It is for tests.
@@ -175,32 +179,60 @@ func RemoteIP(r *http.Request) string {
 	return ip
 }
 
-// webLoginFor finds the web login behind the request's cookie.
-func (g *Gate) webLoginFor(r *http.Request) (ops.WebLogin, string, bool) {
+// webLoginFor finds the web login behind the request's cookie. A replaced value
+// signs that login out.
+func (g *Gate) webLoginFor(r *http.Request) (ops.WebLogin, string, ValueMatch) {
 	c, err := r.Cookie(g.cookie)
 	if err != nil {
-		return ops.WebLogin{}, "", false
+		return ops.WebLogin{}, "", ValueUnknown
 	}
-	login, ok := g.LookupTLS(c.Value, RemoteIP(r), r.TLS)
-	return login, c.Value, ok
+	ip := RemoteIP(r)
+	login, match := g.LookupValue(c.Value, ip, r.TLS)
+	if match == ValueReplaced {
+		// The request is refused either way; after a failed save the next one retries.
+		_ = g.signOut(login.ID, ip, "web login signed out", "replaced value")
+		return ops.WebLogin{}, "", ValueUnknown
+	}
+	return login, c.Value, match
 }
 
-// RequireLogin lets a request through with a valid web login cookie and
-// renews the cookie at most once a minute. Any other request goes to fallback.
+// RequireLogin lets a request through with a valid web login cookie, swaps the
+// cookie's value when it is due and renews the cookie at most once a minute. Any
+// other request goes to fallback.
 func (g *Gate) RequireLogin(next, fallback http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		login, value, ok := g.webLoginFor(r)
-		if !ok {
+		login, value, match := g.webLoginFor(r)
+		if !match.accepted() {
 			fallback.ServeHTTP(w, r)
 			return
 		}
-		now := g.now()
-		if last, seen := g.renewed.Load(login.ID); !seen || now.Sub(last.(time.Time)) >= webLoginCookieRenewEvery {
-			g.renewed.Store(login.ID, now)
-			g.setLoginCookie(w, value, webLoginCookieMaxAge)
-		}
+		g.renewLoginCookie(w, r, login, value)
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), webLoginKey{}, login.ID)))
 	})
+}
+
+func (g *Gate) renewLoginCookie(w http.ResponseWriter, r *http.Request, login ops.WebLogin, sent string) {
+	current, swapped, err := g.RefreshValue(login.ID, sent, g.rotationOn == nil || g.rotationOn())
+	if current == "" {
+		return
+	}
+	if swapped {
+		g.LogEvent("web login value swapped", RemoteIP(r), login.Name, "")
+	}
+	// A device on an older value is told the current one on every request.
+	changed := current != sent
+	now := g.now()
+	if last, seen := g.renewed.Load(login.ID); !changed && seen && now.Sub(last.(time.Time)) < webLoginCookieRenewEvery {
+		return
+	}
+	// After the limit, so a read-only state dir does not flood the log.
+	if err != nil {
+		g.log.Warn("web login value swap failed", "name", login.Name, "ip", RemoteIP(r), "error", err)
+	}
+	if swapped || !changed {
+		g.renewed.Store(login.ID, now)
+	}
+	g.setLoginCookie(w, current, webLoginCookieMaxAge)
 }
 
 // FileTokenPrefix is the one login-less path: the hosted-file token route.
@@ -232,7 +264,7 @@ func (g *Gate) webAuthStateRead(w http.ResponseWriter, r *http.Request) {
 		ProfilePath:       webtls.RootProfilePath,
 		CerPath:           webtls.RootCerPath,
 	}
-	if login, _, ok := g.webLoginFor(r); ok {
+	if login, _, match := g.webLoginFor(r); match.accepted() {
 		state.State, state.LoginID = webAuthStateSignedIn, login.ID
 		wire.WriteJSON(w, state)
 		return
@@ -493,12 +525,18 @@ func (g *Gate) webLoginRevoke(w http.ResponseWriter, r *http.Request) {
 // Revoke signs one web login out, ends its event streams and logs the
 // revoke under ip. The web route and the CLI both go through it.
 func (g *Gate) Revoke(id, ip string) error {
+	return g.signOut(id, ip, "web login revoked", "")
+}
+
+// signOut removes one web login, logs event and ends its streams. A failed save
+// changes nothing and logs nothing.
+func (g *Gate) signOut(id, ip, event, reason string) error {
 	name := g.webLoginName(id)
 	removed, err := g.RevokeLogin(id)
 	if err != nil {
 		return err
 	}
-	g.LogEvent("web login revoked", ip, name, "")
+	g.LogEvent(event, ip, name, reason)
 	g.DropLogins(removed...)
 	return nil
 }

@@ -119,6 +119,8 @@ type rawConfig struct {
 			StrictTLS *bool   `json:"strict-tls"`
 			ViEscape  *string `json:"vi-escape"`
 
+			CookieRotation *bool `json:"cookie-rotation"`
+
 			LeaderKeyMac *string `json:"leader-key-mac"`
 			LeaderKey    *string `json:"leader-key"`
 

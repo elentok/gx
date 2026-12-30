@@ -120,27 +120,27 @@ func TestWebLoginLimits_SuccessClearsTheFailureCount(t *testing.T) {
 	l.failRound(t, 4)
 }
 
-func TestWebLoginLimits_IdleLoginExpiresAfterNinetyDays(t *testing.T) {
+func TestWebLoginLimits_IdleLoginExpiresAfterThirtyDays(t *testing.T) {
 	t.Parallel()
 	l := startLoginWeb(t)
 	cookie, _ := l.signIn(t)
 	day := 24 * time.Hour
 
-	l.advance(89 * day)
+	l.advance(29 * day)
 	resp, _ := l.get(t, "/v1/snapshot", cookie)
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("day 89: status %d, want 200", resp.StatusCode)
+		t.Fatalf("day 29: status %d, want 200", resp.StatusCode)
 	}
-	if cs := resp.Cookies(); len(cs) != 1 || cs[0].MaxAge != 90*24*60*60 {
-		t.Errorf("day 89 cookies %+v, want one renewed to 90 days", cs)
+	if cs := resp.Cookies(); len(cs) != 1 || cs[0].MaxAge != 30*24*60*60 {
+		t.Errorf("day 29 cookies %+v, want one renewed to 30 days", cs)
 	}
-	l.advance(89 * day)
+	l.advance(29 * day)
 	if resp, _ := l.get(t, "/v1/snapshot", cookie); resp.StatusCode != http.StatusOK {
-		t.Fatalf("89 days after the last use: status %d, want 200", resp.StatusCode)
+		t.Fatalf("29 days after the last use: status %d, want 200", resp.StatusCode)
 	}
-	l.advance(90 * day)
+	l.advance(30 * day)
 	if resp, _ := l.get(t, "/v1/snapshot", cookie); resp.StatusCode != http.StatusUnauthorized {
-		t.Errorf("90 days idle: status %d, want 401", resp.StatusCode)
+		t.Errorf("30 days idle: status %d, want 401", resp.StatusCode)
 	}
 }
 

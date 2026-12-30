@@ -281,7 +281,7 @@ export function WebLoginsView({
       <BackLink />
       <PageHeader title="Web logins" icon={<PageIcon kind="settings" />} />
       <Text mt="2" fontSize="sm" color="text.muted">
-        A web login ends after 90 days without use.
+        A web login ends after 30 days without use.
       </Text>
       <Group>
         {sortLogins(logins).map((login) => {

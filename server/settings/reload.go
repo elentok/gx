@@ -176,6 +176,7 @@ func changedKeys(old, next Settings) []string {
 		{"server.web.files.roots", old.WebFilesRoots, next.WebFilesRoots},
 		{"server.web.totp", old.WebTOTPOff, next.WebTOTPOff},
 		{"server.web.strict-tls", old.WebStrictTLSOff, next.WebStrictTLSOff},
+		{"server.web.cookie-rotation", old.WebCookieRotationOff, next.WebCookieRotationOff},
 		{"server.web.vi-escape", old.WebViEscape, next.WebViEscape},
 		{"server.web.leader-key-mac", old.WebLeaderKeyMac, next.WebLeaderKeyMac},
 		{"server.web.leader-key", old.WebLeaderKey, next.WebLeaderKey},

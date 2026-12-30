@@ -30,13 +30,13 @@ func (l *loginWeb) now() time.Time { return time.Now().Add(time.Duration(l.offse
 
 func (l *loginWeb) advance(d time.Duration) { l.offset.Add(int64(d)) }
 
-func startLoginWeb(t *testing.T) *loginWeb {
+func startLoginWeb(t *testing.T, opts ...func(*server.Config)) *loginWeb {
 	t.Helper()
 	l := &loginWeb{}
-	l.h = servertest.StartWithStore(t, t.TempDir(), func(c *server.Config) {
+	l.h = servertest.StartWithStore(t, t.TempDir(), append([]func(*server.Config){func(c *server.Config) {
 		c.WebAddr = "127.0.0.1:0"
 		c.Clock = l.now
-	})
+	}}, opts...)...)
 	hs, err := l.h.Client.Handshake(context.Background())
 	if err != nil || hs.WebURL == "" {
 		t.Fatalf("handshake %+v, %v", hs, err)
@@ -160,7 +160,7 @@ func TestWebLogin_SetupFinishSetsTheCookieAndOpensTheApp(t *testing.T) {
 	cookie, _ := l.signIn(t)
 	if !strings.HasPrefix(cookie.Name, "__Host-") || !cookie.Secure || !cookie.HttpOnly ||
 		cookie.SameSite != http.SameSiteLaxMode || cookie.Path != "/" || cookie.Domain != "" ||
-		cookie.MaxAge != 90*24*60*60 {
+		cookie.MaxAge != 30*24*60*60 {
 		t.Errorf("cookie %+v lacks an attribute of the spec", cookie)
 	}
 	auth, err := webauth.OpenWebAuth(l.h.StateDir, l.now)

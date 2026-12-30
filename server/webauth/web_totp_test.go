@@ -102,6 +102,82 @@ func (w *totpWeb) login(t *testing.T, body string) (*http.Response, authAnswer) 
 	return resp, decodeAuth(t, b)
 }
 
+func startRotationWeb(t *testing.T, rotation bool) *totpWeb {
+	t.Helper()
+	w := &totpWeb{loginWeb: &loginWeb{}, store: t.TempDir()}
+	w.path = filepath.Join(t.TempDir(), "config.json")
+	w.setRotation(t, rotation)
+	w.h = servertest.StartWithStore(t, w.store, servertest.WithConfigFile(w.path), func(c *server.Config) {
+		c.WebAddr = "127.0.0.1:0"
+		c.Clock = w.now
+		c.Settings.WebCookieRotationOff = !rotation
+	})
+	hs, err := w.h.Client.Handshake(context.Background())
+	if err != nil || hs.WebURL == "" {
+		t.Fatalf("handshake %+v, %v", hs, err)
+	}
+	w.base = servertest.WebBase(hs.WebURL)
+	return w
+}
+
+func (w *totpWeb) setRotation(t *testing.T, on bool) {
+	t.Helper()
+	servertest.WriteConfig(t, w.path, w.store, map[string]any{
+		"server": map[string]any{"web": map[string]any{"cookie-rotation": on}},
+	})
+}
+
+func (w *totpWeb) reloadRotation(t *testing.T, on bool) {
+	t.Helper()
+	w.setRotation(t, on)
+	res, err := w.h.Client.Admin.ReloadConfig(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Refused {
+		t.Fatalf("reload = %+v", res)
+	}
+}
+
+func TestWebCookieRotation_OffMakesNoSwap(t *testing.T) {
+	t.Parallel()
+	w := startRotationWeb(t, false)
+	cookie, _ := w.signIn(t)
+	w.advance(48 * time.Hour)
+	if got := w.sentValue(t, cookie); got != cookie.Value {
+		t.Fatalf("with rotation off, at 48h the response set %q, want the same value", got)
+	}
+	// sentValue fails unless the old cookie still works.
+	if got := w.sentValue(t, cookie); got != "" && got != cookie.Value {
+		t.Fatalf("with rotation off, the old cookie got %q, want no new value", got)
+	}
+
+	w.reloadRotation(t, true)
+	if got := w.sentValue(t, cookie); got == "" || got == cookie.Value {
+		t.Errorf("after turning rotation on the response set %q, want a new value", got)
+	}
+}
+
+func TestWebCookieRotation_OnSwapsUntilReloadedOff(t *testing.T) {
+	t.Parallel()
+	w := startRotationWeb(t, true)
+	cookie, _ := w.signIn(t)
+	w.advance(48 * time.Hour)
+	got := w.sentValue(t, cookie)
+	if got == "" || got == cookie.Value {
+		t.Fatalf("with rotation on, at 48h the response set %q, want a new value", got)
+	}
+	cur := cookieLike(cookie, got)
+	// The next swap waits until the device has sent the new value.
+	w.sentValue(t, cur)
+
+	w.reloadRotation(t, false)
+	w.advance(48 * time.Hour)
+	if got := w.sentValue(t, cur); got != cur.Value {
+		t.Errorf("after turning rotation off the response set %q, want the same value", got)
+	}
+}
+
 func TestWebTOTP_OffTakesThePasswordAlone(t *testing.T) {
 	t.Parallel()
 	w := startTOTPWeb(t, false)

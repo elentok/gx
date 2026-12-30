@@ -439,27 +439,37 @@ func TestWebAuthStoreFirstDeviceToFinishWins(t *testing.T) {
 	}
 }
 
-func TestWebAuthStoreLookupExpiresAfter90IdleDays(t *testing.T) {
+func TestWebAuthStoreLookupExpiresAfter30IdleDays(t *testing.T) {
 	w, clock, dir := newStoreForTest(t)
 	cookie, _ := finishStoreSetup(t, w, clock)
 
-	clock.t = clock.t.Add(89 * 24 * time.Hour)
+	clock.t = clock.t.Add(29 * 24 * time.Hour)
 	if _, ok := w.Lookup(cookie, "1.1.1.1"); !ok {
-		t.Fatal("day 89 lookup refused")
+		t.Fatal("day 29 lookup refused")
 	}
-	clock.t = clock.t.Add(89 * 24 * time.Hour)
+	clock.t = clock.t.Add(29 * 24 * time.Hour)
 	if _, ok := w.Lookup(cookie, "1.1.1.1"); !ok {
 		t.Fatal("lookup should have renewed the login")
 	}
-	clock.t = clock.t.Add(90 * 24 * time.Hour)
+	clock.t = clock.t.Add(30 * 24 * time.Hour)
 	if _, ok := w.Lookup(cookie, "1.1.1.1"); ok {
-		t.Fatal("login idle for 90 days should be refused")
+		t.Fatal("login idle for 30 days should be refused")
 	}
 	if got := w.List(); len(got) != 0 {
 		t.Fatalf("list = %v, want the login dropped", got)
 	}
 	if got := openStoreForTest(t, dir, clock).List(); len(got) != 0 {
 		t.Fatalf("reopened store list = %v, want the login dropped", got)
+	}
+}
+
+func TestWebAuthStoreReopenRefusesLoginAlreadyIdleFor30Days(t *testing.T) {
+	w, clock, dir := newStoreForTest(t)
+	cookie, _ := finishStoreSetup(t, w, clock)
+
+	clock.t = clock.t.Add(30 * 24 * time.Hour)
+	if _, ok := openStoreForTest(t, dir, clock).Lookup(cookie, "1.1.1.1"); ok {
+		t.Fatal("saved login idle for 30 days should be refused after reopening")
 	}
 }
 
@@ -474,9 +484,9 @@ func TestWebAuthStoreLookupTLSSavesReplacesAndKeepsValues(t *testing.T) {
 
 	cs := &tls.ConnectionState{Version: tls.VersionTLS13, CurveID: tls.X25519MLKEM768}
 	clock.t = clock.t.Add(2 * time.Minute)
-	login, ok := w.LookupTLS(cookie, "1.1.1.1", cs)
-	if !ok || login.TLSVersion != "TLS 1.3" || login.TLSGroup != "X25519MLKEM768" {
-		t.Fatalf("lookup = %+v, %v", login, ok)
+	login, match := w.LookupValue(cookie, "1.1.1.1", cs)
+	if match != ValueCurrent || login.TLSVersion != "TLS 1.3" || login.TLSGroup != "X25519MLKEM768" {
+		t.Fatalf("lookup = %+v, %v", login, match)
 	}
 	if got := w.List()[0]; got.TLSVersion != "TLS 1.3" || got.TLSGroup != "X25519MLKEM768" {
 		t.Fatalf("list = %+v", got)
@@ -495,7 +505,7 @@ func TestWebAuthStoreLookupTLSSavesReplacesAndKeepsValues(t *testing.T) {
 	// a new lookup replaces them in memory; within a minute it is not written
 	clock.t = clock.t.Add(10 * time.Second)
 	cs2 := &tls.ConnectionState{Version: tls.VersionTLS12, CurveID: tls.X25519}
-	if login, _ := w.LookupTLS(cookie, "1.1.1.1", cs2); login.TLSVersion != "TLS 1.2" || login.TLSGroup != "X25519" {
+	if login, _ := w.LookupValue(cookie, "1.1.1.1", cs2); login.TLSVersion != "TLS 1.2" || login.TLSGroup != "X25519" {
 		t.Fatalf("replace = %+v", login)
 	}
 	if got := openStoreForTest(t, dir, clock).List()[0]; got.TLSVersion != "TLS 1.3" {
@@ -819,4 +829,147 @@ func TestWebAuthStoreSeededWebLoginShowsInList(t *testing.T) {
 	if _, ok := w.Lookup(cookie, "1.1.1.1"); !ok {
 		t.Fatal("seeded cookie not found")
 	}
+}
+
+func TestWebAuthStoreRotationSwapIsSavedFirst(t *testing.T) {
+	w, clock, dir, old, id := rotationLogin(t)
+	clock.t = clock.t.Add(24 * time.Hour)
+	next := mustRotate(t, w, id, old)
+
+	data := readStoreFile(t, dir)
+	if !strings.Contains(data, valueHash(next)) || !strings.Contains(data, valueHash(old)) || strings.Contains(data, next) {
+		t.Fatalf("file should hold both hashes and no value: %s", data)
+	}
+	reopened := openStoreForTest(t, dir, clock)
+	wantMatch(t, reopened, old, ValuePrevious)
+	wantMatch(t, reopened, next, ValueCurrent)
+}
+
+func TestWebAuthStoreRotationPreviousValueHasGrace(t *testing.T) {
+	w, clock, _, old, id := rotationLogin(t)
+	clock.t = clock.t.Add(24 * time.Hour)
+	next := mustRotate(t, w, id, old)
+
+	clock.t = clock.t.Add(48 * time.Hour)
+	wantMatch(t, w, old, ValuePrevious)
+	wantNotDue(t, w, id, next)
+	wantMatch(t, w, next, ValueCurrent)
+	wantNotDue(t, w, id, next)
+	clock.t = clock.t.Add(4*time.Minute + 59*time.Second)
+	wantMatch(t, w, old, ValuePrevious)
+	wantNotDue(t, w, id, next)
+	clock.t = clock.t.Add(time.Second)
+	wantMatch(t, w, old, ValueReplaced)
+	mustRotate(t, w, id, next)
+}
+
+func TestWebAuthStoreRotationOldFileShapeIsDueAtOnce(t *testing.T) {
+	dir := t.TempDir()
+	clock := &storeClock{t: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}
+	file := `{"last_totp_step":0,"logins":[{"id":"abc","name":"Phone","created":"2025-12-30T00:00:00Z",` +
+		`"last_used":"2025-12-31T00:00:00Z","cookie_hash":"` + valueHash("old-cookie") + `"}]}`
+	if err := os.WriteFile(filepath.Join(dir, webAuthFileName), []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w := openStoreForTest(t, dir, clock)
+	wantMatch(t, w, "old-cookie", ValueCurrent)
+	mustRotate(t, w, "abc", "old-cookie")
+}
+
+func TestWebAuthStoreRotationFailedSaveKeepsOldValue(t *testing.T) {
+	w, clock, dir, old, id := rotationLogin(t)
+	clock.t = clock.t.Add(24 * time.Hour)
+	before := readStoreFile(t, dir)
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	cookie, swapped, err := w.RefreshValue(id, old, true)
+	if err == nil || swapped || cookie != old {
+		t.Fatalf("RefreshValue = %q, %v, %v, want the sent value and a save error", cookie, swapped, err)
+	}
+	if after := readStoreFile(t, dir); after != before {
+		t.Fatalf("file changed: %s", after)
+	}
+	wantMatch(t, w, old, ValueCurrent)
+	wantMatch(t, openStoreForTest(t, dir, clock), old, ValueCurrent)
+
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	mustRotate(t, w, id, old)
+}
+
+func TestWebAuthStoreRotationRetiredValueIsReplacedFor90Days(t *testing.T) {
+	w, clock, dir, first, id := rotationLogin(t)
+	clock.t = clock.t.Add(24 * time.Hour)
+	second := mustRotate(t, w, id, first)
+	wantMatch(t, w, second, ValueCurrent)
+	clock.t = clock.t.Add(24 * time.Hour)
+	third := mustRotate(t, w, id, second)
+
+	wantMatch(t, w, first, ValueReplaced)
+	if got := w.List(); len(got) != 1 {
+		t.Fatalf("list = %+v, want the login kept", got)
+	}
+	wantMatch(t, w, third, ValueCurrent)
+	wantMatch(t, w, "never-seen", ValueUnknown)
+
+	// Stay inside the idle limit while the record ages.
+	for range 3 {
+		clock.t = clock.t.Add(29 * 24 * time.Hour)
+		wantMatch(t, w, third, ValueCurrent)
+	}
+	wantMatch(t, w, first, ValueReplaced)
+	clock.t = clock.t.Add(3 * 24 * time.Hour)
+	wantMatch(t, w, first, ValueUnknown)
+	wantMatch(t, w, third, ValueCurrent)
+	if strings.Contains(readStoreFile(t, dir), valueHash(first)) {
+		t.Fatal("file still holds the retired hash after 90 days")
+	}
+}
+
+func TestWebAuthStoreRotationAgeCountsFromCreation(t *testing.T) {
+	w, clock, _, old, id := rotationLogin(t)
+	clock.t = clock.t.Add(23*time.Hour + 59*time.Minute)
+	wantNotDue(t, w, id, old)
+	clock.t = clock.t.Add(time.Minute)
+	mustRotate(t, w, id, old)
+}
+
+func TestWebAuthStoreRotationRestartInGraceStartsItAgain(t *testing.T) {
+	w, clock, dir, old, id := rotationLogin(t)
+	clock.t = clock.t.Add(24 * time.Hour)
+	next := mustRotate(t, w, id, old)
+	clock.t = clock.t.Add(2 * time.Minute)
+	wantMatch(t, w, next, ValueCurrent) // saves the first-seen time
+
+	clock.t = clock.t.Add(time.Minute)
+	reopened := openStoreForTest(t, dir, clock)
+	clock.t = clock.t.Add(10 * time.Minute)
+	wantMatch(t, reopened, old, ValuePrevious)
+	wantMatch(t, reopened, next, ValueCurrent)
+	clock.t = clock.t.Add(4*time.Minute + 59*time.Second)
+	wantMatch(t, reopened, old, ValuePrevious)
+	clock.t = clock.t.Add(time.Second)
+	wantMatch(t, reopened, old, ValueReplaced)
+}
+
+func TestWebAuthStoreRotationFirstSeenIsSavedWithTheNextWrite(t *testing.T) {
+	w, clock, dir, old, id := rotationLogin(t)
+	clock.t = clock.t.Add(24 * time.Hour)
+	wantMatch(t, w, old, ValueCurrent) // the request that carries the swap
+	next := mustRotate(t, w, id, old)
+	clock.t = clock.t.Add(10 * time.Second)
+	before := readStoreFile(t, dir)
+	wantMatch(t, w, next, ValueCurrent)
+	if readStoreFile(t, dir) != before {
+		t.Fatal("first-seen time was saved inside a minute of the last write")
+	}
+	clock.t = clock.t.Add(time.Minute)
+	wantMatch(t, w, next, ValueCurrent)
+
+	clock.t = clock.t.Add(10 * time.Minute)
+	wantMatch(t, openStoreForTest(t, dir, clock), old, ValueReplaced)
 }

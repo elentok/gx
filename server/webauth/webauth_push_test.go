@@ -135,9 +135,9 @@ func TestWebAuthStorePushTargetsDropsIdleLoginInOneWrite(t *testing.T) {
 	w, clock, dir, first, second, _ := pushStore(t)
 	cookie2 := ""
 	_ = cookie2
-	clock.t = clock.t.Add(89 * 24 * time.Hour)
+	clock.t = clock.t.Add(29 * 24 * time.Hour)
 	// Keep the second login fresh by looking up nothing: both idle equally, so only
-	// check that both are dropped at 90 days and the file holds no subscription.
+	// check that both are dropped at 30 days and the file holds no subscription.
 	clock.t = clock.t.Add(24 * time.Hour)
 	if got := w.PushTargets(); len(got) != 0 {
 		t.Fatalf("targets = %+v", got)

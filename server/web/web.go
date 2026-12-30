@@ -187,9 +187,12 @@ func (w *Web) Bind() {
 		func() bool { return !w.host.Settings().WebStrictTLSOff }, w.log, sinkOpts...)
 	w.ln, w.listenIP, w.certs = ln, listenIP, certs
 	w.auth = webauth.NewGate(webauth.Config{
-		Store:    auth,
-		Cookie:   webauth.LoginCookieName(ln),
-		TOTPOn:   func() bool { return !w.host.Settings().WebTOTPOff },
+		Store:  auth,
+		Cookie: webauth.LoginCookieName(ln),
+		TOTPOn: func() bool { return !w.host.Settings().WebTOTPOff },
+		RotationOn: func() bool {
+			return !w.host.Settings().WebCookieRotationOff
+		},
 		RootCert: func() *x509.Certificate { return w.certs.Root() },
 		Log:      w.log,
 		Now:      w.now,

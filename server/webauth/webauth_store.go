@@ -2,10 +2,7 @@ package webauth
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/subtle"
-	"crypto/tls"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -24,7 +21,7 @@ import (
 const (
 	webAuthFileName         = "web-auth.json"
 	webPasswordMinLen       = 6
-	webLoginIdleLimit       = 90 * 24 * time.Hour
+	webLoginIdleLimit       = 30 * 24 * time.Hour
 	webLoginWriteInterval   = time.Minute
 	webCookieBytes          = 32
 	webLoginIDBytes         = 16
@@ -82,6 +79,15 @@ type webLoginRecord struct {
 	ops.WebLogin
 	CookieHash string            `json:"cookie_hash"`
 	Push       *PushSubscription `json:"push,omitempty"`
+	// PrevHash is the value the last swap replaced.
+	PrevHash string `json:"prev_cookie_hash,omitempty"`
+	// ValueKey derived the current value from the previous one; made by each swap.
+	ValueKey []byte `json:"value_key,omitempty"`
+	// ValueMade is when the current value was made. Zero means due for a swap.
+	ValueMade time.Time `json:"value_made,omitzero"`
+	// ValueSeen is when the device first sent the current value.
+	ValueSeen time.Time         `json:"value_seen,omitzero"`
+	Retired   []webRetiredValue `json:"retired,omitempty"`
 	// savedAt is the last used time on disk, to write at most once a minute.
 	savedAt time.Time
 }
@@ -130,6 +136,13 @@ func OpenWebAuth(stateDir string, now func() time.Time) (*WebAuth, error) {
 	f, err := loadWebAuthFile(stateDir)
 	if err != nil {
 		return nil, err
+	}
+	// A restart inside a grace forgets that the device sent the current value, so
+	// the previous one stays valid until the device sends it again.
+	for _, rec := range f.Logins {
+		if rec.PrevHash != "" && rec.graceOpen(now()) {
+			rec.ValueSeen = time.Time{}
+		}
 	}
 	return &WebAuth{dir: stateDir, now: now, limiter: newAuthLimiter(now), file: f, pending: map[string]pendingAuthenticator{}}, nil
 }
@@ -641,45 +654,13 @@ func signOutExcept(f webAuthFile, keep func(*webLoginRecord) bool) (webAuthFile,
 }
 
 // Lookup finds the web login for a cookie and renews its last used time. A web
-// login idle for 90 days is refused and dropped.
+// login idle for webLoginIdleLimit is refused and dropped.
 func (w *WebAuth) Lookup(cookie, ip string) (ops.WebLogin, bool) {
-	return w.LookupTLS(cookie, ip, nil)
-}
-
-// LookupTLS is Lookup for a request that came over TLS: it also records the
-// connection's version and key-exchange group. A nil state keeps the stored
-// values.
-func (w *WebAuth) LookupTLS(cookie, ip string, cs *tls.ConnectionState) (ops.WebLogin, bool) {
-	sum := sha256.Sum256([]byte(cookie))
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	var found *webLoginRecord
-	for _, rec := range w.file.Logins {
-		want, err := hex.DecodeString(rec.CookieHash)
-		if err == nil && subtle.ConstantTimeCompare(want, sum[:]) == 1 {
-			found = rec
-		}
-	}
-	if found == nil {
+	login, match := w.LookupValue(cookie, ip, nil)
+	if !match.accepted() {
 		return ops.WebLogin{}, false
 	}
-	now := w.now()
-	if now.Sub(found.LastUsed) >= webLoginIdleLimit {
-		w.dropLoginLocked(found.ID)
-		return ops.WebLogin{}, false
-	}
-	found.LastUsed, found.LastIP = now, ip
-	if cs != nil {
-		found.TLSVersion, found.TLSGroup = tls.VersionName(cs.Version), cs.CurveID.String()
-	}
-	if now.Sub(found.savedAt) >= webLoginWriteInterval {
-		if err := saveWebAuthFile(w.dir, w.file); err == nil {
-			for _, rec := range w.file.Logins {
-				rec.savedAt = rec.LastUsed
-			}
-		}
-	}
-	return w.viewLocked(found), true
+	return login, true
 }
 
 // List returns the web logins, oldest first.
@@ -773,16 +754,14 @@ func verifyWebPassword(h *webPasswordHash, password string) bool {
 // newWebLoginRecord makes a record and the cookie value it belongs to. The
 // record keeps only the cookie's SHA-256, and its id is random, not derived from it.
 func newWebLoginRecord(userAgent, ip string, at time.Time) (string, *webLoginRecord, error) {
-	raw := make([]byte, webCookieBytes)
 	id := make([]byte, webLoginIDBytes)
-	if _, err := rand.Read(raw); err != nil {
+	cookie, hash, err := newCookieValue()
+	if err != nil {
 		return "", nil, err
 	}
 	if _, err := rand.Read(id); err != nil {
 		return "", nil, err
 	}
-	cookie := base64.RawURLEncoding.EncodeToString(raw)
-	sum := sha256.Sum256([]byte(cookie))
 	return cookie, &webLoginRecord{
 		WebLogin: ops.WebLogin{
 			ID:        hex.EncodeToString(id),
@@ -792,7 +771,8 @@ func newWebLoginRecord(userAgent, ip string, at time.Time) (string, *webLoginRec
 			LastUsed:  at,
 			LastIP:    ip,
 		},
-		CookieHash: hex.EncodeToString(sum[:]),
+		CookieHash: hash,
+		ValueMade:  at,
 		savedAt:    at,
 	}, nil
 }

@@ -735,12 +735,12 @@ describe("SettingsHomeView", () => {
 })
 
 describe("WebLoginsView", () => {
-  it("shows the 90-day note, the back link, the name, last used, IP and the This device chip", () => {
+  it("shows the 30-day note, the back link, the name, last used, IP and the This device chip", () => {
     const { getByRole, getByText } = renderThemed(
       <WebLoginsView logins={[login({ this_device: true })]} now={NOW} />,
     )
     expect(getByRole("link", { name: "‹ Settings" }).getAttribute("href")).toBe("#/settings")
-    expect(getByText("A web login ends after 90 days without use.")).toBeTruthy()
+    expect(getByText("A web login ends after 30 days without use.")).toBeTruthy()
     expect(getByText("Safari on iPhone")).toBeTruthy()
     expect(getByText("30m ago · 192.168.1.23")).toBeTruthy()
     expect(getByText("This device")).toBeTruthy()

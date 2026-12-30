@@ -152,7 +152,7 @@ func (w *WebAuth) PushSubscriptionOf(loginID string) (PushSubscription, bool) {
 	return PushSubscription{}, false
 }
 
-// PushTargets drops every login idle for 90 days with its subscription, then
+// PushTargets drops every login idle for webLoginIdleLimit with its subscription, then
 // returns the logins that hold a subscription under the current key.
 func (w *WebAuth) PushTargets() []PushTarget {
 	w.mu.Lock()

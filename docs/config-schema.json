@@ -1009,6 +1009,9 @@
               },
               "type": "array"
             },
+            "cookie-rotation": {
+              "description": "false turns off web login cookie rotation only; true when absent; set in config.json only, no Settings page entry"
+            },
             "dev-dir": {
               "default": "",
               "description": "The Dev checkout path, overriding the one stamped into the binary. A leading ~ is expanded; otherwise it must be absolute.",

@@ -51,7 +51,7 @@ to turn the web UI off.
 
 The first visit asks for the one-time setup code from `gx server status`, then a password of at
 least 6 characters, then an authenticator app code. Each device gets its own web login, which ends
-after 90 days without use. Set `server.web.totp` to `false` for password-only login.
+after 30 days without use. Set `server.web.totp` to `false` for password-only login.
 
 ```sh
 gx server web-logins              # list web logins

@@ -36,6 +36,8 @@ func Exclusions() []Exclusion {
 		{Key: Key("$schema"), Project: true, Reason: "not a setting"},
 		{Key: Key("agents", "resume-on-start"), Reason: "legacy alias"},
 		{Key: Key("notification-kinds-migrated"), Reason: "written by gx, not a setting"},
+		{Key: Key("server", "web", "cookie-rotation"),
+			Reason: "false turns off web login cookie rotation only; true when absent; set in config.json only, no Settings page entry"},
 		{Key: Key("notifications"), Project: true,
 			Reason: "accepted in project.json, deliberately not editable on the web (secrets); ProjectFile still loads it and the page leaves an existing block untouched"},
 	}

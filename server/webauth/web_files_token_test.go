@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 )
 
@@ -27,9 +28,9 @@ type tokenFixture struct {
 	page   string
 }
 
-func startTokenFixture(t *testing.T) tokenFixture {
+func startTokenFixture(t *testing.T, opts ...func(*server.Config)) tokenFixture {
 	t.Helper()
-	l := startLoginWeb(t)
+	l := startLoginWeb(t, opts...)
 	cookie, _ := l.signIn(t)
 	dir := t.TempDir()
 	for name, body := range map[string]string{"app/index.html": "<p>hi</p>\n", "app/a.css": "body{}\n", "other/x.txt": "x\n"} {

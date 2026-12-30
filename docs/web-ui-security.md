@@ -11,10 +11,14 @@ The web UI listener serves HTTPS only. A plain-HTTP request on the same port is 
 - **Password plus TOTP.** One person logs in with a password and a code from an authenticator app.
   Set `server.web.totp` to `false` for password only. It defaults to `true`. Turned back on with no
   saved secret, the next login adds the authenticator after the password.
-- **Web logins.** Each successful login on a device is its own web login. It ends after 90 days
+- **Web logins.** Each successful login on a device is its own web login. It ends after 30 days
   without use. The Settings page lists the web logins, renames them and signs them out one at a time.
   It also changes the password and resets the authenticator. Both of those sign out every other web
   login.
+- **Cookie rotation.** A web login gets a new cookie value after 24 hours. The old value stays valid
+  until the device sends the new one, plus 5 minutes. A replaced value sent after that signs the web
+  login out, and gx logs it. The idle limit stays 30 days. Set `server.web.cookie-rotation` to
+  `false` to turn rotation off.
 - **Source-IP rule.** The listener closes connections from public source IPs before TLS. It accepts
   the private LAN ranges, `100.64.0.0/10` (Tailscale), loopback, link-local and IPv6 ULA.
   `X-Forwarded-For` is ignored.

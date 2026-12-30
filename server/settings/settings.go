@@ -178,6 +178,9 @@ type Settings struct {
 	// WebStrictTLSOff is config server.web.strict-tls turned off. Inverted so
 	// a zero Settings keeps strict mode on.
 	WebStrictTLSOff bool
+	// WebCookieRotationOff is config server.web.cookie-rotation turned off.
+	// Inverted so a zero Settings keeps rotation on.
+	WebCookieRotationOff bool
 	// WebViEscape is config server.web.vi-escape: the key sequence that leaves
 	// insert mode in the web UI's vi editors. Empty means off.
 	WebViEscape string
@@ -272,6 +275,7 @@ func FromConfig(cfg config.Config) Settings {
 		WebFilesRoots:               cfg.Server.Web.Files.Roots,
 		WebTOTPOff:                  !cfg.Server.Web.TOTP,
 		WebStrictTLSOff:             !cfg.Server.Web.StrictTLS,
+		WebCookieRotationOff:        !cfg.Server.Web.CookieRotation,
 		WebViEscape:                 cfg.Server.Web.ViEscape,
 		WebLeaderKeyMac:             cfg.Server.Web.LeaderKeyMac,
 		WebLeaderKey:                cfg.Server.Web.LeaderKey,

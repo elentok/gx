@@ -102,6 +102,25 @@ func TestLoadServerWebTOTP(t *testing.T) {
 	}
 }
 
+func TestLoadServerWebCookieRotation(t *testing.T) {
+	for body, want := range map[string]bool{
+		`{}`:                    true,
+		`{"server":{"web":{}}}`: true,
+		`{"server":{"web":{"cookie-rotation":true}}}`:  true,
+		`{"server":{"web":{"cookie-rotation":false}}}`: false,
+	} {
+		tmp := t.TempDir()
+		prev := userConfigDirFn
+		userConfigDirFn = func() (string, error) { return tmp, nil }
+		t.Cleanup(func() { userConfigDirFn = prev })
+		writeBudgetConfig(t, tmp, body)
+		cfg, err := Load()
+		if err != nil || cfg.Server.Web.CookieRotation != want {
+			t.Errorf("%s: CookieRotation = %v (err %v), want %v", body, cfg.Server.Web.CookieRotation, err, want)
+		}
+	}
+}
+
 func TestLoadServerStrictTLS(t *testing.T) {
 	for body, want := range map[string]bool{
 		`{}`:                                     true,
