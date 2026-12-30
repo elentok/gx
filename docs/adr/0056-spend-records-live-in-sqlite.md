@@ -73,3 +73,11 @@ with no stored aggregate. It was measured on a seeded store of 2,378,680 records
 The token ledger of ADR 0046 (`token-ledger.json`) stays. The Tokens and Spend (est.) cards under
 Cost and effort now read `spend.db`. The ledger keeps feeding the other cards: One-off spend, Judge
 spend, Claude Agent groups, and limit burn and quota. The spend store is not a full replacement yet.
+
+## Amendment: event tables that cannot be rebuilt
+
+`spend.db` also holds events that only gx saw: the Design step reports and, with small task stats,
+the small task runs and their step times. They are kept for good and cannot be rebuilt once the
+transcripts age out, so the file as a whole is not a cache: never delete it to fix a problem. They
+live here and not in a second database because a run's cost is a sum of the records in this file.
+`synchronous=NORMAL` stays. A power loss can lose the newest few events, which we accept for stats.
