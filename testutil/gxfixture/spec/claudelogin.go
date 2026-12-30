@@ -43,6 +43,13 @@ func loggedOutBlock() *ClaudeLoginBlock {
 	return &ClaudeLoginBlock{[][2]string{{"login", "logged-out"}, {"api", claudefake.APILoggedOut}}, wire.ClaudeLoginStateLoggedOut}
 }
 
+// UseLoggedOutClaude gives sc the fake login and logs Claude out once the server
+// has started.
+func (sc *Scenario) UseLoggedOutClaude() {
+	sc.useFakeClaudeLogin(fakeClaudeLogin())
+	sc.ClaudeLoginBlock = loggedOutBlock()
+}
+
 // useFakeClaudeLogin points the server of sc at the fake `claude` and
 // `security`, which start from login and which `gxfixture claude` changes.
 func (sc *Scenario) useFakeClaudeLogin(login claudefake.State) {

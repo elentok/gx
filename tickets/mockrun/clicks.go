@@ -19,6 +19,8 @@ type ClicksOptions struct {
 	Mock, State            string
 	// Clicks is the list as a state list gives it.
 	Clicks string
+	// Scenario replaces the state's fixture scenario; "" keeps the stored one.
+	Scenario string
 }
 
 // SetClicks replaces the build click list that the check runs for one listed
@@ -55,6 +57,11 @@ func SetClicks(o ClicksOptions) error {
 	out, err := mockcapture.SetBuildClicks(src, o.State, clicks, by, time.Now())
 	if err != nil {
 		return fmt.Errorf("%s: %w", file, err)
+	}
+	if o.Scenario != "" {
+		if out, err = mockcapture.SetScenario(out, o.State, o.Scenario); err != nil {
+			return fmt.Errorf("%s: %w", file, err)
+		}
 	}
 	return fsutil.WriteFileAtomic(file, out)
 }

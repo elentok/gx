@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +16,15 @@ import (
 func TestTouch(t *testing.T) {
 	if !Touch(744) || Touch(745) {
 		t.Errorf("Touch(744) = %v, Touch(745) = %v, want true and false", Touch(744), Touch(745))
+	}
+}
+
+func TestStateScript_RefusesAMalformedAnswerEntry(t *testing.T) {
+	for _, entry := range []string{`answer: {"a":1}`, "answer:/list", "answer:/list {a}"} {
+		_, err := stateScript(StateOpen{Clicks: []string{entry}})
+		if err == nil || !strings.Contains(err.Error(), strconv.Quote(entry)) {
+			t.Errorf("error = %v, want one that names %q", err, entry)
+		}
 	}
 }
 

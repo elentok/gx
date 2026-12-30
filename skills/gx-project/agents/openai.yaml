@@ -1,0 +1,5 @@
+interface:
+  display_name: "Project Checks"
+  short_description: "Scan a project's repo and try its check commands"
+policy:
+  allow_implicit_invocation: false

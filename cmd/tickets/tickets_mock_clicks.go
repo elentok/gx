@@ -19,7 +19,8 @@ func newTicketsMockClicksCmd(d Deps) *cobra.Command {
 			"--clicks takes the list form of a state list's build_clicks: a JSON list of\n" +
 			"selectors, such as '[\"button.menu\", \"[title=More]\"]', or '[]' for no clicks.\n" +
 			"An entry \"hold:<text>\" never answers requests whose URL has that text, which\n" +
-			"keeps a loading state on screen.",
+			"keeps a loading state on screen. An entry \"answer:<text> <json>\" answers such\n" +
+			"requests with that JSON and status 200; they never reach the server.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			path, err := ticketref.ResolveWriteRef(d.dirs(), d.Getwd, args[0])
@@ -45,5 +46,6 @@ func newTicketsMockClicksCmd(d Deps) *cobra.Command {
 		cmd.Flags().StringVar(f.value, f.name, "", f.usage)
 		_ = cmd.MarkFlagRequired(f.name)
 	}
+	cmd.Flags().StringVar(&o.Scenario, "scenario", "", "a new fixture scenario for the state; without it the stored one stays")
 	return cmd
 }

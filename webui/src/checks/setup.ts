@@ -1,5 +1,6 @@
 import { apiFetch } from "../apiFetch"
-import { readWrite } from "../design/open"
+import { postJson, readWrite } from "../design/open"
+import type { SessionResult, StartCheckScanRequest } from "../generated/server"
 import type { Refusable } from "../useWrite"
 import type { ProjectChecks } from "./status"
 
@@ -26,6 +27,11 @@ export const postSaveChecks: SaveChecks = async (body) => {
   })
   return readWrite(res)
 }
+
+/** Starts the chat in which an Agent scans the repo and proposes a config. */
+export type StartScan = (body: StartCheckScanRequest) => Promise<SessionResult>
+
+export const postStartScan: StartScan = postJson("/v1/sessions/start-check-scan")
 
 /** The server types a candidate loosely, so this is the shape `check.Candidate` marshals to. */
 export interface Candidate {

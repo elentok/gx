@@ -379,6 +379,7 @@ func TestWeb_EverythingElseIs404(t *testing.T) {
 		"POST /v1/sessions/auto-queue/cancel",
 		"POST /v1/sessions/focus",
 		"POST /v1/sessions/subagent-watch",
+		"POST /v1/sessions/start-check-scan",
 		"POST /v1/sessions/dismiss",
 		"POST /v1/sessions/progress/remove",
 		"POST /v1/sessions/dismiss-notice",

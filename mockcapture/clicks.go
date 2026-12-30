@@ -34,28 +34,43 @@ func ParseClicks(text string) ([]string, error) {
 // replaced, on the full state and on its variants, and records who changed it and
 // when. Every other byte is kept.
 func SetBuildClicks(src []byte, state string, clicks []string, by string, at time.Time) ([]byte, error) {
-	spans, err := stateSpans(src)
-	if err != nil {
-		return nil, err
-	}
 	list, err := json.Marshal(clicks)
 	if err != nil {
 		return nil, err
 	}
 	attrs := fmt.Sprintf(` data-mock-build-clicks="%s" data-mock-build-clicks-by="%s" data-mock-build-clicks-time="%s"`,
 		html.EscapeString(string(list)), html.EscapeString(by), at.UTC().Format(time.RFC3339))
+	return replaceStateAttr(src, state, buildClicksAttr, attrs, "build click list")
+}
+
+var scenarioAttr = regexp.MustCompile(`\sdata-mock-scenario=(?:"[^"]*"|'[^']*')`)
+
+// SetScenario returns src with the fixture scenario of the named state replaced,
+// on the full state and on its variants. Every other byte is kept.
+func SetScenario(src []byte, state, scenario string) ([]byte, error) {
+	attr := fmt.Sprintf(` data-mock-scenario="%s"`, html.EscapeString(scenario))
+	return replaceStateAttr(src, state, scenarioAttr, attr, "scenario")
+}
+
+// replaceStateAttr puts repl in place of what re matches in the start tag of each
+// section of the named state. what names it in the error.
+func replaceStateAttr(src []byte, state string, re *regexp.Regexp, repl, what string) ([]byte, error) {
+	spans, err := stateSpans(src)
+	if err != nil {
+		return nil, err
+	}
 	var out []byte
 	copied := 0
 	for _, span := range spans {
 		if span.name != state {
 			continue
 		}
-		at := buildClicksAttr.FindIndex(src[span.start:span.tagEnd])
+		at := re.FindIndex(src[span.start:span.tagEnd])
 		if at == nil {
-			return nil, fmt.Errorf("state %q stores no build click list", state)
+			return nil, fmt.Errorf("state %q stores no %s", state, what)
 		}
 		out = append(out, src[copied:span.start+at[0]]...)
-		out = append(out, attrs...)
+		out = append(out, repl...)
 		copied = span.start + at[1]
 	}
 	if copied == 0 {

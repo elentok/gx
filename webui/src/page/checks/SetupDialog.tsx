@@ -1,5 +1,6 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
 import { useState, type ReactNode } from "react"
+import type { FetchDefaultHarnesses } from "../../agents/newSession"
 import { DAILY_FULL_CHECK_TIME, dailyFullCheckRequest } from "../../schedules/form"
 import { postCreate, type PostCreate } from "../../schedules/schedules"
 import { postSettings, setChange, type PostSettings } from "../../settings/settingsApi"
@@ -10,6 +11,7 @@ import { Modal } from "../../ui/modal/Modal"
 import { TextBox } from "../../ui/text-box/TextBox"
 import {
   configOf,
+  postStartScan,
   presetRows,
   previewOf,
   savedMessage,
@@ -18,8 +20,10 @@ import {
   type Row,
   type SaveChecks,
   type SaveTarget,
+  type StartScan,
 } from "../../checks/setup"
 import type { ProjectChecks } from "../../checks/status"
+import { ScanPanel } from "./ScanPanel"
 
 const MODES: { mode: Mode; label: string }[] = [
   { mode: "use", label: "Use command" },
@@ -159,6 +163,8 @@ export function SetupDialog({
   save,
   saveSetting = postSettings,
   createSchedule = postCreate,
+  startScan = postStartScan,
+  fetchDefaults,
   onSaved,
   onClose,
 }: {
@@ -166,6 +172,8 @@ export function SetupDialog({
   save: SaveChecks
   saveSetting?: PostSettings
   createSchedule?: PostCreate
+  startScan?: StartScan
+  fetchDefaults?: FetchDefaultHarnesses
   /** Runs after a save the server accepted, so the page can read the status again. */
   onSaved: () => void
   onClose: () => void
@@ -238,6 +246,12 @@ export function SetupDialog({
         Agents run these through <Code>gx check</Code>. A kind on "gx default" stays out of the
         file.
       </Text>
+      <ScanPanel
+        project={project.project}
+        startScan={startScan}
+        fetchDefaults={fetchDefaults}
+        onClose={onClose}
+      />
       <Box>
         {rows.map((row, i) => (
           <KindRow

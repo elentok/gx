@@ -48,6 +48,8 @@ The push routes (`/v1/web/push/subscribe`, `remove`, `renew`, `test` and the rea
 
 The subagent watch route (`POST /v1/sessions/subagent-watch`) is also a web-only browser write with no CLI verb. It opens or, with `closed`, ends the watch of one subagent page, keyed by the page's event-stream client id. Its refusal reasons are part of the public contract: `subagent-watch-unknown-client` (the client id has no open event stream) and `unknown-subagent` (the call id is not in the session). An unknown session refuses with `unknown-session`.
 
+The check scan route (`POST /v1/sessions/start-check-scan`) is also a web-only browser write with no CLI verb. It starts a project's check scan chat, or returns the live one. It refuses with `unknown-project`, with `bad-request` when the project has no trunk checkout, and with every refusal of session create.
+
 The cleanup scan write (`POST /v1/cleanup/scan`, "start a scan") is a web-only browser write behind the web login, with no CLI verb. It starts a scan of every project with a repo and answers at once.
 
 The Stats pin write (`POST /v1/stats/pins`) is a web-only browser write behind the web login, with no CLI verb. It pins or unpins one chart. The read, `GET /v1/stats/pins`, is on the socket too, with the verb `gx server stats pins`.

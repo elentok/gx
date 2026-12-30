@@ -1,12 +1,20 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { useState, type ComponentProps, type ReactNode } from "react"
+import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
-import type { ScheduleShowResult } from "../../generated/server"
+import type { FetchDefaultHarnesses } from "../../agents/newSession"
+import { claudeDefaults, codexDefaults, loginConnection } from "../../claude/claudeTestKit"
+import { ConnectionContext, type Connection, type ConnectionState } from "../../connection"
+import { CheckScanSessionPrefix } from "../../generated/checkscan"
+import type { ClaudeLoginState } from "../../generated/claudelogin"
+import type { ScheduleShowResult, SessionInfo, SessionResult } from "../../generated/server"
+import { agentPath } from "../../hrefs"
 import type { PostCreate } from "../../schedules/schedules"
 import type { PostSettings } from "../../settings/settingsApi"
 import { renderThemed } from "../../ui/render"
 import { WriteError } from "../../useWrite"
 import { SetupDialog } from "./SetupDialog"
-import type { SaveChecks } from "../../checks/setup"
+import type { SaveChecks, StartScan } from "../../checks/setup"
 import type { ProjectChecks } from "../../checks/status"
 
 afterEach(cleanup)
@@ -44,21 +52,102 @@ const project = (over: Partial<ProjectChecks> = {}): ProjectChecks => ({
   ...over,
 })
 
-function open(over: Partial<ProjectChecks> = {}, impl: SaveChecks = async () => ({})) {
+const scanStarted = { session: { id: "scan-1" } } as SessionResult
+
+interface OpenOptions {
+  startScan?: StartScan
+  login?: ClaudeLoginState
+  fetchDefaults?: FetchDefaultHarnesses
+  /** Takes the dialog off the page on close, as the pages that host it do. */
+  hosted?: boolean
+  /** A snapshot with these sessions, in place of the login-only one. */
+  connection?: ReturnType<typeof sessionsConnection>
+}
+
+/** A connection whose session list `set` changes, with a fixed Claude login. */
+function sessionsConnection(initial: SessionInfo[], login?: ClaudeLoginState) {
+  const listeners = new Set<() => void>()
+  const snap = (sessions: SessionInfo[]) =>
+    ({
+      snapshot: { sessions, claude_login: login && { state: login } },
+    }) as ConnectionState
+  let state = snap(initial)
+  const conn = {
+    refresh: () => {},
+    getState: () => state,
+    subscribe: (l: () => void) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    onEvent: () => () => {},
+  } as unknown as Connection
+  const set = (sessions: SessionInfo[]) =>
+    act(() => {
+      state = snap(sessions)
+      for (const l of listeners) l()
+    })
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <ConnectionContext.Provider value={conn}>{children}</ConnectionContext.Provider>
+  )
+  return { wrapper, set }
+}
+
+const chat = (id: string, project: string, state = "idle") =>
+  ({
+    id,
+    project,
+    name: CheckScanSessionPrefix + project,
+    status: { state },
+  }) as SessionInfo
+
+function Host({ hosted, ...props }: ComponentProps<typeof SetupDialog> & { hosted?: boolean }) {
+  const [shown, setShown] = useState(true)
+  if (!shown) return null
+  return (
+    <SetupDialog
+      {...props}
+      onClose={() => {
+        props.onClose()
+        if (hosted) setShown(false)
+      }}
+    />
+  )
+}
+
+function open(
+  over: Partial<ProjectChecks> = {},
+  impl: SaveChecks = async () => ({}),
+  options: OpenOptions = {},
+) {
   const save = vi.fn<SaveChecks>(impl)
   const saveSetting = vi.fn<PostSettings>(async () => ({}))
   const createSchedule = vi.fn<PostCreate>(async () => ({}) as ScheduleShowResult)
+  const startScan = vi.fn<StartScan>(options.startScan ?? (async () => scanStarted))
   const onSaved = vi.fn()
   const onClose = vi.fn()
+  const router = createMemoryRouter([
+    {
+      path: "*",
+      element: (
+        <Host
+          hosted={options.hosted}
+          project={project(over)}
+          save={save}
+          saveSetting={saveSetting}
+          createSchedule={createSchedule}
+          startScan={startScan}
+          fetchDefaults={options.fetchDefaults ?? claudeDefaults}
+          onSaved={onSaved}
+          onClose={onClose}
+        />
+      ),
+    },
+  ])
+  const conn = options.connection ?? loginConnection(options.login)
   renderThemed(
-    <SetupDialog
-      project={project(over)}
-      save={save}
-      saveSetting={saveSetting}
-      createSchedule={createSchedule}
-      onSaved={onSaved}
-      onClose={onClose}
-    />,
+    <conn.wrapper>
+      <RouterProvider router={router} />
+    </conn.wrapper>,
   )
   const answer = (question: string, option: string) =>
     fireEvent.click(
@@ -72,8 +161,31 @@ function open(over: Partial<ProjectChecks> = {}, impl: SaveChecks = async () => 
   const pick = (kind: string, mode: string) =>
     fireEvent.click(within(row(kind)).getByRole("radio", { name: mode }))
   const preview = () => screen.getByText(/^\/\/ /).textContent ?? ""
-  return { save, saveSetting, createSchedule, onSaved, onClose, row, field, pick, preview, answer }
+  return {
+    save,
+    saveSetting,
+    createSchedule,
+    startScan,
+    router,
+    onSaved,
+    onClose,
+    row,
+    field,
+    pick,
+    preview,
+    answer,
+  }
 }
+
+const scanPanel = () =>
+  within(document.querySelector<HTMLElement>('[data-mock-part="scan-panel"]')!)
+const scanButton = () => screen.getByRole("button", { name: /Scan with an Agent/ })
+const pressScan = () => {
+  scanButton().focus()
+  fireEvent.click(scanButton())
+}
+/** Off, but not natively disabled: that would drop the keyboard focus. */
+const scanOff = () => scanButton().getAttribute("aria-disabled") === "true"
 
 const save = () => fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
@@ -313,4 +425,141 @@ test("the close button and Escape close without saving", () => {
   fireEvent.keyDown(window, { key: "Escape" })
   expect(onClose).toHaveBeenCalledTimes(2)
   expect(save).not.toHaveBeenCalled()
+})
+
+test("the scan panel offers a scan above the check rows", () => {
+  open()
+  expect(
+    scanPanel().getByText(
+      "An Agent reads the repo, tries the commands and proposes a config in a chat.",
+    ),
+  ).toBeTruthy()
+  expect(scanOff()).toBe(false)
+  const format = screen.getByRole("group", { name: "Format" })
+  expect(scanButton().compareDocumentPosition(format)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+})
+
+test("a starting scan turns only the scan button off, with a spinner and its focus", () => {
+  const { startScan } = open({}, undefined, { startScan: () => new Promise(() => {}) })
+  pressScan()
+  expect(scanOff()).toBe(true)
+  expect(scanButton().querySelector(".chakra-spinner")).toBeTruthy()
+  expect(document.activeElement).toBe(scanButton())
+  // fireEvent ignores `pointer-events`: on `none` a real click lands on the dialog and takes focus.
+  expect(getComputedStyle(scanButton()).pointerEvents).not.toBe("none")
+  for (const name of ["Save", "Keep gx defaults"]) {
+    expect(screen.getByRole<HTMLButtonElement>("button", { name }).disabled).toBe(false)
+  }
+  fireEvent.click(scanButton())
+  expect(startScan).toHaveBeenCalledTimes(1)
+  expect(startScan).toHaveBeenCalledWith({ project: "demo" })
+})
+
+test.each([
+  ["refused", async () => ({ refused: true, message: "No free agent slot" })],
+  [
+    "failed",
+    async () => {
+      throw new WriteError("No free agent slot")
+    },
+  ],
+])("a %s scan start shows why and keeps the dialog and its edits", async (_, startScan) => {
+  const { field, onClose } = open({}, undefined, { startScan })
+  fireEvent.change(field("test"), { target: { value: "make quick" } })
+  pressScan()
+  expect((await scanPanel().findByRole("alert")).textContent).toBe("No free agent slot")
+  expect(field("test").value).toBe("make quick")
+  expect(onClose).not.toHaveBeenCalled()
+  expect(scanOff()).toBe(false)
+  expect(document.activeElement).toBe(scanButton())
+})
+
+test("a started scan closes the dialog and opens the chat without saving", async () => {
+  const { router, save, onClose, field } = open()
+  fireEvent.change(field("test"), { target: { value: "make quick" } })
+  pressScan()
+  await waitFor(() => expect(router.state.location.pathname).toBe(agentPath("scan-1")))
+  expect(onClose).toHaveBeenCalledTimes(1)
+  expect(save).not.toHaveBeenCalled()
+})
+
+test("Escape while a scan starts closes the dialog, and the chat still opens", async () => {
+  let started = (_: SessionResult) => {}
+  const { router } = open({}, undefined, {
+    hosted: true,
+    startScan: () => new Promise((resolve) => (started = resolve)),
+  })
+  pressScan()
+  fireEvent.keyDown(window, { key: "Escape" })
+  expect(screen.queryByRole("dialog")).toBeNull()
+  await act(async () => started(scanStarted))
+  expect(router.state.location.pathname).toBe(agentPath("scan-1"))
+})
+
+test("a logged-out Claude turns the scan off and offers the login", async () => {
+  const { startScan } = open({}, undefined, { login: "logged-out" })
+  expect(await scanPanel().findByText("Claude is logged out")).toBeTruthy()
+  expect(scanPanel().getByRole("button", { name: "Log in to Claude" })).toBeTruthy()
+  expect(scanOff()).toBe(true)
+  fireEvent.click(scanButton())
+  expect(startScan).not.toHaveBeenCalled()
+})
+
+const openChatButton = () => screen.getByRole("button", { name: "Open scan chat" })
+
+test("a live scan chat is opened instead of starting a second scan", async () => {
+  const { router, startScan, onClose } = open({}, undefined, {
+    connection: sessionsConnection([chat("live-1", "demo")]),
+  })
+  expect(scanPanel().getByText("A scan chat for this project is already open.")).toBeTruthy()
+  fireEvent.click(openChatButton())
+  await waitFor(() => expect(router.state.location.pathname).toBe(agentPath("live-1")))
+  expect(onClose).toHaveBeenCalledTimes(1)
+  expect(startScan).not.toHaveBeenCalled()
+})
+
+test("a live scan chat stays usable while Claude is logged out", async () => {
+  const fetchDefaults = vi.fn(claudeDefaults)
+  open({}, undefined, {
+    fetchDefaults,
+    connection: sessionsConnection([chat("live-1", "demo")], "logged-out"),
+  })
+  await waitFor(() => expect(fetchDefaults).toHaveBeenCalled())
+  await act(async () => {})
+  expect(openChatButton().getAttribute("aria-disabled")).toBeNull()
+  expect(screen.queryByText("Claude is logged out")).toBeNull()
+})
+
+test.each([
+  ["an exited scan chat", chat("old-1", "demo", "exited")],
+  ["another project's scan chat", chat("other-1", "other")],
+])("%s does not count", (_, session) => {
+  const connection = sessionsConnection([session])
+  open({}, undefined, { connection })
+  expect(scanButton()).toBeTruthy()
+  connection.set([session, chat("live-1", "demo")])
+  expect(openChatButton()).toBeTruthy()
+})
+
+test("a pending start keeps the starting state when its session shows up", async () => {
+  const connection = sessionsConnection([])
+  let answer = (_: SessionResult) => {}
+  open({}, undefined, {
+    connection,
+    startScan: () => new Promise((resolve) => (answer = resolve)),
+  })
+  pressScan()
+  connection.set([chat("live-1", "demo")])
+  expect(scanButton().querySelector(".chakra-spinner")).toBeTruthy()
+  await act(async () => answer({ refused: true, message: "No free agent slot" } as SessionResult))
+  expect(openChatButton()).toBeTruthy()
+})
+
+test("a Codex project can scan while Claude is logged out", async () => {
+  const fetchDefaults = vi.fn(codexDefaults)
+  open({}, undefined, { login: "logged-out", fetchDefaults })
+  await waitFor(() => expect(fetchDefaults).toHaveBeenCalled())
+  await act(async () => {})
+  expect(scanOff()).toBe(false)
+  expect(screen.queryByText("Claude is logged out")).toBeNull()
 })

@@ -23,7 +23,14 @@ const (
 	touchMaxWidth      = 744
 	defaultSettleLimit = 20 * time.Second
 	holdPrefix         = "hold:"
+	answerPrefix       = "answer:"
 )
+
+// cannedAnswer is what an "answer:" entry of StateOpen.Clicks asks for.
+type cannedAnswer struct {
+	Text string `json:"text"`
+	Body string `json:"body"`
+}
 
 // stateSessions numbers the sessions of this process's runs.
 var stateSessions atomic.Int64
@@ -34,7 +41,9 @@ type StateOpen struct {
 	Width, Height int
 	// Clicks are selectors, clicked in order. A "hold:<text>" entry is no
 	// click: requests with that text in their URL are never answered, from the
-	// opening of the page on, which keeps a loading state on screen.
+	// opening of the page on, which keeps a loading state on screen. An
+	// "answer:<text> <json>" entry is no click either: such requests get the JSON
+	// and never reach the server.
 	Clicks []string
 	// SignIn and Step are JavaScript functions of the page of the new context.
 	// SignIn, which may be empty, runs before the URL is opened. Step runs once
@@ -140,17 +149,23 @@ func stateScript(s StateOpen) (string, error) {
 	if hide == "" {
 		hide = "null"
 	}
-	clicks, holds := []string{}, []string{}
+	clicks, holds, answers := []string{}, []string{}, []cannedAnswer{}
 	for _, entry := range s.Clicks {
 		if text, ok := strings.CutPrefix(entry, holdPrefix); ok {
 			holds = append(holds, text)
+		} else if rest, ok := strings.CutPrefix(entry, answerPrefix); ok {
+			text, body, _ := strings.Cut(rest, " ")
+			if text == "" || !json.Valid([]byte(body)) {
+				return "", fmt.Errorf("entry %q: want %s<text> <json>", entry, answerPrefix)
+			}
+			answers = append(answers, cannedAnswer{Text: text, Body: body})
 		} else {
 			clicks = append(clicks, entry)
 		}
 	}
 	job, err := json.Marshal(map[string]any{
 		"url": s.URL, "width": s.Width, "height": s.Height, "touch": Touch(s.Width),
-		"holds": holds, "clicks": clicks, "settleMs": settle.Milliseconds(), "leftOut": append([]string{}, s.LeftOut...),
+		"holds": holds, "answers": answers, "clicks": clicks, "settleMs": settle.Milliseconds(), "leftOut": append([]string{}, s.LeftOut...),
 	})
 	if err != nil {
 		return "", err

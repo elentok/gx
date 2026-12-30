@@ -87,8 +87,9 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
   at the `session-watches-close` shutdown step
   - `server/sessions/sessmeta/`: `Meta`, the record a session's state dir keeps (`sessions.Meta`
     is an alias), and `SwitchTarget`
-  - `server/sessions/sessionroute/`: the decode handler and the Queue agent and plain chat refusals
-    the session routes share
+  - `server/sessions/sessionroute/`: the decode handler, `CreateOrOpenLive` (create a chat with a
+    fixed name, or return the live one) and the Queue agent and plain chat refusals the session
+    routes share
   - `server/sessions/focus/`: `FocusReports`, which clients are connected and what they have on screen
   - `server/sessions/switchstate/`: the running and failed hand switches (`States`)
   - `server/sessions/webflows/`: test-only: web session create and focus, commands, grilling

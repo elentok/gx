@@ -88,29 +88,13 @@ func (s *StartDesign) Start(req startwire.StartDesignRequest) (wire.SessionResul
 	if checkout == "" {
 		return refusal(wire.ReasonSessionBadRequest, fmt.Sprintf("project %s has no trunk checkout", req.Project)), nil
 	}
-	name := SessionName(req.Project, req.Backlog)
-	res, err := s.host.CreateSession(wire.CreateSessionRequest{
-		Project:    req.Project,
-		Dir:        checkout,
-		Name:       name,
-		UniqueName: true,
-		Prompt:     Prompt(s.host.LaunchHarness(req.Project), req.Project, req.Backlog, req.Hint),
-		Tier:       agent.TierWorker,
+	return sessionroute.CreateOrOpenLive(s.host, wire.CreateSessionRequest{
+		Project: req.Project,
+		Dir:     checkout,
+		Name:    SessionName(req.Project, req.Backlog),
+		Prompt:  Prompt(s.host.LaunchHarness(req.Project), req.Project, req.Backlog, req.Hint),
+		Tier:    agent.TierWorker,
 	})
-	if err != nil || !res.Refused || res.Reason != wire.ReasonSessionNameTaken {
-		return res, err
-	}
-	// The second click opens the first chat.
-	list, err := s.host.ListSessions()
-	if err != nil {
-		return res, err
-	}
-	for i := range list {
-		if list[i].Name == name && list[i].Status.State != wire.SessionExited {
-			return wire.SessionResult{Session: &list[i]}, nil
-		}
-	}
-	return res, nil
 }
 
 // FinishMove carries on an unfinished move into the map, with no ticket list:

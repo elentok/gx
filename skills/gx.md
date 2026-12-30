@@ -91,7 +91,8 @@ never the model on its own. One-offs never commit: `gx server one-off` has no `-
 retros, never the model on its own. `gx-design`
 sets it too: a person walks one epic through map, review and implement. `gx-initiative` sets it as
 well, and `agents/openai.yaml` sets `allow_implicit_invocation: false` for Codex: shaping an Initiative,
-running its Gate and creating a Design are deliberate steps a person starts. `gx-to-tickets`, `gx-tdd`,
+running its Gate and creating a Design are deliberate steps a person starts. `gx-project` is manual-only
+in both harnesses too: it runs a project's commands, so only a person starts it. `gx-to-tickets`, `gx-tdd`,
 `gx-resolving-merge-conflicts`, and `gx-changelog` carry no such flag: it's fine for the model to reach for
 ticket breakdown, TDD guidance, or merge-conflict resolution on its own when a task calls
 for it — e.g. a code-review ticket that needs to spin up follow-up tickets can invoke
@@ -258,6 +259,9 @@ skills/
     agents/openai.yaml
   gx-follow-up/
     SKILL.md
+  gx-project/
+    SKILL.md
+    agents/openai.yaml
   gx-presentation/
     SKILL.md
   gx-grilling/            — vendored; each vendored directory also has LICENSE and README.md

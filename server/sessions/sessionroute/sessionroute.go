@@ -1,6 +1,7 @@
 // Package sessionroute holds what the small session route packages share: the
-// JSON handler and the refusals of a session their route does not serve. It is
-// apart from server/sessions and server/wire, which are at their size limits.
+// JSON handler, the start of a chat with a fixed name and the refusals of a
+// session their route does not serve. It is apart from server/sessions and
+// server/wire, which are at their size limits.
 package sessionroute
 
 import (

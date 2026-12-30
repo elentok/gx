@@ -173,6 +173,7 @@ export const sharedParts: CatalogRow[] = [
   row("CodeBox", "page/auth/AuthFields.tsx", "The one-time code field."),
   row("PasswordBox", "page/auth/AuthFields.tsx", "The password field."),
   row("BionicText", "page/bionic/BionicText.tsx", "Text with bold word starts."),
+  row("ScanPanel", "page/checks/ScanPanel.tsx", "Starts an Agent's scan of a project's checks."),
   row("SetupDialog", "page/checks/SetupDialog.tsx", "Edits one project's check config."),
   row("ClaudeFixButton", "page/claude/ClaudeFixButton.tsx", "Fixes a blocked Claude login."),
   row("ClaudeGateNote", "page/claude/ClaudeGateNote.tsx", "Says why a start button is disabled."),

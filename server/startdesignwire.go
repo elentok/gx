@@ -10,24 +10,28 @@ import (
 	"github.com/elentok/gx/tickets/ticketmove"
 )
 
+// projectChatHost is the Server as the start of a project's chat sees it.
+type projectChatHost struct{ sessionHost }
+
+func (h projectChatHost) ProjectDir(project string) (string, error) { return h.projects.Dir(project) }
+func (h projectChatHost) LaunchHarness(project string) string {
+	return h.projects.LaunchHarness(project)
+}
+func (h projectChatHost) TrunkCheckout(project string) string {
+	return ticketgit.TrunkCheckout(h.cfg.TicketStore, project)
+}
+
+func (h projectChatHost) CreateSession(req wire.CreateSessionRequest) (wire.SessionResult, error) {
+	return h.sessions.CreateSession(req, sessions.SessionCtx{})
+}
+
 // startDesignHost is the Server as Start Design sees it.
-type startDesignHost struct{ sessionHost }
+type startDesignHost struct{ projectChatHost }
 
 func (h startDesignHost) Epics(project string) ([]tickets.Epic, error) {
 	return h.projects.Epics(project)
 }
-func (h startDesignHost) ProjectDir(project string) (string, error) { return h.projects.Dir(project) }
-func (h startDesignHost) ConversationsDir() string                  { return h.cfg.ConversationsDir }
-func (h startDesignHost) LaunchHarness(project string) string {
-	return h.projects.LaunchHarness(project)
-}
-func (h startDesignHost) TrunkCheckout(project string) string {
-	return ticketgit.TrunkCheckout(h.cfg.TicketStore, project)
-}
-
-func (h startDesignHost) CreateSession(req wire.CreateSessionRequest) (wire.SessionResult, error) {
-	return h.sessions.CreateSession(req, sessions.SessionCtx{})
-}
+func (h startDesignHost) ConversationsDir() string { return h.cfg.ConversationsDir }
 
 // Active refuses a ticket in the queue. It does not look at running
 // iterations, which the CLI check also reads.

@@ -673,7 +673,7 @@ func New(cfg Config) (*Server, error) {
 	s.rec.GiveSessions(s.sessions)
 	s.resumer = newResumer(s)
 	s.fixAgent = fixagent.New(fixAgentHost{sessionHost{s}})
-	s.startDesign = startdesign.New(startDesignHost{sessionHost{s}})
+	s.startDesign = startdesign.New(startDesignHost{projectChatHost{sessionHost{s}}})
 	s.initiativeStarter = startinitiative.New(initiativeHost{sessionHost{s}})
 	s.prompt.GiveResumer(s.resumer)
 	sendAdvancesOnRecovery(s.claudeLogin, s.prompt)

@@ -17,6 +17,7 @@ packages:
       export * from './spendlimit';
       export * from './migrationstate';
       export * from './claudelogin';
+      export * from './checkscan';
       export * from './checkstatus';
       export * from './diffwire';
       export * from './epicslice';
@@ -220,6 +221,10 @@ packages:
     type_mappings:
       time.Time: "string"
     enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/checkscan"
+    output_path: "webui/src/generated/checkscan.ts"
+    include_files:
+      - checkscan.go
   - path: "github.com/elentok/gx/server/wire/claudeusage"
     output_path: "webui/src/generated/claudeusage.ts"
     include_files:

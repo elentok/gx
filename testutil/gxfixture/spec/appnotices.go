@@ -49,8 +49,7 @@ func AppNoticesScenario(shape string) (Scenario, bool) {
 		// as `fixture-next` to <app_notices_dir>/build. The Offline row is not
 		// here; the browser is set offline.
 		sc.useBuildFile()
-		sc.useFakeClaudeLogin(fakeClaudeLogin())
-		sc.ClaudeLoginBlock = loggedOutBlock()
+		sc.UseLoggedOutClaude()
 		sc.DiskLow = true
 		// Below the warning threshold and above the one that holds tickets.
 		sc.Files["disk/free"] = "15G\n"

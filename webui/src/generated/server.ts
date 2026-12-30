@@ -13,6 +13,7 @@ export * from './statsspend';
 export * from './spendlimit';
 export * from './migrationstate';
 export * from './claudelogin';
+export * from './checkscan';
 export * from './checkstatus';
 export * from './diffwire';
 export * from './epicslice';

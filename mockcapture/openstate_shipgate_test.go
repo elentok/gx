@@ -112,6 +112,15 @@ func TestShipGateOpenState(t *testing.T) {
 		}
 	})
 
+	t.Run("an answered request gets the entry's JSON", func(t *testing.T) {
+		var items int
+		err := open(t, StateOpen{URL: server.URL + "/panel", Clicks: []string{`answer:/list ["only"]`, "#open"},
+			Step: countItems}, &items)
+		if err != nil || items != 1 {
+			t.Errorf("items = %d, %v, want 1", items, err)
+		}
+	})
+
 	t.Run("failures are named", func(t *testing.T) {
 		for _, c := range []struct {
 			name  string

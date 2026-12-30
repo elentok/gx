@@ -788,6 +788,7 @@ var Scenarios = map[string]scenario{
 		},
 		NoCheckConfig: true,
 		OwnRepos:      []string{"auto"},
+		Chat:          true,
 		GitSetup: func(git spec.Git, repo string) error {
 			files := map[string]string{
 				"Makefile":     "test:\n\tgo test ./...\n",

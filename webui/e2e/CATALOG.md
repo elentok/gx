@@ -586,6 +586,7 @@ These states cannot be screenshotted by design, so a ticket's `## Mock check` ne
 (gx-to-tickets reads this list, and the mock check treats a state named here as `unchecked`, not a tool failure):
 
 - `dev-mode` `running`: Vite's page is the fake's (`vitefake`), which has no gx UI.
+
 Before you write a flow, read "How the fixture behaves" in `skills/gx-ui-check/SKILL.md`: how a fake
 worker outcome maps to ticket status, why fixture CLI writes land late, how to set an epic summary,
 and "read `test-results/**/error-context.md` first on a locator failure".
@@ -1339,6 +1340,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     already, the dialog has no Daily full run group and no note)
 - **`checks.e2e.ts` 266. Projects page journey.**
   - scenario `checks-missing`: Epics menu "Projects" opens the page with "checks missing" marks for `auto` and `demo`.
+  - "Scan with an Agent" for `demo` opens the `check-scan-demo` chat; back on Projects the dialog says a scan chat
+    is already open, and "Open scan chat" lands on the same chat.
   - Add project starts at the home folder; the folder list shows folders only (no file, no `.ssh`, no hidden folder).
   - Adding a real git repo opens the checks dialog with "npm run test" found; saving to project.json clears the mark
     and `gx server checks` reports `missing: false`.

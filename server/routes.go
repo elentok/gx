@@ -41,6 +41,7 @@ import (
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/sessions/chat/livereads"
+	"github.com/elentok/gx/server/sessions/checkscan"
 	"github.com/elentok/gx/server/sessions/fixagent"
 	"github.com/elentok/gx/server/sessions/linkstar"
 	"github.com/elentok/gx/server/sessions/linkwt"
@@ -116,6 +117,7 @@ var assembleRoutes = func(s *Server) []wire.Route {
 		sessprogress.Routes(func() *sessprogress.Reporter { return &sessprogress.Reporter{Sessions: s.sessions} }),
 		fixagent.Routes(func() *fixagent.FixAgent { return s.fixAgent }),
 		startdesign.Routes(func() *startdesign.StartDesign { return s.startDesign }),
+		checkscan.Routes(func() checkscan.Host { return projectChatHost{sessionHost{s}} }),
 		startinitiative.Routes(func() *startinitiative.Starter { return s.initiativeStarter }),
 		ticketwrite.Routes(func() *ticketwrite.Writer { return s.writer }),
 		sliceReorderRoutes(s),

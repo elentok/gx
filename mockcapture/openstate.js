@@ -37,6 +37,10 @@ async page => {
     for (const text of job.holds) {
       await context.route(url => url.href.includes(text), route => { open.delete(route.request()); });
     }
+    for (const { text, body } of job.answers) {
+      await context.route(url => url.href.includes(text),
+        route => route.fulfill({ status: 200, contentType: 'application/json', body }));
+    }
 
     const stillOpen = () => open.size ? 'request still open: ' +
       Array.from(open, request => request.method() + ' ' + request.url()).join(', ') : '';

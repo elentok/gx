@@ -11,9 +11,11 @@ import (
 
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/checkstatus"
+	"github.com/elentok/gx/server/wire/claudelogin"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/tickets/ticketlog"
+	"github.com/elentok/gx/transcript"
 )
 
 // Large: a refused finish followed by an ask could pause without the self-reported reason or open round, which only a live agent and server show.
@@ -288,6 +290,58 @@ func TestChecksMissingScenarioReportsBothProjectsMissing(t *testing.T) {
 	}
 	if tc := kindOf(got["demo"], "typecheck"); tc.Recommended != nil {
 		t.Errorf("demo typecheck should have no candidate, got %+v", tc.Recommended)
+	}
+}
+
+// Large: a plain chat could start no turn or die at once, which only a live agent and server show.
+func TestChecksMissingScenarioTakesAScanChatTurn(t *testing.T) {
+	t.Parallel()
+	r := start(t, "checks-missing")
+	var created wire.SessionResult
+	r.Web(t).PostInto(t, "/v1/sessions/create", wire.CreateSessionRequest{Project: "demo", Dir: r.Repo(), Prompt: "/gx-project demo"}, &created)
+	if created.Session == nil {
+		t.Fatalf("create = %+v, want a session", created)
+	}
+	id := created.Session.ID
+
+	var list []wire.SessionInfo
+	if !testutil.Poll(20*time.Second, 200*time.Millisecond, func() bool {
+		list = r.sessionsOf(t)
+		return len(list) == 1 && !list[0].RunStartedAt.IsZero() && list[0].Status.State == wire.SessionIdle
+	}) {
+		t.Fatalf("sessions = %+v; want one session, idle after a turn", list)
+	}
+
+	// Only the chat knob answers a plain prompt, which is how the chat is shown to work.
+	r.Gx(t, "agents", "prompt", id, "hello")
+	var chat wire.SessionChatResponse
+	if !testutil.Poll(20*time.Second, 200*time.Millisecond, func() bool {
+		chat = wire.SessionChatResponse{}
+		if err := json.Unmarshal([]byte(r.Gx(t, "agents", "chat", id, "--json")), &chat); err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(chat.Messages, func(m wire.SessionChatMessage) bool { return m.Role == transcript.ChatRoleAgent })
+	}) {
+		t.Fatalf("chat = %+v; want an agent reply", chat.Messages)
+	}
+	r.Stop(t)
+}
+
+// Large: the seeded logout could not reach the live server's login state, or could hide the missing checks.
+func TestChecksMissingLoggedOutScenarioShowsClaudeLoggedOut(t *testing.T) {
+	t.Parallel()
+	r := start(t, "checks-missing-logged-out")
+	var snap wire.Snapshot
+	r.Web(t).Get(t, "/v1/snapshot", &snap)
+	if snap.ClaudeLogin == nil || snap.ClaudeLogin.State != claudelogin.ClaudeLoginStateLoggedOut {
+		t.Errorf("claude_login = %+v, want logged out", snap.ClaudeLogin)
+	}
+	got := r.checksOf(t)
+	if !got["demo"].Missing || !got["auto"].Missing {
+		t.Fatalf("want demo and auto missing, got %+v", got)
+	}
+	if test := kindOf(got["demo"], "test"); test.Recommended == nil || test.Recommended.Source != "Makefile · test" {
+		t.Errorf("demo test recommendation = %+v", test.Recommended)
 	}
 }
 

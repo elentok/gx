@@ -1720,6 +1720,8 @@ _Avoid_: test config.
 answer for each kind. A project with any check config, even an empty one, has nothing missing.
 _Avoid_: setup, init.
 
+**Scan chat** — the chat in which the `gx-project` skill proposes a project's check config.
+
 **Input owner** — the client (TUI or web UI) or gx that holds a session's keys. Only the owner's keys
 reach the agent; a non-owner's keys are blocked with a take-over hint. The PTY size follows the last
 client owner, and gx never resizes it. gx takes the role for one `Deliver` batch (the typed text and
