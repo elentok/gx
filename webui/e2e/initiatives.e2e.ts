@@ -28,7 +28,9 @@ test("210. Initiatives journey", async ({ page, start }) => {
   await expect(page.getByRole("heading", { name: "ship-sync", level: 1 })).toBeVisible()
   const milestones = region(page, "Milestones")
   await expect(milestones.getByRole("link", { name: "Design: sync-core" })).toBeVisible()
-  await expect(milestones.getByRole("link", { name: "Implementation epic: sync-core-impl" })).toBeVisible()
+  await expect(
+    milestones.getByRole("link", { name: "Implementation epic: sync-core-impl" }),
+  ).toBeVisible()
   await expect(milestones.getByRole("link", { name: "Design: sync-retry" })).toBeVisible()
   await expect(milestones.getByRole("link")).toHaveCount(3)
   await expect(region(page, "Gate notes")).toContainText("core · outcome continue")
