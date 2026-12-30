@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.64.4 - 2026-12-30
+
+### Breaking
+
+- Web logins now end after 30 days without use instead of 90, so sign in again on devices left idle that long.
+- A replaced login cookie value now signs that web login out; sign in again, or set `server.web.cookie-rotation` to `false` to stop new swaps.
+- Web Restart and `gx server restart-now` are now refused during merges, mock checks or agent starts; wait for that work to finish.
+- Cleanup now refuses to remove a worktree linked to a live chat; run `gx agents link-worktree --clear` in that chat first.
+- Cleanup no longer treats a branch as merged when one of its merge commits holds changes of its own, so it may refuse to delete it.
+
+### Features
+
+- You can now attach any file, such as a log, PDF or zip, to a chat, new-agent draft or New Design draft.
+- You can now change a presentation by chatting beside its slides, or in a tab on a phone, and watch the slides update without reloading.
+- The Stats → Spend page now charts average cost per session for each Agent group, and a "Cost jump" notification warns you when it jumps.
+
+### Changes
+
+- The web login cookie now gets a new value every day, so a cookie taken from recorded traffic stops working.
+- The Restart dialog now lists the work blocking a restart and turns the button on once it is done.
+- Cleanup scans now take seconds instead of minutes.
+- `gx server cleanup` without `--project` now lists old work from every project.
+
+### Fixes
+
+- One broken worktree record no longer stops the Cleanup page from loading.
+- Mock reviews no longer loop on live cards or background images whose address changes on every run.
+
 ## v0.64.3 - 2026-12-29
 
 ### Breaking
