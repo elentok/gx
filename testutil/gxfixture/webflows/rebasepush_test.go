@@ -1,4 +1,4 @@
-package main
+package webflows
 
 import (
 	"path/filepath"
@@ -7,11 +7,13 @@ import (
 
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil/ghfake"
+	"github.com/elentok/gx/testutil/gxfixture/limitseed"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
 func TestRebaseOnMain_PushShapesHaveTheirRepoTicketAndOriginState(t *testing.T) {
 	r := start(t, "rebase-on-main")
+	const project = limitseed.Project
 	for _, name := range []string{"merge-type", "ci-fix"} {
 		r.WaitStatus(t, project+":"+name+"/02", "claimed")
 	}
