@@ -683,7 +683,7 @@ var lookProperties = []struct {
 	{"box-x", lookLengths(1)},
 	{"box-y", lookLengths(1)},
 	{"color", lookNormalized(lookColors)},
-	{"background", lookNormalized(lookColors)},
+	{"background", lookNormalized(lookBackground)},
 	{"border", lookLengths(1)},
 	{"outline", lookNormalized(lookColors)},
 	{"box-shadow", lookNormalized(lookColors)},
@@ -713,7 +713,14 @@ var (
 	lookPixels      = regexp.MustCompile(lookNumber + "px")
 	lookMatrixValue = regexp.MustCompile(lookNumber)
 	lookRGB         = regexp.MustCompile("rgba?\\(([^()]*)\\)")
+	// lookRunAddress is what changes on every run in an image's address: the
+	// scheme, host and port of a url(...), and a session= parameter's value.
+	lookRunAddress = regexp.MustCompile(`(url\(")[a-z][a-z0-9+.-]*://[^/?#"]*|([?&]session=)[^&#"]*`)
 )
+
+func lookBackground(value string) string {
+	return lookColors(lookRunAddress.ReplaceAllString(value, "$1$2"))
+}
 
 func lookColors(value string) string {
 	return lookSpace(lookRGB.ReplaceAllStringFunc(value, func(rgb string) string {
@@ -758,9 +765,9 @@ func isPosition(property string) bool {
 }
 
 // SameDifference says whether a and b are one difference: the same part and
-// property with the same values, where a position may be 1px off and a text or
-// element value may read another age. Approvals and the review's kept answers
-// share it.
+// property with the same values, where a position may be 1px off, a text or
+// element value may read another age and a background's image may come from
+// another run's address. Approvals and the review's kept answers share it.
 func SameDifference(a, b mockreview.Difference) bool {
 	if a.Part != b.Part || a.Property != b.Property {
 		return false
@@ -771,6 +778,8 @@ func SameDifference(a, b mockreview.Difference) bool {
 		equal = SamePosition
 	case kind == "text" || kind == "element":
 		equal = sameButAge
+	case kind == "background":
+		equal = lookNormalized(lookBackground)
 	}
 	return equal(a.MockValue, b.MockValue) && equal(a.BuiltValue, b.BuiltValue)
 }

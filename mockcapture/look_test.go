@@ -313,6 +313,41 @@ func TestLook_LivePartSkipsItsContent(t *testing.T) {
 	}
 }
 
+func TestLook_BackgroundIgnoresRunAddress(t *testing.T) {
+	image := func(host, session, id string) string {
+		return `url("` + host + `/v1/sessions/images?session=` + session + `&id=` + id + `")`
+	}
+	kept := image("https://127.0.0.1:64076", "f02fcb", "0000a001")
+	for _, tc := range []struct {
+		name, built string
+		want        bool
+	}{
+		{"another run", image("http://localhost:5173", "9ab1", "0000a001"), true},
+		{"another image", image("https://127.0.0.1:64076", "f02fcb", "0000a002"), false},
+		{"another path", strings.Replace(kept, "images", "files", 1), false},
+		{"no image", "none", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, property := range []string{"background", "button[1] background"} {
+				a := mockreview.Difference{Part: "thumb", Property: property, MockValue: "none", BuiltValue: kept}
+				b := a
+				b.BuiltValue = tc.built
+				if got := SameDifference(a, b); got != tc.want {
+					t.Errorf("SameDifference of %s = %t, want %t", property, got, tc.want)
+				}
+			}
+			report := lookReport{counts: map[string]int{}}
+			node := func(background string) []lookNode {
+				return []lookNode{{Tag: "button", Values: map[string]string{"background": background}}}
+			}
+			report.compareNodes("s", "thumb", "", node(kept), node(tc.built))
+			if got := len(report.differences) == 0; got != tc.want {
+				t.Errorf("compared as equal = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
 // elementRow is the one difference that comparing the two lists writes.
 func elementRow(t *testing.T, mock, built []lookNode) mockreview.Difference {
 	t.Helper()
