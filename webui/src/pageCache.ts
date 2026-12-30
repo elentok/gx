@@ -26,6 +26,11 @@ export function writePageCache(key: string, value: unknown, id = ""): void {
   try {
     sessionStorage.setItem(`gx.page.${key}`, JSON.stringify({ id, value }))
   } catch {
-    // Not worth failing the page over.
+    // A save that fails (quota) must not leave the older copy to repaint after a reload.
+    try {
+      sessionStorage.removeItem(`gx.page.${key}`)
+    } catch {
+      // Not worth failing the page over.
+    }
   }
 }

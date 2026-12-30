@@ -6,6 +6,7 @@ import { closeClaudeSignIn } from "../claude/signInOpen"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import { PageHeader } from "../page/PageHeader"
 import { PAGE_HEADER_BOTTOM_VAR } from "../page/usePublishHeaderBottom"
+import { resetBuildBaseline } from "../restart/NewVersionStrip"
 import { setScratchpadOpen } from "../scratchpad/openStore"
 import { fakeScratchpad } from "../scratchpad/Scratchpad.testutil"
 import { renderThemed } from "../ui/render"
@@ -136,6 +137,21 @@ describe("page header bottom", () => {
 const sidebar = () => document.querySelector<HTMLElement>('aside[aria-label="Sidebar"]')!
 const isOpen = () => sidebar().getAttribute("data-open") === "true"
 const mascot = () => screen.queryByRole("button", { name: "Show sidebar" })
+
+test("the new-version strip compares only live builds, and stays when the stream drops", () => {
+  resetBuildBaseline()
+  const snap = (build: string) => ({ needs_you_total: 0, build }) as ConnectionState["snapshot"]
+  const strip = () => screen.queryByText("New version, reload")
+  // The first state after a reload is the cached copy, from before the upgrade.
+  setup("desktop", 0, { snapshot: snap("old"), liveSnapshot: false })
+  act(() => setState({ snapshot: snap("new"), liveSnapshot: true }))
+  expect(strip()).toBeNull()
+  act(() => setState({ snapshot: snap("newer") }))
+  expect(strip()).toBeTruthy()
+  act(() => setState({ liveSnapshot: false }))
+  expect(strip()).toBeTruthy()
+  resetBuildBaseline()
+})
 
 test("the locked keychain row sits after Offline and before Migrating tickets", () => {
   setup("desktop", 0, {

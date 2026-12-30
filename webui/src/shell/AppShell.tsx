@@ -99,8 +99,8 @@ function PanelIcon() {
 }
 
 function Strips() {
-  const { snapshot, connected } = useConnectionState(useConnectionContext())
-  const buildChanged = useBuildChanged(snapshot?.build)
+  const { snapshot, connected, liveSnapshot } = useConnectionState(useConnectionContext())
+  const buildChanged = useBuildChanged(liveSnapshot ? snapshot?.build : undefined)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = box.current

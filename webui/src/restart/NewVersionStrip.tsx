@@ -5,15 +5,22 @@ import { Strip } from "../ui/strip/Strip"
 // Module level: each page mounts its own top bar, so a per-mount baseline
 // would reset on navigation and hide the strip.
 let firstBuild: string | undefined
+let lastBuild: string | undefined
 
 export function resetBuildBaseline() {
-  firstBuild = undefined
+  firstBuild = lastBuild = undefined
 }
 
-/** True once the server's build differs from the first one this page load saw. */
+/**
+ * True once the server's build differs from the first one this page load saw.
+ * Pass only a live build, never a cached one; with none, the last answer holds.
+ */
 export function useBuildChanged(build?: string): boolean {
-  if (build && firstBuild === undefined) firstBuild = build
-  return !!build && firstBuild !== undefined && build !== firstBuild
+  if (build) {
+    firstBuild ??= build
+    lastBuild = build
+  }
+  return lastBuild !== firstBuild
 }
 
 export function NewVersionStrip({

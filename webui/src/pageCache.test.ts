@@ -1,5 +1,5 @@
 import { renderHook, waitFor } from "@testing-library/react"
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
 import type { EpicList } from "./epics/list"
 import { useEpicList } from "./epics/list"
 import { clearPageCache, readPageCache, writePageCache } from "./pageCache"
@@ -13,6 +13,16 @@ test("an entry is only returned for the id that wrote it", () => {
 test("broken storage reads as empty", () => {
   sessionStorage.setItem("gx.page.epic", "{not json")
   expect(readPageCache("epic")).toBeNull()
+})
+
+test("a save that fails drops the old copy", () => {
+  writePageCache("snapshot", { build: "old" })
+  const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("full", "QuotaExceededError")
+  })
+  writePageCache("snapshot", { build: "new" })
+  setItem.mockRestore()
+  expect(readPageCache("snapshot")).toBeNull()
 })
 
 test("clearPageCache drops every gx.page key and nothing else", () => {
