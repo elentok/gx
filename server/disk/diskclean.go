@@ -11,7 +11,7 @@ import (
 
 	"github.com/dustin/go-humanize"
 
-	"github.com/elentok/gx/check"
+	"github.com/elentok/gx/check/checklock"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/gocachegate"
 	"github.com/elentok/gx/ralphloop/deps"
@@ -198,12 +198,12 @@ func (s *Disk) waitForCheckLock(ctx context.Context, id string, onWait func(wait
 	// The flock call cannot be cancelled, so it runs on: whoever gets the lock
 	// after the wait was given up releases it at once.
 	type acquired struct {
-		lock *check.FullLock
+		lock *checklock.FullLock
 		err  error
 	}
 	got := make(chan acquired, 1)
 	go func() {
-		lock, err := check.AcquireFullLock(s.cfg.StateDir, "", check.LockExclusive, nil)
+		lock, err := checklock.AcquireFullLock(s.cfg.StateDir, "", checklock.LockExclusive, nil)
 		got <- acquired{lock, err}
 	}()
 	var a acquired

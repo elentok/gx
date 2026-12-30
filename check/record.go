@@ -13,6 +13,7 @@ import (
 
 	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/brief/filelock"
+	"github.com/elentok/gx/check/checklock"
 	"github.com/elentok/gx/check/testcount"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
@@ -238,7 +239,7 @@ func LastPassingAuto(recs []Record, epic string) []Record {
 }
 
 // newRecord describes the finished run.
-func (r *runner) newRecord(opts Options, started time.Time, took time.Duration, res Result, lock *FullLock) Record {
+func (r *runner) newRecord(opts Options, started time.Time, took time.Duration, res Result, lock *checklock.FullLock) Record {
 	rec := Record{
 		Run:        r.runID,
 		RunMS:      took.Milliseconds(),

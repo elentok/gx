@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/elentok/gx/check"
+	"github.com/elentok/gx/check/checklock"
 	"github.com/elentok/gx/claudeauth"
 	agentkind "github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/broker"
@@ -243,8 +243,8 @@ func (x *Explainer) JudgePacer() judgepace.Asker {
 // no status change.
 //
 // Mechanism: the waiting file the check writes names the worktree it checks
-// (check.Waiting.Root); the ticket's tracked run knows its worktree (Cwd), so
-// the two meet on that path. check.ReadWaiting drops a waiter whose process is
+// (checklock.Waiting.Root); the ticket's tracked run knows its worktree (Cwd), so
+// the two meet on that path. checklock.ReadWaiting drops a waiter whose process is
 // gone, so a killed waiter never leaves a label, and a run with no tracked
 // ticket matches nothing.
 func (x *Explainer) CheckWaitingLabel(address string) string {
@@ -253,7 +253,7 @@ func (x *Explainer) CheckWaitingLabel(address string) string {
 		return ""
 	}
 	cwd := projects.CanonicalDir(t.Cwd)
-	for _, w := range check.ReadWaiting(x.StateDir) {
+	for _, w := range checklock.ReadWaiting(x.StateDir) {
 		if w.Root == "" || projects.CanonicalDir(w.Root) != cwd {
 			continue
 		}

@@ -9,7 +9,8 @@
 # Usage: scripts/proc-cap COMMAND [ARG...]
 #
 # The command gets a fresh XDG_STATE_HOME, removed when it ends, so tests
-# leave nothing in the real state dir. INT, TERM and QUIT are passed on to it.
+# leave nothing in the real state dir. INT and TERM are passed on to it. QUIT is
+# not: it is sent to the whole group, and a second one breaks a Go binary's dump.
 #
 # Only the soft limit is set, never above the hard limit, and a lower cap that
 # is already in force is kept. So a nested proc-cap, or one started after
@@ -62,7 +63,7 @@ child=$!
 forward() {
 	forwarded=1
 	local sig=$1
-	# bash 3.2 cannot undo the ignored INT and QUIT of a background command.
+	# bash 3.2 cannot undo the ignored INT of a background command.
 	if [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
 		sig=TERM
 	fi
@@ -70,7 +71,6 @@ forward() {
 }
 trap 'forward INT' INT
 trap 'forward TERM' TERM
-trap 'forward QUIT' QUIT
 
 # A trapped signal ends `wait` early; only an undisturbed one has the status.
 while :; do

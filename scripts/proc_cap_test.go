@@ -118,53 +118,62 @@ func TestProcCap_GivesTheCommandATempStateDir(t *testing.T) {
 	}
 }
 
-func TestProcCap_PassesSignalsOnAndKeepsStdin(t *testing.T) {
+// startReading runs a bash child under proc-cap, and returns once it has echoed
+// a first line, so that its traps are set.
+func startReading(t *testing.T, child string) (*exec.Cmd, io.Writer, *bufio.Scanner) {
+	t.Helper()
 	script, err := filepath.Abs("proc-cap")
 	if err != nil {
 		t.Fatal(err)
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	t.Cleanup(cancel)
+	cmd := exec.CommandContext(ctx, script, "bash", "-c", child)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	// Closing stdin ends a child that never got the signal.
+	stopClose := context.AfterFunc(ctx, func() { _ = stdin.Close() })
+	t.Cleanup(func() {
+		stopClose()
+		_ = stdin.Close()
+	})
+	if _, err := io.WriteString(stdin, "ready\n"); err != nil {
+		t.Fatal(err)
+	}
+	lines := bufio.NewScanner(stdout)
+	if !lines.Scan() || lines.Text() != "ready" {
+		t.Fatalf("first line = %q, want ready (%v)", lines.Text(), lines.Err())
+	}
+	return cmd, stdin, lines
+}
+
+func TestProcCap_PassesSignalsOnAndKeepsStdin(t *testing.T) {
 	version := exec.Command("bash", "-c", `echo "${BASH_VERSINFO[0]}"`)
 	version.Env = os.Environ()
 	major, err := version.Output()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, sig := range map[string]syscall.Signal{"INT": syscall.SIGINT, "TERM": syscall.SIGTERM, "QUIT": syscall.SIGQUIT} {
+	for name, sig := range map[string]syscall.Signal{"INT": syscall.SIGINT, "TERM": syscall.SIGTERM} {
 		t.Run(name, func(t *testing.T) {
 			if signal.Ignored(sig) {
 				t.Skipf("the test runner inherited SIG%s ignored", name)
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
 			childSignal := name
 			if strings.TrimSpace(string(major)) == "3" {
-				// Bash 3.2 cannot restore INT or QUIT in background children.
+				// Bash 3.2 cannot restore INT in background children.
 				childSignal = "TERM"
 			}
-			child := `trap 'echo "$XDG_STATE_HOME"; exit 7' ` + childSignal + `; read line; echo "$line"; read line`
-			cmd := exec.CommandContext(ctx, script, "bash", "-c", child)
-			stdin, err := cmd.StdinPipe()
-			if err != nil {
-				t.Fatal(err)
-			}
-			stdout, err := cmd.StdoutPipe()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := cmd.Start(); err != nil {
-				t.Fatal(err)
-			}
-			// Closing stdin ends a child that never got the signal.
-			defer stdin.Close()
-			stopClose := context.AfterFunc(ctx, func() { _ = stdin.Close() })
-			defer stopClose()
-			if _, err := io.WriteString(stdin, "ready\n"); err != nil {
-				t.Fatal(err)
-			}
-			lines := bufio.NewScanner(stdout)
-			if !lines.Scan() || lines.Text() != "ready" {
-				t.Fatalf("first line = %q, want ready (%v)", lines.Text(), lines.Err())
-			}
+			cmd, _, lines := startReading(t, `trap 'echo "$XDG_STATE_HOME"; exit 7' `+childSignal+`; read line; echo "$line"; read line`)
 			if err := cmd.Process.Signal(sig); err != nil {
 				t.Fatal(err)
 			}
@@ -180,6 +189,46 @@ func TestProcCap_PassesSignalsOnAndKeepsStdin(t *testing.T) {
 				t.Fatalf("state dir %q is still there: %v", state, err)
 			}
 		})
+	}
+}
+
+// The child gets a group-wide QUIT by itself, and a second one breaks its
+// goroutine dump.
+func TestProcCap_DoesNotPassQuitOn(t *testing.T) {
+	if signal.Ignored(syscall.SIGQUIT) {
+		t.Skip("the test runner inherited SIGQUIT ignored")
+	}
+	// TERM too: it is what bash 3.2 forwards instead of QUIT.
+	cmd, stdin, scanner := startReading(t, `trap 'echo signalled; exit 7' QUIT TERM; read line; echo "$line"; read line; echo "$line"`)
+	lines := make(chan string)
+	go func() {
+		defer close(lines)
+		for scanner.Scan() {
+			lines <- scanner.Text()
+		}
+	}()
+	if err := cmd.Process.Signal(syscall.SIGQUIT); err != nil {
+		t.Fatal(err)
+	}
+	// Only silence shows that nothing was forwarded, so it needs a window.
+	select {
+	case got := <-lines:
+		t.Fatalf("after SIGQUIT the child printed %q, want it still reading", got)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if _, err := io.WriteString(stdin, "more\n"); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-lines; got != "more" {
+		t.Errorf("second line = %q, want more", got)
+	}
+	for range lines {
+	}
+	if err := scanner.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Errorf("wait = %v", err)
 	}
 }
 

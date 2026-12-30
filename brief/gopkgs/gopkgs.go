@@ -69,6 +69,52 @@ func Drop(args, missing []string) []string {
 	return out
 }
 
+// heavyDirs are the folders, from the repo root, whose tests load the machine as
+// much as a whole repo's. The list is the same in every repository.
+var heavyDirs = []string{"server", "testutil/gxfixture"}
+
+// filtered reports whether args select tests with -run, before any "-args".
+func filtered(args []string) bool {
+	if end := slices.Index(args, "-args"); end >= 0 {
+		args = args[:end]
+	}
+	return slices.ContainsFunc(args, func(a string) bool {
+		name, _, _ := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		return strings.HasPrefix(a, "-") && (name == "run" || name == "test.run")
+	})
+}
+
+// Heavy reports whether go test run in dir, without -run, names a "..." pattern
+// or a package in one of the heavy folders of the repo at root. No package
+// argument names dir.
+func Heavy(root, dir string, args []string) bool {
+	if filtered(args) {
+		return false
+	}
+	named := positions(args)
+	var folders []string
+	if len(named) == 0 {
+		folders = []string{dir}
+	}
+	for _, i := range named {
+		if strings.Contains(args[i], "...") {
+			return true
+		}
+		if filepath.IsAbs(args[i]) {
+			folders = append(folders, args[i])
+		} else if rel, ok := relativeDir(dir, args[i]); ok {
+			folders = append(folders, filepath.Join(dir, rel))
+		}
+	}
+	return slices.ContainsFunc(folders, func(folder string) bool {
+		rel, err := filepath.Rel(root, folder)
+		rel = filepath.ToSlash(rel)
+		return err == nil && slices.ContainsFunc(heavyDirs, func(heavy string) bool {
+			return rel == heavy || strings.HasPrefix(rel, heavy+"/")
+		})
+	})
+}
+
 // relativeDir reads arg as a directory relative to dir: a relative path, or an
 // import path inside dir's module. Either may end in "/...".
 func relativeDir(dir, arg string) (string, bool) {

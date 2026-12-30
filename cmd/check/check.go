@@ -63,8 +63,9 @@ ancestor of HEAD; otherwise it is the trunk. A plain run never counts. It prints
 an "auto:" line naming the choice, the baseline and where it came from. --auto excludes --staged, --since, --affected
 and --full.
 
-Every run of the test kind holds the check lock shared; a --full run and a
-fallback run hold it exclusive and wait for the others.
+Every run of the test kind holds the check lock shared, and at most two runs
+hold it shared at once; a --full run and a fallback run hold it exclusive and
+wait for the others.
 
 format always runs first, then the other kinds in parallel. Changed (the
 default) and --since runs also finish guards and lint before they start the rest:

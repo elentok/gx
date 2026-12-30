@@ -86,6 +86,9 @@ func installBinaries(root string, o opts, sc scenario) (gxBin, binDir string, co
 	// needs codex has it anyway; --hide-codex takes it off PATH once the scenario is seeded.
 	fakeCodexBin := o.fakeCodex
 	if fakeCodexBin != "" || sc.Codex {
+		if fakeCodexBin == "" {
+			fakeCodexBin = o.prebuiltFakeCodex
+		}
 		if fakeCodexBin, err = fakebin.Build(fakeCodexBin, filepath.Join(root, "codex"), "github.com/elentok/gx/testutil/agentfake/cmd/fakecodex"); err != nil {
 			return "", "", false, err
 		}

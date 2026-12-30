@@ -43,16 +43,7 @@ func StuckTests(lines []string, testOutput map[string][]string, clean func([]str
 			break
 		}
 	}
-	// Each goroutine is a block of lines that starts with "goroutine N [".
-	var blocks [][]string
-	for _, l := range lines {
-		if strings.HasPrefix(l, "goroutine ") {
-			blocks = append(blocks, nil)
-		}
-		if len(blocks) > 0 {
-			blocks[len(blocks)-1] = append(blocks[len(blocks)-1], l)
-		}
-	}
+	blocks := goroutineBlocks(lines)
 	var stuck []Stuck
 	for i, t := range names {
 		top, _, _ := strings.Cut(t, "/")

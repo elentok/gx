@@ -3,7 +3,6 @@ package launchtest_test
 import (
 	"context"
 	"encoding/json"
-	"github.com/elentok/gx/server/servertest/rigs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,14 +10,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elentok/gx/server/wire"
-
 	"github.com/elentok/gx/agentrunner"
-	"github.com/elentok/gx/check"
+	"github.com/elentok/gx/check/checklock"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/rigs"
+	"github.com/elentok/gx/server/wire"
 )
 
-func writeWaiting(t *testing.T, h *servertest.Harness, w check.Waiting) string {
+func writeWaiting(t *testing.T, h *servertest.Harness, w checklock.Waiting) string {
 	t.Helper()
 	dir := filepath.Join(h.StateDir, "check-waiting")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -68,7 +67,7 @@ func TestWaitingLabel_ShowsOnQueueRowAndDetailAndClears(t *testing.T) {
 		t.Fatalf("labels without a waiting state = %q, %q", q, d)
 	}
 
-	path := writeWaiting(t, h, check.Waiting{PID: os.Getpid(), HeldBy: "RUN-A", Root: cwd})
+	path := writeWaiting(t, h, checklock.Waiting{PID: os.Getpid(), HeldBy: "RUN-A", Root: cwd})
 	want := "waiting for the check lock, held by RUN-A"
 	if q, d := waitingLabels(t, h); q != want || d != want {
 		t.Errorf("labels = %q, %q; want %q", q, d, want)
@@ -88,7 +87,7 @@ func TestWaitingLabel_DeadWaiterShowsNothing(t *testing.T) {
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
 	}
-	writeWaiting(t, h, check.Waiting{PID: cmd.Process.Pid, HeldBy: "RUN-A", Root: cwd})
+	writeWaiting(t, h, checklock.Waiting{PID: cmd.Process.Pid, HeldBy: "RUN-A", Root: cwd})
 	if q, d := waitingLabels(t, h); q != "" || d != "" {
 		t.Errorf("labels for a dead waiter = %q, %q; want none", q, d)
 	}
@@ -98,7 +97,7 @@ func TestWaitingLabel_WorktreeWithNoClaimedTicketShowsNothing(t *testing.T) {
 	t.Parallel()
 	h, _ := workingQueueRow(t)
 
-	writeWaiting(t, h, check.Waiting{PID: os.Getpid(), HeldBy: "RUN-A", Root: t.TempDir()})
+	writeWaiting(t, h, checklock.Waiting{PID: os.Getpid(), HeldBy: "RUN-A", Root: t.TempDir()})
 	if q, d := waitingLabels(t, h); q != "" || d != "" {
 		t.Errorf("labels for another worktree = %q, %q; want none", q, d)
 	}

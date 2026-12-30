@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/elentok/gx/brief/gooutput"
 )
 
 // event is the part of a `go test -json` event the watcher reads.
@@ -17,8 +19,8 @@ type event struct {
 	Package string
 	Test    string
 	Output  string
-	// HangKill is the limit, on the appended fail event only. go never writes
-	// it, so a test that prints the same words cannot fake a hang kill.
+	// HangKill is the limit, on the appended events only. go never writes it,
+	// so a test that prints the same words cannot fake a hang kill.
 	HangKill string `json:",omitempty"`
 }
 
@@ -122,6 +124,14 @@ func (h *Watcher) check(now time.Time) bool {
 	return true
 }
 
+// Killed reports whether a hang kill ended the run that printed out. The kill's
+// events come after the goroutine dump, so a reader of the dump asks first.
+func Killed(out []byte) bool {
+	out = bytes.TrimRight(out, "\n")
+	var ev event
+	return json.Unmarshal(out[bytes.LastIndexByte(out, '\n')+1:], &ev) == nil && ev.HangKill != ""
+}
+
 // KilledLines are the events appended to a killed run's output, so that Parse
 // names the hung test like any failed one. The interrupted test never reports.
 func (h *Watcher) KilledLines() []byte {
@@ -131,10 +141,10 @@ func (h *Watcher) KilledLines() []byte {
 		return nil
 	}
 	k := *h.hung
-	msg := fmt.Sprintf("HUNG: %s ran longer than %s and was killed\n", k.test, h.limit)
+	msg := fmt.Sprintf("%s%s ran longer than %s and was killed\n", gooutput.HungPrefix, k.test, h.limit)
 	var b bytes.Buffer
-	for _, ev := range []event{{Action: "output", Output: msg}, {Action: "fail", HangKill: h.limit.String()}} {
-		ev.Package, ev.Test = k.pkg, k.test
+	for _, ev := range []event{{Action: "output", Output: msg}, {Action: "fail"}} {
+		ev.Package, ev.Test, ev.HangKill = k.pkg, k.test, h.limit.String()
 		line, _ := json.Marshal(ev)
 		b.Write(append(line, '\n'))
 	}

@@ -14,7 +14,7 @@ import (
 // opts is what the command line asked for, before the scenario is looked up.
 type opts struct {
 	gx, fakeClaude, fakeCodex, fakeGH, scenario                 string
-	fakeSecurity                                                string
+	fakeSecurity, prebuiltFakeCodex                             string
 	autoAdvance, commandListAge, stallThreshold                 string
 	mockDir, shape, now                                         string
 	limitsReadInterval, evidenceDir                             string
@@ -73,6 +73,7 @@ var flagDefs = []flagDef{
 	{name: "--stable-root", help: "for screen checks and gx mock save: use the one fixed root dir of this machine, so paths are the same each run; waits while another run holds it", on: func(o *opts) *bool { return &o.stableRoot }},
 	{name: "--fakeclaude", arg: "<binary>", help: "use this fake claude instead of building one", value: func(o *opts) *string { return &o.fakeClaude }},
 	{name: "--fakecodex", arg: "<binary>", help: "install this executable as codex on PATH", value: func(o *opts) *string { return &o.fakeCodex }},
+	{name: "--prebuilt-fakecodex", arg: "<binary>", help: "use this fake codex instead of building one, only when the scenario needs codex", value: func(o *opts) *string { return &o.prebuiltFakeCodex }},
 	{name: "--fakegh", arg: "<binary>", help: "use this fake gh instead of building one", value: func(o *opts) *string { return &o.fakeGH }},
 	{name: "--fakesecurity", arg: "<binary>", help: "use this fake security instead of building one", value: func(o *opts) *string { return &o.fakeSecurity }},
 }
@@ -188,7 +189,7 @@ func parseScenarioArgs(args []string) (opts, error) {
 			return opts{}, fmt.Errorf("%s needs a value", arg)
 		}
 		i++
-		if arg == "--fakecodex" && strings.HasPrefix(args[i], "--") {
+		if (arg == "--fakecodex" || arg == "--prebuilt-fakecodex") && strings.HasPrefix(args[i], "--") {
 			return opts{}, fmt.Errorf("%s needs a binary, got the flag %q", arg, args[i])
 		}
 		if f.value != nil {

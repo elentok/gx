@@ -17,11 +17,18 @@ import (
 // not pass an interrupt on to its test binary, so a stoppable child gets its
 // own process group and every signal goes to the whole group.
 func RunForwardingSignals(cmd *exec.Cmd, stop <-chan struct{}) error {
+	return RunStoppable(cmd, stop, nil)
+}
+
+// RunStoppable is RunForwardingSignals with a second way to stop the child:
+// closing quit (may be nil) sends it SIGQUIT, which makes a Go binary dump its
+// goroutines before it ends.
+func RunStoppable(cmd *exec.Cmd, stop, quit <-chan struct{}) error {
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigs)
 
-	grouped := stop != nil
+	grouped := stop != nil || quit != nil
 	if grouped {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	}
@@ -44,6 +51,9 @@ func RunForwardingSignals(cmd *exec.Cmd, stop <-chan struct{}) error {
 			case <-stop:
 				send(os.Interrupt)
 				stop = nil
+			case <-quit:
+				send(syscall.SIGQUIT)
+				quit = nil
 			case <-done:
 				return
 			}

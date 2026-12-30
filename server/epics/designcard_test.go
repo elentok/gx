@@ -83,11 +83,14 @@ func TestEpicList_DesignCards(t *testing.T) {
 	report(t, conv, agentfake.Control{State: "working"})
 	waitForSession(f.Ctx, t, f.H, f.Evs, id, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionWorking })
 	report(t, conv, agentfake.Control{State: "idle"})
-	waitForSession(f.Ctx, t, f.H, f.Evs, id, func(s wire.SessionInfo) bool { return s.Actionable.Reason != "" })
+	waitForSession(f.Ctx, t, f.H, f.Evs, id, func(s wire.SessionInfo) bool { return s.Actionable.Grilling })
 
 	// The stamp reaches the epic index through the file watcher, a moment after the session starts.
 	waitForEpicRow(t, f, "d-live", func(r wire.EpicListRow) bool {
 		return r.TimeKind == wire.CardTimeElapsed && !r.TimeStart.IsZero()
+	})
+	waitForEpicRow(t, f, "d-wait", func(r wire.EpicListRow) bool {
+		return r.Section == wire.SectionNeedsYou && r.StatePill == epics.PillQuestion
 	})
 	got := epicRows(t, f.H, f)
 	for _, w := range []struct {

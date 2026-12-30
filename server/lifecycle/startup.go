@@ -42,13 +42,13 @@ func (st *Startup) Rescan() {
 	st.host.Rescan()
 }
 
-// Run waits for the store watch to be armed and the migrations to end, then runs
-// the steps that read tickets. It ends the start-up in every case, also when ctx
+// Run waits for the store's refresh loop to be ready and the migrations to end,
+// then runs the steps that read tickets. It does not wait for the file watch,
+// which can be slow to start. It ends the start-up in every case, also when ctx
 // ends first. A project whose migration failed is scanned and recovered like the
 // rest.
 func (st *Startup) Run(ctx context.Context, watchArmed <-chan struct{}) {
 	defer st.host.EndStartup()
-	// An edit between the first scan and an unarmed watch would raise no event.
 	for _, ready := range []<-chan struct{}{watchArmed, st.host.MigrationsDone()} {
 		select {
 		case <-ready:

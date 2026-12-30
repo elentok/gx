@@ -3,6 +3,7 @@ package fixturetest
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -60,6 +61,53 @@ func TestStop_ReturnsOnceASeedingFixtureIsGone(t *testing.T) {
 	testutil.WaitFor(t, 5*time.Second, "the fixture and its build to be gone", func() bool {
 		return !syshealth.PidAlive(fixture) && !syshealth.PidAlive(build)
 	})
+}
+
+const ignoresSIGTERM = `package main
+
+import (
+	"fmt"
+	"os/signal"
+	"syscall"
+	"time"
+)
+
+func main() {
+	signal.Ignore(syscall.SIGTERM)
+	fmt.Println("{}")
+	<-time.After(time.Hour) // stuck for good, not a wait of the test
+}
+`
+
+// Not parallel: FixtureBin is a package variable.
+func TestStop_StuckFixtureIsDumpedAndKilled(t *testing.T) {
+	dir := t.TempDir()
+	src, bin := filepath.Join(dir, "main.go"), filepath.Join(dir, "stuck")
+	if err := os.WriteFile(src, []byte(ignoresSIGTERM), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("go", "build", "-o", bin, src).CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	old := FixtureBin
+	FixtureBin = bin
+	t.Cleanup(func() { FixtureBin = old })
+	r, err := LaunchProc(t.Cleanup, "demo", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+
+	err = r.waitExit(100 * time.Millisecond)
+
+	if err == nil || !strings.Contains(err.Error(), "main.main") {
+		t.Errorf("waitExit = %v, want the main.main block", err)
+	}
+	if err := syscall.Kill(r.cmd.Process.Pid, 0); err == nil {
+		t.Errorf("pid %d is still alive", r.cmd.Process.Pid)
+	}
 }
 
 func assertStopped(t *testing.T, out string, err error, pid int) {

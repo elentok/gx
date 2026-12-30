@@ -28,6 +28,8 @@ func (s *Merger) SyncTrunkAfterMerge(root queue.RootRef) bool {
 // syncTrunk is SyncTrunkAfterMerge; notify says whether success sends the merged
 // notice. A hand Mark as merged sends none: the person did the merge.
 func (s *Merger) syncTrunk(root queue.RootRef, notify bool) bool {
+	// Every path may have written a block or a stamp, and a caller reads next.
+	defer s.idx.Rescan()
 	dir, repo, err := s.projects.Of(root.Project)
 	if err != nil {
 		s.log.Warn("land merged PR: resolve project", "root", root, "err", err)

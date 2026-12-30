@@ -27,7 +27,7 @@ const selfFile = "sleepguard/sleepguard_test.go"
 var allowed = map[string]int{
 	"brief/brief_test.go":                                              2, // poll loops with a deadline
 	"check/check_test.go":                                              1, // poll loop with a deadline waiting on the go step
-	"check/lock_test.go":                                               2, // a held-lock stand-in that sleeps until killed, and a poll loop with a deadline waiting on the lock state
+	"check/checklock/lock_test.go":                                     2, // a held-lock stand-in that sleeps until killed, and a poll loop with a deadline waiting on the lock state
 	"cmd/brief/brief_cleancache_test.go":                               1, // negative wait: go clean does not run while a build holds the gate
 	"cmd/brief/brief_test.go":                                          2, // poll loop with a deadline waiting on the fake go; a fixture test source that is slow on purpose
 	"cmd/check/check_record_test.go":                                   3, // fixture test sources that are slow on purpose, run by a child go test
@@ -96,7 +96,7 @@ var allowed = map[string]int{
 	"server/merge/mergedecide_test.go":                                 3,
 	"server/merge/mergeflows/mergefork_test.go":                        1,
 	"server/merge/mergeflows/markmerged_notice_test.go":                1, // negative wait: a hand Mark as merged sends no merged notice
-	"server/index/watch_poll_test.go":                                  1, // negative wait: a poll that ignored the hold would have run by now
+	"server/index/watch_poll_test.go":                                  3, // negative wait: a poll that ignored the hold would have run by now; two advance a synctest fake clock, no real wait
 	"server/lifecycle/migrate_gate_test.go":                            1, // negative wait: a gate that leaks would have acted by now
 	"server/projects/migrate_test.go":                                  1, // negative wait: a step that ignored the gate would have run by now
 	"server/merge/missingtrunk_test.go":                                2,

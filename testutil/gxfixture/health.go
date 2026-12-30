@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/elentok/gx/check"
+	"github.com/elentok/gx/check/checklock"
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/syshealth"
 )
@@ -147,7 +147,7 @@ func writeCheckWaiting(ctx context.Context, f *fixture) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	data, err := json.Marshal(check.Waiting{PID: m.PID, HeldBy: checkHolderRun, Since: time.Now().UTC().Format(time.RFC3339), Root: m.Cwd})
+	data, err := json.Marshal(checklock.Waiting{PID: m.PID, HeldBy: checkHolderRun, Since: time.Now().UTC().Format(time.RFC3339), Root: m.Cwd})
 	if err != nil {
 		return "", err
 	}

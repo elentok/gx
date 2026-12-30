@@ -75,6 +75,49 @@ func TestStderr_LoggedOnlyWhenTheTestFailed(t *testing.T) {
 	}
 }
 
+const stuckBlock = `goroutine 1 gp=0x1 m=nil [sleep]:
+runtime.gopark(0x1)
+	/go/src/runtime/proc.go:1 +0x1
+main.main()
+	/tmp/main.go:12 +0x1`
+
+// dumpWithoutMain has a goroutine block that only runs runtime.main, and the
+// register listing that ends a SIGQUIT dump.
+const dumpWithoutMain = `SIGQUIT: quit
+PC=0x1 m=0 sigcode=0
+
+goroutine 2 gp=0x2 m=nil [force gc (idle)]:
+runtime.main()
+	/go/src/runtime/proc.go:1 +0x1
+created by runtime.init.7 in goroutine 1
+
+r0      0x4
+pc      0x1
+`
+
+func TestStderr_PickerKeepsOnlyMainBlocks(t *testing.T) {
+	dump := strings.Replace(dumpWithoutMain, "\n\nr0", "\n\n"+stuckBlock+"\n\nr0", 1)
+	if got := mainBlocks(dump); got != stuckBlock {
+		t.Errorf("mainBlocks(dump) = %q, want %q", got, stuckBlock)
+	}
+	if got := mainBlocks(dumpWithoutMain); got != "" {
+		t.Errorf("mainBlocks(dumpWithoutMain) = %q, want none", got)
+	}
+}
+
+func TestStderr_StuckOutputFallsBackToTheTail(t *testing.T) {
+	for _, c := range []struct{ name, stderr, want string }{
+		{"main block", "noise\n\n" + stuckBlock + "\n\nr0 0x1\n", stuckBlock},
+		{"no main block", "one\ntwo\n", "one\ntwo"},
+	} {
+		r := &Running{stderr: &syncBuffer{}}
+		_, _ = r.stderr.Write([]byte(c.stderr))
+		if got := r.stuckOutput(); got != c.want {
+			t.Errorf("%s: stuckOutput() = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 func TestStderr_TailKeepsTheLastLines(t *testing.T) {
 	r := &Running{stderr: &syncBuffer{}}
 	_, _ = r.stderr.Write([]byte("one\ntwo\nthree\n"))

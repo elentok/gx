@@ -197,6 +197,12 @@ func (f sessionSeeder) settleSession(s sessionSpec, id string) error {
 				return err
 			}
 		}
+		// The prompt shows in the chat before the turn starts, and a finish sent then is lost.
+		if err := f.waitFor(id, wire.SessionWorking, func(si wire.SessionInfo, _ wire.SessionChatResponse) bool {
+			return si.Status.State == wire.SessionWorking
+		}); err != nil {
+			return err
+		}
 		if err := sendControl(agentfake.Control{Action: agentfake.ActionFinish}); err != nil {
 			return err
 		}

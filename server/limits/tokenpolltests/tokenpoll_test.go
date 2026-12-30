@@ -303,7 +303,15 @@ func TestTokenPoll_IdlePollReadsNothing(t *testing.T) {
 func TestTokenPoll_WaitsForTheMigrationsToEnd(t *testing.T) {
 	t.Parallel()
 	hold, entered, release := servertest.HeldMigration(t)
-	f := newTokenFixture(t, "epic-a", hold, func(c *server.Config) { c.TokenPollInterval = 10 * time.Millisecond })
+	// Projects migrate in name order, so the held step owns the lock of "aaa"
+	// and not of the project that the fixture writes to.
+	earlier := func(c *server.Config) {
+		if err := os.Mkdir(filepath.Join(c.TicketStore, "aaa"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		servertest.SetProjectRepo(t, c.TicketStore, "aaa", t.TempDir())
+	}
+	f := newTokenFixture(t, "epic-a", hold, earlier, func(c *server.Config) { c.TokenPollInterval = 10 * time.Millisecond })
 	<-entered
 	f.grow(t, 100, 1)
 	time.Sleep(200 * time.Millisecond)

@@ -45,6 +45,12 @@ func TestBudgetIsUnderHangLimit(t *testing.T) {
 	}
 }
 
+func TestBudgetLeftWithNoStartTimeIsTheWholeBudget(t *testing.T) {
+	if got := (&Running{}).BudgetLeft(); got != TestBudget {
+		t.Fatalf("BudgetLeft = %s, want %s", got, TestBudget)
+	}
+}
+
 func TestCapParallel(t *testing.T) {
 	f := flag.Lookup("test.parallel")
 	orig := f.Value.String()

@@ -16,6 +16,7 @@ import (
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/migrations"
 	"github.com/elentok/gx/notifykind"
 	"github.com/elentok/gx/osnotify"
 	"github.com/elentok/gx/ralphloop"
@@ -321,7 +322,9 @@ func judgeQuestionNotes(t *testing.T, store string) (*Server, func() []wire.Even
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(stateDir) })
+	// An empty registry: the real steps would run over the seeded store.
 	s, err := New(serverenv.Isolate(t, Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, TicketStore: store,
+		Migrations: &migrations.Registry{},
 		Settings: Settings{NotifyChannels: settings.NotifyChannels{
 			WebToast: settings.NotifyChannel{Enabled: true, Kinds: []string{notifykind.DesignQuestion}}}}}))
 	if err != nil {
@@ -343,7 +346,10 @@ func judgeQuestionNotes(t *testing.T, store string) (*Server, func() []wire.Even
 		var out []wire.Event
 		for {
 			select {
-			case ev := <-ch:
+			case ev, ok := <-ch:
+				if !ok {
+					t.Fatal("the event subscriber was dropped")
+				}
 				if ev.Type == wire.EventNotificationToast {
 					out = append(out, ev)
 				}

@@ -20,6 +20,7 @@ import (
 	"github.com/elentok/gx/brief/cleancache"
 	"github.com/elentok/gx/brief/conflicts"
 	"github.com/elentok/gx/brief/machine"
+	"github.com/elentok/gx/check/checklock"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/gocachegate"
 	"github.com/elentok/gx/selfbuild"
@@ -96,6 +97,13 @@ Tools: go-test, go-build, go-vet, vitest, tsc, biome, playwright, web-build,
 conflicts, go-clean-cache (the node
 tools run from the node_modules/.bin found walking up to the git root).
 go-build and go-vet print one line when clean and group errors by file.
+A heavy go-test run waits for the check lock as a gx check test run does, so at
+most two heavy test runs happen at once on the machine, none next to gx check
+--full or the disk cleaner. Heavy is a run without -run that names a ...
+pattern, or a package in server/ or testutil/gxfixture/ (from the repo root, in
+every repository; with no package, the run's directory). A run with -run never
+waits, nor do the other tools. With --repeat, --base or --against each run takes
+its own turn. A check or go-test started by a check or a heavy run does not wait.
 go-test shows a failed test's t.Error and t.Fatal messages. Its -v also prints
 what each test logged (t.Log, passing tests too), capped, and the slowest 5
 tests, also on a pass.
@@ -202,8 +210,25 @@ command with that package's -C.
 	return cmd
 }
 
+// holdTests is the hold a heavy run takes: a test run's share of the check lock.
+// dir is the caller's, which a waiting file names.
+func holdTests(stateDir, dir string, wait io.Writer) func(<-chan struct{}) (func(), error) {
+	wait = checklock.OneLine(wait)
+	return func(stop <-chan struct{}) (func(), error) {
+		root, err := brief.GitRoot(dir)
+		if err != nil {
+			root = dir
+		}
+		lock, err := checklock.AcquireSharedLock(stateDir, root, wait, stop)
+		if err != nil {
+			return nil, err
+		}
+		return lock.Release, nil
+	}
+}
+
 // runOptions are the options of a tool run in dir, before its args are set.
-func runOptions(d Deps, dir, cDir string, out io.Writer) (brief.Options, error) {
+func runOptions(d Deps, dir, cDir string, out, wait io.Writer) (brief.Options, error) {
 	stateDir, err := d.Dirs().StateDir()
 	if err != nil {
 		return brief.Options{}, err
@@ -213,7 +238,8 @@ func runOptions(d Deps, dir, cDir string, out io.Writer) (brief.Options, error) 
 		return brief.Options{}, err
 	}
 	return brief.Options{Dir: dir, CDir: cDir, DataDir: dataDir, StateDir: stateDir, Out: out,
-		Env: d.Env.Env, CheckRun: d.Dirs().Getenv(brief.EnvCheckRun), CheckKind: d.Dirs().Getenv(brief.EnvCheckKind), Sample: d.Sample}, nil
+		HoldTests: holdTests(stateDir, dir, wait),
+		Env:       d.Env.Env, CheckRun: d.Dirs().Getenv(brief.EnvCheckRun), CheckKind: d.Dirs().Getenv(brief.EnvCheckKind), Sample: d.Sample}, nil
 }
 
 // briefUsageError prints one line and exits 2, so exit 1 keeps meaning "the
@@ -358,7 +384,7 @@ func runBrief(c *cobra.Command, d Deps, args []string) error {
 		}
 		return nil
 	}
-	o, err := runOptions(d, dir, cFlag, c.OutOrStdout())
+	o, err := runOptions(d, dir, cFlag, c.OutOrStdout(), c.ErrOrStderr())
 	if err != nil {
 		return err
 	}

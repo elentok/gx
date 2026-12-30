@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/check"
+	"github.com/elentok/gx/check/checklock"
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/config"
 )
@@ -17,7 +18,7 @@ func TestCheck_FullTestRunWaitsForTheLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lock, err := check.AcquireFullLock(stateDir, "", check.LockExclusive, nil)
+	lock, err := checklock.AcquireFullLock(stateDir, "", checklock.LockExclusive, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +50,7 @@ func TestCheck_FullTestRunWaitsForTheLock(t *testing.T) {
 	// The hold is timed from when the waiter registers: under load the command
 	// starts late, and a timer from the goroutine launch would undercount the wait.
 	deadline := time.Now().Add(10 * time.Second)
-	for len(check.ReadWaiting(stateDir)) == 0 {
+	for len(checklock.ReadWaiting(stateDir)) == 0 {
 		if time.Now().After(deadline) {
 			t.Fatal("full test run never registered as waiting")
 		}
@@ -97,7 +98,7 @@ func TestCheck_FullTestRunWaitsForTheLock(t *testing.T) {
 			}
 		}
 	}
-	if w := check.ReadWaiting(stateDir); len(w) != 0 {
+	if w := checklock.ReadWaiting(stateDir); len(w) != 0 {
 		t.Errorf("waiting state left behind: %+v", w)
 	}
 }

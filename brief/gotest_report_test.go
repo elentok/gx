@@ -143,15 +143,99 @@ func TestGoTestParse_HungPackageIsCutOffOnlyWhenOtherTestsStillRan(t *testing.T)
 	}
 }
 
+func TestGoTestParse_HangKillListsTheHungTestsFramesAndNotTheDump(t *testing.T) {
+	t.Parallel()
+	stream := goOutput(t, "TestHung", "    wait.go:4: waiting for the session")
+	// The stream can attribute a dump line to any test of the package.
+	for _, l := range []string{
+		"SIGQUIT: quit",
+		"PC=0x1 m=0 sigcode=0",
+		"goroutine 7 gp=0x1 m=nil [chan receive]:",
+		"example.com/p.waitForever(...)",
+		"\t/repo/p/wait.go:9",
+		"example.com/p.TestHung.func1()",
+		"\t/repo/p/hung_test.go:20 +0x2c",
+		"goroutine 8 [select]:",
+		"example.com/p.otherTest()",
+		"\t/repo/p/other_test.go:5 +0x2c",
+	} {
+		stream += goOutput(t, "TestOther", l)
+	}
+	for i := range 12 {
+		stream += goOutput(t, "TestOther", fmt.Sprintf("goroutine %d [select]:", 20+i))
+		stream += goOutput(t, "TestOther", fmt.Sprintf("example.com/p.TestHung.func%d()", i+2))
+		stream += goOutput(t, "TestOther", fmt.Sprintf("\t/repo/p/hung_test.go:%d +0x2c", 30+i))
+	}
+	stream = goStream("run p TestOther", "run p TestHung") + stream
+	got := GoTest{}.Parse(hangKilled(t, stream, "p", "TestHung"), 1)
+	report := unitsReport(got.Failures)
+	for _, want := range []string{
+		"HUNG: TestHung ran longer than 1ms and was killed\n    /repo/p/wait.go:9 example.com/p.waitForever\n    /repo/p/hung_test.go:20 example.com/p.TestHung.func1\n",
+		"/repo/p/hung_test.go:41 example.com/p.TestHung.func13",
+		"wait.go:4: waiting for the session",
+		"started and never finished: TestOther",
+	} {
+		if !strings.Contains(report, want) {
+			t.Errorf("report lacks %q:\n%s", want, report)
+		}
+	}
+	for _, dump := range []string{"goroutine ", "SIGQUIT", "PC=", "otherTest"} {
+		if strings.Contains(report, dump) {
+			t.Errorf("report prints %q:\n%s", dump, report)
+		}
+	}
+}
+
+func TestGoTestParse_PrintedQuitLineKeepsTheTextWithNoHangKill(t *testing.T) {
+	t.Parallel()
+	stream := goStream(
+		"run p TestPrints",
+		"output p TestPrints SIGQUIT: quit",
+		"output p TestPrints got 1, want 2", "fail p TestPrints",
+		"run p TestLater", "output p TestLater later failure text", "fail p TestLater",
+		"fail p",
+	)
+	got := unitsReport(GoTest{}.Parse([]byte(stream), 1).Failures)
+	for _, want := range []string{"got 1, want 2", "later failure text"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("report lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestGoTestParse_HangKillLeavesOutAnotherTestsCleanup(t *testing.T) {
+	t.Parallel()
+	stream := goStream("run p TestOther", "run p TestHung")
+	for _, l := range []string{
+		"SIGQUIT: quit",
+		"goroutine 7 [chan receive]:",
+		"example.com/p.TestOther.func1()",
+		"\t/repo/p/other_test.go:9 +0x2c",
+		"testing.(*common).runCleanup(0x1)",
+		"goroutine 8 [chan receive]:",
+		"example.com/p.helper.func1()",
+		"\t/repo/p/helper_test.go:5 +0x2c",
+		"testing.(*common).runCleanup(0x2)",
+	} {
+		stream += goOutput(t, "TestOther", l)
+	}
+	got := unitsReport(GoTest{}.Parse(hangKilled(t, stream, "p", "TestHung"), 1).Failures)
+	if !strings.Contains(got, "/repo/p/helper_test.go:5") {
+		t.Errorf("report lacks the unnamed cleanup:\n%s", got)
+	}
+	if strings.Contains(got, "other_test.go") {
+		t.Errorf("report lists another test's cleanup:\n%s", got)
+	}
+}
+
 func TestGoTestParse_HangKillCutsOffAPackageWithNoOpenTest(t *testing.T) {
 	t.Parallel()
-	signalled := goStream("start seeding", "output seeding - exit status 130", "fail seeding")
+	signalled := goStream("start seeding", "output seeding - SIGQUIT: quit", "output seeding - exit status 2", "fail seeding")
 	for _, tc := range []struct {
 		name, stream string
 		cutOff       bool
 	}{
-		{"exit status 130", signalled, true},
-		{"signal: interrupt", goStream("start seeding", "output seeding - signal: interrupt", "fail seeding"), true},
+		{"SIGQUIT dump", signalled, true},
 		{"no result", goStream("start seeding"), true},
 		{"TestMain panic", goStream("start seeding", "output seeding - panic: boom", "output seeding - exit status 2", "fail seeding"), false},
 		{"passed", goStream("start seeding", "pass seeding"), false},

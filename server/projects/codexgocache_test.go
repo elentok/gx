@@ -76,7 +76,7 @@ func TestCodexRootsPrepareCheckLockFiles(t *testing.T) {
 	}, nil, nil, set, nil, nil, nil)
 	roots := registry.CodexRoots("proj", "XDG_STATE_HOME="+state)
 	gxState := filepath.Join(state, "gx")
-	for _, name := range []string{"check-full.lock", "check-full.intent.lock"} {
+	for _, name := range []string{"check-full.lock", "check-full.intent.lock", "check-waiting/slot-0", "check-waiting/slot-1"} {
 		if _, err := os.Stat(filepath.Join(gxState, name)); err != nil {
 			t.Errorf("%s was not prepared: %v", name, err)
 		}

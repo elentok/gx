@@ -7,56 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/check/checklock"
 	"github.com/elentok/gx/testutil"
 )
-
-func TestAcquireFullLock_OpensReadOnlyLockFiles(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root opens read-only files for writing")
-	}
-	dir := t.TempDir()
-	for _, name := range []string{checkLockName, checkIntentName} {
-		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o444); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, mode := range []LockMode{LockExclusive, LockShared} {
-		mustAcquire(t, dir, mode).Release()
-	}
-	for _, name := range []string{checkLockName, checkIntentName} {
-		info, err := os.Stat(filepath.Join(dir, name))
-		if err != nil || info.Mode().Perm() != 0o444 {
-			t.Errorf("%s = %v, %v; want mode 0444 kept", name, info, err)
-		}
-	}
-}
-
-func TestAcquireFullLock_CreatesMissingLockFiles(t *testing.T) {
-	dir := t.TempDir()
-	mustAcquire(t, dir, LockExclusive).Release()
-	for _, name := range []string{checkLockName, checkIntentName} {
-		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
-			t.Errorf("%s not created: %v", name, err)
-		}
-	}
-}
-
-func TestEnsureFullLockFiles(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "state")
-	for range 2 {
-		if err := EnsureFullLockFiles(dir); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, name := range []string{checkLockName, checkIntentName, checkWaitingDir} {
-		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
-			t.Errorf("%s missing: %v", name, err)
-		}
-	}
-	if WaitingDir(dir) != filepath.Join(dir, checkWaitingDir) {
-		t.Errorf("WaitingDir = %s", WaitingDir(dir))
-	}
-}
 
 type lockWaitCalls struct {
 	mu     sync.Mutex
@@ -87,20 +41,25 @@ func lockWaitRepo(t *testing.T) (repo string, env []string) {
 	if err := os.Chmod(filepath.Join(bin, "go"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return repo, append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	// A marked run takes no lock, and this test may itself run inside a check.
+	return repo, append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+		brief.EnvCheckRun+"=", brief.EnvHeavyRun+"=")
 }
 
 func TestRun_OnLockWaitReportsTheWait(t *testing.T) {
 	repo, env := lockWaitRepo(t)
 	stateDir := t.TempDir()
-	held := mustAcquire(t, stateDir, LockExclusive)
+	held, err := checklock.AcquireFullLock(stateDir, "", checklock.LockExclusive, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	calls := &lockWaitCalls{}
 	done := make(chan error, 1)
 	go func() {
 		_, err := Run(Options{Dir: repo, DataDir: t.TempDir(), StateDir: stateDir, Kinds: []string{"test"}, Env: env, OnLockWait: calls.hook})
 		done <- err
 	}()
-	waitFor(t, "the run to report waiting", func() bool { w, _ := calls.snapshot(); return len(w) == 1 && w[0] })
+	testutil.WaitFor(t, 10*time.Second, "the run to report waiting", func() bool { w, _ := calls.snapshot(); return len(w) == 1 && w[0] })
 	held.Release()
 	if err := <-done; err != nil {
 		t.Fatal(err)

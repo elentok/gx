@@ -45,7 +45,7 @@ type Index struct {
 	gen       atomic.Uint64
 	projCache *tickets.ProjectCache
 
-	// rewatch is set by KeepFresh while the watch is armed; Rescan reads it.
+	// rewatch is set by KeepFresh while it holds a live watch; Rescan reads it.
 	rewatch atomic.Pointer[func()]
 	// onRescan and ready are set once, before KeepFresh runs.
 	onRescan []func()
@@ -55,6 +55,8 @@ type Index struct {
 	scan func(string) ([]indexedTicket, map[string][]tickets.Epic, error)
 	// now times a Refresh; tests swap it to make one slow without waiting.
 	now func() time.Time
+	// newWatch starts KeepFresh's store watch; tests swap it to hold one back.
+	newWatch func(string) (*StoreWatch, error)
 	// flightMu guards running and pending, the single-flight state of Refresh.
 	flightMu sync.Mutex
 	running  bool
@@ -119,7 +121,7 @@ func New(storePath string, events *broker.Broker, log *slog.Logger) *Index {
 	if log == nil {
 		log = slog.Default()
 	}
-	i := &Index{events: events, storePath: storePath, log: log, now: time.Now}
+	i := &Index{events: events, storePath: storePath, log: log, now: time.Now, newWatch: NewStoreWatch}
 	i.projCache = tickets.NewProjectCache(storePath, i.gen.Load)
 	list, loaded, err := scanStore(storePath)
 	if err != nil {

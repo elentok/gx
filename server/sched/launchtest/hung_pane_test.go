@@ -101,13 +101,15 @@ func TestLaunch_HungPaneOnceIsStoppedAndRelaunchedOnce(t *testing.T) {
 }
 
 func hungOnce(t *testing.T, harness string) {
-	h, _, evs := hungLaunch(t, harness, 1)
-	// The first attempt's start is announced too; the launch is done once the
-	// hung attempt is logged and one agent is live.
-	servertest.WaitForEvent(context.Background(), t, evs, wire.EventIterationStarted, "proj:epic-a/01")
-	if !servertest.Poll(30*time.Second, func() bool { return len(ofType(runLog(t, h), events.LaunchFailed)) > 0 && len(h.Server.Runs()) == 1 }) {
-		t.Fatalf("run log = %+v, want the hung attempt logged and one live agent", runLog(t, h))
-	}
+	h, ticketPath, _ := hungLaunch(t, harness, 1)
+	// The iteration-started event is not the signal: the hung attempt announces a
+	// start too.
+	servertest.WaitState(t, 40*time.Second, "the hung attempt logged and one live agent", func() (bool, string) {
+		log, runs := runLog(t, h), h.Server.Runs()
+		ticket, err := os.ReadFile(ticketPath)
+		read := fmt.Sprintf("ticket file (error %v):\n%s\nrun log: %+v\nlive runs: %+v", err, ticket, log, runs)
+		return len(ofType(log, events.LaunchFailed)) > 0 && len(runs) == 1, read
+	})
 
 	logged := runLog(t, h)
 	failed := ofType(logged, events.LaunchFailed)

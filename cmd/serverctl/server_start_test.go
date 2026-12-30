@@ -4,11 +4,32 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"os/exec"
 	"strconv"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/server/servertest"
 )
+
+func TestServerStart_ReapsTheSpawnedChild(t *testing.T) {
+	child := exec.Command("true")
+
+	exited, err := startAndReap(child)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case <-exited:
+	case <-time.After(5 * time.Second):
+		t.Fatal("exited was not closed")
+	}
+	if err := syscall.Kill(child.Process.Pid, 0); err == nil {
+		t.Errorf("pid %d is still alive", child.Process.Pid)
+	}
+}
 
 func TestServerStart_AlreadyRunningReportsPidAndDoesNotSpawn(t *testing.T) {
 	h := servertest.Start(t)

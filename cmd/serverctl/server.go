@@ -638,19 +638,23 @@ func spawnDetached(env []string, stateDir string) spawnFunc {
 			return nil, err
 		}
 		defer logf.Close()
-		child := detachedServerCmd(exe, env, logf)
-		if err := child.Start(); err != nil {
-			return nil, fmt.Errorf("start server: %w", err)
-		}
-		// A second restart or stop can beat our first handshake. Reap the
-		// child while we're alive so waitForExit never waits on a zombie.
-		exited := make(chan struct{})
-		go func() {
-			_ = child.Wait()
-			close(exited)
-		}()
-		return exited, nil
+		return startAndReap(detachedServerCmd(exe, env, logf))
 	}
+}
+
+// startAndReap starts child and closes exited once it has been waited for.
+func startAndReap(child *exec.Cmd) (<-chan struct{}, error) {
+	if err := child.Start(); err != nil {
+		return nil, fmt.Errorf("start server: %w", err)
+	}
+	// A second restart or stop can beat our first handshake. Reap the
+	// child while we're alive so waitForExit never waits on a zombie.
+	exited := make(chan struct{})
+	go func() {
+		_ = child.Wait()
+		close(exited)
+	}()
+	return exited, nil
 }
 
 // detachedServerCmd builds the `gx server` child spawnDetached starts, running

@@ -48,8 +48,8 @@ func startSweep(t *testing.T, store string) *servertest.Harness {
 	h := servertest.StartWithStore(t, store, func(c *server.Config) {
 		c.PollInterval = 50 * time.Millisecond
 	})
-	// No rescan, so no sweep, runs until the store watch is armed, which under
-	// load can take as long as a test's own wait.
+	// No rescan, so no sweep, runs until the start-up ends, which under load can
+	// take as long as a test's own wait.
 	<-h.Server.StartupDone()
 	return h
 }

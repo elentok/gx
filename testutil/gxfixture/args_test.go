@@ -28,10 +28,10 @@ func TestParseArgs(t *testing.T) {
 		{name: "bool flags", args: []string{"--hide-codex", "--hold", "--env", "ready"}, want: opts{scenario: "ready", hideCodex: true, hold: true, shellEnv: true}},
 		{name: "value flags", args: []string{
 			"--auto-advance-delay", "1s", "--command-list-age", "2s", "--stall-threshold", "3s",
-			"--mock-dir", "/m", "--shape", "stale", "--gx", "/gx", "--fakeclaude", "/fc", "--fakecodex", "/fx", "--fakesecurity", "/fs", "mixed",
+			"--mock-dir", "/m", "--shape", "stale", "--gx", "/gx", "--fakeclaude", "/fc", "--fakecodex", "/fx", "--prebuilt-fakecodex", "/px", "--fakesecurity", "/fs", "mixed",
 		}, want: opts{
 			scenario: "mixed", autoAdvance: "1s", commandListAge: "2s", stallThreshold: "3s",
-			mockDir: "/m", shape: "stale", gx: "/gx", fakeClaude: "/fc", fakeCodex: "/fx", fakeSecurity: "/fs",
+			mockDir: "/m", shape: "stale", gx: "/gx", fakeClaude: "/fc", fakeCodex: "/fx", prebuiltFakeCodex: "/px", fakeSecurity: "/fs",
 		}},
 		{name: "stable root", args: []string{"--stable-root", "ready"}, want: opts{scenario: "ready", stableRoot: true}},
 		{name: "evidence dir", args: []string{"--evidence-dir", "/e", "ready"}, want: opts{scenario: "ready", evidenceDir: "/e"}},
@@ -163,6 +163,49 @@ func TestInstallBinaries_RefusesFakeCodexThatCannotRun(t *testing.T) {
 			_, _, _, err := installBinaries(t.TempDir(), o, scenario{})
 			if err == nil || !strings.Contains(err.Error(), "--fakecodex") {
 				t.Errorf("err = %v, want it to refuse --fakecodex", err)
+			}
+		})
+	}
+}
+
+func TestInstallBinaries_PrebuiltFakeCodex(t *testing.T) {
+	dir := t.TempDir()
+	stub := func(name string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	// Every binary is given, so nothing is built.
+	base := opts{gx: stub("gx"), fakeClaude: stub("claude"), fakeSecurity: stub("security"), prebuiltFakeCodex: stub("prebuilt")}
+	explicit := base
+	explicit.fakeCodex = stub("explicit")
+	for _, tc := range []struct {
+		name string
+		o    opts
+		sc   scenario
+		want string // the codex link's target; empty for no codex
+	}{
+		{name: "codex scenario", o: base, sc: scenario{Codex: true}, want: base.prebuiltFakeCodex},
+		{name: "other scenario", o: base},
+		{name: "fakecodex wins", o: explicit, sc: scenario{Codex: true}, want: explicit.fakeCodex},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, binDir, codex, err := installBinaries(t.TempDir(), tc.o, tc.sc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if codex != (tc.want != "") {
+				t.Errorf("codex = %v, want %v", codex, tc.want != "")
+			}
+			got, err := os.Readlink(filepath.Join(binDir, "codex"))
+			if tc.want == "" {
+				if !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("codex link = %q, %v, want none", got, err)
+				}
+			} else if got != tc.want {
+				t.Errorf("codex link = %q, %v, want %q", got, err, tc.want)
 			}
 		})
 	}

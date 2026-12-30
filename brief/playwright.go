@@ -17,6 +17,7 @@ import (
 
 	"github.com/elentok/gx/brief/argnames"
 	"github.com/elentok/gx/brief/childproc"
+	"github.com/elentok/gx/brief/runexec"
 	"github.com/elentok/gx/brief/snapshot"
 )
 
@@ -38,7 +39,7 @@ const playwrightUsage = `usage: gx brief -C webui playwright [file.e2e.ts[:line]
 var buildWeb = func(env []string, root string, stop <-chan struct{}) error {
 	cmd := exec.Command("make", "web-build")
 	cmd.Dir = root
-	cmd.Env = envOrEmpty(env)
+	cmd.Env = runexec.EnvOrEmpty(env)
 	return childproc.RunQuiet(cmd, "make web-build", stop)
 }
 
@@ -46,7 +47,7 @@ var buildWeb = func(env []string, root string, stop <-chan struct{}) error {
 var listTests = func(env []string, dir, bin string, argv []string, report string) error {
 	cmd := exec.Command(bin, argv...)
 	cmd.Dir = dir
-	cmd.Env = append(envOrEmpty(env), "PLAYWRIGHT_JSON_OUTPUT_NAME="+report)
+	cmd.Env = append(runexec.EnvOrEmpty(env), "PLAYWRIGHT_JSON_OUTPUT_NAME="+report)
 	return childproc.RunQuiet(cmd, "playwright test --list", nil)
 }
 

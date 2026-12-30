@@ -174,14 +174,3 @@ func TestWithDefaults_CallerValueWins(t *testing.T) {
 		t.Errorf("withDefaults = %v, want %v", got, want)
 	}
 }
-
-func TestExecute_ChildGetsOnlyTheGivenEnv(t *testing.T) {
-	t.Setenv("BRIEF_LEAK", "leaked")
-	out, exit, err := execute("/usr/bin/env", nil, t.TempDir(), []string{"BRIEF_PROBE=yes"}, io.Discard, 0, nil)
-	if err != nil || exit != 0 {
-		t.Fatalf("exit = %d, err = %v", exit, err)
-	}
-	if got := strings.TrimSpace(string(out)); got != "BRIEF_PROBE=yes" {
-		t.Errorf("child env = %q, want only BRIEF_PROBE=yes", got)
-	}
-}

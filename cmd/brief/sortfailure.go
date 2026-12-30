@@ -63,7 +63,7 @@ nothing, did not build, the test only skipped, or no test matched the name.`,
 			if len(args) == 2 {
 				pkg = args[1]
 			}
-			o, err := runOptions(d, dir, cDir, io.Discard)
+			o, err := runOptions(d, dir, cDir, io.Discard, io.Discard)
 			if err != nil {
 				return err
 			}

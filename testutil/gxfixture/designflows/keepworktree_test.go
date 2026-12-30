@@ -99,7 +99,7 @@ func (r *running) worktreeListed(t *testing.T, path string) bool {
 
 func (r *running) waitWorktreeGone(t *testing.T, path, after string) {
 	t.Helper()
-	if !testutil.Poll(30*time.Second, 200*time.Millisecond, func() bool { return !r.worktreeListed(t, path) }) {
+	if !testutil.Poll(min(30*time.Second, r.BudgetLeft()), 200*time.Millisecond, func() bool { return !r.worktreeListed(t, path) }) {
 		t.Fatalf("the worktree %s is still listed %s:\n%s", path, after, r.worktrees(t))
 	}
 }

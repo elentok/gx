@@ -4,16 +4,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elentok/gx/check"
+	"github.com/elentok/gx/check/checklock"
 	"github.com/elentok/gx/gocachegate"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 )
 
-func holdCheckLock(t *testing.T, stateDir string) *check.FullLock {
+func holdCheckLock(t *testing.T, stateDir string) *checklock.FullLock {
 	t.Helper()
-	l, err := check.AcquireFullLock(stateDir, "", check.LockShared, nil)
+	l, err := checklock.AcquireFullLock(stateDir, "", checklock.LockShared, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestDiskCleanLock_TestRunQueuesBehindTheClean(t *testing.T) {
 	r.waitCalls(t, 1)
 	got := make(chan struct{})
 	go func() {
-		l, err := check.AcquireFullLock(r.h.StateDir, "", check.LockShared, nil)
+		l, err := checklock.AcquireFullLock(r.h.StateDir, "", checklock.LockShared, nil)
 		if err == nil {
 			l.Release()
 		}

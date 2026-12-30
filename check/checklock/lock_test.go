@@ -1,4 +1,4 @@
-package check
+package checklock
 
 import (
 	"bytes"
@@ -14,18 +14,110 @@ import (
 	"time"
 )
 
-// TestLockHolderProcess is the child of TestFullLock_KilledHolderReleases: it
-// takes the lock, says so and waits to be killed.
+// TestLockHolderProcess is the child of the killed-holder tests: it takes the
+// lock, says so and waits to be killed.
 func TestLockHolderProcess(t *testing.T) {
 	dir := os.Getenv("GX_TEST_LOCK_HOLD")
 	if dir == "" {
 		t.Skip("child process only")
 	}
-	if _, err := AcquireFullLock(dir, "", LockExclusive, nil); err != nil {
+	mode := LockExclusive
+	if os.Getenv("GX_TEST_LOCK_SHARED") != "" {
+		mode = LockShared
+	}
+	if _, err := AcquireFullLock(dir, "", mode, nil); err != nil {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(dir, "held"), nil, 0o644)
 	time.Sleep(time.Minute)
+}
+
+func TestFullLock_ThirdSharedWaitsForASlot(t *testing.T) {
+	dir := t.TempDir()
+	a := mustAcquire(t, dir, LockShared)
+	b := mustAcquire(t, dir, LockShared)
+	defer b.Release()
+	a.SetRun("RUN-A")
+	var out syncBuf
+	got := make(chan *FullLock, 1)
+	go func() {
+		l, err := AcquireFullLock(dir, "", LockShared, &out)
+		if err != nil {
+			t.Error(err)
+		}
+		got <- l
+	}()
+	neverBefore(t, got, "a third shared holder ran with two others")
+	if !strings.Contains(out.String(), "waiting for the check lock held by run RUN-A") {
+		t.Errorf("wait line = %q", out.String())
+	}
+	if w := ReadWaiting(dir); len(w) != 1 {
+		t.Errorf("waiting = %+v, want only the third run", w)
+	}
+	a.Release()
+	select {
+	case l := <-got:
+		defer l.Release()
+		if l.Waited < 100*time.Millisecond {
+			t.Errorf("Waited = %v, want the slot wait included", l.Waited)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("third holder did not start after a release")
+	}
+}
+
+// startHolder runs TestLockHolderProcess on dir and returns once it holds.
+func startHolder(t *testing.T, dir string, env ...string) *exec.Cmd {
+	t.Helper()
+	child := exec.Command(os.Args[0], "-test.run=^TestLockHolderProcess$")
+	child.Env = append(append(os.Environ(), "GX_TEST_LOCK_HOLD="+dir), env...)
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { child.Process.Kill() })
+	waitFor(t, "child to hold the lock", func() bool { _, err := os.Stat(filepath.Join(dir, "held")); return err == nil })
+	return child
+}
+
+func TestFullLock_KilledSharedHolderFreesItsSlot(t *testing.T) {
+	dir := t.TempDir()
+	child := startHolder(t, dir, "GX_TEST_LOCK_SHARED=1")
+	a := mustAcquire(t, dir, LockShared)
+	defer a.Release()
+
+	third := acquireAsync(t, dir, LockShared)
+	neverBefore(t, third, "a third shared holder ran with two others")
+	child.Process.Kill()
+	select {
+	case l := <-third:
+		l.Release()
+	case <-time.After(5 * time.Second):
+		t.Fatal("slot not freed by the killed holder")
+	}
+}
+
+func TestFullLock_UnopenableSlotFailsAndHoldsNothing(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root opens unreadable files")
+	}
+	dir := t.TempDir()
+	wdir := filepath.Join(dir, checkWaitingDir)
+	if err := os.MkdirAll(wdir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	slot := filepath.Join(wdir, "slot-1")
+	if err := os.WriteFile(slot, nil, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	l, err := AcquireFullLock(dir, "", LockShared, nil)
+	if err == nil {
+		l.Release()
+		t.Fatal("acquire went on without the slot limit")
+	}
+	if !strings.Contains(err.Error(), "slot-1") {
+		t.Errorf("error = %v, want the slot file named", err)
+	}
+	mustAcquire(t, dir, LockExclusive).Release()
 }
 
 func waitFor(t *testing.T, what string, ok func() bool) {
@@ -41,13 +133,7 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 
 func TestFullLock_KilledHolderReleases(t *testing.T) {
 	dir := t.TempDir()
-	child := exec.Command(os.Args[0], "-test.run=^TestLockHolderProcess$")
-	child.Env = append(os.Environ(), "GX_TEST_LOCK_HOLD="+dir)
-	if err := child.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer child.Process.Kill()
-	waitFor(t, "child to hold the lock", func() bool { _, err := os.Stat(filepath.Join(dir, "held")); return err == nil })
+	child := startHolder(t, dir)
 
 	got := make(chan *FullLock)
 	go func() {

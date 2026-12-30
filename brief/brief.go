@@ -11,18 +11,16 @@ import (
 	"log"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/elentok/gx/brief/childproc"
 	"github.com/elentok/gx/brief/failname"
 	"github.com/elentok/gx/brief/gooutput"
-	"github.com/elentok/gx/brief/hangwatch"
 	"github.com/elentok/gx/brief/machine"
+	"github.com/elentok/gx/brief/runexec"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
 	"github.com/elentok/gx/gocachegate"
@@ -31,7 +29,7 @@ import (
 // Exit codes of a brief run.
 const (
 	ExitPass    = 0
-	ExitFail    = 1
+	ExitFail    = runexec.ExitFail
 	ExitCantRun = 2
 )
 
@@ -203,6 +201,10 @@ type Options struct {
 	// StateDir holds the Go cache gate lock, held shared by Go tools while the
 	// child runs; empty means no gate.
 	StateDir string
+	// HoldTests waits for this run's share of the check lock before a heavy go
+	// test run and returns its release; nil takes no hold. Closing stop ends the
+	// wait with an error.
+	HoldTests func(stop <-chan struct{}) (release func(), err error)
 	// Attempt is the number of this try on this tree; zero computes it.
 	Attempt int
 	// Sample reads the machine load and process count; nil means
@@ -356,6 +358,14 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 		}
 	}
 
+	// Before start: the wait is no part of the run. Before the Go cache gate: the
+	// disk cleaner takes the two in this order.
+	release, err := holdForRun(tool, &o, runDir)
+	if err != nil {
+		return fail(err.Error())
+	}
+	defer release()
+
 	start := time.Now()
 	logDir := filepath.Join(o.DataDir, "brief")
 	logFile, logPath, err := CreateLog(logDir, start.UTC().Format("20060102T150405.000000000")+"-"+tool.Name())
@@ -388,7 +398,7 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 			// The last value wins, over an outer run's.
 			env = append(env, EnvArtifactPrefix+"="+strings.TrimSuffix(logPath, ".log"))
 		}
-		return execute(plan.Bin, plan.Argv, runDir, env, logFile, hang, o.Stop)
+		return runexec.Execute(plan.Bin, plan.Argv, runDir, env, logFile, hang, o.Stop)
 	}
 	out, exit, err := run()
 	cacheLost := false
@@ -546,69 +556,6 @@ func registerGoBuild(tool Tool, stateDir string) (release func()) {
 		return func() {}
 	}
 	return gocachegate.Register(stateDir)
-}
-
-// execute runs the command and returns its combined output and exit code. The
-// output also goes to logFile as it arrives, so a killed run keeps its partial
-// log. A positive hang watches the `go test -json` stream and interrupts the
-// run when a test runs longer, appending the hung test as a failed one.
-// Closing interrupt (may be nil) interrupts the run too.
-func execute(exe string, argv []string, dir string, env []string, logFile io.Writer, hang time.Duration, interrupt <-chan struct{}) (out []byte, exit int, err error) {
-	var buf bytes.Buffer
-	w := io.MultiWriter(&buf, logFile)
-	stop := interrupt
-	var watcher *hangwatch.Watcher
-	if hang > 0 {
-		watcher = hangwatch.New(hang)
-		done := make(chan struct{})
-		defer close(done)
-		go watcher.Watch(done)
-		stop = eitherClosed(watcher.Stop(), interrupt, done)
-		w = io.MultiWriter(w, watcher)
-	}
-	cmd := exec.Command(exe, argv...)
-	cmd.Dir = dir
-	cmd.Env = envOrEmpty(env)
-	cmd.Stdout = w
-	cmd.Stderr = w
-	if watcher != nil {
-		defer func() {
-			if extra := watcher.KilledLines(); extra != nil {
-				buf.Write(extra)
-				logFile.Write(extra)
-				out, exit = buf.Bytes(), ExitFail
-			}
-		}()
-	}
-	if err := childproc.RunForwardingSignals(cmd, stop); err != nil {
-		var ee *exec.ExitError
-		if !errors.As(err, &ee) {
-			return nil, 0, fmt.Errorf("cannot run %s: %v", exe, err)
-		}
-		exit = ee.ExitCode()
-		if exit < 0 { // killed by a signal
-			exit = ExitFail
-		}
-	}
-	return buf.Bytes(), exit, nil
-}
-
-// eitherClosed returns a channel closed once a or b is; closing done ends the wait.
-func eitherClosed(a, b, done <-chan struct{}) <-chan struct{} {
-	if b == nil {
-		return a
-	}
-	either := make(chan struct{})
-	go func() {
-		select {
-		case <-a:
-		case <-b:
-		case <-done:
-			return
-		}
-		close(either)
-	}()
-	return either
 }
 
 func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int {

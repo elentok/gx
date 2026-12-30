@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/check"
+	"github.com/elentok/gx/check/checklock"
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/config"
 )
@@ -17,7 +18,7 @@ func TestCheckLockStamp_EndsAsHeldWithTheWaitedTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lock, err := check.AcquireFullLock(stateDir, "", check.LockExclusive, nil)
+	lock, err := checklock.AcquireFullLock(stateDir, "", checklock.LockExclusive, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

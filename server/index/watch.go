@@ -30,8 +30,9 @@ type WatchConfig struct {
 	// watch stretches the default to a backstop.
 	PollInterval time.Duration
 	DisableWatch bool
-	// Armed, when set, is closed once the watch is armed, or at once when there
-	// is no store or no watch. A scan that starts after it misses no edit.
+	// Armed, when set, is closed once KeepFresh is ready, without waiting for the
+	// watch to start: the poll finds changes until it does, and one rescan when
+	// it arrives covers the edits it was too late to report.
 	Armed chan<- struct{}
 	// Hold, when set, keeps the poll and watch rescans back until it is closed.
 	// Events that arrive meanwhile are handled after.
@@ -61,29 +62,9 @@ func (i *Index) KeepFresh(ctx context.Context, cfg WatchConfig) {
 	if poll <= 0 {
 		poll = DefaultPollInterval
 	}
-	pollUnset := cfg.PollInterval <= 0
-	var events <-chan fsnotify.Event
+	var started <-chan startedWatch
 	if !cfg.DisableWatch {
-		w, err := NewStoreWatch(i.storePath)
-		if err != nil {
-			i.log.Warn("store watch unavailable, polling only", "err", err)
-		} else {
-			if w.FallbackCause != nil {
-				i.log.Warn("FSEvents store watch unavailable, using fsnotify", "err", w.FallbackCause)
-			}
-			defer w.Close()
-			events = w.Events
-			rewatch := w.Rewatch
-			i.rewatch.Store(&rewatch)
-			// The watcher closes on return; a late rescan must not touch it.
-			defer i.rewatch.Store(nil)
-		}
-	}
-
-	// With a live watch the poll is only a backstop for lost events, and each
-	// scan reads and hashes every ticket file, so it can be slow.
-	if pollUnset && events != nil {
-		poll = watchedPollInterval
+		started = i.startWatch(ctx)
 	}
 
 	armed()
@@ -102,10 +83,32 @@ func (i *Index) KeepFresh(ctx context.Context, cfg WatchConfig) {
 	defer ticker.Stop()
 	var debounce <-chan time.Time
 	var walk bool
+	var events <-chan fsnotify.Event
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case s := <-started:
+			if s.err != nil {
+				i.log.Warn("store watch unavailable, polling only", "err", s.err)
+				continue
+			}
+			w := s.watch
+			if w.FallbackCause != nil {
+				i.log.Warn("FSEvents store watch unavailable, using fsnotify", "err", w.FallbackCause)
+			}
+			defer w.Close()
+			events = w.Events
+			rewatch := w.Rewatch
+			i.rewatch.Store(&rewatch)
+			// The watcher closes on return; a late rescan must not touch it.
+			defer i.rewatch.Store(nil)
+			// With a live watch the poll is only a backstop for lost events, and
+			// each scan reads and hashes every ticket file, so it can be slow.
+			if cfg.PollInterval <= 0 {
+				ticker.Reset(watchedPollInterval)
+			}
+			i.Rescan()
 		case <-ticker.C:
 			i.Rescan()
 			if cfg.OnPoll != nil {
@@ -129,6 +132,28 @@ func (i *Index) KeepFresh(ctx context.Context, cfg WatchConfig) {
 			walk = false
 		}
 	}
+}
+
+type startedWatch struct {
+	watch *StoreWatch
+	err   error
+}
+
+// startWatch starts the store watch off the caller's goroutine, since the start
+// can block. A watch nobody takes before ctx ends is closed.
+func (i *Index) startWatch(ctx context.Context) <-chan startedWatch {
+	started := make(chan startedWatch) // unbuffered, so the watch has one owner
+	go func() {
+		w, err := i.newWatch(i.storePath)
+		select {
+		case started <- startedWatch{w, err}:
+		case <-ctx.Done():
+			if err == nil {
+				w.Close()
+			}
+		}
+	}()
+	return started
 }
 
 // storeEventKind says whether an event can change the ticket index, and whether

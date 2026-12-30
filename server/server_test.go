@@ -240,9 +240,18 @@ func TestSnapshot_HandEditShowsUpWithWatchAndWithPollOnly(t *testing.T) {
 					c.PollInterval = time.Hour
 				}
 			})
-			// An edit before the watch is armed is read by the start-up scan
-			// instead, which proves nothing about the watch.
 			<-h.Server.StartupDone()
+			// The watch may still be starting, and its arrival rescans. Once this
+			// ticket shows, that rescan is over or the watch itself reported it,
+			// so only the watch can find the edit below.
+			servertest.WriteTicket(t, store, "proj", "epic", "02", "second", "")
+			servertest.WaitFor(t, 15*time.Second, "the new ticket to reach the snapshot", func() bool {
+				snap, err := h.Client.Snapshot(context.Background())
+				if err != nil {
+					t.Fatal(err)
+				}
+				return len(snap.Tickets) == 2
+			})
 
 			path := filepath.Join(store, "proj", "epic", "issues", "01-first.md")
 			body, err := os.ReadFile(path)

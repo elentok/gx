@@ -6,12 +6,6 @@ import (
 	"github.com/elentok/gx/brief/pathenv"
 )
 
-// envOrEmpty returns env as a non-nil slice: a nil Cmd.Env would inherit the
-// process's environment, and brief's children get only what the caller gave.
-func envOrEmpty(env []string) []string {
-	return append([]string{}, env...)
-}
-
 func envValue(env []string, key string) (string, bool) {
 	value, found := "", false
 	for _, kv := range env {

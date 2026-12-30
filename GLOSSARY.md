@@ -1689,7 +1689,12 @@ agent is never one. _Avoid_: presentation session, slide chat.
 on the changed files or as a full run. It comes from the gx defaults or from the project's check
 config. _Avoid_: suite, task, test target.
 
-**Check lock** — the machine-wide lock a check run takes when it runs the test kind. It has two holds. A shared hold lets many runs go on together: a normal `gx check` takes it. An exclusive hold runs alone: a `gx check --full` run and the disk cleaner (before `go clean -cache`) take it. A run that needs a hold waits for the lock, and a ticket whose agent waits shows a waiting label.
+**Check lock** — the machine-wide lock a check run takes when it runs the test kind. It has two holds. A shared hold lets at most two **Heavy test runs** go on together. An exclusive hold runs alone: a `gx check --full` run and the disk cleaner (before `go clean -cache`) take it. A run that needs a hold waits for the lock, and a ticket whose agent waits shows a waiting label.
+
+**Heavy test run** — a test run that takes a shared hold of the **Check lock**: a normal `gx check`
+that runs the test kind, or a direct `gx brief go-test` run of the slow packages with no `-run`. The
+slow packages are any `...` pattern, and `./server` and `./testutil/gxfixture` with every folder
+under them. A run that names tests with `-run` is not heavy.
 
 **Flake** — a test that fails and then passes on a rerun with no code change. A flake counts as a
 failure: a pass on retry is not a pass. This holds for gx's own test runs. A PR check that passes on

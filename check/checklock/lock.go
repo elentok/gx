@@ -1,4 +1,6 @@
-package check
+// Package checklock is the lock that decides which check runs may test at the
+// same time.
+package checklock
 
 import (
 	"encoding/json"
@@ -8,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -27,6 +30,14 @@ const (
 	checkHolderName = "check-full.holder"
 	checkWaitingDir = "check-waiting"
 )
+
+// sharedSlotNames are the files a shared holder locks one of, so their number is
+// the limit of runs that test at once. They are in the waiting dir because a
+// sandboxed session may create files only there.
+var sharedSlotNames = [2]string{checkWaitingDir + "/slot-0", checkWaitingDir + "/slot-1"}
+
+// slotPoll is the pause between tries: flock cannot block on either of two files.
+const slotPoll = 20 * time.Millisecond
 
 type holder struct {
 	PID int    `json:"pid"`
@@ -50,7 +61,7 @@ const (
 	// LockExclusive runs alone: it waits for every holder and keeps the intent
 	// lock until it releases.
 	LockExclusive LockMode = iota
-	// LockShared runs together with other shared holders.
+	// LockShared runs together with one other shared holder at most.
 	LockShared
 )
 
@@ -60,6 +71,7 @@ type FullLock struct {
 	mode     LockMode
 	f        *os.File
 	intent   *os.File // held by an exclusive holder only
+	slot     *os.File // held by a shared holder only
 	// Waited is how long acquiring took; zero when the lock was free.
 	Waited time.Duration
 }
@@ -70,21 +82,36 @@ var waitSeq atomic.Int64
 // AcquireFullLock takes the check lock in stateDir, waiting for the holders.
 // Both modes first take the intent lock (blocking), so a stream of new shared
 // holders cannot starve an exclusive waiter: flock gives a waiting writer no
-// priority. A shared holder drops the intent lock once it holds the check lock.
+// priority. A shared holder drops the intent lock once it holds the check lock
+// and a slot.
 // While it waits it prints a line to wait (nil means none), clears it when done
 // and keeps a waiting file in stateDir for readers. root is the worktree the
 // run checks, recorded in the waiting file.
 func AcquireFullLock(stateDir, root string, mode LockMode, wait io.Writer) (*FullLock, error) {
-	return acquireFullLock(stateDir, root, mode, wait, nil)
+	return AcquireFullLockOnBusy(stateDir, root, mode, wait, nil)
 }
 
-// acquireFullLock is AcquireFullLock with onBusy, called once when the first
-// try finds a lock held.
-func acquireFullLock(stateDir, root string, mode LockMode, wait io.Writer, onBusy func()) (*FullLock, error) {
-	if err := os.MkdirAll(filepath.Join(stateDir, checkWaitingDir), 0o755); err != nil {
+// AcquireFullLockOnBusy is AcquireFullLock with onBusy, called once when the
+// first try finds a lock held.
+func AcquireFullLockOnBusy(stateDir, root string, mode LockMode, wait io.Writer, onBusy func()) (*FullLock, error) {
+	return acquire(&waiter{stateDir: stateDir, root: root, wait: wait, onBusy: onBusy}, mode)
+}
+
+// ErrInterrupted ends a wait whose stop channel closed.
+var ErrInterrupted = errors.New("interrupted")
+
+// AcquireSharedLock is a shared AcquireFullLock whose wait ends with
+// ErrInterrupted once stop closes. A blocking flock cannot be cancelled, so with
+// a stop channel it polls. Only shared holders may: a polling exclusive waiter
+// would be starved. A nil stop keeps the blocking wait.
+func AcquireSharedLock(stateDir, root string, wait io.Writer, stop <-chan struct{}) (*FullLock, error) {
+	return acquire(&waiter{stateDir: stateDir, root: root, wait: wait, stop: stop}, LockShared)
+}
+
+func acquire(w *waiter, mode LockMode) (*FullLock, error) {
+	if err := os.MkdirAll(filepath.Join(w.stateDir, checkWaitingDir), 0o755); err != nil {
 		return nil, err
 	}
-	w := &waiter{stateDir: stateDir, root: root, wait: wait, onBusy: onBusy}
 	defer w.done()
 
 	intent, err := w.flock(checkIntentName, syscall.LOCK_EX)
@@ -100,12 +127,18 @@ func acquireFullLock(stateDir, root string, mode LockMode, wait io.Writer, onBus
 		intent.Close()
 		return nil, err
 	}
-	l := &FullLock{stateDir: stateDir, mode: mode, f: f, Waited: w.waited()}
+	l := &FullLock{stateDir: w.stateDir, mode: mode, f: f}
 	if mode == LockShared {
+		l.slot, err = w.anySlot()
 		intent.Close()
+		if err != nil {
+			f.Close()
+			return nil, err
+		}
 	} else {
 		l.intent = intent
 	}
+	l.Waited = w.waited()
 	return l, nil
 }
 
@@ -117,6 +150,7 @@ type waiter struct {
 	start          time.Time
 	file           string
 	onBusy         func()
+	stop           <-chan struct{}
 }
 
 // flock opens name in the state dir and locks it with its own descriptor.
@@ -128,7 +162,7 @@ func (w *waiter) flock(name string, how int) (*os.File, error) {
 	err = syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB)
 	if errors.Is(err, syscall.EWOULDBLOCK) {
 		if err = w.begin(); err == nil {
-			err = syscall.Flock(int(f.Fd()), how)
+			err = w.block(f, how)
 		}
 	}
 	if err != nil {
@@ -136,6 +170,66 @@ func (w *waiter) flock(name string, how int) (*os.File, error) {
 		return nil, err
 	}
 	return f, nil
+}
+
+// block waits until f is locked, or until w.stop closes.
+func (w *waiter) block(f *os.File, how int) error {
+	if w.stop == nil {
+		return syscall.Flock(int(f.Fd()), how)
+	}
+	for {
+		if err := w.pause(); err != nil {
+			return err
+		}
+		err := syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB)
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
+			return err
+		}
+	}
+}
+
+// pause sleeps between two tries of a polling wait.
+func (w *waiter) pause() error {
+	select {
+	case <-w.stop:
+		return ErrInterrupted
+	case <-time.After(slotPoll):
+		return nil
+	}
+}
+
+// anySlot locks whichever shared slot is free, waiting while none is.
+func (w *waiter) anySlot() (slot *os.File, err error) {
+	var files [len(sharedSlotNames)]*os.File
+	defer func() {
+		for _, f := range files {
+			if f != nil && f != slot {
+				f.Close()
+			}
+		}
+	}()
+	for i, name := range sharedSlotNames {
+		if files[i], err = openLockFile(filepath.Join(w.stateDir, name)); err != nil {
+			return nil, err
+		}
+	}
+	for {
+		for _, f := range files {
+			err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+			if err == nil {
+				return f, nil
+			}
+			if !errors.Is(err, syscall.EWOULDBLOCK) {
+				return nil, err
+			}
+		}
+		if err := w.begin(); err != nil {
+			return nil, err
+		}
+		if err := w.pause(); err != nil {
+			return nil, err
+		}
+	}
 }
 
 // openLockFile opens a lock file read-only: flock needs no write access, and a
@@ -155,7 +249,7 @@ func EnsureFullLockFiles(stateDir string) error {
 	if err := os.MkdirAll(filepath.Join(stateDir, checkWaitingDir), 0o755); err != nil {
 		return err
 	}
-	for _, name := range []string{checkLockName, checkIntentName} {
+	for _, name := range append([]string{checkLockName, checkIntentName}, sharedSlotNames[:]...) {
 		f, err := openLockFile(filepath.Join(stateDir, name))
 		if err != nil {
 			return err
@@ -202,8 +296,37 @@ func (w *waiter) done() {
 	}
 	os.Remove(w.file)
 	if w.wait != nil {
-		fmt.Fprint(w.wait, "\r\x1b[K")
+		fmt.Fprint(w.wait, clearLine)
 	}
+}
+
+const clearLine = "\r\x1b[K"
+
+// oneLine is the writer OneLine returns.
+type oneLine struct {
+	mu      sync.Mutex
+	w       io.Writer
+	waiting int
+}
+
+// OneLine is a wait writer for acquires that run at once: they show one line
+// together, cleared when the last of them ends its wait.
+func OneLine(w io.Writer) io.Writer { return &oneLine{w: w} }
+
+// Write takes the two writes of a waiter: its line and clearLine.
+func (o *oneLine) Write(p []byte) (int, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	clearing := string(p) == clearLine
+	if clearing {
+		o.waiting--
+	} else {
+		o.waiting++
+	}
+	if clearing && o.waiting > 0 || !clearing && o.waiting > 1 {
+		return len(p), nil
+	}
+	return o.w.Write(p)
 }
 
 func (w *waiter) waited() time.Duration {
@@ -228,6 +351,9 @@ func (l *FullLock) Release() {
 		os.Remove(path)
 	}
 	l.f.Close()
+	if l.slot != nil {
+		l.slot.Close()
+	}
 	if l.intent != nil {
 		l.intent.Close()
 	}

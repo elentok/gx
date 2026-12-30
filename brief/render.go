@@ -576,10 +576,10 @@ const maxContextLines = 3
 
 // focus drops log noise and starts at the assertion line when there is one: the
 // last go test message, since earlier ones are often t.Log lines, else the
-// first assertion. A timeout unit is already short and is kept whole.
+// first assertion. A timeout or hung unit is already short and is kept whole.
 func focus(lines []string) (_ []string, found bool) {
 	lines = DropNoise(lines)
-	if len(lines) > 0 && strings.HasPrefix(lines[0], goTimeoutPanic) {
+	if len(lines) > 0 && (strings.HasPrefix(lines[0], goTimeoutPanic) || strings.HasPrefix(lines[0], gooutput.HungPrefix)) {
 		return lines, false
 	}
 	for i, l := range slices.Backward(lines) {
@@ -648,6 +648,10 @@ func limitText(text, log string, context int) []string {
 	limit := maxUnitLines
 	if found {
 		limit = 1 + context
+	}
+	// The frames of the stuck step are the point of a hung unit.
+	if len(lines) > 0 && strings.HasPrefix(lines[0], gooutput.HungPrefix) {
+		limit = len(lines)
 	}
 	if len(lines) > limit && fitsLines(lines[limit:], log) {
 		limit = len(lines)

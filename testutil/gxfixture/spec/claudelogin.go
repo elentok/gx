@@ -104,6 +104,8 @@ func ClaudeLoginScenario(shape string) (Scenario, bool) {
 		Behaviour: map[string]string{project + ":login-epic/01": agentfake.BehaviourLoginTurns},
 		Codex:     true,
 		Chat:      true,
+		// The login flows wait on the server's pacing.
+		FastPacing: true,
 		Sessions: []sessionSpec{
 			{Project: project, Name: "login-chat", Prompt: "hello", Read: true},
 			{Project: project, Name: "codex-chat", Harness: "codex", Prompt: "hello", Read: true},

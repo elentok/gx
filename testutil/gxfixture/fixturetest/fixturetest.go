@@ -176,8 +176,12 @@ const hangLimit = 60 * time.Second
 func (r *Running) StartUsed() time.Duration { return r.started }
 
 // BudgetLeft is what is left of TestBudget, measured from when the test began
-// starting the fixture. It is never negative.
+// starting the fixture. It is never negative. A fixture from LaunchProc (started
+// by TestMain) has no such time, so each call gets the whole TestBudget.
 func (r *Running) BudgetLeft() time.Duration {
+	if r.began.IsZero() {
+		return TestBudget
+	}
 	return max(0, TestBudget-time.Since(r.began))
 }
 
@@ -307,9 +311,10 @@ func explainStartErr(err error) error {
 
 func launchProc(wait time.Duration, register func(func()), scenario string, env []string, flags ...string) (*Running, error) {
 	args := append([]string{"--gx", GxBin, "--fakeclaude", FakeBin, "--fakegh", FakeGHBin,
-		"--fakesecurity", FakeSecurityBin}, flags...)
+		"--fakesecurity", FakeSecurityBin, "--prebuilt-fakecodex", FakeCodexBin}, flags...)
 	cmd := exec.Command(FixtureBin, append(args, scenario)...)
-	cmd.Env = append(os.Environ(), env...)
+	// all: a dump of the crashing goroutine alone can miss the stuck one.
+	cmd.Env = append(append(os.Environ(), env...), "GOTRACEBACK=all")
 	// Its own group, so Kill reaches the server and everything else the fixture
 	// started in it.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -334,7 +339,7 @@ func launchProc(wait time.Duration, register func(func()), scenario string, env 
 	}
 	switch {
 	case timedOut:
-		return r, fmt.Errorf("fixture printed no output line within %s; stderr tail:\n%s", wait.Round(time.Millisecond), r.StderrTail(stderrTailLines))
+		return r, fmt.Errorf("fixture printed no output line within %s; stuck at:\n%s", wait.Round(time.Millisecond), r.stuckOutput())
 	case err != nil:
 		return r, fmt.Errorf("no output line: %v\nstderr tail:\n%s", err, r.StderrTail(stderrTailLines))
 	}
@@ -427,21 +432,54 @@ func (r *Running) Stop(t *testing.T) {
 	r.WaitExit(t)
 }
 
+// exitTimeout is how long a fixture that was told to stop may take to exit.
+const exitTimeout = 30 * time.Second
+
+// exitDumpWait bounds each wait of a stuck exit: for the dump, then for the reap.
+const exitDumpWait = 5 * time.Second
+
+var errDidNotStop = errors.New("fixture did not stop")
+
 // WaitExit waits for a fixture that was told to stop to exit cleanly.
 func (r *Running) WaitExit(t *testing.T) {
 	t.Helper()
+	switch err := r.waitExit(exitTimeout); {
+	case errors.Is(err, errDidNotStop):
+		t.Fatal(err)
+	case err != nil:
+		t.Error(err)
+	}
+}
+
+func (r *Running) waitExit(limit time.Duration) error {
 	r.stopped = true
 	done := make(chan error, 1)
 	go func() { done <- r.cmd.Wait() }()
 	select {
 	case err := <-done:
 		if err != nil {
-			t.Errorf("fixture exit: %v", err)
+			return fmt.Errorf("fixture exit: %w", err)
 		}
-	case <-time.After(30 * time.Second):
-		_ = syscall.Kill(-r.cmd.Process.Pid, syscall.SIGKILL)
-		t.Fatal("fixture did not stop")
+		return nil
+	case <-time.After(limit):
 	}
+	_ = r.cmd.Process.Signal(syscall.SIGQUIT)
+	exited := false
+	select {
+	case <-done:
+		exited = true
+	case <-time.After(exitDumpWait):
+	}
+	_ = syscall.Kill(-r.cmd.Process.Pid, syscall.SIGKILL)
+	if !exited {
+		// The stderr buffer is complete only after Wait returns. Bounded,
+		// because a child outside the group can hold the pipe open.
+		select {
+		case <-done:
+		case <-time.After(exitDumpWait):
+		}
+	}
+	return fmt.Errorf("%w within %s; stuck at:\n%s", errDidNotStop, limit, r.stuckOutput())
 }
 
 func (r *Running) Gx(t *testing.T, args ...string) string {
@@ -482,7 +520,7 @@ func (r *Running) WaitStatus(t *testing.T, addr, want string) {
 	var status string
 	var read bool
 	var readErr error
-	if testutil.Poll(90*time.Second, time.Second, func() bool {
+	if testutil.Poll(min(90*time.Second, r.BudgetLeft()), time.Second, func() bool {
 		snap, err := r.TrySnapshot()
 		if err != nil {
 			readErr = err
@@ -505,7 +543,7 @@ func (r *Running) WaitStatus(t *testing.T, addr, want string) {
 // meets a ticket whose agent is gone.
 func (r *Running) WaitAgentGone(t *testing.T) {
 	t.Helper()
-	if !testutil.Poll(30*time.Second, 50*time.Millisecond, func() bool { return agentfake.FileExists(r.HoldFile + agentfake.ExitedSuffix) }) {
+	if !testutil.Poll(min(30*time.Second, r.BudgetLeft()), 50*time.Millisecond, func() bool { return agentfake.FileExists(r.HoldFile + agentfake.ExitedSuffix) }) {
 		t.Fatal("the asking agent never exited")
 	}
 }

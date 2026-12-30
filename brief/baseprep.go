@@ -8,6 +8,7 @@ import (
 
 	"github.com/elentok/gx/brief/argnames"
 	"github.com/elentok/gx/brief/childproc"
+	"github.com/elentok/gx/brief/runexec"
 )
 
 // BaseRunner is a Tool that supports --base.
@@ -54,7 +55,7 @@ func installDeps(dir string, o Options) error {
 	}
 	cmd := exec.Command(bin, argv[1:]...)
 	cmd.Dir = lockDir
-	cmd.Env = envOrEmpty(o.Env)
+	cmd.Env = runexec.EnvOrEmpty(o.Env)
 	return childproc.RunQuiet(cmd, lock.Install, o.Stop)
 }
 

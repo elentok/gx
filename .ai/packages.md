@@ -110,7 +110,6 @@ A command package exports `New...` and a `Deps` of test hooks (some have `Defaul
     (`SystemSample`, `SystemLoad`, `Sample`, `SampleFunc`; never imports `brief`)
   - `brief/childproc/`: runs a child that receives this process's interrupts
     (`RunForwardingSignals`; never imports `brief`)
-
 ## `server/`, Tickets, PR flow and Schedules
 
 These sections are in `.ai/packages-server.md`: `server/` (with `server/sessions/`, `server/merge/`,

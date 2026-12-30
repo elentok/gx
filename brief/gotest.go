@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/brief/argnames"
 	"github.com/elentok/gx/brief/gooutput"
 	"github.com/elentok/gx/brief/gopkgs"
+	"github.com/elentok/gx/brief/hangwatch"
 )
 
 // defaultTimeout replaces go's 10m: ./server alone outlasts that under the
@@ -98,7 +99,7 @@ type goTestEvent struct {
 	ImportPath  string  // build-output and build-fail events
 	FailedBuild string  // package fail event of a package that did not build
 	Elapsed     float64 // seconds
-	HangKill    string  // the limit, on the hang watcher's appended fail event
+	HangKill    string  // the limit, on the hang watcher's appended events
 }
 
 type goPkg struct {
@@ -121,6 +122,10 @@ type goPkg struct {
 	// The panic text is attributed to a test or to the package depending on the
 	// Go version, so all lines count.
 	timeout []string
+	// dump holds, in a hang-killed run, every output line from a SIGQUIT dump's
+	// first one on, and no test's text or the package's does.
+	dump               []string
+	hungTest, hungLine string
 }
 
 type goTestText struct{ output, errors, logs []string }
@@ -143,8 +148,8 @@ func (p *goPkg) unfinished() string {
 }
 
 // cutOff reports whether the hang kill of a test in package hung ended p before
-// it could finish. A package with no open test counts only when the signal shows
-// or go never reported it, so that its own failure keeps its report.
+// it could finish. A package with no open test counts only when the kill's dump
+// shows or go never reported it, so that its own failure keeps its report.
 func (p *goPkg) cutOff(hung string) bool {
 	switch {
 	case hung == "" || p.failedBuild != "":
@@ -154,10 +159,7 @@ func (p *goPkg) cutOff(hung string) bool {
 	case p.name == hung:
 		return false
 	}
-	// proc-cap turns a SIGINT into status 130.
-	return !p.ended || p.failed && slices.ContainsFunc(p.output, func(l string) bool {
-		return l == "exit status 130" || l == "signal: interrupt"
-	})
+	return !p.ended || p.failed && p.dump != nil
 }
 
 func (p *goPkg) text(test string) goTestText {
@@ -191,6 +193,8 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 	// Apart from order, which follows each package's first test or output.
 	var started []string
 	hungPkg, cutOffLine := "", ""
+	// Without a hang kill, a printed quit line is ordinary text.
+	killed := hangwatch.Killed(out)
 	addLogs := func(p *goPkg, test string) {
 		if l := p.testLogs[test]; len(l) > 0 {
 			logs = append(logs, Unit{Location: p.name, Name: test, Text: joinCollapsed(l)})
@@ -223,6 +227,12 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 			l := strings.TrimRight(ev.Output, "\n")
 			if p.timeout != nil || strings.HasPrefix(l, goTimeoutPanic) {
 				p.timeout = append(p.timeout, l)
+			}
+			if ev.HangKill != "" {
+				p.hungTest, p.hungLine = ev.Test, l
+			} else if killed && (p.dump != nil || strings.HasPrefix(l, gooutput.QuitDump)) {
+				p.dump = append(p.dump, l)
+				continue
 			}
 			if ev.Test == "" {
 				p.output = append(p.output, l)
@@ -315,7 +325,10 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 				text = p.text(t)
 			}
 			u := goFailure(p.name, t, text)
-			if isSilent(text.output) {
+			if t == p.hungTest {
+				hung := gooutput.HungText(p.hungLine, t, p.dump, p.testOutput[t], DropNoise)
+				u = Unit{Location: p.name, Name: t, Text: joinCollapsed(hung)}
+			} else if isSilent(text.output) {
 				// A subtest that printed nothing (it called its parent's t) shows
 				// the output of its nearest ancestor that has some.
 				for a := parentTest(t); a != ""; a = parentTest(a) {

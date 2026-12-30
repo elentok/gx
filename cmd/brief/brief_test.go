@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -141,26 +143,62 @@ func TestBrief_GoTestPass(t *testing.T) {
 // Large: a hung test could run to the package timeout or go unnamed, which needs a real go test process.
 func TestBrief_GoTestHangKillsAndNamesTest(t *testing.T) {
 	t.Parallel()
+	// Subtests share their parent's env, so they run one after the other.
 	data := cmdtest.EnvValue(cmdtest.EnvFor(t), "XDG_DATA_HOME")
 	cmdtest.SetEnvFor(t, brief.EnvCheckHang, "2s")
-	dir := t.TempDir()
-	testutil.WriteFile(t, dir, "go.mod", "module example.com/tiny\n\ngo 1.21\n")
-	testutil.WriteFile(t, dir, "a_test.go", "package tiny\n\nimport \"testing\"\n\nfunc TestOK(t *testing.T) {}\nfunc TestStuck(t *testing.T) { select {} }\n")
+	for _, tc := range []struct{ name, body, stuckIn string }{
+		{"in the test", "func TestStuck(t *testing.T) { writePID(); stuckInBody() }\nfunc stuckInBody() { select {} }\n", "tiny.stuckInBody"},
+		// The cleanup's closure carries the helper's name, not the test's.
+		{"in a cleanup", "func TestStuck(t *testing.T) { writePID(); register(t) }\nfunc register(t *testing.T) { t.Cleanup(func() { stuckInCleanup() }) }\nfunc stuckInCleanup() { select {} }\n", "tiny.stuckInCleanup"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			testutil.WriteFile(t, dir, "go.mod", "module example.com/tiny\n\ngo 1.21\n")
+			testutil.WriteFile(t, dir, "a_test.go", "package tiny\n\nimport (\n\t\"os\"\n\t\"strconv\"\n\t\"testing\"\n)\n\n"+
+				"func writePID() { os.WriteFile(\"pid\", []byte(strconv.Itoa(os.Getpid())), 0o600) }\n"+
+				"func TestOK(t *testing.T) {}\n"+tc.body)
 
-	start := time.Now()
-	out, code := runBriefCmd(t, dir, "go-test", "-timeout=60s", "./...")
-	if elapsed := time.Since(start); elapsed > 30*time.Second {
-		t.Errorf("took %s, want far below the 60s package timeout", elapsed)
-	}
-	if code != 1 || !strings.Contains(out, "TestStuck") {
-		t.Fatalf("exit = %d, want 1 naming TestStuck; out:\n%s", code, out)
-	}
-	var e brief.IndexEntry
-	if err := json.Unmarshal([]byte(indexLines(t, data)[0]), &e); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(e.Failed, []string{"example.com/tiny.TestStuck"}) {
-		t.Errorf("failed = %v", e.Failed)
+			start := time.Now()
+			out, code := runBriefCmd(t, dir, "go-test", "-timeout=60s", "./...")
+			if elapsed := time.Since(start); elapsed > 30*time.Second {
+				t.Errorf("took %s, want far below the 60s package timeout", elapsed)
+			}
+			if code != 1 || !strings.Contains(out, "TestStuck") {
+				t.Fatalf("exit = %d, want 1 naming TestStuck; out:\n%s", code, out)
+			}
+			if _, under, _ := strings.Cut(out, "HUNG: "); !strings.Contains(under, tc.stuckIn) {
+				t.Errorf("no %s under the HUNG line:\n%s", tc.stuckIn, out)
+			}
+			if strings.Contains(out, "goroutine ") || strings.Contains(out, "SIGQUIT") {
+				t.Errorf("the report prints raw dump lines:\n%s", out)
+			}
+			var e brief.IndexEntry
+			lines := indexLines(t, data)
+			if err := json.Unmarshal([]byte(lines[len(lines)-1]), &e); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(e.Failed, []string{"example.com/tiny.TestStuck"}) {
+				t.Errorf("failed = %v", e.Failed)
+			}
+			log, err := os.ReadFile(e.Log)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(log), "SIGQUIT: quit") || !strings.Contains(string(log), "goroutine ") {
+				t.Errorf("the log lacks the dump:\n%s", log)
+			}
+			written, err := os.ReadFile(filepath.Join(dir, "pid"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			pid, err := strconv.Atoi(string(written))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := syscall.Kill(pid, 0); !errors.Is(err, syscall.ESRCH) {
+				t.Errorf("test process %d is still there: %v", pid, err)
+			}
+		})
 	}
 }
 

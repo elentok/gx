@@ -6,7 +6,7 @@
 // When a ready fixture ends it first prints one `gxfixture:` line to stderr
 // naming why: the signal, a stop request, a gone parent or the lifetime limit.
 //
-//	gxfixture [--web-build | --gx <gx binary>] [--fakeclaude <binary>] [--fakecodex <binary>] [--auto-advance-delay <duration>] [--command-list-age <duration>] [--stall-threshold <duration>] <scenario>
+//	gxfixture [--web-build | --gx <gx binary>] [--fakeclaude <binary>] [--fakecodex <binary>] [--prebuilt-fakecodex <binary>] [--auto-advance-delay <duration>] [--command-list-age <duration>] [--stall-threshold <duration>] <scenario>
 //
 // --auto-advance-delay shortens the server's run-end countdown (default 10s).
 // --command-list-age sets how long the server serves a command list from its cache (GX_COMMAND_LIST_AGE).
@@ -48,7 +48,8 @@
 // --help lists the flags and the scenarios.
 //
 // --fakecodex installs that executable as `codex` next to `claude`; without it codex is on PATH only
-// in a scenario that needs it.
+// in a scenario that needs it. --prebuilt-fakecodex saves that scenario the build of its fake codex,
+// and never puts codex on PATH anywhere else.
 // Every scenario has a fake `security` on PATH; --fakesecurity picks the binary.
 //
 // A binary left out is built with `go build -tags gxfixture` into the fixture's own temp dir, which

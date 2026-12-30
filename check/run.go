@@ -17,6 +17,7 @@ import (
 
 	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/brief/machine"
+	"github.com/elentok/gx/check/checklock"
 	"github.com/elentok/gx/git/history"
 )
 
@@ -202,17 +203,17 @@ func Run(opts Options) (Result, error) {
 			return Result{}, errors.New(msg)
 		}
 	}
-	var lock *FullLock
-	if testRuns && opts.StateDir != "" {
-		mode := LockShared
+	var lock *checklock.FullLock
+	if testRuns && opts.StateDir != "" && !brief.Marked(opts.Env) {
+		mode := checklock.LockShared
 		if full {
-			mode = LockExclusive
+			mode = checklock.LockExclusive
 		}
 		var onBusy func()
 		if opts.OnLockWait != nil {
 			onBusy = func() { opts.OnLockWait(true, 0) }
 		}
-		if lock, err = acquireFullLock(opts.StateDir, root, mode, opts.Wait, onBusy); err != nil {
+		if lock, err = checklock.AcquireFullLockOnBusy(opts.StateDir, root, mode, opts.Wait, onBusy); err != nil {
 			return Result{}, err
 		}
 		if opts.OnLockWait != nil {
