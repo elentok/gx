@@ -159,6 +159,8 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
   - `server/merge/rebase/`: `Rebaser`, rebase on main: actions, hooks, progress, run-log events,
     restart recovery and the `epics/rebase*` routes. It imports `server/merge`, never the reverse:
     recovery reaches `merge` through `Deps.RecoverRebase`
+  - `server/merge/prrebase/`: rebases a PR epic's branch onto its origin branch and
+    `origin/<trunk>` and pushes it with a lease (imports `git`, `git/history`)
   - `server/merge/mergetest/`: shared fixtures:
     `Fixture`, `PauseRoot`, `AssertRootQueued`, `EpicMD`, `AssertStamps`, `FinishCommitless`
   - `server/merge/mergeflows/`: end-to-end merge tests
