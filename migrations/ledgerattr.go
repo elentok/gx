@@ -181,14 +181,7 @@ func attributionEntries(dirs config.Dirs, root string) (map[string]*attrEntry, e
 	if err != nil {
 		return out, err
 	}
-	// A ticket may name the gx session; its current native conversation is the
-	// one root that session's launch identifies.
-	conv := map[string]string{}
-	for _, m := range metas {
-		if m.ConversationID != "" {
-			conv[m.ID] = m.ConversationID
-		}
-	}
+	conv := nativeIDs(metas)
 	setTicket := func(id, group, proj, h string) {
 		set(id, group, proj, h)
 		if c := conv[id]; c != "" && c != id {
@@ -244,6 +237,19 @@ func attributionEntries(dirs config.Dirs, root string) (map[string]*attrEntry, e
 	return out, nil
 }
 
+// nativeIDs maps each gx session id to its current native conversation id. A
+// ticket may name the gx session; that conversation is the one root its launch
+// identifies.
+func nativeIDs(metas []attrSessionMeta) map[string]string {
+	conv := map[string]string{}
+	for _, m := range metas {
+		if m.ConversationID != "" {
+			conv[m.ID] = m.ConversationID
+		}
+	}
+	return conv
+}
+
 func readAttrMetas(data string) ([]attrSessionMeta, error) {
 	entries, err := os.ReadDir(filepath.Join(data, "sessions"))
 	if err != nil && !os.IsNotExist(err) {
@@ -269,30 +275,34 @@ func attributeTickets(root, project string, set func(id, group, proj, h string))
 		return err
 	}
 	for _, epic := range epics {
-		group := tokenledger.GroupQueue
-		switch {
-		case epic.IsMap:
-			group = tokenledger.GroupDesign
-		case epic.Name == tickets.OneOffsEpic || epic.Name == tickets.ArchivedOneOffsEpic:
-			group = tokenledger.GroupOneOff
-		}
 		for _, t := range epic.Tickets {
 			st, err := schema.ParseTicket(t.FilePath())
 			if err != nil {
 				return err
 			}
-			g := group
-			if lg := rootgroup.LaunchGroup(st.Type); lg != "" {
-				g = lg
-			} else if st.Type == schema.TypeImplement && g == tokenledger.GroupQueue {
-				g = tokenledger.GroupQueueImplement
-			}
+			g := ticketGroup(epic, st)
 			for _, id := range st.SessionIDs {
 				set(id, g, project, "")
 			}
 		}
 	}
 	return nil
+}
+
+// ticketGroup is the Agent group of the sessions of a ticket of epic.
+func ticketGroup(epic tickets.Epic, t schema.Ticket) string {
+	if g := rootgroup.LaunchGroup(t.Type); g != "" {
+		return g
+	}
+	switch {
+	case epic.IsMap:
+		return tokenledger.GroupDesign
+	case epic.Name == tickets.OneOffsEpic || epic.Name == tickets.ArchivedOneOffsEpic:
+		return tokenledger.GroupOneOff
+	case t.Type == schema.TypeImplement:
+		return tokenledger.GroupQueueImplement
+	}
+	return tokenledger.GroupQueue
 }
 
 // ticketProject is the project of a "project:epic/id" address, "" when it has

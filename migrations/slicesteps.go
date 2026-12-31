@@ -60,6 +60,27 @@ func (e *EvidenceCache) sliceTickets(c ClaudeCollect) ([]sliceTicket, map[string
 	return e.tks, e.steps, e.slicesErr
 }
 
+// ticketSteps gives the step of the sessions of each ticket of e, "" for none.
+func ticketSteps(e tickets.Epic) func(tickets.Ticket) string {
+	oneOffs := oneoff.IsOneOffsEpicName(e.Name)
+	parents := e.ForkParents()
+	return func(t tickets.Ticket) string {
+		if e.IsMap {
+			return ""
+		}
+		if oneOffs {
+			if _, _, ok := oneoff.ParseRetroKey(t.Unique); ok {
+				return schema.KeyRetro
+			}
+			return ""
+		}
+		if part, ok := epicstats.PartOf(parents, t); ok {
+			return epicstats.StepKey(part)
+		}
+		return ""
+	}
+}
+
 // readSliceTickets lists the tickets of every project that have a Slice step
 // under the Epic costs names, and the Retros. The part comes from epicstats, the
 // one place that tells a fix ticket from an implementation ticket.
@@ -72,12 +93,7 @@ func readSliceTickets(c ClaudeCollect) ([]sliceTicket, error) {
 	if err != nil {
 		return nil, err
 	}
-	conv := map[string]string{}
-	for _, m := range metas {
-		if m.ConversationID != "" {
-			conv[m.ID] = m.ConversationID
-		}
-	}
+	conv := nativeIDs(metas)
 	var out []sliceTicket
 	for _, root := range c.Roots {
 		if _, err := config.ReadProjectFile(root); err != nil {
@@ -92,15 +108,9 @@ func readSliceTickets(c ClaudeCollect) ([]sliceTicket, error) {
 			if e.IsMap {
 				continue
 			}
-			oneOffs := oneoff.IsOneOffsEpicName(e.Name)
-			parents := e.ForkParents()
+			stepOf := ticketSteps(e)
 			for _, t := range e.Tickets {
-				step := ""
-				if _, _, ok := oneoff.ParseRetroKey(t.Unique); ok && oneOffs {
-					step = schema.KeyRetro
-				} else if part, ok := epicstats.PartOf(parents, t); ok && !oneOffs {
-					step = epicstats.StepKey(part)
-				}
+				step := stepOf(t)
 				if step == "" {
 					continue
 				}

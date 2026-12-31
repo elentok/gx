@@ -416,7 +416,8 @@ func TestSmallTaskFillStoreError(t *testing.T) {
 func TestSmallTaskFillStep(t *testing.T) {
 	t.Parallel()
 	names := migrations.Default.Names()
-	if last := names[len(names)-1]; last != "small-task-claude-fill" {
-		t.Errorf("last step %q", last)
+	want := []string{"small-task-claude-fill", "spend-history-fill"}
+	if last := names[len(names)-2:]; !slices.Equal(last, want) {
+		t.Errorf("last steps %q, want %q", last, want)
 	}
 }

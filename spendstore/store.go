@@ -359,15 +359,8 @@ func (s *Store) Upsert(r Record) error {
 	}
 	defer tx.Rollback()
 
-	var (
-		old    Record
-		oldAt  sql.NullInt64
-		exists = true
-	)
-	err = tx.QueryRow(`SELECT harness, at, day, root, project, cwd, grp, reason, model, step, subagent,
-		input, output, cache_read, cache_write, prompt, dollars FROM record WHERE id = ?`, r.ID).
-		Scan(&old.Harness, &oldAt, &old.Day, &old.Root, &old.Project, &old.Cwd, &old.Group, &old.Reason, &old.Model, &old.Step, &old.Subagent,
-			&old.Input, &old.Output, &old.CacheRead, &old.CacheWrite, &old.Prompt, &old.Dollars)
+	exists := true
+	old, err := scanRecord(tx.QueryRow(selectRecord+`WHERE id = ?`, r.ID))
 	if errors.Is(err, sql.ErrNoRows) {
 		exists = false
 	} else if err != nil {
@@ -382,9 +375,9 @@ func (s *Store) Upsert(r Record) error {
 			merged.Model = old.Model
 		}
 		merged.Subagent = mergeSubagent(r.Harness, old.Subagent, r.Subagent)
-		merged.At = mergeAt(oldAt, r.At)
+		merged.At = mergeAt(old.At, r.At)
 		// The earliest copy of a streamed response sets its day.
-		if r.Harness == HarnessClaude && oldAt.Valid && !r.At.IsZero() && r.At.UnixNano() < oldAt.Int64 && r.Day != "" {
+		if r.Harness == HarnessClaude && !r.At.IsZero() && r.At.Before(old.At) && r.Day != "" {
 			merged.Day = r.Day
 		}
 		if r.Harness == HarnessClaude && old.Output > r.Output {
@@ -394,27 +387,23 @@ func (s *Store) Upsert(r Record) error {
 	}
 	// A reread transcript sends back every response it holds; only a changed one
 	// is worth a write and its commit.
-	if exists && sameRecord(old, oldAt, merged) {
+	if exists && sameRecord(old, merged) {
 		return nil
 	}
-	_, err = tx.Exec(`INSERT OR REPLACE INTO record
-		(id, harness, at, day, root, project, cwd, grp, reason, model, step, subagent, input, output, cache_read, cache_write, prompt, dollars)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		merged.ID, merged.Harness, nullableAt(merged.At), merged.Day, merged.Root, merged.Project, merged.Cwd, merged.Group, merged.Reason, merged.Model, merged.Step, merged.Subagent,
-		merged.Input, merged.Output, merged.CacheRead, merged.CacheWrite, merged.Prompt, merged.Dollars)
+	_, err = tx.Exec(`INSERT OR REPLACE INTO `+recordRow, recordArgs(merged)...)
 	if err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
-// sameRecord reports whether merged would store what old (stored at oldAt)
-// already holds.
-func sameRecord(old Record, oldAt sql.NullInt64, merged Record) bool {
-	if oldAt.Valid == merged.At.IsZero() || (oldAt.Valid && oldAt.Int64 != merged.At.UnixNano()) {
+// sameRecord reports whether merged would store what old already holds.
+func sameRecord(old, merged Record) bool {
+	if !old.At.Equal(merged.At) {
 		return false
 	}
-	old.ID, old.At = merged.ID, merged.At
+	// == would also compare the location of At.
+	old.At = merged.At
 	return old == merged
 }
 
@@ -429,35 +418,53 @@ func mergeSubagent(harness, old, next string) string {
 }
 
 // mergeAt keeps the earlier known time.
-func mergeAt(old sql.NullInt64, next time.Time) time.Time {
+func mergeAt(old, next time.Time) time.Time {
 	switch {
-	case !old.Valid:
+	case old.IsZero():
 		return next
-	case next.IsZero() || old.Int64 <= next.UnixNano():
-		return time.Unix(0, old.Int64)
+	case next.IsZero() || !next.Before(old):
+		return old
 	default:
 		return next
 	}
 }
 
-// Get returns the record with id.
-func (s *Store) Get(id string) (Record, bool, error) {
+const selectRecord = `SELECT id, harness, at, day, root, project, cwd, grp, reason, model, step, subagent,
+	input, output, cache_read, cache_write, prompt, dollars FROM record `
+
+// recordRow is the table, columns and placeholders of a write of one record.
+const recordRow = `record
+	(id, harness, at, day, root, project, cwd, grp, reason, model, step, subagent, input, output, cache_read, cache_write, prompt, dollars)
+	VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) `
+
+// recordArgs returns the values of r in the column order of recordRow.
+func recordArgs(r Record) []any {
+	return []any{r.ID, r.Harness, nullableAt(r.At), r.Day, r.Root, r.Project, r.Cwd, r.Group, r.Reason, r.Model, r.Step, r.Subagent,
+		r.Input, r.Output, r.CacheRead, r.CacheWrite, r.Prompt, r.Dollars}
+}
+
+// scanRecord reads one row of selectRecord.
+func scanRecord(row interface{ Scan(...any) error }) (Record, error) {
 	var (
 		r  Record
 		at sql.NullInt64
 	)
-	err := s.db.QueryRow(`SELECT id, harness, at, day, root, project, cwd, grp, reason, model, step, subagent,
-		input, output, cache_read, cache_write, prompt, dollars FROM record WHERE id = ?`, id).
-		Scan(&r.ID, &r.Harness, &at, &r.Day, &r.Root, &r.Project, &r.Cwd, &r.Group, &r.Reason, &r.Model, &r.Step, &r.Subagent,
-			&r.Input, &r.Output, &r.CacheRead, &r.CacheWrite, &r.Prompt, &r.Dollars)
+	err := row.Scan(&r.ID, &r.Harness, &at, &r.Day, &r.Root, &r.Project, &r.Cwd, &r.Group, &r.Reason, &r.Model, &r.Step, &r.Subagent,
+		&r.Input, &r.Output, &r.CacheRead, &r.CacheWrite, &r.Prompt, &r.Dollars)
+	if at.Valid {
+		r.At = time.Unix(0, at.Int64)
+	}
+	return r, err
+}
+
+// Get returns the record with id.
+func (s *Store) Get(id string) (Record, bool, error) {
+	r, err := scanRecord(s.db.QueryRow(selectRecord+`WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Record{}, false, nil
 	}
 	if err != nil {
 		return Record{}, false, err
-	}
-	if at.Valid {
-		r.At = time.Unix(0, at.Int64)
 	}
 	return r, true, nil
 }

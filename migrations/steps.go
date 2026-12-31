@@ -1,12 +1,22 @@
 package migrations
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
+	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/migrations/smalltaskfill"
+	"github.com/elentok/gx/migrations/spendhistory"
 	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/ticketmigrate"
+	"github.com/elentok/gx/tokenledger"
 )
 
 func init() {
@@ -300,6 +310,72 @@ func init() {
 		return nil, nil
 	}})
 	Default.Register(Step{Name: "small-task-claude-fill", Append: true, Run: fillSmallTasks})
+	// spend-history-fill: spend records for work done before the transcript
+	// import. Never rename this step.
+	Default.Register(Step{Name: "spend-history-fill", Append: true, Run: fillSpendHistory})
+}
+
+// costRepairSteps are the steps that repair saved ticket costs.
+var costRepairSteps = []string{"recompute-session-totals", "reprice-claude-costs", "ticket-model-costs"}
+
+// spendHistoryDays is how long before the transcript import the history fill
+// stops, so it does not meet the usage the import read.
+const spendHistoryDays = 30
+
+// fillSpendHistory runs the history fill of ticket spend. It waits, with no
+// error, until the transcript import is done and every project's costs are
+// repaired; the last project that migrates does the fill.
+func fillSpendHistory(e Env) ([]tickets.MigrationChange, error) {
+	if e.DryRun || e.StateDir == "" {
+		return nil, nil
+	}
+	raw, err := os.ReadFile(filepath.Join(e.StateDir, spendDoneFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	imported, err := time.Parse(time.RFC3339, strings.TrimSpace(string(raw)))
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", spendDoneFile, err)
+	}
+	cfg, err := e.Dirs.Load()
+	if err != nil || cfg.TicketStore.Path == "" {
+		return nil, err
+	}
+	projects, err := tickets.ProjectDirs(cfg.TicketStore.Path)
+	if err != nil {
+		return nil, err
+	}
+	for _, dir := range projects {
+		applied, err := readApplied(filepath.Join(dir, AppliedFile))
+		if err != nil {
+			return nil, err
+		}
+		for _, step := range costRepairSteps {
+			if !slices.Contains(applied, step) {
+				return nil, nil
+			}
+		}
+	}
+	data, err := e.Dirs.DataDir()
+	if err != nil {
+		return nil, err
+	}
+	metas, err := readAttrMetas(data)
+	if err != nil {
+		return nil, err
+	}
+	talks, err := conversations.DirIn(e.Dirs)
+	if err != nil {
+		return nil, err
+	}
+	return spendhistory.Fill(spendhistory.Options{
+		StateDir: e.StateDir, Projects: projects, Log: e.Log, Conversations: talks,
+		Cutoff: imported.Local().AddDate(0, 0, -spendHistoryDays).Format(tokenledger.DayLayout),
+		Epics:  allEpics, Group: ticketGroup, Steps: ticketSteps, Native: nativeIDs(metas),
+	})
 }
 
 // fillSmallTasks runs the history fill of the Small task runs.

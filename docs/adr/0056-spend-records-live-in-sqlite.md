@@ -26,6 +26,9 @@ We measured three options over a year of records. SQLite wins on the numbers tha
 
 - A record id is stable (Claude: request id + message id; Codex: `<thread id>#<cumulative
   total_tokens>`). Writes upsert by id, so a re-read never adds a second record.
+- The history fill of past tickets uses `history/<session id>`, or
+  `history/<project>:<epic>/<ticket>` for a ticket with no session id. A ticket with `model_costs`
+  adds `/<model>` to either form. It only adds absent ids.
 - A Claude replace keeps the earlier `at` and the copy with more output.
 - Group and project are set at first sight; only the group rewrite API changes a group.
 - A record may have no time. It stays in day totals and is left out of window sums.

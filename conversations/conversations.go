@@ -401,6 +401,10 @@ func List(root string) ([]Record, error) {
 	return out, nil
 }
 
+// ErrFolderUnreadable marks a failure to read the folder of the records, as
+// opposed to one broken record.
+var ErrFolderUnreadable = errors.New("conversations folder unreadable")
+
 // ListReadable is List for a reader that can do without a broken record: it
 // returns every record it could read, with the errors of the others joined.
 func ListReadable(root string) ([]Record, error) {
@@ -409,7 +413,7 @@ func ListReadable(root string) ([]Record, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrFolderUnreadable, err)
 	}
 	var out []Record
 	var bad []error

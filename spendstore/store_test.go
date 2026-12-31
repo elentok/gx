@@ -2,6 +2,7 @@ package spendstore_test
 
 import (
 	"database/sql"
+	"maps"
 	"path/filepath"
 	"testing"
 	"time"
@@ -50,6 +51,126 @@ func sumFor(t *testing.T, sums []spendstore.GroupSum, group string) spendstore.G
 	}
 	t.Fatalf("no sum for group %q in %+v", group, sums)
 	return spendstore.GroupSum{}
+}
+
+func TestStoreFillAbsentAddsOnlyMissingRecordsAndMarksDaysPartial(t *testing.T) {
+	s := newStore(t)
+	old := claude("req/old", base, 10)
+	must(t, s.Upsert(old))
+	must(t, s.SetCoverage(spendstore.HarnessClaude, "2026-12-01", spendstore.CoverageObserved))
+
+	changed := claude("req/old", base.Add(time.Hour), 99)
+	changed.Day, changed.Root, changed.Group = "2026-11-02", "root-z", "Other"
+	added := claude("history/new", base, 7)
+	added.Day = "2026-11-01"
+	plan := func(spendstore.FillView) []spendstore.Record {
+		return []spendstore.Record{changed, added}
+	}
+	must(t, s.FillAbsent(spendstore.HarnessClaude, plan))
+	must(t, s.FillAbsent(spendstore.HarnessClaude, plan))
+
+	n, err := s.Count()
+	must(t, err)
+	if n != 2 {
+		t.Errorf("records = %d, want 2", n)
+	}
+	got, _, err := s.Get("req/old")
+	must(t, err)
+	if !got.At.Equal(old.At) {
+		t.Errorf("existing at = %v, want %v", got.At, old.At)
+	}
+	got.At = old.At
+	if got != old {
+		t.Errorf("existing record = %+v, want %+v", got, old)
+	}
+	if _, ok, err := s.Get("history/new"); err != nil || !ok {
+		t.Errorf("absent record: ok=%v err=%v, want inserted", ok, err)
+	}
+	// 2026-11-02 holds only the skipped record; 2026-11-01 only the added one.
+	for _, day := range []string{"2026-11-01", "2026-11-02"} {
+		state, _, err := s.Coverage(spendstore.HarnessClaude, day)
+		must(t, err)
+		if state != spendstore.CoveragePartial {
+			t.Errorf("coverage of %s = %q, want partial", day, state)
+		}
+	}
+
+	must(t, s.FillAbsent(spendstore.HarnessClaude, func(spendstore.FillView) []spendstore.Record {
+		return []spendstore.Record{old}
+	}))
+	state, _, err := s.Coverage(spendstore.HarnessClaude, "2026-12-01")
+	must(t, err)
+	if state != spendstore.CoveragePartial {
+		t.Errorf("observed day = %q, want partial", state)
+	}
+}
+
+func TestStoreFillAbsentViewHoldsRootsAndUnrootedRecords(t *testing.T) {
+	s := newStore(t)
+	unrooted := claude("req/unrooted", base, 3)
+	unrooted.Root = ""
+	history := claude("history/1", base, 3)
+	history.Root = ""
+	codex := claude("th#1", base, 3)
+	codex.Harness, codex.Root = spendstore.HarnessCodex, "root-codex"
+	codexUnrooted := claude("th#2", base, 3)
+	codexUnrooted.Harness, codexUnrooted.Root = spendstore.HarnessCodex, ""
+	for _, r := range []spendstore.Record{claude("req/rooted", base, 3), unrooted, history, codex, codexUnrooted} {
+		must(t, s.Upsert(r))
+	}
+
+	var view spendstore.FillView
+	must(t, s.FillAbsent(spendstore.HarnessClaude, func(v spendstore.FillView) []spendstore.Record {
+		view = v
+		return nil
+	}))
+
+	wantRoots := map[string]bool{"root-a": true, "root-codex": true}
+	if !maps.Equal(view.Roots, wantRoots) {
+		t.Errorf("roots = %v, want %v", view.Roots, wantRoots)
+	}
+	got := view.Unrooted
+	if len(got) != 1 || !got[0].At.Equal(unrooted.At) {
+		t.Fatalf("unrooted = %+v, want only %+v", got, unrooted)
+	}
+	got[0].At = unrooted.At
+	if got[0] != unrooted {
+		t.Errorf("unrooted record = %+v, want %+v", got[0], unrooted)
+	}
+}
+
+func TestStoreFillAbsentLetsReadersInAndMakesWritersWait(t *testing.T) {
+	path := filepath.Join(t.TempDir(), spendstore.FileName)
+	filler, other := openAt(t, path), openAt(t, path)
+	must(t, filler.Upsert(claude("req/old", base, 10)))
+
+	wrote := make(chan error, 1)
+	planned := false
+	must(t, filler.FillAbsent(spendstore.HarnessClaude, func(spendstore.FillView) []spendstore.Record {
+		planned = true
+		n, err := other.Count()
+		if err != nil || n != 1 {
+			t.Errorf("read during fill: records=%d err=%v, want 1", n, err)
+		}
+		go func() { wrote <- other.Upsert(claude("req/collected", base, 1)) }()
+		select {
+		case err := <-wrote:
+			t.Errorf("write finished during fill: err=%v", err)
+			wrote <- err
+		case <-time.After(100 * time.Millisecond):
+		}
+		return []spendstore.Record{claude("req/filled", base, 2)}
+	}))
+	if !planned {
+		t.Fatal("plan was not called")
+	}
+	must(t, <-wrote)
+
+	n, err := filler.Count()
+	must(t, err)
+	if n != 3 {
+		t.Errorf("records = %d, want 3", n)
+	}
 }
 
 func TestStoreUpsertKeepsOneRecordAndEarlierAt(t *testing.T) {

@@ -6,12 +6,14 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
+	"github.com/elentok/gx/testutil/gxfixture/spec/spendhistory"
 	"github.com/elentok/gx/testutil/gxfixture/spendlimitseed"
 )
 
 func init() {
 	sc, _ := SpendLimitScenario(spendlimitseed.Shapes[0])
 	Scenarios["spend-limit"] = sc
+	Scenarios["spend-history"] = spendhistory.Scenario()
 }
 
 // SpendLimitScenario is a gateway machine with one unqueued epic. The server
