@@ -49,6 +49,31 @@ func TestEpicList_DirtyTrunkCardHasBothActions(t *testing.T) {
 	}
 }
 
+func TestEpicList_BlockedPullRequestOffersRetryRebase(t *testing.T) {
+	t.Parallel()
+	done := map[string]string{"01-a.md": rigs.IssueMD("01", "done", "", "A")}
+	h, base := rigs.StartEpicDetail(t, func(store string) {
+		rigs.WriteEpicFiles(t, store, "stuck", "---\nstatus: open\ncompleted_at: 2026-01-01T11:00:00Z\nland_block_kind: needs-rebase\nland_block_reason: needs rebase\npr_number: 412\npr_url: https://github.com/o/r/pull/412\n---\n", done)
+	})
+
+	code, body := servertest.WebDo(t, h, http.MethodGet, base+"/v1/epics")
+	var labels []string
+	for _, r := range rigs.GetEpicList(t, code, body).Epics {
+		for _, a := range r.Actions {
+			if a.Kind == wire.CardActionMerge {
+				labels = append(labels, a.Label)
+			}
+		}
+	}
+	if !slices.Equal(labels, []string{"Retry rebase"}) {
+		t.Errorf("card merge labels = %v (%s)", labels, body)
+	}
+	_, d, body := rigs.GetEpicDetail(t, h, base, "proj:stuck")
+	if got := d.ActionInfo[wire.ActionMerge].Label; got != "Retry rebase" {
+		t.Errorf("detail merge label = %q (%s)", got, body)
+	}
+}
+
 func TestEpicList_DirtyTrunkBlockEndsWithAPullRequest(t *testing.T) {
 	t.Parallel()
 	done := map[string]string{"01-a.md": rigs.IssueMD("01", "done", "", "A")}

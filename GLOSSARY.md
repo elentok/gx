@@ -1050,6 +1050,8 @@ only advises on the Cleanup page's Unclear rows.
 
 **Merge ticket** (`type: merge`) — a system-generated ticket in a finished epic whose only job is to
 get the epic onto its target with `gx-merge`, when the server's fast-forward merge isn't possible.
+For an epic with a pull request, gx rebases and pushes the branch itself and creates one only on a
+conflict with trunk; the agent only rebases, and gx pushes.
 _Avoid_: land ticket, rebase ticket.
 
 **Complete epic** — an epic whose tickets are all done or cancelled. Its branch may not have merged
@@ -1061,7 +1063,9 @@ _Avoid_: closed epic, finished epic.
 is shown as "Paused: merge blocked" with its existing merge action. It carries the reason (a **Dirty
 trunk**, a git error, a branch that still needs a rebase after the merge-ticket cap) and the fix. For
 a **Dirty trunk** the person chooses: set the clashing files aside and restore them, or commit or
-discard them first (`dirty-trunk`). A person fixes the cause and merges again.
+discard them first (`dirty-trunk`). A person fixes the cause and merges again. On an epic with a
+pull request, blocked on its branch (`needs-rebase`, `pr-foreign-conflict`), that button is **Retry
+rebase**: it rebases the branch and pushes it.
 _Avoid_: merge failed, root paused (the server's internal name for the same event).
 
 **Rebase on main** — an impl-epic action that moves the feature branch and its ticket branches onto

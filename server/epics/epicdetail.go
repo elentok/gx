@@ -212,6 +212,10 @@ func (s *Epics) decorateLive(d *wire.EpicDetail, root queue.RootRef, e tickets.E
 		d.MergeBlockKind, d.MergeBlockReason, d.MergeBlockFiles = e.MergeBlockKind, e.MergeBlockReason, e.MergeBlockFiles
 		d.Actions = mergeBlockActions(e.MergeBlockKind)
 		d.ActionInfo = ActionInfo(d.Actions)
+		if _, ok := d.ActionInfo[wire.ActionMerge]; ok {
+			v := schema.PauseReason(e.MergeBlockKind).EpicVerbInfo(schema.VerbMergeAgain, e.PRNumber)
+			d.ActionInfo[wire.ActionMerge] = wire.ActionInfo{Label: v.Label, Tooltip: v.Tooltip}
+		}
 	}
 	for _, t := range e.Tickets {
 		address := root.TicketAddress(t.DisplayNumber())

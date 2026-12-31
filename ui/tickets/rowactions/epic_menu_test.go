@@ -69,6 +69,11 @@ func TestEpicMenu_MergeBlockVerbsComeFromActions(t *testing.T) {
 	if got, want := labels(nil), []string{"Merge"}; !slices.Equal(got, want) {
 		t.Errorf("no actions labels = %v, want %v", got, want)
 	}
+	done.PRNumber, done.MergeBlockKind = 7, "pr-foreign-conflict"
+	items := epicMenuItems(epicMenuInput{epic: done, actions: []string{"merge"}})
+	if got := itemByLabel(t, items, "Retry rebase").Help; got != "Rebase the pull request's branch and push it." {
+		t.Errorf("PR epic help = %q", got)
+	}
 }
 
 func TestEpicMenu_CurrentStatusIsDim(t *testing.T) {

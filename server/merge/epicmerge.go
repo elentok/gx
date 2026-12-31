@@ -161,7 +161,7 @@ func (s *Merger) epicMergeLocked(root queue.RootRef, one ralphloop.OneIteration,
 		return mergeDecision{}, err
 	}
 	// A retry on a blocked PR epic rebases its branch; it never merges locally.
-	prBlocked := e.PRNumber != 0 && (e.MergeBlockKind == string(schema.PauseNeedsRebase) || e.MergeBlockKind == string(schema.PausePRForeignConflict))
+	prBlocked := schema.PauseReason(e.MergeBlockKind).RetriesRebase(e.PRNumber)
 	ff := false
 	if !prBlocked {
 		var err error

@@ -111,8 +111,8 @@ func epicMenuItems(in epicMenuInput) []contextmenu.Item[TicketTarget] {
 			items = append(items, it)
 		case wire.ActionMerge:
 			if ok {
-				mergeItem.Label = v.Label()
-				mergeItem.Help = v.Tooltip()
+				info := schema.PauseReason(epic.MergeBlockKind).EpicVerbInfo(v, epic.PRNumber)
+				mergeItem.Label, mergeItem.Help = info.Label, info.Tooltip
 			}
 			items = append(items, mergeItem)
 		}

@@ -86,6 +86,22 @@ func (v PauseVerb) Tooltip() string { return pauseVerbs[v].Tooltip }
 // Word is the verb as the detail's actions and the refusals spell it.
 func (v PauseVerb) Word() string { return pauseVerbs[v].Word }
 
+// RetriesRebase reports whether an epic blocked as r, with pull request
+// prNumber (0 for none), is retried by rebasing and pushing its branch.
+func (r PauseReason) RetriesRebase(prNumber int) bool {
+	return prNumber != 0 && (r == PauseNeedsRebase || r == PausePRForeignConflict)
+}
+
+// EpicVerbInfo is what v shows on an epic blocked as r: a pull request's
+// branch is rebased, so Merge again reads Retry rebase there.
+func (r PauseReason) EpicVerbInfo(v PauseVerb, prNumber int) VerbInfo {
+	info := pauseVerbs[v]
+	if v == VerbMergeAgain && r.RetriesRebase(prNumber) {
+		info.Label, info.Tooltip = "Retry rebase", "Rebase the pull request's branch and push it."
+	}
+	return info
+}
+
 // VerbNeedsUntrackedRun reports whether v on a pause of kind r may run only once
 // the server no longer tracks the ticket's run. A repair-class pause is a fault
 // whose run is still settling; an answer-class one (the background-task gate

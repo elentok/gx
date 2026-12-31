@@ -64,9 +64,9 @@ button. The epic page shows a **PR activity list** of what gx did.
 32. As a person, I want a check that appears after the window to start the normal fix loop, so that late checks are handled.
 33. As a person, I want CANCELLED, STALE and ACTION_REQUIRED checks left for me to rerun on GitHub, so that gx does not "fix" a check that is not a code failure.
 34. As a person, I want checks on older commits ignored, so that a superseded run does not start a fix.
-35. As a person, I want a conflicting PR branch rebased by a Merge ticket, up to 3 Merge tickets and then Merge blocked, so that conflicts resolve themselves within the existing limit.
+35. As a person, I want a conflicting PR branch rebased by gx, with a Merge ticket only on a trunk conflict (up to 3, then Merge blocked), so that conflicts resolve themselves within the existing limit.
 36. As a person, I want every ticket that pushes to fetch and rebase onto the remote branch first and never overwrite foreign commits, so that a teammate's push is safe.
-37. As a person, I want a rebase conflict with foreign commits to show Merge blocked with the reason and a Merge again button for after I resolve it, so that I resolve it.
+37. As a person, I want a rebase conflict with foreign commits to show Merge blocked with the reason and a Retry rebase button for after I resolve it, so that I resolve it.
 38. As a person, I want the epic to stay unfinished until its PR merges on GitHub, so that Merged epic means merged.
 39. As a person, I want gx to read the merge from the PR's state, so that squash merges are detected.
 40. As a person, I want gx to fetch and fast-forward local trunk after the merge, so that dependents start from code that holds the merge.
@@ -215,7 +215,7 @@ button. The epic page shows a **PR activity list** of what gx did.
   reruns, so no agent waits on CI.
 - Its Resolution has the lines Check, Cause, Change, Commit and Outcome (`fixed`, `unfixable` or
   `foreign-conflict`). `unfixable` finishes with no commit and the reason, and pauses the epic at
-  once. `foreign-conflict` (also written by the PR-mode Merge ticket) means the rebase onto the
+  once. `foreign-conflict` means the rebase onto the
   remote branch conflicted with foreign commits: it finishes with no commit, and the server sets
   `pr-foreign-conflict` from that Outcome line.
 - Attempt caps: 3 per failing check and 10 per PR, both global `config.json` keys (names are the
@@ -224,13 +224,22 @@ button. The epic page shows a **PR activity list** of what gx did.
   those entries after the newest Try again entry, never from parsing Resolution text. No counter
   field exists, so a restart keeps the counts. `pr-text` retries are counted from `pr-text` tickets
   created after the newest Try again entry.
-- A conflict (CONFLICTING) forks a Merge ticket that rebases onto `origin/<trunk>` and pushes with
-  `--force-with-lease`. The existing `maxMergeTickets` (3) applies: up to 3 Merge tickets, then Merge
-  blocked ("needs rebase"). In a `pr` project the Merge ticket has a PR variant of its body (fetch,
-  rebase onto `origin/<trunk>`, push with lease), and the merger skips `mergeRoot` for an epic with
+- On a conflict (CONFLICTING) gx rebases in code, with no agent: it fetches, rebases the epic branch
+  onto `origin/<epic>` and then `origin/<trunk>` (stacked: `--onto`), and pushes with
+  `--force-with-lease`. It waits while the branch is in use (a rebase on main, a pending Merge or
+  ci-fix ticket, or an agent in the feature worktree). The merger skips `mergeRoot` for an epic with
   `pr_number` set.
-- Every ticket that pushes (ci-fix, Merge) first fetches the remote branch and rebases onto it. A
-  rebase conflict with foreign commits makes the epic Merge blocked with the reason.
+  - A conflict with others' commits on `origin/<epic>` blocks the epic (`pr-foreign-conflict`).
+  - A conflict with trunk forks a PR-mode Merge ticket onto `origin/<trunk>`, at most
+    `maxMergeTickets` (3); then Merge blocked ("needs rebase"). The agent never pushes. When it
+    finishes, gx verifies the rebase and pushes. Not rebased: "needs rebase". Push rejected: gx
+    restores the branch and tries again at the next PR check.
+  - A worktree or origin state that a retry cannot fix (uncommitted changes, wrong branch, no
+    branch on origin) is "needs rebase" too.
+- **Retry rebase** (the manual merge on a PR epic blocked as `needs-rebase` or
+  `pr-foreign-conflict`) runs the same steps; its Merge ticket ignores the cap.
+- A ci-fix ticket fetches and rebases onto the remote branch before it pushes. A rebase conflict with
+  foreign commits makes the epic Merge blocked with the reason.
 
 ### Epic states, pauses and pills
 
@@ -257,8 +266,8 @@ button. The epic page shows a **PR activity list** of what gx did.
 
   | Way in | `land_block_kind` | Button | Why gx cannot recover |
   | --- | --- | --- | --- |
-  | PR conflicts with trunk and 3 Merge tickets are used | `needs-rebase` | Merge again: forks a PR-mode Merge ticket | The attempt cap is used up |
-  | Rebase conflict with foreign commits | new `pr-foreign-conflict` | Merge again, after the person resolves it | A person must judge the foreign commits |
+  | 3 Merge tickets are used, the agent left the branch not rebased, or the worktree or origin is stuck | `needs-rebase` | Retry rebase | The attempt cap is used up, or the fault needs a person |
+  | Rebase conflict with foreign commits | new `pr-foreign-conflict` | Retry rebase, after the person resolves it | A person must judge the foreign commits |
   | Local trunk dirty after the PR merged | new `pr-dirty-trunk` | Stash, merge and restore, and Merge again, both retargeted to fetch and fast-forward local trunk | Local trunk is outside gx |
   | Other local trunk update failure after the PR merged (failed fetch, diverged trunk) | new `pr-trunk-update` | Merge again, retargeted to fetch and fast-forward | Local trunk or the network is outside gx |
 
@@ -403,9 +412,9 @@ scenarios below are implementation tickets (`pr-flow-awaiting`, `pr-flow-draft-c
 32. A check appearing after the window starts a fix ticket.
 33. A CANCELLED, STALE or ACTION_REQUIRED check starts no fix and the epic stays "PR draft · CI running". Mock states: `card-draft-ci-running`.
 34. A failed check on an older head SHA starts no fix.
-35. CONFLICTING creates a Merge ticket in PR mode (fetch, rebase onto `origin/<trunk>`, push with lease) and the merger runs no local merge; conflicts create up to 3 Merge tickets, then Merge blocked with Merge again.
+35. CONFLICTING makes gx rebase and push the branch with no ticket, and the merger runs no local merge; a trunk conflict creates a PR-mode Merge ticket (up to 3, then Merge blocked with Retry rebase), and gx pushes its verified rebase.
 36. A fix ticket pushes after fetching a foreign commit and the foreign commit survives.
-37. A rebase conflict with a foreign commit shows Merge blocked with the reason and Merge again.
+37. A rebase conflict with a foreign commit shows Merge blocked with the reason and Retry rebase.
 38. The epic is not a Merged epic and releases no dependents while the PR is open.
 39. The fake reports MERGED with a squash commit not on the branch: the epic becomes merged.
 40. After the merge the fake records fetch and a fast-forward; local trunk holds the commit.
