@@ -2,15 +2,18 @@ package prflows
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/ghfake"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // attachPR calls the route of `server epics attach-pr`.
@@ -90,10 +93,12 @@ func TestPRFlow_AnAttachedPRIsFollowedToMerged(t *testing.T) {
 	r.handPR(t, spec.PRFlowEpic, "main", "OPEN")
 	r.wantAttached(t, stageEpic, false)
 
+	// A dirty feature worktree stops gx's own rebase, which shows it saw the conflict.
+	testutil.WriteFile(t, filepath.Join(r.Repo(), ".worktrees", spec.PRFlowEpic), "notes.txt", "draft\n")
 	r.ghState(t, func(s *ghfake.State) { s.PRs[0].Mergeable = "CONFLICTING" })
 	r.nextPoll(t)
-	r.waitFor(t, "a PR rebase ticket", func() bool {
-		return slices.ContainsFunc(r.epics(t)[spec.PRFlowEpic].Tickets, func(tk tickets.Ticket) bool { return tk.Type == "merge" })
+	r.waitFor(t, "a needs-rebase pause", func() bool {
+		return r.epics(t)[spec.PRFlowEpic].MergeBlockKind == string(schema.PauseNeedsRebase)
 	})
 
 	r.ghState(t, func(s *ghfake.State) { s.PRs[0].State = "MERGED" })

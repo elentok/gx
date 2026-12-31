@@ -20,6 +20,7 @@ export function mergeToast(address: string, res: EpicWriteResult): ToastSpec {
       link: { href: ticketHref(res.merge_ticket), label: "Open the merge ticket" },
     }
   }
+  if (res.rebased) return { type: "success", title: "Branch rebased and pushed" }
   return { type: "success", title: "Epic merged" }
 }
 

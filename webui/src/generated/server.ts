@@ -2294,6 +2294,10 @@ export interface QueueResult {
   merged?: boolean;
   merge_ticket?: string;
   /**
+   * Rebased is a retried pull request rebase that gx pushed with no ticket.
+   */
+  rebased?: boolean;
+  /**
    * TrunkConflict is the address of the trunk-conflict ticket "Stash, merge and
    * restore" added.
    */

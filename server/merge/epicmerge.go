@@ -51,6 +51,9 @@ func (s *Merger) EpicMerge(req wire.QueueRequest) (wire.QueueResult, error) {
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
+	if d.outcome == outcomePRRebase {
+		return prUpdater{s}.retry(m, first, target)
+	}
 	return s.actOnMerge(m.Root, one, m.Dir, m.Epic, d), nil
 }
 
@@ -157,20 +160,27 @@ func (s *Merger) epicMergeLocked(root queue.RootRef, one ralphloop.OneIteration,
 	if err := s.EnsureFeatureWorktree(root.Project, root.Epic, repo); err != nil {
 		return mergeDecision{}, err
 	}
+	// A retry on a blocked PR epic rebases its branch; it never merges locally.
+	prBlocked := e.PRNumber != 0 && (e.MergeBlockKind == string(schema.PauseNeedsRebase) || e.MergeBlockKind == string(schema.PausePRForeignConflict))
+	ff := false
+	if !prBlocked {
+		var err error
+		if ff, err = git.IsAncestor(repo, target, "refs/heads/"+root.Epic); err != nil {
+			return mergeDecision{}, err
+		}
+	}
+	// Not queued: a queued, all-done root completes, which drops a pause.
+	if e.PRNumber != 0 && !ff {
+		return mergeDecision{outcome: outcomePRRebase}, nil
+	}
 	// Queued first, so a pause of the merge below or of the merge ticket's shows.
 	if err := s.ensureRootQueued(root, one.Ticket); err != nil {
 		return mergeDecision{}, err
 	}
-	// Merge again on a blocked PR epic rebases its branch; it never merges locally.
-	prBlocked := e.PRNumber != 0 && (e.MergeBlockKind == string(schema.PauseNeedsRebase) || e.MergeBlockKind == string(schema.PausePRForeignConflict))
-	if !prBlocked {
-		if ff, err := git.IsAncestor(repo, target, "refs/heads/"+root.Epic); err != nil {
-			return mergeDecision{}, err
-		} else if ff {
-			return s.mergeEpic(root, one, repo, epics, e, target, true), nil
-		}
+	if ff {
+		return s.mergeEpic(root, one, repo, epics, e, target, true), nil
 	}
-	id := s.forkMergeTicket(root, repo, e, target, true)
+	id := s.forkMergeTicket(root, repo, e, target, true, nil)
 	if id == "" {
 		return mergeDecision{}, errors.New("fork manual merge ticket for " + root.String())
 	}
@@ -338,9 +348,11 @@ func allCommitless(e tickets.Epic) bool {
 }
 
 func pendingMerge(e tickets.Epic, t tickets.Ticket) bool {
-	if t.Type != string(schema.TypeMerge) {
-		return false
-	}
+	return t.Type == string(schema.TypeMerge) && pending(t)
+}
+
+// pending reports whether t is not finished yet, paused included.
+func pending(t tickets.Ticket) bool {
 	switch schema.Status(t.Status) {
 	case schema.StatusOpen, schema.StatusClaimed, schema.StatusPaused, schema.StatusLegacyAnswer, schema.StatusLegacyRepair:
 		return true

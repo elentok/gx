@@ -20,8 +20,9 @@ func TestRebasePush_HoldsPRFixTicketsUntilCleared(t *testing.T) {
 			reran(t, f, "sha1", "11/build")
 		}, ciFixTickets},
 		{"merge", func(t *testing.T, f *rigs.PRFlow) {
-			conflictingPR(t, f, "CONFLICTING")
-		}, mergeTickets},
+			f.PRBranch(t, "epic.txt")
+			f.ConflictingPR(t, "CONFLICTING")
+		}, (*rigs.PRFlow).MergeTickets},
 	}
 	for _, fix := range fixes {
 		for _, push := range []string{"refused", "pending"} {

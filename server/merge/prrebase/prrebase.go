@@ -30,6 +30,15 @@ func (e *ConflictError) Error() string {
 	return fmt.Sprintf("%s conflict in %s", with, strings.Join(e.Files, ", "))
 }
 
+// StuckError is a state of the worktree or origin that a retry does not fix.
+type StuckError struct{ Reason string }
+
+func (e *StuckError) Error() string { return e.Reason }
+
+func stuck(format string, args ...any) error {
+	return &StuckError{Reason: fmt.Sprintf(format, args...)}
+}
+
 // Rebase rebases epic, checked out in the worktree dir, onto its origin branch
 // and then onto origin/<trunk>, and pushes it. point is the starting point of a
 // stacked branch, "" when not stacked. remoteTip is the origin tip of epic that a
@@ -41,14 +50,14 @@ func Rebase(dir, epic, trunk, point string) (remoteTip string, err error) {
 	}
 	// A stopped rebase leaves HEAD detached, so this also keeps us off it.
 	if branch != epic {
-		return "", fmt.Errorf("worktree %s is on %s, not %s", dir, branch, epic)
+		return "", stuck("worktree %s is on %s, not %s", dir, branch, epic)
 	}
 	dirty, err := git.UncommittedPaths(dir)
 	if err != nil {
 		return "", err
 	}
 	if len(dirty) > 0 {
-		return "", fmt.Errorf("worktree %s has uncommitted changes: %s", dir, strings.Join(dirty, ", "))
+		return "", stuck("worktree %s has uncommitted changes: %s", dir, strings.Join(dirty, ", "))
 	}
 	before, _, err := git.Run(dir, nil, "rev-parse", "HEAD")
 	if err != nil {
@@ -62,7 +71,7 @@ func Rebase(dir, epic, trunk, point string) (remoteTip string, err error) {
 		return "", err
 	}
 	if remoteTip == "" {
-		return "", fmt.Errorf("origin has no branch %s", epic)
+		return "", stuck("origin has no branch %s", epic)
 	}
 
 	if err := rebaseOrAbort(dir, remoteTip, "", true); err != nil {

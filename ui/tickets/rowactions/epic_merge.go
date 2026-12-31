@@ -29,6 +29,8 @@ func CmdEpicMerge(tix tabapi.TicketsAPI, epic string) tea.Cmd {
 			return notify.Error("merge paused: " + res.Message)()
 		case res.MergeTicket != "":
 			return notify.Success("merge ticket " + res.MergeTicket + " forked")()
+		case res.Rebased:
+			return notify.Success(epic + " rebased and pushed")()
 		}
 		return notify.Success(epic + " merged")()
 	}

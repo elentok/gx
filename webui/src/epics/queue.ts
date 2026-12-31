@@ -9,7 +9,7 @@ export interface EpicWriteBody {
   state: string
 }
 
-/** An epic merge's outcome: the root paused (`parked`, with `message`), or a merge ticket was forked. */
+/** An epic merge's outcome: the root paused (`parked`, with `message`), a merge ticket was forked, or a PR branch was `rebased`. */
 export type EpicWriteResult =
   | {
       refused?: false
@@ -18,6 +18,7 @@ export type EpicWriteResult =
       park_kind?: string
       message?: string
       merge_ticket?: string
+      rebased?: boolean
     }
   | { refused: true; reason: string; message: string }
 

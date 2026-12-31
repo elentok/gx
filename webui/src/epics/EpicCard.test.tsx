@@ -542,6 +542,18 @@ test("a forked Merge shows 'Merge ticket <name> created' with a link", async () 
   )
 })
 
+test("a Merge that only rebased the PR branch says so", async () => {
+  const merge = vi.fn().mockResolvedValue({ rebased: true })
+  const r = row({
+    state: "awaiting-merge",
+    section: "needs-you",
+    actions: [{ kind: "merge", label: "Merge" }],
+  })
+  renderThemed(<EpicCard row={r} writes={{ merge }} />)
+  fireEvent.click(screen.getByRole("button", { name: "Merge" }))
+  expect(await screen.findByText("Branch rebased and pushed")).toBeTruthy()
+})
+
 test("a Queue shows no success toast", async () => {
   const queue = vi.fn().mockResolvedValue({ queue: [] })
   const onChanged = vi.fn()

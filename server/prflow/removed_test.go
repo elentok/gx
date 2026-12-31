@@ -97,16 +97,17 @@ func TestRemoved_CIFixForksOnceQueuedAgain(t *testing.T) {
 
 func TestRemoved_ConflictForksNoMergeTicketUntilQueuedAgain(t *testing.T) {
 	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{Paused: true})
-	conflictingPR(t, f, "CONFLICTING")
+	f.PRBranch(t, "epic.txt")
+	f.ConflictingPR(t, "CONFLICTING")
 	removeEpic(t, f)
 	f.Tick(t)
 	f.Tick(t)
-	if n := len(mergeTickets(f)); n != 0 {
+	if n := len(f.MergeTickets()); n != 0 {
 		t.Fatalf("merge tickets = %d while removed", n)
 	}
 	queueAgain(t, f)
 	f.Tick(t)
-	if n := len(mergeTickets(f)); n != 1 {
+	if n := len(f.MergeTickets()); n != 1 {
 		t.Errorf("merge tickets = %d after queueing again, want 1", n)
 	}
 }

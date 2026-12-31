@@ -2,6 +2,7 @@ package prflow
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/elentok/gx/git/pr"
 	"github.com/elentok/gx/tickets"
@@ -79,11 +80,7 @@ func unfixableReason(epicDir string) (string, error) {
 		if t.Type != string(schema.TypeCIFix) || t.Status != string(schema.StatusDone) || t.Number < newest.Number {
 			continue
 		}
-		finished := t.CreatedAt
-		if st, err := schema.ParseTicket(t.Path); err == nil && !st.IterationFinishedAt.IsZero() {
-			finished = st.IterationFinishedAt
-		}
-		if finished.After(since) {
+		if finishedAt(t).After(since) {
 			newest = t
 		}
 	}
@@ -95,4 +92,12 @@ func unfixableReason(epicDir string) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("The agent could not fix this failure (ticket %s).", newest.Identifier), nil
+}
+
+// finishedAt is when t's agent finished, else when t was created.
+func finishedAt(t tickets.Ticket) time.Time {
+	if st, err := schema.ParseTicket(t.Path); err == nil && !st.IterationFinishedAt.IsZero() {
+		return st.IterationFinishedAt
+	}
+	return t.CreatedAt
 }

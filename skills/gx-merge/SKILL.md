@@ -153,6 +153,8 @@ Then run `git rebase --continue` yourself. The next stop gets another new subage
 When a subagent reports a hunk it can't resolve, note the conflicting files
 (`git diff --name-only --diff-filter=U`), run `git rebase --abort` **first** so the worktree is
 clean on the pre-rebase branch, then **stop: `unresolvable rebase conflict in <files>`**.
+In ticket mode, when the ticket's body says what to do with a conflict you cannot resolve, do that
+instead of stopping.
 
 ## Step 4: run checks
 

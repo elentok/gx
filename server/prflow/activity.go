@@ -39,6 +39,8 @@ const (
 	KindMarkedMerged    Kind = "marked-merged"
 	// KindPRStopped is a Person ending an open that keeps failing.
 	KindPRStopped Kind = "pr-open-stopped"
+	// KindRebaseRetried is a Person's retry that rebased and pushed the branch.
+	KindRebaseRetried Kind = "rebase-retried"
 )
 
 // Entry is one line of pr-activity.jsonl. Fields are versioned by name:

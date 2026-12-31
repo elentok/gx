@@ -28,6 +28,8 @@ type QueueResult struct {
 	// the merge ticket it forked, or a root pause with PauseKind and Message.
 	Merged      bool   `json:"merged,omitempty"`
 	MergeTicket string `json:"merge_ticket,omitempty"`
+	// Rebased is a retried pull request rebase that gx pushed with no ticket.
+	Rebased bool `json:"rebased,omitempty"`
 	// TrunkConflict is the address of the trunk-conflict ticket "Stash, merge and
 	// restore" added.
 	TrunkConflict string `json:"trunk_conflict,omitempty"`

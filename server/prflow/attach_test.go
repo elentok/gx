@@ -353,12 +353,12 @@ func TestAttach_TheAttachedPRIsFollowedThrough(t *testing.T) {
 		f.Rescan(t)
 		return f
 	}
-	t.Run("a conflict forks the rebase ticket", func(t *testing.T) {
+	t.Run("a conflict rebases the branch", func(t *testing.T) {
 		f := attached(t, func(p *ghfake.PR) { p.Mergeable = "CONFLICTING" })
+		servertest.RunGitIn(t, f.Origin.Local, "push", "-q", "origin", "epic-a")
+		f.CommitOn(t, "main", "trunk.txt", "trunk\n")
 		f.Tick(t)
-		if n := len(mergeTickets(f)); n != 1 {
-			t.Errorf("merge tickets = %d, want 1", n)
-		}
+		f.AssertRebased(t)
 	})
 	t.Run("a merge on GitHub marks the epic merged", func(t *testing.T) {
 		f := attached(t, func(*ghfake.PR) {})

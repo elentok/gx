@@ -27,15 +27,10 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-const prURL = "https://github.com/o/r/pull/5"
+const prURL = rigs.PRURL
 
 // openPR is a draft PR 5 whose head has one running check.
-func openPR(f *rigs.PRFlow) {
-	f.GH.Update(func(s *ghfake.State) {
-		s.PRs = append(s.PRs, ghfake.PR{Number: 5, URL: prURL, Head: "epic-a", Base: "main", State: "OPEN", Draft: true, HeadSHA: "sha1", Mergeable: "MERGEABLE"})
-		s.Checks = map[string][]ghfake.Check{"sha1": {{Name: "build", Status: "IN_PROGRESS", JobID: 1, RunID: 1, WorkflowID: 1}}}
-	})
-}
+func openPR(f *rigs.PRFlow) { f.OpenPR() }
 
 func kinds(t *testing.T, f *rigs.PRFlow) []prflow.Kind {
 	t.Helper()

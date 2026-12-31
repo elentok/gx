@@ -165,7 +165,6 @@ var seed = map[string]int{
 	"server/merge/mergeflows/epicmerge_test.go":                    1,
 	"server/merge/mergeflows/merge_finish_test.go":                 1,
 	"server/merge/mergerecover_test.go":                            7,
-	"server/prflow/conflict_test.go":                               2,
 	"server/prflow/foreigncommit_test.go":                          1,
 	"server/procgroup/procgroup_test.go":                           3,
 	"server/projects/migrate_test.go":                              4,

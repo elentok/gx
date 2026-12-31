@@ -83,6 +83,10 @@ func RunServerQueueWrite(ctx context.Context, cl *apiclient.Client, w io.Writer,
 		_, err := fmt.Fprintln(w, "merged")
 		return err
 	}
+	if res.Rebased {
+		_, err := fmt.Fprintln(w, "rebased and pushed")
+		return err
+	}
 	if res.MergeTicket != "" {
 		_, err := fmt.Fprintln(w, res.MergeTicket)
 		return err

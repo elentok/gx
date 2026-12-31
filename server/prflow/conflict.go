@@ -8,7 +8,7 @@ import (
 	"github.com/elentok/gx/tickets/schema"
 )
 
-// landBlocked is true while the epic stores a block only a person's Merge again
+// landBlocked is true while the epic stores a block only a person's retry
 // clears: "needs rebase" or "foreign commits conflict".
 func landBlocked(epicDir string) bool {
 	switch tickets.LoadEpicAt(epicDir).MergeBlockKind {
@@ -46,8 +46,8 @@ func (w *Watcher) startConflictFix(t Target, v View) (stop bool, err error) {
 }
 
 // foreignConflictReason is why the newest ci-fix or merge ticket stopped: it is
-// done and its Resolution says `Outcome: foreign-conflict`. A newer open ticket
-// (after Merge again) hides an older one's outcome.
+// done and its Resolution says `Outcome: foreign-conflict`. A newer open ticket,
+// or a later retried rebase that pushed, hides an older one's outcome.
 func foreignConflictReason(epicDir string) string {
 	var newest tickets.Ticket
 	for _, t := range tickets.LoadEpicAt(epicDir).Tickets {
@@ -61,5 +61,8 @@ func foreignConflictReason(epicDir string) string {
 	if out, err := OutcomeOf(newest.Path); err != nil || out != OutcomeForeignConflict {
 		return ""
 	}
-	return fmt.Sprintf("Someone else pushed commits to this branch that conflict with the rebase (ticket %s). Resolve it by hand, then merge again.", newest.Identifier)
+	if retried, err := lastOf(epicDir, KindRebaseRetried); err != nil || !retried.IsZero() && !finishedAt(newest).After(retried) {
+		return ""
+	}
+	return fmt.Sprintf("Someone else pushed commits to this branch that conflict with the rebase (ticket %s). Resolve it by hand, then retry the rebase.", newest.Identifier)
 }
