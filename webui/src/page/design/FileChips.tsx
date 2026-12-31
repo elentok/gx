@@ -101,7 +101,7 @@ export function FileChips({
             maxW="100%"
             pl="10px"
             pr={onRemove ? "0" : "10px"}
-            borderRadius="8px"
+            borderRadius="control"
             borderWidth="1px"
             {...(f.status && f.status !== "uploading" ? RED : PLAIN)}
             fontSize="13px"

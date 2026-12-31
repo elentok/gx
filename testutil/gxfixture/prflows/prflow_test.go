@@ -225,13 +225,21 @@ func (r *running) nextPoll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	check, err := r.api().Admin.RestartCheck(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := r.api().Admin.Restart(ctx, ops.NewRestartRequest(check))
-	if err != nil || res.Refused {
-		t.Fatalf("restart = %+v, %v", res, err)
+	// A restart is refused while an agent is starting or a merge runs, so wait
+	// for that work to end.
+	var res ops.RestartResult
+	if !testutil.Poll(30*time.Second, 100*time.Millisecond, func() bool {
+		check, err := r.api().Admin.RestartCheck(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err = r.api().Admin.Restart(ctx, ops.NewRestartRequest(check))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Reason != ops.ReasonRestartBlocked
+	}) || res.Refused {
+		t.Fatalf("restart = %+v", res)
 	}
 	r.waitFor(t, "the restarted server", func() bool {
 		h, err := r.api().Handshake(ctx)

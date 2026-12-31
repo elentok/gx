@@ -90,8 +90,9 @@ func TestClaudeCollect_NewRootChildAndMoreCompleteCopy(t *testing.T) {
 		t.Fatalf("with child = %+v", got)
 	}
 
-	// A more complete copy replaces the earlier contribution.
-	writeCollect(t, root, collectTurn(at, "a", 1000, 40))
+	// A more complete copy replaces the earlier contribution. A transcript only
+	// grows, so the copy is a new line.
+	writeCollect(t, root, collectTurn(at, "a", 1000, 10), collectTurn(at, "a", 1000, 40))
 	f.h.Server.Limits().PollTokensAt(collectDay.Add(5 * time.Minute))
 	got = collectedTotals(t, f, collectDay)
 	if got.Input != 1500 || got.Output != 45 {

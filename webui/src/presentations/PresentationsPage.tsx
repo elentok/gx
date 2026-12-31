@@ -32,7 +32,7 @@ function changedAgo(ms: number): string {
 const frame = {
   borderWidth: "1px",
   borderColor: "hairline",
-  borderRadius: "12px",
+  borderRadius: "box",
   overflow: "hidden",
 } as const
 

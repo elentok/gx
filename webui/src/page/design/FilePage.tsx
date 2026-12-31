@@ -139,7 +139,7 @@ export function FilePage({
               w="52px"
               h="52px"
               flexShrink="0"
-              borderRadius="8px"
+              borderRadius="control"
               borderWidth="1px"
               borderColor="#3d4654"
               bg="surface"

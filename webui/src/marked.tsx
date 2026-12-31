@@ -7,7 +7,7 @@ export function Marked({ text, q }: { text: string; q: string }) {
   return (
     <>
       {text.slice(0, at)}
-      <chakra.mark bg="tone.waiting.bg" color="tone.waiting.fg" borderRadius="2px">
+      <chakra.mark bg="tone.waiting.bg" color="tone.waiting.fg" borderRadius="tiny">
         {text.slice(at, at + q.length)}
       </chakra.mark>
       {text.slice(at + q.length)}
