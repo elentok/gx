@@ -92,7 +92,8 @@ func (s *Reconciler) AdoptFirst(dir string, addr tickets.Address, path string) b
 		<-done
 	}
 	t, err := schema.ParseTicket(path)
-	return err == nil && t.Status == schema.StatusDone
+	// Cancelled: a PR merge ticket whose push was rejected.
+	return err == nil && (t.Status == schema.StatusDone || t.Status == schema.StatusCancelled)
 }
 
 // ScanLateFinishes adopts every late finish in the store. It is a finish, not
@@ -258,7 +259,8 @@ func (s *Reconciler) adoptLateFinish(lf lateFinish) bool {
 	}
 	if out.Cancelled {
 		s.log.Info("late finish cancelled", "ticket", addr, "reason", out.Reason)
-		return false
+		// A cancelled merge ticket has ended: a resume must not relaunch it.
+		return mode.Feature
 	}
 	if !out.Merged {
 		s.log.Warn("late finish re-paused", "ticket", addr, "kind", out.Kind, "reason", out.Reason)

@@ -89,13 +89,14 @@ func Rebase(dir, epic, trunk, point string) (remoteTip string, err error) {
 	if err := rebaseOrAbort(dir, "origin/"+trunk, point, false); err != nil {
 		return remoteTip, err
 	}
-	return remoteTip, Push(dir, epic, remoteTip, strings.TrimSpace(before))
+	return remoteTip, Push(dir, epic, "origin/"+trunk, remoteTip, strings.TrimSpace(before))
 }
 
-// Push pushes epic, checked out in dir, while origin still sits at remoteTip.
-// When it already does, there is nothing to push. A failed push resets the
-// branch to restoreTo and returns ErrPushFailed.
-func Push(dir, epic, remoteTip, restoreTo string) error {
+// Push pushes epic, checked out in dir and rebased onto onto, while origin
+// still sits at remoteTip. When it already does, there is nothing to push. A
+// failed push returns ErrPushFailed and resets the branch to restoreTo, unless
+// the branch gained commits meanwhile: those are never dropped.
+func Push(dir, epic, onto, remoteTip, restoreTo string) error {
 	head, _, err := git.Run(dir, nil, "rev-parse", "HEAD")
 	if err != nil {
 		return err
@@ -108,11 +109,43 @@ func Push(dir, epic, remoteTip, restoreTo string) error {
 		return nil
 	}
 	err = fmt.Errorf("pushing %s: %w: %w", epic, ErrPushFailed, pushErr)
+	if gained(dir, onto, remoteTip, restoreTo) {
+		return fmt.Errorf("%w (%s kept: it gained commits)", err, epic)
+	}
 	// --keep refuses to overwrite changes made since the dirty check.
 	if _, _, resetErr := git.Run(dir, nil, "reset", "--keep", restoreTo); resetErr != nil {
 		return errors.Join(err, fmt.Errorf("restoring %s to %s: %w", epic, restoreTo, resetErr))
 	}
 	return err
+}
+
+// gained reports whether HEAD holds a commit that rebasing restoreTo and
+// remoteTip onto onto does not explain: a rebase keeps author date and subject.
+// It reports true on an error too, since keeping the branch loses nothing.
+func gained(dir, onto, remoteTip, restoreTo string) bool {
+	keys := func(revs ...string) ([]string, error) {
+		out, _, err := git.Run(dir, nil, append([]string{"log", "--format=%at %s"}, revs...)...)
+		return strings.Split(strings.TrimSpace(out), "\n"), err
+	}
+	before, err := keys(restoreTo, remoteTip, "^"+onto)
+	if err != nil {
+		return true
+	}
+	now, err := keys("HEAD", "^"+restoreTo, "^"+remoteTip, "^"+onto)
+	if err != nil {
+		return true
+	}
+	known := map[string]int{"": 1} // an empty log
+	for _, k := range before {
+		known[k]++
+	}
+	for _, k := range now {
+		if known[k] == 0 {
+			return true
+		}
+		known[k]--
+	}
+	return false
 }
 
 // rebaseOrAbort rebases dir onto onto (only the commits above from, when set). A

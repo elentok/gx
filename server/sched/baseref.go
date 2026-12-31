@@ -93,15 +93,6 @@ func (s *Scheduler) MergeTarget(addr tickets.Address) (string, error) {
 	return target, err
 }
 
-// MergeTargetTip is the SHA addr's merge target points at now.
-func (s *Scheduler) MergeTargetTip(addr tickets.Address, repo string) (string, error) {
-	target, err := s.MergeTarget(addr)
-	if err != nil {
-		return "", err
-	}
-	return git.RevParse(repo, target)
-}
-
 // retargetIfMerged is derived, never stored: once the blocker's branch is
 // reachable from trunk the dependent targets trunk again.
 // An unresolvable branch counts as not merged; never retarget on a guess.

@@ -145,22 +145,50 @@ func TestRebaseStackedReplaysOnlyCommitsAboveThePoint(t *testing.T) {
 	}
 }
 
+// rejectPushes makes origin refuse every push from now on.
+func (r repo) rejectPushes() {
+	r.t.Helper()
+	hook := filepath.Join(r.origin.Bare, "hooks", "pre-receive")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
 func TestRebaseRestoresTheBranchWhenThePushIsRejected(t *testing.T) {
 	t.Parallel()
 	r := newRepo(t)
-	r.pushElsewhere("main", "trunk.txt", "trunk\n")
 	before := r.git("rev-parse", "HEAD")
-	hook := filepath.Join(r.origin.Bare, "hooks", "pre-receive")
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	r.pushElsewhere("epic", "theirs.txt", "theirs\n")
+	r.pushElsewhere("main", "trunk.txt", "trunk\n")
+	leased := r.originTip()
+	r.rejectPushes()
 
 	_, err := prrebase.Rebase(r.dir, "epic", "main", "")
 	if !errors.Is(err, prrebase.ErrPushFailed) {
 		t.Errorf("Rebase() error = %v, want ErrPushFailed", err)
 	}
-	if got := r.git("rev-parse", "HEAD"); got != before || r.originTip() != before {
-		t.Errorf("HEAD, origin = %s, %s, want both %s", got, r.originTip(), before)
+	if got := r.git("rev-parse", "HEAD"); got != before || r.originTip() != leased {
+		t.Errorf("HEAD, origin = %s, %s, want %s, %s", got, r.originTip(), before, leased)
+	}
+}
+
+func TestRejectedPushKeepsABranchThatGainedACommit(t *testing.T) {
+	t.Parallel()
+	r := newRepo(t)
+	r.pushElsewhere("main", "trunk.txt", "trunk\n")
+	before := r.git("rev-parse", "HEAD")
+	r.git("fetch", "-q", "origin")
+	r.git("rebase", "-q", "origin/main")
+	r.commit("landed.txt", "landed\n")
+	head := r.git("rev-parse", "HEAD")
+	r.rejectPushes()
+
+	err := prrebase.Push(r.dir, "epic", "origin/main", before, before)
+	if !errors.Is(err, prrebase.ErrPushFailed) {
+		t.Errorf("Push() error = %v, want ErrPushFailed", err)
+	}
+	if got := r.git("rev-parse", "HEAD"); got != head {
+		t.Errorf("HEAD = %s, want it kept at %s", got, head)
 	}
 }
 

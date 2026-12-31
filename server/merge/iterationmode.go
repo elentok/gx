@@ -44,10 +44,10 @@ type IterationMode struct {
 	// err is why a trunk-conflict ticket's checkout could not be found; prepare
 	// and resume fail with it instead of running the agent somewhere else.
 	err error
-	// finishCheck, when set, runs before a commitless ticket closes and may pause
-	// it instead; a trunk-conflict ticket scans its files for conflict markers.
-	// A pr-text ticket cancels it instead.
-	finishCheck func(d deps.Deps, o ralphloop.OneIteration, w ralphloop.IterationWorktree, pane string) (out ralphloop.FinishOutcome, handled bool, err error)
+	// finishCheck, when set, runs before the ticket closes and may pause it
+	// instead; a trunk-conflict ticket scans its files for conflict markers. A
+	// pr-text ticket cancels it instead, and a PR merge ticket pushes first.
+	finishCheck finishCheck
 	// AfterDone, when set, runs once the ticket's finished report is adopted.
 	AfterDone func()
 	// Ref is the detached worktree's start for a commitless ticket in a real
@@ -60,6 +60,15 @@ func (s *Landing) IterationModeFor(addr tickets.Address, t tickets.Ticket) Itera
 	if typ == schema.TypeMerge || prflow.RunsInFeature(typ) {
 		m := IterationMode{Feature: true, target: func() (string, error) { return s.host.MergeTarget(addr) }}
 		if typ == schema.TypeMerge {
+			// A pull request's branch is rebased onto origin's trunk, not the local one.
+			if remoteTip, restoreTo, ok := ParsePRTips(t.Body); ok {
+				local := m.target
+				m.target = func() (string, error) {
+					trunk, err := local()
+					return "origin/" + trunk, err
+				}
+				m.finishCheck = s.finishPRMerge(addr, m.target, remoteTip, restoreTo)
+			}
 			m.squash = func(o ralphloop.OneIteration, dir string) error {
 				return squashForAgent(addr.Project, o, dir, m.target, s.projects.MergeLockDir)
 			}
@@ -252,7 +261,25 @@ func (m IterationMode) DiscardBranchless(d deps.Deps, o ralphloop.OneIteration, 
 	return nil
 }
 
+// TargetTip is the SHA a Feature-mode ticket's merge target points at now.
+func (m IterationMode) TargetTip(repo string) (string, error) {
+	target, err := m.target()
+	if err != nil {
+		return "", err
+	}
+	return git.RevParse(repo, target)
+}
+
+// finishCheck is IterationMode's check before a ticket closes; handled means it
+// already ended the ticket.
+type finishCheck func(d deps.Deps, o ralphloop.OneIteration, w ralphloop.IterationWorktree, pane string) (out ralphloop.FinishOutcome, handled bool, err error)
+
 func (m IterationMode) Finish(d deps.Deps, o ralphloop.OneIteration, w ralphloop.IterationWorktree, pane string) (ralphloop.FinishOutcome, error) {
+	if m.finishCheck != nil {
+		if out, handled, err := m.finishCheck(d, o, w, pane); err != nil || handled {
+			return out, err
+		}
+	}
 	switch {
 	case m.Feature:
 		target, err := m.target()
@@ -261,11 +288,6 @@ func (m IterationMode) Finish(d deps.Deps, o ralphloop.OneIteration, w ralphloop
 		}
 		return ralphloop.FinishMerge(d, o, w, pane, target)
 	case m.Commitless:
-		if m.finishCheck != nil {
-			if out, handled, err := m.finishCheck(d, o, w, pane); err != nil || handled {
-				return out, err
-			}
-		}
 		return ralphloop.FinishCommitless(d, o, w, pane)
 	}
 	return ralphloop.FinishIteration(d, o, w, pane)

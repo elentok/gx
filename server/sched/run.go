@@ -226,7 +226,7 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 		}
 	}
 	if mode.Feature {
-		if one.TargetTip, err = l.Host.MergeTargetTip(ticket, repo); err != nil {
+		if one.TargetTip, err = mode.TargetTip(repo); err != nil {
 			return false, fmt.Errorf("merge target for %s: %w", ticketAddr, err)
 		}
 	}

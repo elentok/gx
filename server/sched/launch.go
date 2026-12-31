@@ -54,8 +54,6 @@ type LaunchHost interface {
 	ResolveBase(addr tickets.Address, t tickets.Ticket, repo string, epics []tickets.Epic) (ref, stamp, leaf string, err error)
 	// CommitlessRef is the ref a commitless ticket reads at.
 	CommitlessRef(addr tickets.Address, t tickets.Ticket, repo string, epics []tickets.Epic) (string, error)
-	// MergeTargetTip is the tip of the branch addr merges into.
-	MergeTargetTip(addr tickets.Address, repo string) (string, error)
 	// StalledNudgeDelay is how long an idle agent with no report waits for its nudge.
 	StalledNudgeDelay() time.Duration
 }
