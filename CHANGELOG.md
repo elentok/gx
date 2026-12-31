@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.64.6 - 2026-12-31
+
+### Features
+
+- Image files that an agent names in a reply now show as pictures in web chats, and a click opens them full screen with zoom and pan.
+- The Stats page now has Claude and Codex cards that show your daily model spend in dollars by tier.
+
+### Changes
+
+- gx now rebases a conflicting pull request branch itself, and starts an agent only when it conflicts with trunk.
+- Closed chats and subagent final reports now show named pictures too, and the file names in them are links.
+- Markdown images from other websites now show in chats as links, not pictures.
+- A blocked pull request epic's **Merge again** button is now **Retry rebase**, and it rebases and pushes the branch.
+
 ## v0.64.5 - 2026-12-31
 
 ### Breaking
