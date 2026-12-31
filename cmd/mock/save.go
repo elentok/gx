@@ -48,6 +48,12 @@ session, and stores how to open it again. name, width and scenario are required:
   size_reason   required for a size other than 390x844, 744x1133 or 1280x800
   highlight     true for a state made to show a hover or focus highlight
 
+In this form, clicks and build_clicks also take these entries, run in list order
+with the selectors: "press:<key>" presses a key or combination, named as
+Playwright names keys ("press:Meta+e"), and "type:<text>" types into the focused
+element. From the opening of the page on, "hold:<text>" never answers requests
+whose URL has that text and "fail:<text>" makes them fail.
+
 Any other project: save opens URLs of an app that is already running. name, width
 and url are required:
 

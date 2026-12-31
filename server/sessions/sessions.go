@@ -627,6 +627,11 @@ func (mg *Manager) DesignSessions(address string) ([]wire.SessionInfo, error) {
 	return out, nil
 }
 
+// MetaFile is the file that holds the session's details.
+func (mg *Manager) MetaFile(id string) string {
+	return filepath.Join(mg.cfg.SessionsDir, id, sessionMetaFile)
+}
+
 // ListSessionMetas is listSessions before the info is built.
 func (mg *Manager) ListSessionMetas() ([]Meta, error) {
 	entries, err := os.ReadDir(mg.cfg.SessionsDir)

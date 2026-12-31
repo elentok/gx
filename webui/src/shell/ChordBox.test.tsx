@@ -84,6 +84,7 @@ test("lists the real chord table: the entity group, a separator, then the app gr
     "CNew chat",
     "dNew design",
     "nScratchpad",
+    "fFind text",
     "bFocus sidebar",
     "BBig prompt box",
   ])

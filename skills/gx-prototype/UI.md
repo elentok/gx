@@ -165,7 +165,7 @@ The state list fields depend on the project. Each entry takes `name`, `width`, o
 - **With the gx fixture** (`testutil/gxfixture` on main): `scenario` (the fixture scenario) and `page` (a fixture page name or a route). `url` is refused. Optional: `build_clicks` (opens the state in the built app; default `clicks`), `highlight`, and `size_reason`, which is required for a size other than 390x844, 744x1133 or 1280x800.
 - **Without it**: `url`, on the running app.
 
-The state list takes clicks only. For a state that needs typed text, a hover or a scroll position, make the prototype route render it from its URL, or write the state by hand.
+With the gx fixture, `clicks` and `build_clicks` also take `press:<key>` (a key or combination, named as Playwright names keys, such as `press:Meta+e`), `type:<text>` (typed into the focused element), `hold:<text>` (requests with that text in their URL are never answered) and `fail:<text>` (they fail). The `url` form takes selectors only. For a state that needs a hover or a scroll position, or typed text in the `url` form, make the prototype route render it from its URL, or write the state by hand.
 
 **Scenarios.** The saved look uses fixture data only ([MOCK.md](MOCK.md#data)). Write a missing scenario on the prototype branch, and name the first build ticket that copies it. Tickets that check those screens are blocked by that ticket. When today's app cannot serve the scenario's data, throwaway server code on the prototype branch may serve it in the planned shape. The build copies the scenario only, never that code.
 

@@ -4,6 +4,7 @@ import { useLocation } from "react-router"
 import { isActionable } from "../agents/rules"
 import { useConnectionContext, useConnectionState } from "../connection"
 import { useEpicList, isCurrent, type FetchEpicList } from "../epics/list"
+import { setFindOpen } from "../findtext/open"
 import {
   CardKindDesign,
   CardKindImplementation,
@@ -27,9 +28,10 @@ import { liveSessions } from "../design/view"
 import { useOnChange } from "../hooks"
 import { agentHref, chatDraftHref, currentAddress, draftHref } from "../hrefs"
 import { MenuSlot } from "../ui/Star"
+import { Button } from "../ui/button/Button"
 import { ChatDraftIcon, DraftIcon, statusColor } from "../page/shell/SidebarRows"
 import { epicRow, jumpText, Menu, type ListRowData, type ListSection } from "../nav/JumpMenu"
-import { useWide } from "../useWide"
+import { useCoarsePointer, useWide } from "../useWide"
 import { groupStarred } from "./groupStarred"
 import {
   cardStatus,
@@ -311,6 +313,7 @@ export function JumpPalette({ fetcher, active }: { fetcher?: FetchEpicList; acti
   const snapshot = useConnectionState(conn).snapshot
   const pathname = useLocation().pathname
   const phone = !useWide()
+  const touch = useCoarsePointer()
   const open = useJumpOpen()
   const setOpen = setJumpOpen
   const root = useRef<HTMLDivElement>(null)
@@ -366,6 +369,22 @@ export function JumpPalette({ fetcher, active }: { fetcher?: FetchEpicList; acti
         phone={phone}
         twoLine
         floating
+        below={
+          (phone || touch) && (
+            <Button
+              emphasis="secondary"
+              justifyContent="flex-start"
+              flex="none"
+              data-mock-part="find-text-entry"
+              onClick={() => {
+                setOpen(false)
+                setFindOpen(true)
+              }}
+            >
+              Find text inside items
+            </Button>
+          )
+        }
         onClose={() => setOpen(false)}
       />
     </Box>

@@ -382,6 +382,11 @@ func (o Options) record(u mockmisses.Unit, got mockcapture.Compared, checkErr er
 	}
 	details = append(details, pictures...)
 	measured = checkErr == nil
+	// A state listed with no parts is checked by opening it, and has no line to
+	// write.
+	if len(results) == 0 {
+		return line, details, measured, nil
+	}
 	options := mockresults.MeasuredOptions{
 		TicketPath: o.TicketPath, WorktreeDir: o.Browser.Dir, ProjectDir: o.ProjectDir,
 		Mock: u.File, State: u.State, Width: u.Width, Results: results, Approved: o.Approved,

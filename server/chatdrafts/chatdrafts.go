@@ -74,6 +74,9 @@ func NewChatDrafts(d Deps) *ChatDrafts {
 	return &ChatDrafts{Deps: d, store: New(d.StateDir), history: d.History}
 }
 
+// Store is where the drafts are kept.
+func (c *ChatDrafts) Store() *Store { return c.store }
+
 func refuse(reason, msg string) ops.ChatDraftResult {
 	return ops.ChatDraftResult{Refused: true, Reason: reason, Message: msg}
 }

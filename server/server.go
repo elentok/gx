@@ -52,6 +52,7 @@ import (
 	"github.com/elentok/gx/server/drafthistory"
 	"github.com/elentok/gx/server/epics"
 	"github.com/elentok/gx/server/epics/ticketdetail"
+	"github.com/elentok/gx/server/findtext"
 	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/health"
 	"github.com/elentok/gx/server/index"
@@ -207,7 +208,9 @@ type Server struct {
 	designs *designs.Designs
 	// chatDrafts serves the chat draft routes; see chatdraftsdeps.go.
 	chatDrafts *chatdrafts.ChatDrafts
-	scratchpad *scratchpad.Scratchpad
+	// findTextCache is Find text's memory of conversation files.
+	findTextCache findtext.Cache
+	scratchpad    *scratchpad.Scratchpad
 	// draftHistory is the one Draft history store: the history list route and
 	// the chat draft, Design draft and Prompt code all use it.
 	draftHistory *drafthistory.Store
@@ -745,33 +748,6 @@ func New(cfg Config) (*Server, error) {
 	s.scheduler.Launcher = s.launcher
 	s.reclaimer = sched.NewReclaimer(s.log, reclaimHost{s}, s.registry, savedRuns)
 	return s, nil
-}
-
-// RoutePatterns lists every registered "METHOD /path" pattern. cmd's parity
-// test diffs it against the CLI command tree, so every route needs a `--json` verb.
-func RoutePatterns() []string {
-	var out []string
-	for _, r := range assembleRoutes(nil) {
-		if r.Handler != nil {
-			out = append(out, r.Pattern)
-		}
-	}
-	return out
-}
-
-// startupConfig is the values the server started with, for every registry key
-// flagged Restart. Anything the server was not handed stays at its default.
-func startupConfig(cfg Config) config.Config {
-	c := config.Default()
-	c.TicketStore.Path = cfg.TicketStore
-	c.Server.Web.Listen = cfg.WebAddr
-	if cfg.AgentRunner != "" {
-		c.AgentRunner = cfg.AgentRunner
-	}
-	if cfg.RunnerWait > 0 {
-		c.RunnerWait = cfg.RunnerWait
-	}
-	return c
 }
 
 // DefaultMergeStopTimeout is how long a stop waits for a merge in flight.

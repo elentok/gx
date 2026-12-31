@@ -64,7 +64,8 @@ it, and so does a stale one or a state that failed to open. After a web edit, ru
 
 - **A state does not open.** Fix the build. When a click is out of date (for example a renamed
   button), correct that state with `gx tickets mock clicks <addr> --mock <file> --state <s> --clicks '<json list>'`
-  and check again.
+  and check again. Beside selectors and `hold:<text>`, the list takes `press:<key>`, `type:<text>` and
+  `fail:<text>`.
 - **Two rendered parts have one name** (`two rendered parts are named "<name>"`). This is a build
   error, also when the ticket does not list the name. Give each rendered part its own name in the
   source and run the check again. The first element keeps the plain name; the sidebar rows add `--2`,

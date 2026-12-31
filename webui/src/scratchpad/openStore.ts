@@ -1,5 +1,5 @@
 import { createExternalStore } from "../shell/externalStore"
-import { mainHeading } from "../shell/focusMainHeading"
+import { returnFocus } from "../shell/returnFocus"
 import { inScratchpad } from "./mark"
 
 // Per tab, and outside the page cache's prefix, so a sign out keeps it.
@@ -31,13 +31,6 @@ export function takeFocusRequest() {
   return wanted
 }
 
-function returnFocus() {
-  // A browser refuses focus on a removed or hidden element.
-  if (opener instanceof HTMLElement && opener !== document.body) opener.focus()
-  if (!opener || opener === document.body || document.activeElement !== opener)
-    mainHeading()?.focus()
-}
-
 /** `from` is where the person was, when that is not the focused element. */
 export function setScratchpadOpen(
   next: boolean | ((open: boolean) => boolean),
@@ -47,7 +40,7 @@ export function setScratchpadOpen(
   if (open !== store.get()) {
     wantsFocus = open
     if (open) opener = from
-    else if (inScratchpad(from)) returnFocus()
+    else if (inScratchpad(from)) returnFocus(opener)
   }
   store.set(open)
   try {

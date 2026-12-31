@@ -48,7 +48,7 @@ const FIXTURES: Record<string, Entity> = {
   chatDraft: e("chat-draft", { draftEmpty: false }),
 }
 
-const APP_CHORDS = ["c", "C", "d", "n", "b", "B", "u", "h"]
+const APP_CHORDS = ["c", "C", "d", "n", "f", "b", "B", "u", "h"]
 
 /** Every structural invariant, as the list of violations it finds. */
 function violations(actions: readonly ActionDecl[]): string[] {

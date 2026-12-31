@@ -5,6 +5,7 @@ export * from './initiative';
 export * from './oneofflist';
 export * from './presentationlist';
 export * from './followuplist';
+export * from './findtext';
 export * from './ticketwriting';
 export * from './progress';
 export * from './statsdesigns';

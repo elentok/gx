@@ -1,5 +1,5 @@
 import { Box, Text } from "@chakra-ui/react"
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { CardActionAnswer, CardKindDesign, type EpicListRow } from "../generated/server"
 import { designHref } from "../hrefs"
@@ -9,6 +9,7 @@ import { Button } from "../ui/button/Button"
 import { ProgressRing } from "../ui/progress-ring/ProgressRing"
 import { TextBox } from "../ui/text-box/TextBox"
 import { fuzzyScore } from "./fuzzy"
+import { useListKeys } from "./useListKeys"
 
 /**
  * A Design opens on its Design page, a card whose Answer link the server set
@@ -200,7 +201,10 @@ export function Menu({
   twoLine,
   empty,
   onClose,
+  below,
 }: {
+  /** Pinned between the box row and the list. */
+  below?: ReactNode
   /** Shown in place of "No match" while there is nothing to list and no query. */
   empty?: ReactNode
   sections: ListSection[]
@@ -216,7 +220,6 @@ export function Menu({
 }) {
   const navigate = useNavigate()
   const [query, setQuery] = useState("")
-  const [cursor, setCursor] = useState(0)
   const sections = useMemo(() => visibleSections(all, query), [all, query])
   const flat = [...sections.flatMap((s) => s.rows), ...(footer ? [footer] : [])]
   const pick = (row: ListRowData) => {
@@ -224,22 +227,11 @@ export function Menu({
     if (row.onSelect) row.onSelect()
     else navigate(row.href.slice(1))
   }
-  const activeId = flat[cursor] ? `jump-row-${cursor}` : undefined
-
-  function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault()
-      if (flat.length === 0) return
-      setCursor((c) => (c + (e.key === "ArrowDown" ? 1 : flat.length - 1)) % flat.length)
-    } else if (e.key === "Enter") {
-      e.preventDefault()
-      if (flat[cursor]) pick(flat[cursor])
-    }
-  }
-
-  useEffect(() => {
-    document.getElementById(activeId ?? "")?.scrollIntoView?.({ block: "nearest" })
-  }, [activeId])
+  const { cursor, setCursor, activeId, onKeyDown } = useListKeys({
+    count: flat.length,
+    rowId: (i) => `jump-row-${i}`,
+    onEnter: (i) => pick(flat[i]),
+  })
 
   let index = 0
   return (
@@ -312,6 +304,7 @@ export function Menu({
           </Button>
         )}
       </Box>
+      {below}
       <Box
         id="jump-list"
         role="listbox"

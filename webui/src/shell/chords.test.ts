@@ -258,6 +258,7 @@ describe("app chords", () => {
       ["C", "New chat", true],
       ["d", "New design", true],
       ["n", "Scratchpad", true],
+      ["f", "Find text", true],
       ["b", "Focus sidebar", true],
       ["B", "Big prompt box", true],
       ["u", "Links", false],

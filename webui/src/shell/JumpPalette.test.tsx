@@ -22,6 +22,8 @@ import { closeConfirm, currentConfirm } from "../actions/confirmRequest"
 import { Modal } from "../ui/modal/Modal"
 import { renderThemed } from "../ui/render"
 import { buildPalette, JumpPalette } from "./JumpPalette"
+import { FindTextWindow } from "../findtext/FindTextWindow"
+import { CoarsePointerContext } from "../useWide"
 
 afterEach(() => {
   cleanup()
@@ -97,6 +99,7 @@ const chatDrafts = [
 function setup({
   path = "/agents",
   narrow = false,
+  coarse = undefined as boolean | undefined,
   extraSessions = [] as SessionInfo[],
   withChatDrafts = false,
   extraRows = [] as EpicListRow[],
@@ -146,11 +149,12 @@ function setup({
       {
         path: "*",
         element: (
-          <>
+          <CoarsePointerContext.Provider value={coarse}>
             <input aria-label="field" />
             <JumpPalette active="Default" />
+            <FindTextWindow />
             <Where />
-          </>
+          </CoarsePointerContext.Provider>
         ),
       },
     ],
@@ -450,16 +454,16 @@ test("Enter opens the cursor row", async () => {
 test("a click outside closes the popover, and a phone gets a Close button instead", async () => {
   setup()
   await open()
-  fireEvent.mouseDown(document.body)
+  fireEvent.pointerDown(document.body)
   expect(screen.queryByRole("dialog")).toBeNull()
 })
 
-test("a mouse-down inside a menu portal outside the popover does not close it", async () => {
+test("a press inside a menu portal outside the popover does not close it", async () => {
   setup()
   await open()
   const menu = document.body.appendChild(document.createElement("div"))
   menu.setAttribute("role", "menu")
-  fireEvent.mouseDown(menu)
+  fireEvent.pointerDown(menu)
   expect(screen.getByRole("dialog", { name: "Jump to" })).toBeTruthy()
   menu.remove()
 })
@@ -467,7 +471,7 @@ test("a mouse-down inside a menu portal outside the popover does not close it", 
 test("on a phone the menu is a full screen with a Close button", async () => {
   setup({ narrow: true })
   await open()
-  fireEvent.mouseDown(document.body)
+  fireEvent.pointerDown(document.body)
   expect(screen.getByRole("dialog")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Close" }))
   expect(screen.queryByRole("dialog")).toBeNull()
@@ -583,4 +587,36 @@ test.each([
   expect(currentConfirm()?.surface.mode).toBe("modal")
   expect(screen.queryByRole("dialog", { name: "Jump to" })).toBeNull()
   closeConfirm()
+})
+
+const findEntry = () => screen.queryByRole("button", { name: "Find text inside items" })
+
+test.each([
+  ["a phone", { narrow: true }],
+  ["a wide touch screen", { coarse: true }],
+])("on %s the Find text button closes the menu and opens an empty window", async (_, opts) => {
+  setup(opts)
+  await open()
+  type("blog")
+  fireEvent.click(findEntry()!)
+  expect(screen.queryByRole("dialog", { name: "Jump to" })).toBeNull()
+  const box = screen.getByRole<HTMLInputElement>("combobox", { name: "Find text" })
+  expect(box.value).toBe("")
+})
+
+test("a wide mouse screen has no Find text button", async () => {
+  setup()
+  await open()
+  expect(findEntry()).toBeNull()
+})
+
+test.each([
+  ["a phone", { narrow: true }, ["INPUT", "Close", "Find text inside items"]],
+  ["a wide touch screen", { coarse: true }, ["INPUT", "Find text inside items"]],
+])("on %s Tab reaches the Find text button in order", async (_, opts, order) => {
+  setup(opts)
+  const menu = await open()
+  // jsdom has no Tab movement, so this reads the order of the first focusable elements.
+  const focusable = [...menu.querySelectorAll("input, button")].slice(0, order.length)
+  expect(focusable.map((el) => el.textContent || el.tagName)).toEqual(order)
 })

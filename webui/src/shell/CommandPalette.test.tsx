@@ -15,6 +15,7 @@ import { closeConfirm, currentConfirm } from "../actions/confirmRequest"
 import { Modal } from "../ui/modal/Modal"
 import { renderThemed } from "../ui/render"
 import { writePageCache } from "../pageCache"
+import { FindTextWindow } from "../findtext/FindTextWindow"
 import { CommandPalette } from "./CommandPalette"
 import { JumpPalette } from "./JumpPalette"
 import { NewItemHost } from "./NewItemHost"
@@ -133,6 +134,7 @@ function setup({
               <CommandPalette />
             </ShellContext.Provider>
             <NewItemHost />
+            <FindTextWindow />
             <RenameProbe />
             <Where />
           </>
@@ -185,6 +187,7 @@ const NAV = [
   "New design",
   "New chat",
   "Next question",
+  "Find text",
   "Go to Epics",
   "Go to Agents",
   "Go to Stats",
@@ -362,7 +365,7 @@ test("Escape and a click outside close without running anything", () => {
   press({ key: "Escape" })
   expect(palette()).toBeNull()
   press({ key: "p", ctrlKey: true })
-  fireEvent.mouseDown(document.body)
+  fireEvent.pointerDown(document.body)
   expect(palette()).toBeNull()
   expect(where()).toBe("/stats")
 })
@@ -374,6 +377,7 @@ test("rows are in fixed order, hold no epic or session rows, and filter fuzzily"
     "New design",
     "New chat",
     "Next question",
+    "Find text",
     "Go to Epics",
     "Go to Agents",
     "Go to Stats",
@@ -445,7 +449,7 @@ test("Down and Enter run the chosen command", () => {
   setup()
   press({ key: "p", ctrlKey: true })
   const box = screen.getByRole("combobox")
-  for (let i = 0; i < 4; i++) fireEvent.keyDown(box, { key: "ArrowDown" })
+  for (let i = 0; i < 5; i++) fireEvent.keyDown(box, { key: "ArrowDown" })
   fireEvent.keyDown(box, { key: "Enter" })
   expect(where()).toBe("/agents")
   expect(palette()).toBeNull()
@@ -546,8 +550,23 @@ test("full screen at a phone width", () => {
   setup({ narrow: true })
   press({ key: "p", ctrlKey: true })
   expect(palette()).toBeTruthy()
-  fireEvent.mouseDown(document.body)
+  fireEvent.pointerDown(document.body)
   expect(palette()).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: /close/i }))
   expect(palette()).toBeNull()
+})
+
+test("the Find text row has no second line, opens the window, and closing returns focus", async () => {
+  setup()
+  const field = screen.getByLabelText("field")
+  field.focus()
+  press({ key: "p", ctrlKey: true, bubbles: true }, field)
+  const row = screen.getByRole("option", { name: "Find text" })
+  expect(row.textContent).toBe("Find text")
+  fireEvent.click(row)
+  expect(palette()).toBeNull()
+  expect(screen.getByRole("dialog", { name: "Find text" })).toBeTruthy()
+  press({ key: "Escape" })
+  expect(screen.queryByRole("dialog", { name: "Find text" })).toBeNull()
+  await waitFor(() => expect(document.activeElement).toBe(field))
 })

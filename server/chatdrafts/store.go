@@ -50,6 +50,9 @@ func New(stateDir string) *Store {
 func (s *Store) dir(id string) string    { return filepath.Join(s.root, id) }
 func (s *Store) record(id string) string { return filepath.Join(s.dir(id), recordName) }
 
+// File is the file a draft is stored in.
+func (s *Store) File(id string) string { return s.record(id) }
+
 func (s *Store) lock(id string) func() {
 	m, _ := s.locks.LoadOrStore(id, &sync.Mutex{})
 	mu := m.(*sync.Mutex)

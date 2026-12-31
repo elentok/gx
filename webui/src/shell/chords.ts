@@ -11,6 +11,7 @@ import { focusSidebar } from "./focusSidebar"
 import { startNewChatDraft, startNewDesign } from "../design/newDesign"
 import { openNewAgent } from "./newItemOpen"
 import { toggleScratchpad } from "../scratchpad/openStore"
+import { setFindOpen } from "../findtext/open"
 
 type Modifier = "cmd" | "ctrl" | "alt" | "shift"
 const MODIFIERS: readonly Modifier[] = ["cmd", "ctrl", "alt", "shift"]
@@ -222,6 +223,7 @@ function appChords(history: () => void): Chord[] {
       available: () => true,
     },
     { key: "n", label: () => "Scratchpad", run: toggleScratchpad, available: () => true },
+    { key: "f", label: () => "Find text", run: () => setFindOpen(true), available: () => true },
     // An app chord never reuses an entity chord letter, so `s` stays free for Star.
     { key: "b", label: () => "Focus sidebar", run: focusSidebar, available: () => true },
     // Global on purpose: the big prompt box toggle works on every page (see GLOSSARY, prompt-box-vi-mode spec).

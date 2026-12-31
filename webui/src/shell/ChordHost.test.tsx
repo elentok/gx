@@ -303,7 +303,7 @@ const menuKeys = () =>
   screen
     .getAllByRole("menuitem")
     .map((i) => i.querySelector("b")?.textContent ?? "")
-    .filter((k) => !["c", "C", "d", "n", "b", "B", "h"].includes(k))
+    .filter((k) => !["c", "C", "d", "n", "f", "b", "B", "h"].includes(k))
 
 function PathProbe() {
   return <div data-testid="path">{useLocation().pathname}</div>

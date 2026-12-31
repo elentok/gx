@@ -4,6 +4,7 @@ import { useNavigate } from "react-router"
 import { toggleAfk } from "../afk"
 import { useConnectionContext, useConnectionState } from "../connection"
 import { useEpicList } from "../epics/list"
+import { setFindOpen } from "../findtext/open"
 import { AGENTS_HREF, EPICS_HREF, SETTINGS_HREF, STATS_HREF } from "../hrefs"
 import { jumpHref, Menu, type ListSection } from "../nav/JumpMenu"
 import { isMac } from "../platform"
@@ -71,6 +72,14 @@ function useCommands(): Command[] {
       { id: "new-design", title: "New design", run: () => void startNewDesign() },
       { id: "new-chat", title: "New chat", run: () => openNewAgent() },
       nextRow,
+      {
+        id: "find-text",
+        title: "Find text",
+        run: () => {
+          setFindOpen(true, commandOpener())
+          shell?.closeSliding()
+        },
+      },
       goto("go-epics", "Go to Epics", EPICS_HREF),
       goto("go-agents", "Go to Agents", AGENTS_HREF),
       goto("go-stats", "Go to Stats", STATS_HREF),

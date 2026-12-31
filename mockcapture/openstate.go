@@ -24,6 +24,7 @@ const (
 	defaultSettleLimit = 20 * time.Second
 	holdPrefix         = "hold:"
 	answerPrefix       = "answer:"
+	failPrefix         = "fail:"
 )
 
 // cannedAnswer is what an "answer:" entry of StateOpen.Clicks asks for.
@@ -39,11 +40,13 @@ var stateSessions atomic.Int64
 type StateOpen struct {
 	URL           string
 	Width, Height int
-	// Clicks are selectors, clicked in order. A "hold:<text>" entry is no
-	// click: requests with that text in their URL are never answered, from the
-	// opening of the page on, which keeps a loading state on screen. An
-	// "answer:<text> <json>" entry is no click either: such requests get the JSON
-	// and never reach the server.
+	// Clicks are steps, run in order: a selector is clicked, "press:<key>"
+	// presses a key or a combination, named as Playwright names keys, and
+	// "type:<text>" types into the focused element. Three entries are no step and
+	// hold from the opening of the page on: requests with the text of
+	// "hold:<text>" in their URL are never answered, which keeps a loading state
+	// on screen, those of "fail:<text>" fail, and those of
+	// "answer:<text> <json>" get the JSON and never reach the server.
 	Clicks []string
 	// SignIn and Step are JavaScript functions of the page of the new context.
 	// SignIn, which may be empty, runs before the URL is opened. Step runs once
@@ -66,7 +69,7 @@ type StateOpen struct {
 type StateFailure struct {
 	// Kind is "sign-in", "open", "click", "settle", "step" or "names".
 	Kind string `json:"kind"`
-	// Click is the selector of a failed click.
+	// Click is the whole entry of a failed step.
 	Click   string `json:"click"`
 	Message string `json:"message"`
 	// Unreachable says the failed click matches only inside StateOpen.LeftOut.
@@ -152,7 +155,7 @@ func stateScript(s StateOpen) (string, error) {
 	if hide == "" {
 		hide = "null"
 	}
-	clicks, holds, answers := []string{}, []string{}, []cannedAnswer{}
+	clicks, holds, fails, answers := []string{}, []string{}, []string{}, []cannedAnswer{}
 	for _, entry := range s.Clicks {
 		if text, ok := strings.CutPrefix(entry, holdPrefix); ok {
 			holds = append(holds, text)
@@ -162,13 +165,15 @@ func stateScript(s StateOpen) (string, error) {
 				return "", fmt.Errorf("entry %q: want %s<text> <json>", entry, answerPrefix)
 			}
 			answers = append(answers, cannedAnswer{Text: text, Body: body})
+		} else if text, ok := strings.CutPrefix(entry, failPrefix); ok {
+			fails = append(fails, text)
 		} else {
 			clicks = append(clicks, entry)
 		}
 	}
 	job, err := json.Marshal(map[string]any{
 		"url": s.URL, "width": s.Width, "height": s.Height, "touch": Touch(s.Width),
-		"holds": holds, "answers": answers, "clicks": clicks, "settleMs": settle.Milliseconds(), "leftOut": append([]string{}, s.LeftOut...),
+		"holds": holds, "fails": fails, "answers": answers, "clicks": clicks, "settleMs": settle.Milliseconds(), "leftOut": append([]string{}, s.LeftOut...),
 		"parts": append([]string{}, s.Parts...),
 	})
 	if err != nil {

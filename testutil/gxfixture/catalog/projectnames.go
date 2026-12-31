@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/elentok/gx/testutil/gxfixture/findtextseed"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
 	"github.com/elentok/gx/tickets"
@@ -22,6 +23,8 @@ const (
 
 func init() {
 	Scenarios["project-names"] = projectNamesScenario()
+	Scenarios["find-text"] = findtextseed.Scenario()
+	Scenarios["find-text-many"] = findtextseed.ManyScenario()
 }
 
 // projectNamesScenario seeds the Default workspace rows the two-line sidebar

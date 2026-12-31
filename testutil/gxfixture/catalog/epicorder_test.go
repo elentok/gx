@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
 	"github.com/elentok/gx/testutil/gxfixture/questionseed"
 	"github.com/elentok/gx/tickets"
 )
@@ -17,7 +18,8 @@ import (
 // without end.
 func TestMain(m *testing.M) {
 	servertest.RunSessionProcesses()
-	code := m.Run()
+	// The Find text tests start fixtures, which need the built binaries.
+	code := fixturetest.Run(m, nil)
 	servertest.RemoveFakeCodex()
 	os.Exit(code)
 }

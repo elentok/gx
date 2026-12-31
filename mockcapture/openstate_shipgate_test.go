@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -122,6 +123,67 @@ func TestShipGate_WaitsForParts(t *testing.T) {
 }
 
 const countItems = `async page => page.locator('li').count()`
+
+// keysPage logs what reaches it, in order, and says how its first request ended.
+const keysPage = `<!doctype html><input id="box"><button id="focus">focus</button><p></p><ul></ul>
+<script>
+const box = document.getElementById('box');
+const log = text => document.querySelector('ul').append(
+  Object.assign(document.createElement('li'), { textContent: text }));
+document.getElementById('focus').onclick = () => { log('clicked'); box.focus(); };
+box.oninput = () => log('box=' + box.value);
+document.onkeydown = e => {
+  if (e.key === 'Meta' || (e.target === box && !e.metaKey)) return;
+  log((e.metaKey ? 'Meta+' : '') + e.key);
+};
+fetch('/data').then(r => r.text(), () => 'failed')
+  .then(text => document.querySelector('p').textContent = text);
+</script>`
+
+func TestShipGate_ClickEntries(t *testing.T) {
+	b := openShipGateBrowser(t)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/keys", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, keysPage)
+	})
+	mux.HandleFunc("/data", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "loaded")
+	})
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	open := func(result any, step string, clicks ...string) error {
+		return OpenState(context.Background(), b, StateOpen{URL: server.URL + "/keys", Width: 800, Height: 600,
+			Clicks: clicks, Step: step, SettleLimit: 5 * time.Second}, result)
+	}
+
+	t.Run("keys, typing and clicks run in list order", func(t *testing.T) {
+		var log []string
+		err := open(&log, `async page => page.locator('li').allTextContents()`,
+			"press:f", "#focus", "type:hi", "press:Meta+e")
+		want := []string{"f", "clicked", "box=h", "box=hi", "Meta+e"}
+		if err != nil || !slices.Equal(log, want) {
+			t.Errorf("log = %q, %v, want %q", log, err, want)
+		}
+	})
+
+	t.Run("fail: fails a request of the first load", func(t *testing.T) {
+		var loaded string
+		err := open(&loaded, `async page => page.locator('p').textContent()`, "#focus", "fail:/data")
+		if err != nil || loaded != "failed" {
+			t.Errorf("request = %q, %v, want failed", loaded, err)
+		}
+	})
+
+	t.Run("an unknown key is a click failure", func(t *testing.T) {
+		err := open(nil, "async page => true", "press:Nope")
+		var failure *StateFailure
+		if !errors.As(err, &failure) || failure.Kind != "click" || failure.Click != "press:Nope" ||
+			!strings.Contains(failure.Message, "Unknown key") {
+			t.Errorf("error = %v, want an unknown key failure of press:Nope", err)
+		}
+	})
+}
 
 func TestShipGateOpenState(t *testing.T) {
 	b := openShipGateBrowser(t)

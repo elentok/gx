@@ -41,6 +41,9 @@ async page => {
       await context.route(url => url.href.includes(text),
         route => route.fulfill({ status: 200, contentType: 'application/json', body }));
     }
+    for (const text of job.fails) {
+      await context.route(url => url.href.includes(text), route => route.abort());
+    }
 
     const stillOpen = () => open.size ? 'request still open: ' +
       Array.from(open, request => request.method() + ' ' + request.url()).join(', ') : '';
@@ -51,13 +54,15 @@ async page => {
     kind = 'open';
     // Not 'load': settle names the request that a load would only time out on.
     await target.goto(job.url, { waitUntil: 'commit', timeout: 20000 });
-    for (const selector of job.clicks) {
+    for (const entry of job.clicks) {
       kind = 'settle';
       await settle();
       if (hide) await limit(target.evaluate(hide), 10000);
       kind = 'click';
-      click = selector;
-      await target.locator(selector).click({ timeout: 5000 });
+      click = entry;
+      if (entry.startsWith('press:')) await limit(target.keyboard.press(entry.slice(6)), 5000);
+      else if (entry.startsWith('type:')) await limit(target.keyboard.type(entry.slice(5)), 30000);
+      else await target.locator(entry).click({ timeout: 5000 });
       click = '';
     }
     kind = 'settle';

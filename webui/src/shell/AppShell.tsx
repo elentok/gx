@@ -23,6 +23,7 @@ import { useDevice, type Device } from "../useWide"
 import { isMac } from "../platform"
 import { ChordHost } from "./ChordHost"
 import { CommandPalette } from "./CommandPalette"
+import { FindTextWindow } from "../findtext/FindTextWindow"
 import { HEADER_BOX, IconButton } from "./IconButton"
 import { HeaderTooltip } from "./HeaderTooltip"
 import { JumpPalette } from "./JumpPalette"
@@ -392,6 +393,7 @@ export function AppShell({
         </Box>
         <JumpPalette fetcher={fetchEpicList} active={active} />
         <CommandPalette />
+        <FindTextWindow />
         <NewItemHost />
         <ConfirmHost />
         <RenameHost />

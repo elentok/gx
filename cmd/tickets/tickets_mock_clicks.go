@@ -18,9 +18,10 @@ func newTicketsMockClicksCmd(d Deps) *cobra.Command {
 			"again. Only that state's results become stale.\n\n" + mockStatesHelp + "\n\n" +
 			"--clicks takes the list form of a state list's build_clicks: a JSON list of\n" +
 			"selectors, such as '[\"button.menu\", \"[title=More]\"]', or '[]' for no clicks.\n" +
-			"An entry \"hold:<text>\" never answers requests whose URL has that text, which\n" +
-			"keeps a loading state on screen. An entry \"answer:<text> <json>\" answers such\n" +
-			"requests with that JSON and status 200; they never reach the server.",
+			"\"press:<key>\" presses a key (\"press:Meta+e\"), \"type:<text>\" types into the focus,\n" +
+			"\"hold:<text>\" never answers URLs with the text and \"fail:<text>\" fails them.\n" +
+			"\"answer:<text> <json>\" answers them with that JSON and status 200; they never\n" +
+			"reach the server.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			path, err := ticketref.ResolveWriteRef(d.dirs(), d.Getwd, args[0])
@@ -41,7 +42,7 @@ func newTicketsMockClicksCmd(d Deps) *cobra.Command {
 	}{
 		{"mock", &o.Mock, "the mock file, as the ticket's ## Mock check lists it"},
 		{"state", &o.State, "the mock state"},
-		{"clicks", &o.Clicks, "the new build click list, a JSON list of selectors"},
+		{"clicks", &o.Clicks, "the new build click list, a JSON list of entries"},
 	} {
 		cmd.Flags().StringVar(f.value, f.name, "", f.usage)
 		_ = cmd.MarkFlagRequired(f.name)

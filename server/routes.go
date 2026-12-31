@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/server/drafthistory"
 	"github.com/elentok/gx/server/epics"
 	"github.com/elentok/gx/server/epics/ticketdetail"
+	"github.com/elentok/gx/server/findtext"
 	"github.com/elentok/gx/server/followuplist"
 	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/health"
@@ -136,6 +137,7 @@ var assembleRoutes = func(s *Server) []wire.Route {
 			func(address string) (string, error) { return presentationchat.Latest(s.sessions, address) },
 			func() (string, []string) { return s.cfg.TicketStore, s.cfg.Env }, func() *slog.Logger { return s.log }),
 		followuplist.Routes(func() *followuplist.Lister { return followUpLister(s) }),
+		findtext.Routes(func() *findtext.Searcher { return textSearcher(s) }),
 		designs.Routes(func() *designs.Designs { return s.designs }),
 		chatdrafts.Routes(func() *chatdrafts.ChatDrafts { return s.chatDrafts }),
 		scratchpad.Routes(func() *scratchpad.Scratchpad { return s.scratchpad }),
@@ -164,4 +166,16 @@ func registerRoutes(mux *http.ServeMux, routes []wire.Route) {
 			mux.HandleFunc(r.Pattern, r.Handler)
 		}
 	}
+}
+
+// RoutePatterns lists every registered "METHOD /path" pattern. cmd's parity
+// test diffs it against the CLI command tree, so every route needs a `--json` verb.
+func RoutePatterns() []string {
+	var out []string
+	for _, r := range assembleRoutes(nil) {
+		if r.Handler != nil {
+			out = append(out, r.Pattern)
+		}
+	}
+	return out
 }

@@ -37,6 +37,9 @@ func newDrafts(d Deps) *Drafts {
 	}
 }
 
+// Store is where the drafts are kept.
+func (s *Drafts) Store() *drafts.Store { return s.drafts }
+
 // Startup migrates draft names, sweeps empty drafts and drops their workspace
 // membership. The server calls it once at start; New deletes nothing.
 func (s *Drafts) Startup() {

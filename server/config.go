@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/agentrunner/deliver"
 	"github.com/elentok/gx/commandlist"
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/migrations"
 	"github.com/elentok/gx/osnotify"
 	"github.com/elentok/gx/ralphloop/deps"
@@ -372,4 +373,19 @@ type Config struct {
 	// DiffCommonDir reads a session directory's git common dir for the Show
 	// diff marker; nil runs git. Tests count its calls.
 	DiffCommonDir diffdir.CommonDir
+}
+
+// startupConfig is the values the server started with, for every registry key
+// flagged Restart. Anything the server was not handed stays at its default.
+func startupConfig(cfg Config) config.Config {
+	c := config.Default()
+	c.TicketStore.Path = cfg.TicketStore
+	c.Server.Web.Listen = cfg.WebAddr
+	if cfg.AgentRunner != "" {
+		c.AgentRunner = cfg.AgentRunner
+	}
+	if cfg.RunnerWait > 0 {
+		c.RunnerWait = cfg.RunnerWait
+	}
+	return c
 }

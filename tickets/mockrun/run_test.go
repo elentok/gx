@@ -108,6 +108,27 @@ func TestRun_VerifyTicketNamesButDoesNotRunAStateHandedToTheReview(t *testing.T)
 	}
 }
 
+func TestRun_AStateWithNoPartsPassesAndTheNextOneRuns(t *testing.T) {
+	p := newProject(t)
+	testutil.WriteFile(t, p.epic, "issues/02-t.md", strings.Replace(read(t, p.ticket), "parts: pill, strip", "parts: ", 1))
+
+	out, err := p.run(context.Background(), p.ticket, p.deps(func(state string) (mockcapture.Compared, error) {
+		if state == "down" {
+			return mockcapture.Compared{}, nil
+		}
+		return passing(state)
+	}))
+
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	for _, want := range []string{"01.html down 390: pass", "01.html up 390: pass"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("out lacks %q:\n%s", want, out)
+		}
+	}
+}
+
 // unlistedProject lists only the pill of the down state, so that its strip is
 // unlisted, and has a mock review ticket beside the implement one.
 func unlistedProject(t *testing.T) (p project, review string) {

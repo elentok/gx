@@ -1298,6 +1298,14 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     leaves the group without a reload, the branch stays;
   - "Start cleanup agent" files a one-off whose prompt names only the unresolved branches and done-but-unmerged epics.
 
+- **`find-text.e2e.ts` 286. Find text:**
+  - scenario `find-text`. On the Epics page Leader then `f` opens the window; a word with no match shows no rows and
+    "retry" shows the server's seven rows;
+  - the arrows move the selection and Enter opens the selected row's page;
+  - the Command palette's "Find text" row opens the window again and Escape with text typed closes it;
+  - on a phone the sidebar's Search button, then "Find text inside items" in the jump menu, opens it, and a tap on a
+    row opens its page.
+
 ## Stats, health, disk and checks (`stats`, `health`, `disk`, `checks`)
 
 - **`stats.e2e.ts`:** **268. Stats section switcher: URLs, shared params and phone** (scenario `limit-burn`, one

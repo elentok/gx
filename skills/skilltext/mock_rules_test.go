@@ -156,6 +156,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"`data-mock-state=\"<name>\"`",
 			"`data-mock-width=\"<px>\"`",
 			"`data-mock-part=\"<kebab-name>\"`",
+			"`press:<key>`", "`type:<text>`", "`fail:<text>`",
 			"render check", "gx mock save", "gx mock shot",
 			"one approval card per mock", "small choices the Agent made",
 			"`type: yes-no`", "one answer picks the layout", "`recommended` is the option `id`",

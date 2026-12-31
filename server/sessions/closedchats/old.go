@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/claudehistory"
@@ -15,15 +14,8 @@ import (
 	"github.com/elentok/gx/server/wire/closedchat"
 )
 
-// countsAsChat reports whether a record from before chats had identities and
-// close records was a plain chat.
-func countsAsChat(r conversations.Record) bool {
-	return r.ChatID == "" && r.Closed == nil && r.Kind == conversations.KindSession &&
-		r.Flow == "" && !r.Design && !strings.HasPrefix(r.Name, "fix-")
-}
-
-// oldRow is the list row of such a record. folders maps each registered
-// project's folders to its name.
+// oldRow is the list row of a chat known only from its old record. folders maps
+// each registered project's folders to its name.
 func oldRow(r conversations.Record, path string, folders map[string]string, log *slog.Logger) closedchat.Chat {
 	row := closedchat.Chat{
 		Title: r.Name, Project: projectOf(r.Dir, folders), Harness: r.Harness,

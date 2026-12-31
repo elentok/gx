@@ -9,6 +9,7 @@ packages:
       export * from './oneofflist';
       export * from './presentationlist';
       export * from './followuplist';
+      export * from './findtext';
       export * from './ticketwriting';
       export * from './progress';
       export * from './statsdesigns';
@@ -252,6 +253,11 @@ packages:
       - followuplist.go
     type_mappings:
       time.Time: "string"
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/findtext"
+    output_path: "webui/src/generated/findtext.ts"
+    include_files:
+      - findtext.go
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/presentationlist"
     output_path: "webui/src/generated/presentationlist.ts"

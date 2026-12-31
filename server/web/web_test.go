@@ -271,6 +271,7 @@ func TestWeb_EverythingElseIs404(t *testing.T) {
 		"GET /v1/presentations",
 		"GET /v1/presentations/show",
 		"GET /v1/follow-ups",
+		"GET /v1/find-text/",
 		"GET /v1/initiatives",
 		"GET /v1/initiatives/detail",
 		"GET /v1/stats",

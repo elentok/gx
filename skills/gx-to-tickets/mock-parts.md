@@ -11,6 +11,7 @@ Read this before you plan a ticket that has a `## Mock check`. It adds to the "M
 - A Mock states line says how to reach its state. Put that fixture work in a ticket that blocks
   every ticket that checks the state, and name the clicks there. That ticket sets the click list with
   `gx tickets mock clicks <addr> --mock <file> --state <s> --clicks '<json list>'` before the check.
+  The list takes selectors, `press:<key>`, `type:<text>`, `hold:<text>` and `fail:<text>`.
 - Tickets that edit one shared component are chained with `blocked_by`, not fanned out.
 - Copy part ids, state ids and spec headings from the sources:
   [Mock ids and spec headings](fix-tickets.md#mock-ids-and-spec-headings).

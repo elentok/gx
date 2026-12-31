@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useLocation, useNavigate, useSearchParams } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
 import type { Chat } from "../generated/closedchat"
+import { Marked, snippet } from "../marked"
 import { DetailPage } from "../page/DetailPage"
 import { PageHeader } from "../page/PageHeader"
 import { PageIcon } from "../page/PageIcon"
@@ -16,27 +17,8 @@ import { useSearchBox } from "../useSearchBox"
 import { useWide } from "../useWide"
 import { ago, fetchClosedChats, harnessName, type FetchClosedChats } from "./closedchats"
 
-// How much of a matching line leads up to the word, so the ellipsis does not cut the word off.
+// How much of a matching line leads up to the word.
 const LEAD = 24
-
-function Marked({ text, q }: { text: string; q: string }) {
-  const at = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1
-  if (at < 0) return text
-  return (
-    <>
-      {text.slice(0, at)}
-      <chakra.mark bg="tone.waiting.bg" color="tone.waiting.fg" borderRadius="2px">
-        {text.slice(at, at + q.length)}
-      </chakra.mark>
-      {text.slice(at + q.length)}
-    </>
-  )
-}
-
-function snippet(line: string, q: string): string {
-  const start = Math.max(0, line.toLowerCase().indexOf(q.toLowerCase()) - LEAD)
-  return start ? `…${line.slice(start)}` : line
-}
 
 function Row({ chat, part, q }: { chat: Chat; part: string; q: string }) {
   const wide = useWide()
@@ -76,7 +58,7 @@ function Row({ chat, part, q }: { chat: Chat; part: string; q: string }) {
           )}
           {chat.match && (
             <Text fontSize="sm" color="text.muted" truncate opacity={dim}>
-              <Marked text={snippet(chat.match, q)} q={q} />
+              <Marked text={snippet(chat.match, q, LEAD)} q={q} />
             </Text>
           )}
         </Box>

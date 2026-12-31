@@ -460,6 +460,11 @@ with the keyboard, such as starting a Design or going to the next Needs-you card
 and never searches epics or sessions, which is what the jump menu does.
 _Avoid_: switcher, jump menu.
 
+**Find text** — the web UI's window that searches the text inside every open item and lists the
+items that match, each with its matching line. Leader then `f` or a **Command palette** row opens it,
+and on a phone or a touch screen a button in the jump menu does. The jump menu itself matches names only.
+_Avoid_: global search, search window (**Search** is highlight-and-jump).
+
 **Design session** — an interactive session with a **Session ticket**: where gx-design runs on a
 map. It runs in the map's **Design worktree**, and in the trunk checkout only after Branch. A map
 epic or map ticket can have more than one at a time. The Agents tab and page label them

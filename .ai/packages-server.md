@@ -95,6 +95,8 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
   - `server/sessions/webflows/`: test-only: web session create and focus, commands, grilling
   - `server/sessions/mapepics/`: `MapEpics` (map epic of an address, design-start stamp, launch
     tier) and the claim of a Design's next map ticket
+  - `server/sessions/chattext/`: groups sessions and conversation records into chats, finds their
+    conversation files, reads the text the Person and agent wrote (used by `closedchats`)
   - `server/sessions/chat/`: session chat:
     `Chat` (reads, failure banner), `Poll`, parsed-chat `Cache`, run-end parser, `ContinueAction`, `AcceptsKeys`;
     reaches sessions through `Source` (root's `chatSource`; tests fake it)

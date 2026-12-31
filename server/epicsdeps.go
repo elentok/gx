@@ -9,6 +9,7 @@ import (
 	rlmerge "github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/server/epics"
 	"github.com/elentok/gx/server/epics/ticketdetail"
+	"github.com/elentok/gx/server/findtext"
 	"github.com/elentok/gx/server/followuplist"
 	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/merge/rebaseoffer"
@@ -63,6 +64,14 @@ type followUpsLate struct{ s *Server }
 
 func (f followUpsLate) Open() (wirelist.FollowUpList, error) {
 	return followUpLister(f.s).Open()
+}
+
+// textSearcher reads Find text; its open follow-ups are the Follow-ups page's.
+func textSearcher(s *Server) *findtext.Searcher {
+	return &findtext.Searcher{Loaded: s.idx.Loaded, ProjectName: s.idx.ProjectCache().Name, FollowUps: followUpsLate{s},
+		ChatDrafts: s.chatDrafts.Store(), DesignDrafts: s.designs.Drafts.Store(),
+		Sessions: s.sessions, Place: s.workspaces.Place, Conv: s.sessions.Conv, Env: s.cfg.Env,
+		Cache: &s.findTextCache, Log: s.log}
 }
 
 // epicsDeps wires the epic read models to the root. The helpers that stay up
