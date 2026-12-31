@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.64.5 - 2026-12-31
+
+### Breaking
+
+- `/gx-cleanup` now only advises on unclear items and no longer removes, merges or archives; use the Cleanup page to clean up, and `gx-merge` to merge.
+
+### Features
+
+- The Cleanup page now lists old work from every project, ticks the safe items for you and removes them with one button and one confirm.
+- You can now press Leader then `f` to find text inside your open epics, tickets, Initiatives, Designs, chats and drafts.
+- The Stats page now charts your Small tasks: how many were delivered or stopped, how long they took, their cost and your questions.
+- You can now start an Agent scan from Set up checks, which reads your repo, tries its commands and proposes a config for you to approve.
+
+### Changes
+
+- You can now ask an agent to judge a project's unclear cleanup items, and the menu shows how many items are safe to remove.
+- Heavy `gx brief go-test` runs now wait their turn, so at most two heavy test runs happen on your machine at once.
+- After an Initiative's Gate, `gx-initiative` now goes on to start the next Design.
+- In-app links in chat messages are now clickable, and chats started from an Initiative page show which Initiative they belong to.
+
+### Fixes
+
+- The new-version strip no longer stays after you reload.
+- A test run killed for hanging now names the step it was stuck in.
+- The epic card now shows a Trunk sync result at once.
+- Mock reviews in a gx checkout now use that branch's build, and captures wait for stored parts to load.
+- Plus smaller fixes to hanging or flaky tests and server startup.
+
 ## v0.64.4 - 2026-12-30
 
 ### Breaking
