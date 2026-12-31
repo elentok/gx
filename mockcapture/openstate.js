@@ -61,6 +61,21 @@ async page => {
       click = '';
     }
     kind = 'settle';
+    // A page that waits on a background result also stops changing, so the parts
+    // say when it is done. One that never shows is left to the caller to judge.
+    // "Shown" is capture.js's rule.
+    const end = Date.now() + job.settleMs;
+    while (job.parts.length && Date.now() < end) {
+      if (await limit(target.evaluate(parts => {
+        const shown = new Set(Array.from(document.querySelectorAll('[data-mock-part]')).filter(element => {
+          const box = element.getBoundingClientRect();
+          return !element.closest('.mk-sw, mk-sw') &&
+            element.checkVisibility({ visibilityProperty: true }) && box.width && box.height;
+        }).map(element => element.getAttribute('data-mock-part')));
+        return parts.every(part => shown.has(part));
+      }, job.parts), end - Date.now()).catch(() => false)) break;
+      await target.waitForTimeout(50);
+    }
     await settle();
     kind = 'step';
     if (hide) await limit(target.evaluate(hide), 10000);

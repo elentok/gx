@@ -73,10 +73,52 @@ func stateServer(t *testing.T) *httptest.Server {
 		case <-release:
 		}
 	})
+	// The part shows on an event that comes well after the page stops changing.
+	mux.Handle("/late", html(`<!doctype html><p>loading</p><p data-mock-part="note" hidden>empty</p>
+<script>new EventSource('/later').onmessage = () => { document.querySelector('[data-mock-part]').hidden = false };</script>`))
+	mux.HandleFunc("/later", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.(http.Flusher).Flush()
+		select {
+		case <-time.After(1500 * time.Millisecond):
+			_, _ = io.WriteString(w, "data: ready\n\n")
+			w.(http.Flusher).Flush()
+		case <-r.Context().Done():
+		case <-release:
+		}
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	})
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 	t.Cleanup(func() { close(release) })
 	return server
+}
+
+func TestShipGate_WaitsForParts(t *testing.T) {
+	b := openShipGateBrowser(t)
+	server := stateServer(t)
+	for _, c := range []struct {
+		name  string
+		parts []string
+		limit time.Duration
+		want  bool
+	}{
+		{"a late part is waited for", []string{"note"}, 0, true},
+		{"a part that never shows fails nothing", []string{"gone"}, time.Second, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var shown bool
+			err := OpenState(context.Background(), b, StateOpen{URL: server.URL + "/late", Width: 800, Height: 600,
+				Parts: c.parts, SettleLimit: c.limit,
+				Step: "async page => page.locator('[data-mock-part=note]').isVisible()"}, &shown)
+			if err != nil || shown != c.want {
+				t.Errorf("shown = %v, %v, want %v", shown, err, c.want)
+			}
+		})
+	}
 }
 
 const countItems = `async page => page.locator('li').count()`

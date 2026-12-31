@@ -88,6 +88,7 @@ func Repair(ctx context.Context, b Browser, req RepairRequest, w io.Writer) erro
 	open := fixtureState{
 		Name: old.Name, Width: old.Width, Height: old.Height, Scenario: old.Scenario, Page: old.Page,
 		Clicks: build, SizeReason: old.SizeReason, Highlight: old.Highlight,
+		keep: keptParts(old, req.MayDrop),
 	}
 	start := req.StartFixture
 	if start == nil {

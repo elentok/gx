@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -33,6 +34,29 @@ type fixtureState struct {
 	// URL is the other list form's field, taken only to be refused by name.
 	URL string `json:"url"`
 	variantFields
+	// keep is the parts of the stored state that the capture waits for.
+	keep []string
+}
+
+// keptParts is the parts of a stored state that a new capture of it must not
+// lose. A nil mayDrop lets none go.
+func keptParts(old State, mayDrop func(part string) bool) []string {
+	return slices.DeleteFunc(slices.Clone(old.Parts), func(part string) bool { return mayDrop != nil && mayDrop(part) })
+}
+
+// keepStoredParts sets keep on each state that replaces one of the mock at out.
+// A mock that is missing or does not parse has nothing to keep.
+func keepStoredParts(states []fixtureState, out string, leftOut []string) {
+	src, err := os.ReadFile(out)
+	if err != nil {
+		return
+	}
+	stored, _ := Parse(src)
+	for i := range states {
+		if j := slices.IndexFunc(stored, func(s State) bool { return s.Name == states[i].Name }); j >= 0 {
+			states[i].keep = keptParts(stored[j], func(part string) bool { return slices.Contains(leftOut, part) })
+		}
+	}
 }
 
 const fixtureFields = "name, width, height, scenario, page, clicks, build_clicks, size_reason, highlight, " +
@@ -112,6 +136,7 @@ func saveFromFixture(b Browser, req SaveRequest, w io.Writer) error {
 			return err
 		}
 	}
+	keepStoredParts(states, req.Out, req.LeaveOut)
 	saved, err := captureFixtureStates(b, req.StartFixture, states, source, req.LeaveOut)
 	if err != nil {
 		return err
@@ -172,7 +197,7 @@ func captureFixtureState(ctx context.Context, b Browser, start FixtureStarter, s
 	if err != nil {
 		return got, err
 	}
-	open := StateOpen{URL: address, Width: s.Width, Height: s.Height, Clicks: s.Clicks, SignIn: signIn, Step: step, Hide: hideFunction(leftOut), LeftOut: leftOut}
+	open := StateOpen{URL: address, Width: s.Width, Height: s.Height, Clicks: s.Clicks, SignIn: signIn, Step: step, Hide: hideFunction(leftOut), LeftOut: leftOut, Parts: s.keep}
 	if err := OpenState(ctx, b, open, &got); err != nil {
 		return got, err
 	}

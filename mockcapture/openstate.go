@@ -55,6 +55,9 @@ type StateOpen struct {
 	// LeftOut is the parts Hide hides. A failed click then says whether only one
 	// of them holds its target.
 	LeftOut []string
+	// Parts is the data-mock-part names to wait for, after the clicks. One that
+	// never shows within SettleLimit is no failure.
+	Parts []string
 	// SettleLimit is how long the page may keep changing; 0 means 20s.
 	SettleLimit time.Duration
 }
@@ -166,6 +169,7 @@ func stateScript(s StateOpen) (string, error) {
 	job, err := json.Marshal(map[string]any{
 		"url": s.URL, "width": s.Width, "height": s.Height, "touch": Touch(s.Width),
 		"holds": holds, "answers": answers, "clicks": clicks, "settleMs": settle.Milliseconds(), "leftOut": append([]string{}, s.LeftOut...),
+		"parts": append([]string{}, s.Parts...),
 	})
 	if err != nil {
 		return "", err
