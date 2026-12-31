@@ -1,6 +1,5 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
 import { useRef, useState, type CSSProperties, type ReactNode } from "react"
-import { exactPercent } from "../stat-card/format"
 import { DayLabels, WeekBand } from "./axis"
 import { chartColorVar, type ChartColor } from "./colors"
 import type { DayAxis } from "./dayAxis"
@@ -14,10 +13,12 @@ export interface DaySeries {
   color: ChartColor
   // One value per day; null means no data for that day.
   values: (number | null)[]
+  // Per day, the popup's own text for this series and lines under it. A day without one is not listed.
+  tips?: ({ value: string; lines: string[] } | undefined)[]
 }
 
-// "dim" draws a lighter bar with an outline in the full color.
-export type DayStyle = "dim"
+// "dim" draws a lighter bar with an outline in the full color; "dot" marks the day under its label.
+export type DayStyle = "dim" | "dot"
 
 export interface ExtraRow {
   label: string
@@ -25,8 +26,7 @@ export interface ExtraRow {
 }
 
 // "stacked" and "side-by-side" share one scale; "diverging" draws the second series below the baseline.
-// "share" stacks every day to the full height, split by each value's part of its day.
-export type DayChartKind = "bars" | "stacked" | "share" | "side-by-side" | "diverging"
+export type DayChartKind = "bars" | "stacked" | "side-by-side" | "diverging"
 
 interface DayChartProps {
   axis: DayAxis
@@ -41,6 +41,8 @@ interface DayChartProps {
   dayNotes?: (string[] | undefined)[]
   extraRows?: (ExtraRow[] | undefined)[]
   formatValue?: (value: number) => string
+  // Draws a scale with gridlines, its labels written by this. For "bars" and "stacked" only.
+  scaleFormat?: (value: number) => string
 }
 
 const MIN_BAR = 2
@@ -48,6 +50,17 @@ const DIM_OPACITY = 0.45
 // Left free above and below a refitted chart, so that float rounding cannot push a bar outside.
 const FIT_SLACK = 0.01
 const FIT_STEPS = 40
+// The room left of the plot for the scale's labels.
+const SCALE_GUTTER = 36
+const SCALE_STEPS = 4
+
+// Round steps from 0 to the first one that holds `max`.
+function scaleTicks(max: number) {
+  const raw = (max || 1) / SCALE_STEPS
+  const unit = 10 ** Math.floor(Math.log10(raw))
+  const step = unit * [1, 2, 5, 10].find((m) => m * unit >= raw)!
+  return Array.from({ length: Math.ceil((max || 1) / step) + 1 }, (_, i) => i * step)
+}
 
 const heightAt = (value: number, scale: number) =>
   value > 0 ? Math.max(MIN_BAR, value * scale) : 0
@@ -105,6 +118,7 @@ export function DayChart({
   dayNotes,
   extraRows,
   formatValue = String,
+  scaleFormat,
 }: DayChartProps) {
   const [hover, setHover] = useState<number | null>(null)
   // A tap sends pointerdown, mouseenter and then click, so the click must not close what the same
@@ -115,22 +129,23 @@ export function DayChart({
   const noData = (i: number) => series.every((s) => s.values[i] === null)
   const val = (s: DaySeries, i: number) => s.values[i] ?? 0
 
-  const share = kind === "share"
-  // The part of its day a value is, 0 to 1.
-  const partOf = (value: number, i: number) =>
-    value > 0 ? value / sum(series.map((s) => val(s, i))) : 0
-
-  // Each day's segment values on one side of the baseline. Shares need no common scale.
+  // Each day's segment values on one side of the baseline.
   const upStacks = days.map((_, i) => {
-    if (share) return []
     if (kind === "stacked") return series.map((s) => val(s, i))
     if (kind === "diverging") return [val(series[0], i)]
     return [Math.max(...series.map((s) => val(s, i)))]
   })
   const downStacks = kind === "diverging" ? days.map((_, i) => [val(series[1], i)]) : []
-  const { scale, baseY } = fitScale(upStacks, downStacks)
-  const barHeight = (s: DaySeries, i: number) =>
-    share ? partOf(val(s, i), i) * CHART_HEIGHT : heightAt(val(s, i), scale)
+  const ticks = scaleFormat ? scaleTicks(Math.max(0, ...upStacks.map(sum))) : []
+  const { scale, baseY } = scaleFormat
+    ? { scale: CHART_HEIGHT / ticks[ticks.length - 1], baseY: CHART_HEIGHT }
+    : fitScale(upStacks, downStacks)
+  const barHeight = (s: DaySeries, i: number) => {
+    if (!scaleFormat) return heightAt(val(s, i), scale)
+    // Exact heights meet the gridlines. Only a whole day too small to see is drawn taller.
+    const value = val(s, i)
+    return value > 0 ? value * Math.max(scale, MIN_BAR / sum(upStacks[i])) : 0
+  }
 
   const bar = (s: DaySeries, i: number, y: number, below = false) => {
     const h = barHeight(s, i)
@@ -211,7 +226,7 @@ export function DayChart({
       ? []
       : [
           ...series
-            .filter((s) => !share || val(s, hover) > 0)
+            .filter((s) => !s.tips || s.tips[hover])
             .map((s) => ({ ...s, color: dayColors?.[hover] ?? s.color })),
           ...folded.map((f) => ({ ...f, color: "gray" as const })),
         ]
@@ -219,7 +234,28 @@ export function DayChart({
     v === null || v === undefined ? "no data" : formatValue(v)
 
   return (
-    <Box position="relative" w="full" minW="0" onMouseLeave={() => setHover(null)}>
+    <Box
+      position="relative"
+      minW="0"
+      ml={scaleFormat ? `${SCALE_GUTTER}px` : undefined}
+      onMouseLeave={() => setHover(null)}
+    >
+      {ticks.map((t) => (
+        <Text
+          key={t}
+          data-tick={t}
+          position="absolute"
+          right="100%"
+          pr="1"
+          fontSize="10px"
+          lineHeight="14px"
+          whiteSpace="nowrap"
+          color="text.dim"
+          style={{ top: baseY - t * scale - 7 }}
+        >
+          {scaleFormat?.(t)}
+        </Text>
+      ))}
       <Box
         role="img"
         aria-label={series.map((s) => s.label).join(", ")}
@@ -227,12 +263,50 @@ export function DayChart({
         h={`${CHART_HEIGHT}px`}
       >
         <WeekBand axis={axis} />
+        {ticks.length > 0 && (
+          <svg
+            aria-hidden
+            width="100%"
+            height={CHART_HEIGHT}
+            style={{ position: "absolute", inset: 0, overflow: "visible" }}
+          >
+            {ticks.slice(1).map((t) => (
+              <line
+                key={t}
+                data-gridline={t}
+                x1="0"
+                x2="100%"
+                y1={baseY - t * scale}
+                y2={baseY - t * scale}
+                stroke="var(--chakra-colors-border)"
+              />
+            ))}
+          </svg>
+        )}
         <Baseline y={baseY} />
         <Slots places={places} gap={gap}>
           {drawDay}
         </Slots>
       </Box>
       <DayLabels axis={axis} />
+      {dayStyles?.includes("dot") && (
+        <Box aria-hidden mt="2px" style={slotRow(places, gap)}>
+          {days.map((d, i) => (
+            <Box key={d} display="flex" justifyContent="center" minW="0" h="5px">
+              {dayStyles[i] === "dot" && (
+                <Box
+                  data-dot={i}
+                  w="5px"
+                  maxW="100%"
+                  h="5px"
+                  borderRadius="full"
+                  style={{ background: chartColorVar("amber") }}
+                />
+              )}
+            </Box>
+          ))}
+        </Box>
+      )}
       {/* Native buttons: an SVG rect cannot be a real control. They sit over the bars, one per data day; coming places get none. */}
       <Box
         position="absolute"
@@ -290,21 +364,30 @@ export function DayChart({
             {noData(hover) ? (
               <Text color="text.dim">no data</Text>
             ) : (
-              rows.map((s) => (
-                <Text key={s.key} whiteSpace="nowrap">
-                  <Box
-                    as="span"
-                    display="inline-block"
-                    w="8px"
-                    h="8px"
-                    borderRadius="tiny"
-                    mr="1"
-                    style={{ background: chartColorVar(s.color) }}
-                  />
-                  {s.label}: {fmtValue(s.values[hover])}
-                  {share && ` (${exactPercent(partOf(s.values[hover] ?? 0, hover) * 100)})`}
-                </Text>
-              ))
+              rows.map((s) => {
+                const tip = "tips" in s ? s.tips?.[hover] : undefined
+                return (
+                  <Box key={s.key} whiteSpace="nowrap">
+                    <Text>
+                      <Box
+                        as="span"
+                        display="inline-block"
+                        w="8px"
+                        h="8px"
+                        borderRadius="tiny"
+                        mr="1"
+                        style={{ background: chartColorVar(s.color) }}
+                      />
+                      {s.label}: {tip?.value ?? fmtValue(s.values[hover])}
+                    </Text>
+                    {tip?.lines.map((line) => (
+                      <Text key={line} pl="3" color="text.muted">
+                        {line}
+                      </Text>
+                    ))}
+                  </Box>
+                )
+              })
             )}
             {!noData(hover) &&
               extraRows?.[hover]?.map((r) => (

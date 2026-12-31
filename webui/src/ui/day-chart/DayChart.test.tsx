@@ -306,28 +306,58 @@ describe("DayChart", () => {
     expect(clip).toBe("inset(0) fill-box")
   })
 
-  it("draws share days to one full height and gives each value's percentage", () => {
-    const { container, getByRole } = renderThemed(
+  it("draws bars against the scale's gridlines and marks a dot day", () => {
+    const { container } = renderThemed(
       <DayChart
         axis={dayAxis(undefined, days)}
-        kind="share"
+        kind="stacked"
+        scaleFormat={(v) => `$${v}`}
+        dayStyles={[undefined, "dot", undefined]}
         series={[
-          { key: "a", label: "A", color: "blue", values: [3, 999, null] },
-          { key: "b", label: "B", color: "pink", values: [1, 1, null] },
-          { key: "c", label: "C", color: "cyan", values: [0, 0, null] },
+          ...one([30, 0.1, 100]),
+          { key: "b", label: "B", color: "pink", values: [20, 0, 80] },
         ]}
       />,
     )
-    const heights = (i: number) =>
-      [...container.querySelectorAll(`[data-bar="${i}"]`)].map((r) =>
-        Number(r.getAttribute("height")),
-      )
-    expect(heights(0)[0] / heights(0)[1]).toBeCloseTo(3)
-    expect(heights(0)[0] + heights(0)[1]).toBeCloseTo(heights(1)[0] + heights(1)[1])
-    expect(heights(2)).toEqual([])
-    expect(container.querySelector("[data-nodata='2']")).not.toBeNull()
+    const ticks = [...container.querySelectorAll("[data-tick]")].map((t) => t.textContent)
+    expect(ticks).toEqual(["$0", "$50", "$100", "$150", "$200"])
+    const at = (sel: string, name: string) =>
+      Number(container.querySelector(sel)!.getAttribute(name))
+    expect(at('[data-bar="0"][data-series="b"]', "y")).toBeCloseTo(at('[data-gridline="50"]', "y1"))
+    // A day too small to see is still drawn.
+    expect(at('[data-bar="1"]', "height")).toBeCloseTo(2)
+    expect(
+      [...container.querySelectorAll("[data-dot]")].map((d) => d.getAttribute("data-dot")),
+    ).toEqual(["1"])
+    expect(container.querySelector('[data-bar="1"]')!.getAttribute("fill-opacity")).toBeNull()
+  })
+
+  it("has no scale or dots unless asked", () => {
+    const { container } = renderThemed(
+      <DayChart axis={dayAxis(undefined, days)} series={one([1, 2, 3])} />,
+    )
+    expect(container.querySelector("[data-tick], [data-gridline], [data-dot]")).toBeNull()
+  })
+
+  it("writes a series' own day text and lines, and skips it on a day without them", () => {
+    const { container, getByRole } = renderThemed(
+      <DayChart
+        axis={dayAxis(undefined, days)}
+        series={[
+          {
+            key: "a",
+            label: "A",
+            color: "blue",
+            values: [3, 1, 1],
+            tips: [{ value: "$3 (100%)", lines: ["one: $2", "two: $1"] }],
+          },
+        ]}
+      />,
+    )
     fireEvent.mouseEnter(container.querySelector("[data-hit='0']")!)
-    expect(getByRole("tooltip").textContent).toBe("MonA: 3 (75.0%)B: 1 (25.0%)")
+    expect(getByRole("tooltip").textContent).toBe("MonA: $3 (100%)one: $2two: $1")
+    fireEvent.mouseEnter(container.querySelector("[data-hit='1']")!)
+    expect(getByRole("tooltip").textContent).toBe("Tue")
   })
 
   it("shows per-day notes and extra rows in the tooltip", () => {

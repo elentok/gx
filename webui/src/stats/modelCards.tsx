@@ -2,85 +2,104 @@ import { Box } from "@chakra-ui/react"
 import { modelStatsName } from "../modelName"
 import { chartColorVar, type ChartColor } from "../ui/day-chart/colors"
 import type { DayAxis } from "../ui/day-chart/dayAxis"
-import { exactMoney, exactPercent, shortMoney } from "../ui/stat-card/format"
+import {
+  exactCount,
+  exactMoney,
+  exactPercent,
+  shortCount,
+  shortMoney,
+} from "../ui/stat-card/format"
 import type { ChartCard } from "../ui/stat-card/StatCard"
 import { Pie, type Slice } from "./Pie"
 import type { Stats } from "./stats"
 
-const sum = (values: number[]) => values.reduce((a, v) => a + v, 0)
+const sum = (values: Iterable<number>) => [...values].reduce((a, v) => a + v, 0)
+
+type Harness = "claude" | "codex"
+// Tier, then model name, to dollars.
+type Tiers = Map<string, Map<string, number>>
 
 const UNKNOWN = "Unknown"
-// Gray is Unknown's.
-const CALM: ChartColor[] = [
-  "blue",
-  "purple",
-  "cyan",
-  "pink",
-  "sand",
-  "blue-green",
-  "orange",
-  "light-gray",
+// In the order the bars stack and the lists read.
+const TIERS: Record<Harness, [string, ChartColor][]> = {
+  claude: [
+    ["Fable", "pink"],
+    ["Opus", "blue"],
+    ["Sonnet", "purple"],
+    ["Haiku", "cyan"],
+  ],
+  codex: [
+    ["Astra", "pink"],
+    ["Sol", "blue"],
+    ["Terra", "sand"],
+    ["Luna", "purple"],
+    ["Mini", "cyan"],
+  ],
+}
+const REST: [string, ChartColor][] = [
+  ["Other", "blue-green"],
+  [UNKNOWN, "gray"],
 ]
-// These read as good or bad, so they wait until the others are taken.
-const JUDGING: ChartColor[] = ["green", "amber", "red"]
 
-const version = (name: string) => name.replace(/^\D+/, "")
-
-/**
- * A color per model, picked from its name so it stays the same in every range. When two names want
- * the same color the newer version wins it: a longer range mostly adds older models.
- */
-export function modelColors(names: string[]): Map<string, ChartColor> {
-  const out = new Map<string, ChartColor>()
-  const newestFirst = names
-    .filter((n) => n !== UNKNOWN)
-    .sort(
-      (a, b) => version(b).localeCompare(version(a), "en", { numeric: true }) || (a < b ? -1 : 1),
-    )
-  const taken = new Set<ChartColor>()
-  for (const name of newestFirst) {
-    const start = sum([...name].map((c) => c.charCodeAt(0))) % CALM.length
-    const wanted = [...CALM.slice(start), ...CALM.slice(0, start), ...JUDGING]
-    const color = wanted.find((c) => !taken.has(c)) ?? wanted[0]
-    taken.add(color)
-    out.set(name, color)
-  }
-  return out.set(UNKNOWN, "gray")
+function tierOf(name: string, harness: Harness) {
+  if (name === UNKNOWN) return UNKNOWN
+  // Any case, so that an ID that could not be prettified still finds its tier.
+  const tier = TIERS[harness].find(([t]) => new RegExp(`\\b${t}\\b`, "i").test(name))
+  return tier?.[0] ?? "Other"
 }
 
-/** Each model's share of one harness's estimated dollars. No card when the range has none. */
+// Under its tier a version needs no tier name: "Opus 5.6" reads "5.6".
+const versionLabel = (name: string, tier: string) =>
+  name.replace(new RegExp(`\\b${tier}\\b`), "").trim() || name
+
+// A tier's version rows, biggest first. Unknown is no model, so it has none.
+const versions = (tiers: Tiers, tier: string) =>
+  tier === UNKNOWN ? [] : [...(tiers.get(tier) ?? [])].sort(([, a], [, b]) => b - a)
+
+const tierDollars = (tiers: Tiers, tier: string) => sum(tiers.get(tier)?.values() ?? [])
+
+function addSpend(tiers: Tiers, harness: Harness, name: string, dollars: number) {
+  const tier = tierOf(name, harness)
+  const models = tiers.get(tier) ?? new Map<string, number>()
+  tiers.set(tier, models.set(name, (models.get(name) ?? 0) + dollars))
+}
+
+/** One harness's estimated dollars per day and model tier. No card when the range has none. */
 export function modelCard(
   stats: Stats,
   axis: DayAxis,
-  harness: "claude" | "codex",
+  harness: Harness,
   harnessName: string,
 ): ChartCard[] {
+  const range: Tiers = new Map()
   const days = axis.days.map((_, i) => {
     const day = stats.tokens_spend.days[i]
-    const byName = new Map<string, number>()
+    const tiers: Tiers = new Map()
+    let total = 0
     for (const [id, dollars] of Object.entries(day?.models?.[harness] ?? {})) {
+      if (dollars <= 0) continue
       const name = modelStatsName(id, harness)
-      if (dollars > 0) byName.set(name, (byName.get(name) ?? 0) + dollars)
+      addSpend(tiers, harness, name, dollars)
+      addSpend(range, harness, name, dollars)
+      total += dollars
     }
-    return { byName, coverage: day?.[harness] ?? "unavailable" }
+    return { tiers, total, coverage: day?.[harness] ?? "unavailable" }
   })
-  const totals = new Map<string, number>()
-  for (const { byName } of days)
-    for (const [name, dollars] of byName) totals.set(name, (totals.get(name) ?? 0) + dollars)
-  const total = sum([...totals.values()])
+  const total = sum(days.map((d) => d.total))
   if (total === 0) return []
 
-  const colors = modelColors([...totals.keys()])
-  const slices: Slice[] = [...totals]
-    .sort(([, a], [, b]) => b - a)
-    .map(([name, dollars]) => ({
-      name,
-      color: colors.get(name)!,
-      dollars,
-      percent: (dollars / total) * 100,
-    }))
-  const hasData = days.map((d) => d.byName.size > 0 || d.coverage !== "unavailable")
+  const share = (dollars: number) => exactPercent((dollars / total) * 100)
+  const shown = (dollars: number) => share(dollars) !== "0.0%"
+  const slices: Slice[] = [...TIERS[harness], ...REST]
+    .filter(([tier]) => range.has(tier))
+    .map(([name, color]) => {
+      const dollars = tierDollars(range, name)
+      return { name, color, dollars, percent: (dollars / total) * 100 }
+    })
+  const hasData = days.map((d) => d.total > 0 || d.coverage !== "unavailable")
   const incomplete = days.map((d) => d.coverage !== "observed")
+  const dotted = incomplete.map((is, i) => is && hasData[i])
+  const dotNote = dotted.includes(true) ? " · a dot under a day means its cost is partial" : ""
   const title = `${harnessName} models (est. USD)`
   return [
     {
@@ -88,24 +107,33 @@ export function modelCard(
       "data-mock-part": `${harness}-models`,
       title,
       axis,
-      chart: "share",
-      series: slices.map(({ name, color }) => ({
-        key: name,
-        label: name,
+      chart: "stacked",
+      scaleFormat: (v) => `$${v < 1000 ? exactCount(v) : shortCount(v)}`,
+      series: slices.map(({ name: tier, color }) => ({
+        key: tier,
+        label: tier,
         color,
-        values: days.map((d, i) => (hasData[i] ? (d.byName.get(name) ?? 0) : null)),
+        values: days.map((d, i) => (hasData[i] ? tierDollars(d.tiers, tier) : null)),
+        tips: days.map((d) => {
+          if (!d.tiers.has(tier)) return undefined
+          const dollars = tierDollars(d.tiers, tier)
+          return {
+            value: `${exactMoney(dollars)} (${exactPercent((dollars / d.total) * 100)})`,
+            lines: versions(d.tiers, tier).map(
+              ([name, v]) => `${versionLabel(name, tier)}: ${exactMoney(v)}`,
+            ),
+          }
+        }),
       })),
       headline: shortMoney(total),
-      small: "Estimated USD · each day's split by model",
+      small: `Estimated USD per day, by tier${dotNote}`,
       partial: incomplete.includes(true),
-      dayStyles: incomplete.map((is) => (is ? ("dim" as const) : undefined)),
+      dayStyles: dotted.map((is) => (is ? ("dot" as const) : undefined)),
       dayNotes: days.map((_, i) => {
         if (!incomplete[i]) return undefined
         return [hasData[i] ? "Incomplete coverage" : "Usage unavailable"]
       }),
-      extraRows: days.map((d) => [
-        { label: "Total", value: exactMoney(sum([...d.byName.values()])) },
-      ]),
+      extraRows: days.map((d) => [{ label: "Total", value: exactMoney(d.total) }]),
       formatValue: exactMoney,
       // The pie's list below names the colors of both charts.
       legend: [],
@@ -113,20 +141,31 @@ export function modelCard(
         <Box display="flex" flexWrap="wrap" gap="3" alignItems="center" mt="3">
           <Pie slices={slices} label={`${title}, whole range`} tips />
           <Box as="ul" listStyleType="none" fontSize="sm" aria-label="Legend">
-            {slices.map((s) => (
-              <li key={s.name}>
-                <Box
-                  as="span"
-                  display="inline-block"
-                  w="8px"
-                  h="8px"
-                  borderRadius="tiny"
-                  mr="1"
-                  style={{ background: chartColorVar(s.color) }}
-                />
-                {s.name} {exactPercent(s.percent)}
-              </li>
-            ))}
+            {slices
+              .filter((s) => shown(s.dollars))
+              .map((s) => (
+                <li key={s.name}>
+                  <Box
+                    as="span"
+                    display="inline-block"
+                    w="8px"
+                    h="8px"
+                    borderRadius="tiny"
+                    mr="1"
+                    style={{ background: chartColorVar(s.color) }}
+                  />
+                  {s.name} {share(s.dollars)}
+                  <Box as="ul" listStyleType="none" pl="6" color="text.muted" fontSize="xs">
+                    {versions(range, s.name)
+                      .filter(([, dollars]) => shown(dollars))
+                      .map(([name, dollars]) => (
+                        <li key={name}>
+                          {versionLabel(name, s.name)} {share(dollars)}
+                        </li>
+                      ))}
+                  </Box>
+                </li>
+              ))}
           </Box>
         </Box>
       ),

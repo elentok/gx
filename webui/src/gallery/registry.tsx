@@ -1015,14 +1015,27 @@ export const galleryEntries: GalleryEntry[] = [
         ),
       },
       {
-        label: "share of each day",
+        label: "scale, partial-day dot and detail lines",
         node: (
           <DayChart
             axis={chartAxis}
-            kind="share"
+            kind="stacked"
+            scaleFormat={(v) => `$${v}`}
+            dayStyles={[undefined, "dot"]}
             series={[
-              { key: "a", label: "Opus 5.6", color: "purple", values: [2, 3, null, 0, 2, 1, 3] },
-              { key: "b", label: "Haiku 4.5", color: "blue", values: [1, 9, null, 0, 0, 1, 1] },
+              {
+                key: "a",
+                label: "Opus",
+                color: "blue",
+                values: [20, 35, null, 0, 24, 30, 48],
+                tips: [{ value: "$20 (100.0%)", lines: ["5.6: $20"] }],
+              },
+              {
+                key: "b",
+                label: "Sonnet",
+                color: "purple",
+                values: [140, 170, null, 0, 254, 180, 266],
+              },
             ]}
           />
         ),
