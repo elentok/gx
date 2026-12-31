@@ -123,6 +123,49 @@ func TestClaudeRootFill_LeavesOtherRowsAlone(t *testing.T) {
 	}
 }
 
+func TestClaudeModelFill(t *testing.T) {
+	kept := rootRecord("req_b/msg_b", spendstore.HarnessClaude, "")
+	kept.Model = "kept"
+	env, state := claudeRootFixture(t,
+		rootRecord("req_a/msg_a", spendstore.HarnessClaude, ""),
+		kept,
+		rootRecord("req_c/msg_c", spendstore.HarnessClaude, ""),
+		rootRecord("req_d/msg_d", spendstore.HarnessCodex, ""))
+	home := claudeRootHome(t, env)
+	writeTranscript(t, home, "sess1.jsonl", rootLine("a", "2026-01-01T10:00:00Z"),
+		rootLine("b", "2026-01-01T10:00:00Z"), rootLine("d", "2026-01-01T10:00:00Z"))
+	r := &Registry{}
+	r.Register(Step{Name: claudeModelStepName, Append: true, Run: fillClaudeModels})
+	run := func() {
+		t.Helper()
+		if _, _, err := r.Run(env); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	before := rootOf(t, state, "req_a/msg_a")
+	run()
+	before.Model = "claude-sonnet-4-5"
+	if got := rootOf(t, state, "req_a/msg_a"); !reflect.DeepEqual(before, got) {
+		t.Errorf("filled row = %+v, want %+v", got, before)
+	}
+	for id, want := range map[string]string{"req_b/msg_b": "kept", "req_c/msg_c": "", "req_d/msg_d": ""} {
+		if got := rootOf(t, state, id).Model; got != want {
+			t.Errorf("%s model = %q, want %q", id, got, want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(state, claudeModelDoneFile)); err != nil {
+		t.Fatalf("marker: %v", err)
+	}
+
+	// A transcript added later is not read while the marker is present.
+	writeTranscript(t, home, "sess2.jsonl", rootLine("c", "2026-01-01T10:00:00Z"))
+	run()
+	if got := rootOf(t, state, "req_c/msg_c").Model; got != "" {
+		t.Errorf("second run: model = %q, want empty", got)
+	}
+}
+
 func TestClaudeRootFill_RerunIsNoOpAndMarkerSkipsScan(t *testing.T) {
 	env, state := claudeRootFixture(t, rootRecord("req_a/msg_a", spendstore.HarnessClaude, ""))
 	home := claudeRootHome(t, env)

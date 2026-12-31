@@ -237,6 +237,9 @@ func init() {
 	// claude-root-fill: old Claude spend records have no session id; fill it
 	// from the transcripts. Never rename this step.
 	Default.Register(Step{Name: claudeRootStepName, Append: true, Run: fillClaudeRoots})
+	// claude-model-fill: old Claude spend records have no model; fill it from
+	// the transcripts. Never rename this step.
+	Default.Register(Step{Name: claudeModelStepName, Append: true, Run: fillClaudeModels})
 	// epic-rebase-fields: the rebase_state, rebase_reason and rebase_push epic
 	// keys are new and optional; absent means no rebase. Never rename this step.
 	Default.Register(Step{Name: "epic-rebase-fields", Run: func(e Env) ([]tickets.MigrationChange, error) {

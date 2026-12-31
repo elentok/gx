@@ -697,9 +697,19 @@ func (s *Store) SetCodexCwd(root, cwd, project string) error {
 // root = ” after the last id seen, so a rerun resumes and a record with no
 // entry in roots is skipped, not retried. Every other column stays as stored.
 func (s *Store) FillClaudeRoots(roots map[string]string, chunk int) error {
+	return s.fillClaude("root", roots, chunk)
+}
+
+// FillClaudeModels is FillClaudeRoots for the model of records with none.
+func (s *Store) FillClaudeModels(models map[string]string, chunk int) error {
+	return s.fillClaude("model", models, chunk)
+}
+
+// fillClaude fills column, a fixed column name, where it is empty.
+func (s *Store) fillClaude(column string, values map[string]string, chunk int) error {
 	last := ""
 	for {
-		rows, err := s.db.Query(`SELECT id FROM record WHERE harness = ? AND root = '' AND id > ? ORDER BY id LIMIT ?`,
+		rows, err := s.db.Query(`SELECT id FROM record WHERE harness = ? AND `+column+` = '' AND id > ? ORDER BY id LIMIT ?`,
 			HarnessClaude, last, chunk)
 		if err != nil {
 			return err
@@ -726,8 +736,8 @@ func (s *Store) FillClaudeRoots(roots map[string]string, chunk int) error {
 			return err
 		}
 		for _, id := range ids {
-			if root := roots[id]; root != "" {
-				if _, err := tx.Exec(`UPDATE record SET root = ? WHERE id = ? AND harness = ? AND root = ''`, root, id, HarnessClaude); err != nil {
+			if v := values[id]; v != "" {
+				if _, err := tx.Exec(`UPDATE record SET `+column+` = ? WHERE id = ? AND harness = ? AND `+column+` = ''`, v, id, HarnessClaude); err != nil {
 					tx.Rollback()
 					return err
 				}
