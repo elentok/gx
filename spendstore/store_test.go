@@ -76,6 +76,20 @@ func TestStoreUpsertKeepsOneRecordAndEarlierAt(t *testing.T) {
 	}
 }
 
+func TestStoreUpsertNeverClearsTheModel(t *testing.T) {
+	s := newStore(t)
+	r := claude("id", base, 1)
+	r.Model = "claude-opus-5-6"
+	must(t, s.Upsert(r))
+	r.Model, r.Output = "", 2
+	must(t, s.Upsert(r))
+	got, _, err := s.Get("id")
+	must(t, err)
+	if got.Model != "claude-opus-5-6" || got.Output != 2 {
+		t.Fatalf("model = %q output = %d, want claude-opus-5-6 and 2", got.Model, got.Output)
+	}
+}
+
 func TestStoreNewestAtIsPerHarness(t *testing.T) {
 	s := newStore(t)
 	if _, ok, err := s.NewestAt(spendstore.HarnessClaude); err != nil || ok {

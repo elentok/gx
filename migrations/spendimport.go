@@ -110,9 +110,10 @@ func importClaudeJSON(e Env, home string, spend *spendstore.Store, unobserved ma
 	if err != nil {
 		return 0, err
 	}
-	at := map[string]time.Time{}
+	at, model := map[string]time.Time{}, map[string]string{}
 	for _, r := range rec.Responses {
-		at[r.RequestID+"|"+r.MessageID] = r.At
+		id := r.RequestID + "|" + r.MessageID
+		at[id], model[id] = r.At, r.Usage.Model
 	}
 	first, last := "", ""
 	untimed := map[string]bool{}
@@ -120,7 +121,7 @@ func importClaudeJSON(e Env, home string, spend *spendstore.Store, unobserved ma
 		t := at[id]
 		err := spend.Upsert(spendstore.Record{
 			ID: claudeSpendID(id), Harness: spendstore.HarnessClaude,
-			At: t, Day: r.Day, Project: r.Project, Group: r.Group, Reason: r.Reason,
+			At: t, Day: r.Day, Project: r.Project, Group: r.Group, Reason: r.Reason, Model: model[id],
 			Input: r.Input, Output: r.Output, CacheRead: r.CacheRead, CacheWrite: r.CacheWrite, Dollars: r.Dollars,
 		})
 		if err != nil {

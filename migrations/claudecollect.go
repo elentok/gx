@@ -405,7 +405,7 @@ func upsertClaudeFiles(c ClaudeCollect, home string, spend *spendstore.Store, fi
 		u := r.Usage
 		err = spend.Upsert(spendstore.Record{
 			ID: r.RequestID + "/" + r.MessageID, Harness: spendstore.HarnessClaude,
-			At: r.At, Day: r.Day, Root: root, Project: project, Group: group, Reason: reason, Model: "", Step: step,
+			At: r.At, Day: r.Day, Root: root, Project: project, Group: group, Reason: reason, Model: u.Model, Step: step,
 			Subagent: subagentOf(home, r.Sources),
 			Input:    int64(u.InputTokens), Output: int64(u.OutputTokens),
 			CacheRead: int64(u.CacheReadInputTokens), CacheWrite: int64(u.CacheCreationInputTokens),

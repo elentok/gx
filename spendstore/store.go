@@ -69,7 +69,7 @@ type Record struct {
 	Group string
 	// Reason says why a Claude record is in the Other group; "" elsewhere.
 	Reason string
-	Model  string // Codex only
+	Model  string // the raw model id; "" when unknown
 	// Step is StepNone, StepOld or a step key. Set when the record is first
 	// stored; a later Upsert keeps it, SetStep rewrites it.
 	Step string
@@ -376,6 +376,9 @@ func (s *Store) Upsert(r Record) error {
 	if exists {
 		merged.Day, merged.Root, merged.Project, merged.Cwd, merged.Group, merged.Reason = old.Day, old.Root, old.Project, old.Cwd, old.Group, old.Reason
 		merged.Step = old.Step
+		if merged.Model == "" {
+			merged.Model = old.Model
+		}
 		merged.Subagent = mergeSubagent(r.Harness, old.Subagent, r.Subagent)
 		merged.At = mergeAt(oldAt, r.At)
 		// The earliest copy of a streamed response sets its day.

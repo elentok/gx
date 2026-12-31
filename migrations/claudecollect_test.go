@@ -387,6 +387,9 @@ func TestClaudeCollect_TwoCopiesKeepEarlierTimeAndLargerOutput(t *testing.T) {
 	if !r.At.Equal(time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)) || r.Output != 50 {
 		t.Fatalf("record = at %v output %d, want 09:00 and 50", r.At, r.Output)
 	}
+	if r.Model != "claude-sonnet-4-5" {
+		t.Errorf("model = %q, want claude-sonnet-4-5", r.Model)
+	}
 }
 
 func TestChangedClaudeFiles_SinceSkipsOldTranscripts(t *testing.T) {

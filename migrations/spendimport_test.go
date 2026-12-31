@@ -89,6 +89,25 @@ func TestClaudeImport_ImportsWithTimeRenamesToChatAndRemovesFile(t *testing.T) {
 	}
 }
 
+// A transcript older than the backfill is not filled, so the import is the only
+// writer of its model.
+func TestClaudeImport_OldTranscriptRecordGetsItsModel(t *testing.T) {
+	env, state := ledgerFixture(t)
+	writeClaudeJSON(t, state)
+	old := time.Now().AddDate(0, 0, -spendBackfillDays-1)
+	if err := os.Chtimes(claudeTranscriptPath(t, env, "q1"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := runSpendImport(t, env); err != nil {
+		t.Fatal(err)
+	}
+	_, present := jsonID("2026-01-01T12:00:00Z", 1000)
+	r, _, err := openSpend(t, env).Get(present)
+	if err != nil || r.Model != "claude-sonnet-4-5" {
+		t.Fatalf("model = %q, %v; want claude-sonnet-4-5", r.Model, err)
+	}
+}
+
 func TestClaudeImport_RecordWithoutTranscriptStaysTimelessAndDayPartial(t *testing.T) {
 	env, state := ledgerFixture(t)
 	writeClaudeJSON(t, state)
