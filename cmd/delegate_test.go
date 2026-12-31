@@ -54,6 +54,11 @@ func TestExecute_DelegatesToTheCheckoutBuild(t *testing.T) {
 		"brief -C . failures",
 		"brief -C . health --help",
 		"brief -C. failures --flag-of-a-newer-gx",
+		"tickets mock check default/epic/01",
+		"tickets mock check ticket.md --flag-of-a-newer-gx",
+		"tk mock check ticket.md",
+		"tickets mock repair ticket.md --mock m.html --state s --proof p",
+		"tk mock repair ticket.md",
 	} {
 		t.Run(line, func(t *testing.T) {
 			args := strings.Fields(line)
@@ -96,6 +101,12 @@ func TestExecute_StaysLocal(t *testing.T) {
 		"brief health --help",
 		"brief failures -h",
 		"version",
+		"help tickets mock check",
+		"tickets mock check -h",
+		"tickets mock repair ticket.md --help",
+		"tk mock check --help",
+		"tickets mock",
+		"tickets mock add ticket.md",
 	} {
 		t.Run(line, func(t *testing.T) {
 			args := strings.Fields(line)

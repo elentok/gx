@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/mockapprovals"
 	"github.com/elentok/gx/mockcapture"
+	"github.com/elentok/gx/selfbuild"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/mockrun"
 
@@ -41,7 +42,8 @@ func newTicketsMockCheckCmd(d Deps) *cobra.Command {
 			"Under each state that did not pass, the failed and unchecked parts are listed\n" +
 			"with their picture paths.\n\n" + mockStatesHelp +
 			" A listed state that no implement ticket\n" +
-			"builds is named, the other states run, and the exit code is 1.\n\n" + mockBuildLogHelp,
+			"builds is named, the other states run, and the exit code is 1.\n\n" + mockBuildLogHelp +
+			"\n\n" + selfbuild.Help,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			path, err := ticketref.ResolveWriteRef(d.dirs(), d.Getwd, args[0])

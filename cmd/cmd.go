@@ -75,8 +75,9 @@ type Deps struct {
 	// config holds the `gx config` and `gx notify` hooks (its Env is unset;
 	// configDeps fills it).
 	config configcmd.Deps
-	// delegation lets `gx check` and `gx brief` run a gx checkout's own build,
-	// and the claim lint ask it about quoted commands; nil never does.
+	// delegation lets `gx check`, `gx brief` and `gx tickets mock check|repair`
+	// run a gx checkout's own build, and the claim lint ask it about quoted
+	// commands; nil never does.
 	delegation *selfbuild.Delegation
 }
 

@@ -8,8 +8,9 @@ import (
 	"github.com/elentok/gx/cmd/brief"
 )
 
-// delegates reports whether args run `gx check` or `gx brief` work that belongs
-// to the build of the gx checkout the caller is in. It parses flags on root's
+// delegates reports whether args run `gx check`, `gx brief` or
+// `gx tickets mock check|repair` work that belongs to the build of the gx
+// checkout the caller is in. It parses flags on root's
 // commands, so root must not be the tree that runs args afterwards.
 func delegates(root *cobra.Command, args []string) bool {
 	target, rest, err := root.Find(args)
@@ -25,6 +26,11 @@ func delegates(root *cobra.Command, args []string) bool {
 		return !asksForHelp(target, rest)
 	case "brief":
 		return briefDelegates(top, target, args[slices.Index(args, "brief")+1:], rest)
+	case "tickets":
+		switch target.CommandPath() {
+		case "gx tickets mock check", "gx tickets mock repair":
+			return !asksForHelp(target, rest)
+		}
 	}
 	return false
 }

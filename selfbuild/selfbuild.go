@@ -1,6 +1,7 @@
-// Package selfbuild lets `gx check` and `gx brief` run a gx built from the
-// checkout they start in: the installed binary is often older than the
-// checkout's .gx/config.json and misses its newest brief features.
+// Package selfbuild lets `gx check`, `gx brief` and
+// `gx tickets mock check|repair` run a gx built from the checkout they start
+// in: the installed binary is often older than the checkout's .gx/config.json,
+// brief features and mock runner.
 package selfbuild
 
 import (

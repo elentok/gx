@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/mockcapture"
+	"github.com/elentok/gx/selfbuild"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/mockrun"
 
@@ -29,7 +30,7 @@ func newTicketsMockRepairCmd(d Deps) *cobra.Command {
 			"state with a part that a later ticket or epic builds, a state changed during the\n" +
 			"run, and a new picture that drops a part with no Person's yes to a question\n" +
 			"with `unit: <state> | <part>`. A refusal or a failed capture leaves the mock\n" +
-			"untouched.\n\n" + mockBuildLogHelp,
+			"untouched.\n\n" + mockBuildLogHelp + "\n\n" + selfbuild.Help,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			path, err := ticketref.ResolveWriteRef(d.dirs(), d.Getwd, args[0])
