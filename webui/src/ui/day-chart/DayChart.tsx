@@ -14,7 +14,7 @@ export interface DaySeries {
   // One value per day; null means no data for that day.
   values: (number | null)[]
   // Per day, the popup's own text for this series and lines under it. A day without one is not listed.
-  tips?: ({ value: string; lines: string[] } | undefined)[]
+  tips?: ({ label?: string; value: string; lines: string[] } | undefined)[]
 }
 
 // "dim" draws a lighter bar with an outline in the full color; "dot" marks the day under its label.
@@ -378,7 +378,7 @@ export function DayChart({
                         mr="1"
                         style={{ background: chartColorVar(s.color) }}
                       />
-                      {s.label}: {tip?.value ?? fmtValue(s.values[hover])}
+                      {tip?.label ?? s.label}: {tip?.value ?? fmtValue(s.values[hover])}
                     </Text>
                     {tip?.lines.map((line) => (
                       <Text key={line} pl="3" color="text.muted">

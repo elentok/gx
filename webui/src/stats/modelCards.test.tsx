@@ -49,20 +49,15 @@ test("the pie and its list split the whole range by tier, then version, without 
   const card = await cardEl(CLAUDE)
   expect(card.textContent).toContain("$10.00")
   expect(card.textContent).toContain("partial")
-  expect(legendOf(card)).toEqual([
-    "Opus 60.0%5.6 60.0%",
-    "5.6 60.0%",
-    "Haiku 20.0%4.5 20.0%",
-    "4.5 20.0%",
-    "Unknown 20.0%",
-  ])
+  // A lone version is named on the tier's own row.
+  expect(legendOf(card)).toEqual(["Opus 5.6 60.0%", "Haiku 4.5 20.0%", "Unknown 20.0%"])
   const pie = within(card).getByRole("group", { name: `${CLAUDE}, whole range` })
   expect(
     within(pie)
       .getAllByRole("button")
       .map((s) => s.getAttribute("aria-label")),
   ).toEqual(["Opus: $6.00 (60.0%)", "Haiku: $2.00 (20.0%)", "Unknown: $2.00 (20.0%)"])
-  expect(legendOf(await cardEl(CODEX))).toEqual(["Sol 100.0%GPT 6.2 100.0%", "GPT 6.2 100.0%"])
+  expect(legendOf(await cardEl(CODEX))).toEqual(["GPT 6.2 Sol 100.0%"])
 })
 
 test("tiers come in a fixed order, and a model with no tier name is Other", async () => {
@@ -78,10 +73,13 @@ test("tiers come in a fixed order, and a model with no tier name is Other", asyn
   render([{ claude: "observed", codex: "observed", models: { claude, codex } }])
   const card = await cardEl(CODEX)
   expect(legendOf(card).filter((row) => /^(Astra|Sol|Luna|Mini|Other)/.test(row!))).toEqual([
-    "Sol 10.0%GPT 6.2 10.0%",
-    "Mini 20.0%GPT 6 20.0%",
     "Other 70.0%Codex auto review 40.0%GPT 5.5 30.0%",
   ])
+  expect(legendOf(card)).toContain("GPT 6.2 Sol 10.0%")
+  expect(legendOf(card)).toContain("GPT 6 Mini 20.0%")
+  expect(dayTip(card, days[0])).toContain(
+    "Other: $70.00 (70.0%)Codex auto review: $40.00GPT 5.5: $30.00",
+  )
   // Luna would read 0.0%, so it has no row.
   expect(card.textContent).not.toContain("Luna 0.0%")
   expect(
@@ -108,10 +106,10 @@ test("the daily bars give each day's dollars and mark partial and missing days",
   render()
   const card = await cardEl(CLAUDE)
   expect(dayTip(card, days[0])).toBe(
-    `${days[0]}Opus: $6.00 (85.7%)5.6: $6.00Haiku: $1.00 (14.3%)4.5: $1.00Total: $7.00`,
+    `${days[0]}Opus 5.6: $6.00 (85.7%)Haiku 4.5: $1.00 (14.3%)Total: $7.00`,
   )
   expect(dayTip(card, days[1])).toBe(
-    `${days[1]}Haiku: $1.00 (33.3%)4.5: $1.00Unknown: $2.00 (66.7%)Total: $3.00Incomplete coverage`,
+    `${days[1]}Haiku 4.5: $1.00 (33.3%)Unknown: $2.00 (66.7%)Total: $3.00Incomplete coverage`,
   )
   expect([...card.querySelectorAll("[data-dot]")].map((d) => d.getAttribute("data-dot"))).toEqual([
     "1",
@@ -127,7 +125,9 @@ test("a tier has one color in the pie, the list and the bars", async () => {
   render()
   const card = await cardEl(CLAUDE)
   const slice = within(card).getByRole("button", { name: /^Opus/ })
-  const swatch = within(card).getByRole("list", { name: "Legend" }).querySelector("span")!
+  const swatch = within(card)
+    .getByRole("list", { name: "Legend" })
+    .querySelector<HTMLElement>("span span")!
   const color = card.querySelector('[data-series="Opus"]')!.getAttribute("fill")
   expect(slice.style.fill).toBe(color)
   expect(swatch.style.background).toBe(color)

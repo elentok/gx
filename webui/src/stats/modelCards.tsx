@@ -117,11 +117,15 @@ export function modelCard(
         tips: days.map((d) => {
           if (!d.tiers.has(tier)) return undefined
           const dollars = tierDollars(d.tiers, tier)
+          const list = versions(d.tiers, tier)
+          // A lone version is named on the tier's own line, with nothing under it.
+          const only = list.length === 1
           return {
+            label: only ? list[0][0] : tier,
             value: `${exactMoney(dollars)} (${exactPercent((dollars / d.total) * 100)})`,
-            lines: versions(d.tiers, tier).map(
-              ([name, v]) => `${versionLabel(name, tier)}: ${exactMoney(v)}`,
-            ),
+            lines: only
+              ? []
+              : list.map(([name, v]) => `${versionLabel(name, tier)}: ${exactMoney(v)}`),
           }
         }),
       })),
@@ -143,29 +147,39 @@ export function modelCard(
           <Box as="ul" listStyleType="none" fontSize="sm" aria-label="Legend">
             {slices
               .filter((s) => shown(s.dollars))
-              .map((s) => (
-                <li key={s.name}>
-                  <Box
-                    as="span"
-                    display="inline-block"
-                    w="8px"
-                    h="8px"
-                    borderRadius="tiny"
-                    mr="1"
-                    style={{ background: chartColorVar(s.color) }}
-                  />
-                  {s.name} {share(s.dollars)}
-                  <Box as="ul" listStyleType="none" pl="6" color="text.muted" fontSize="xs">
-                    {versions(range, s.name)
-                      .filter(([, dollars]) => shown(dollars))
-                      .map(([name, dollars]) => (
-                        <li key={name}>
-                          {versionLabel(name, s.name)} {share(dollars)}
-                        </li>
-                      ))}
-                  </Box>
-                </li>
-              ))}
+              .map((s) => {
+                const list = versions(range, s.name).filter(([, dollars]) => shown(dollars))
+                const only = list.length === 1
+                return (
+                  <li key={s.name}>
+                    <Box display="flex" justifyContent="space-between" gap="4">
+                      <span>
+                        <Box
+                          as="span"
+                          display="inline-block"
+                          w="8px"
+                          h="8px"
+                          borderRadius="tiny"
+                          mr="1"
+                          style={{ background: chartColorVar(s.color) }}
+                        />
+                        {only ? list[0][0] : s.name}
+                      </span>{" "}
+                      <span>{share(s.dollars)}</span>
+                    </Box>
+                    {!only && list.length > 0 && (
+                      // Indented past the swatch, so versions start under the tier's name.
+                      <Box as="ul" listStyleType="none" pl="3" color="text.muted">
+                        {list.map(([name, dollars]) => (
+                          <Box as="li" key={name} display="flex" justifyContent="space-between">
+                            <span>{versionLabel(name, s.name)}</span> <span>{share(dollars)}</span>
+                          </Box>
+                        ))}
+                      </Box>
+                    )}
+                  </li>
+                )
+              })}
           </Box>
         </Box>
       ),
