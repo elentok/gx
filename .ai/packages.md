@@ -258,7 +258,7 @@ New knob or scenario: `.ai/fixture-knobs.md`.
 - `lifetime` says when a fixture ends and why (parent gone, lifetime limit, signal, `stop`)
 - `testutil/gxfixture/catalog`: scenario registry (`catalog.Scenarios`, `catalog.Names()`; data only)
 - `hostfileseed`: `host-files` repo files and second origin (layout and chat lines in `main`'s `hostfiles.go`)
-- `designflows`, `limitsflows`, `loginflows` (Claude login), `webflows`: test-only scenario tests
+- `designflows`, `limitsflows`, `loginflows` (Claude login), `webflows`, `inlineflows`: test-only scenario tests
   (each `TestMain` calls `fixturetest.Run`). A new flow test goes in its area's flows package
 - `fixturetest`: shared harness (`Start`, `Running`, web client, binary builds); helpers two packages need go here.
   Only tests of program internals (`parseArgs`, `isolatedEnv`, health and shutdown files) stay in `package main`

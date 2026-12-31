@@ -6,6 +6,9 @@ import { ChatMessages } from "../page/design/ChatCore"
 import { WorkingRow } from "../page/design/WorkingRow"
 import { formatElapsed, tokenText } from "../design/taskRows"
 import { FileLinkProvider } from "../files/FileLinkContext"
+import { LinkedText } from "../files/LinkedText"
+import { detectPaths } from "../files/paths"
+import { InlinePictures, PictureReply } from "../pictures/InlinePictures"
 import {
   SubagentStatusDone,
   SubagentStatusNotAvailable,
@@ -134,7 +137,18 @@ export function SubagentMissing({ sessionId, message }: { sessionId: string; mes
   )
 }
 
-/** One subagent's page: header, the prompt, its messages and tool calls, and the result. Read-only. */
+/** A handback report: plain text with file links, and the pictures it names under it. */
+function Report({ text, bionic }: { text: string; bionic: boolean }) {
+  const candidates = detectPaths(text).map((hit) => hit.path)
+  return (
+    <PictureReply>
+      <LinkedText bionic={bionic}>{text}</LinkedText>
+      <InlinePictures candidates={candidates} earlier={[]} all={candidates} />
+    </PictureReply>
+  )
+}
+
+/** One subagent's page: header,the prompt, its messages and tool calls, and the result. Read-only. */
 export function SubagentPage({
   session,
   chat,
@@ -206,7 +220,11 @@ export function SubagentPage({
           <Text fontSize="xs" color="tone.done.fg">
             Result handed back to the parent
           </Text>
-          <BionicText on={bionic}>{sub.result}</BionicText>
+          {sub.result_is_report ? (
+            <Report key={sub.call_id} text={sub.result} bionic={bionic} />
+          ) : (
+            <BionicText on={bionic}>{sub.result}</BionicText>
+          )}
         </Box>
       ) : (
         <Box

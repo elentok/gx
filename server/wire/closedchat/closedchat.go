@@ -27,6 +27,9 @@ type Chat struct {
 	ClosedAt time.Time `json:"closed_at"`
 	// Conversations are the chat's conversation ids, in last-used order.
 	Conversations []string `json:"conversations"`
+	// Dir is the folder of the last-used conversation, which the chat's page
+	// finds relative file names in.
+	Dir string `json:"dir,omitempty"`
 	// Reason says why the chat cannot be opened or restored; empty when it can.
 	Reason string `json:"reason,omitempty"`
 	// ProjectGone reports that Project is empty or no longer registered, so a

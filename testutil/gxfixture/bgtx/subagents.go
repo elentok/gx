@@ -138,7 +138,7 @@ var SubagentShapes = map[string]Subagent{
 	"background-returned":  {Build: func(b *Lines) { b.subBackground(30 * minute) }, Calls: map[string]string{"background": SubBackgroundCall}, Ready: []string{SubBackgroundDesc}},
 	"nested":               {Build: func(b *Lines) { b.subNested(3 * minute) }, Calls: map[string]string{"nested": SubNestedCall, "grandchild": SubGrandchildCall}, Ready: []string{SubNestedDesc}},
 	"starting":             {Build: func(b *Lines) { b.subStarting(20 * sec) }, Calls: map[string]string{"starting": SubStartingCall}, Ready: []string{SubStartingDesc}},
-	"finished-no-handback": {Build: func(b *Lines) { b.subMarked(5 * minute) }, Calls: map[string]string{"marked": SubMarkedCall}, Ready: []string{SubMarkedDesc}},
+	"finished-no-handback": {Build: func(b *Lines) { b.subUnreported(5*minute, SubMarkedDesc, SubMarkedLast) }, Calls: map[string]string{"marked": SubMarkedCall}, Ready: []string{SubMarkedDesc}},
 	"string-background":    {Build: func(b *Lines) { b.subStringBackground(3 * minute) }, Calls: map[string]string{"string": SubStringCall}, Ready: []string{SubStringDesc}},
 	"file-call": {
 		Build: func(b *Lines) {
@@ -275,16 +275,30 @@ func (b *Lines) subStarting(ago time.Duration) {
 	b.reserve(File{Path: base + ".jsonl", Key: SubStartingFileKey}, File{Path: base + ".meta.json", Key: SubStartingMetaKey})
 }
 
-// subMarked is a subagent whose meta.json says finished while its file has no
+// subUnreported is a subagent whose meta.json says finished while its file has no
 // handback; the call returned.
-func (b *Lines) subMarked(ago time.Duration) {
+func (b *Lines) subUnreported(ago time.Duration, desc, last string) {
 	file := []string{
 		subAssistant("msg_m1", 700, 40, toolUse("toolu_m1", "Glob", map[string]any{"pattern": "**/*.toml"})),
 		subResult("toolu_m1", "config.toml", nil),
-		subAssistant("msg_m2", 1100, 60, map[string]any{"type": "text", "text": SubMarkedLast}),
+		subAssistant("msg_m2", 1100, 60, map[string]any{"type": "text", "text": last}),
 	}
-	b.subagentCall(ago, SubMarkedCall, SubMarkedAgent, SubMarkedDesc, true, file, SubMarkedFileKey, SubMarkedMetaKey)
-	b.result(ago-time.Minute, SubMarkedCall, SubMarkedLast, map[string]any{"status": "completed", "agentId": SubMarkedAgent, "resolvedModel": model})
+	b.subagentCall(ago, SubMarkedCall, SubMarkedAgent, desc, true, file, SubMarkedFileKey, SubMarkedMetaKey)
+	b.result(ago-time.Minute, SubMarkedCall, last, map[string]any{"status": "completed", "agentId": SubMarkedAgent, "resolvedModel": model})
+}
+
+// Reports is a subagent that handed back the report handback, and one that
+// ended on the message last without a handback.
+func Reports(handback, last string) Subagent {
+	const handedBack, unreported = "Report the new header", "Check the phone page"
+	return Subagent{
+		Build: func(b *Lines) {
+			b.subHandedBack(5*minute, SubFinishedCall, SubFinishedAgent, handedBack, handback, SubFinishedFileKey, SubFinishedMetaKey)
+			b.subUnreported(4*minute, unreported, last)
+		},
+		Calls: map[string]string{"handback": SubFinishedCall, "unreported": SubMarkedCall},
+		Ready: []string{handedBack, unreported},
+	}
 }
 
 // subRunning is a foreground subagent: no result on the parent call, no
@@ -301,20 +315,20 @@ func (b *Lines) subOpenCall(ago time.Duration, useID, id, desc, tool, filePath, 
 }
 
 func (b *Lines) subFinished(ago time.Duration) {
-	b.subHandedBack(ago, SubFinishedCall, SubFinishedAgent, SubFinishedDesc, SubFinishedFileKey, SubFinishedMetaKey)
+	b.subHandedBack(ago, SubFinishedCall, SubFinishedAgent, SubFinishedDesc, SubHandback, SubFinishedFileKey, SubFinishedMetaKey)
 }
 
-// subHandedBack is a subagent whose file ends with its handback and whose parent
-// call has the result.
-func (b *Lines) subHandedBack(ago time.Duration, useID, id, desc, fileKey, metaKey string) {
+// subHandedBack is a subagent whose file ends with its handback of report and
+// whose parent call has the result.
+func (b *Lines) subHandedBack(ago time.Duration, useID, id, desc, report, fileKey, metaKey string) {
 	file := []string{
 		subAssistant("msg_f1", 800, 60, toolUse("toolu_f1", "Read", map[string]any{"file_path": "server/wire/sessions.go"})),
 		subResult("toolu_f1", "package wire", nil),
-		subAssistant("msg_f2", 1400, 90, toolUse("toolu_f2", "SubagentHandback", map[string]any{"message": SubHandback})),
+		subAssistant("msg_f2", 1400, 90, toolUse("toolu_f2", "SubagentHandback", map[string]any{"message": report})),
 		subResult("toolu_f2", "Handback delivered", nil),
 	}
 	b.subagentCall(ago, useID, id, desc, true, file, fileKey, metaKey)
-	b.result(ago-time.Minute, useID, SubHandback, map[string]any{"status": "completed", "agentId": id, "resolvedModel": model})
+	b.result(ago-time.Minute, useID, report, map[string]any{"status": "completed", "agentId": id, "resolvedModel": model})
 }
 
 // subMissing is a finished call whose subagent file is not on disk.

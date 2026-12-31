@@ -45,6 +45,9 @@ type SessionSubagent struct {
 	// Result is the handback message; for a Stopped subagent that left a
 	// finished marker it is the last assistant message, which the page mutes.
 	Result string `json:"result,omitempty"`
+	// ResultIsReport is true only for a handback message, the one result the
+	// page draws links and pictures for.
+	ResultIsReport bool `json:"result_is_report,omitempty"`
 }
 
 // WatchRequest opens (or, with Closed, ends) the watch of one subagent page.

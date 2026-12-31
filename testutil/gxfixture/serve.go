@@ -347,7 +347,7 @@ func (f *fixture) seedAfterStart(ctx context.Context, o opts, sc scenario, rs *r
 	}
 	if sc.PostStart != nil {
 		s.worktreeDiff, err = sc.PostStart(output.PostStartEnv{
-			Root: f.root, Repo: filepath.Join(f.root, "repo"), Store: f.store, StateDir: f.stateD, Git: f.git,
+			Root: f.root, Repo: filepath.Join(f.root, "repo"), Store: f.store, StateDir: f.stateD, Git: f.git, WebURL: rs.webURL,
 			Gx:   func(dir string, args ...string) ([]byte, error) { return coreseed.RunGx(f.gx, f.env, dir, args) },
 			Star: func(key string) error { return websignin.Star(f.stateD, rs.webURL, rs.in, key) },
 		}.WithClient(ctx, apiclient.New(server.SocketPath(f.stateD))))

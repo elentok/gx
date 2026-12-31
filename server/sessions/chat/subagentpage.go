@@ -86,6 +86,7 @@ func (c *Chat) claudeSubagentRead(w http.ResponseWriter, id, dir, parentPath str
 	}
 	head := buildHead(id, callID, rec, state)
 	head.Type, head.ToolCalls, head.Result = ref.AgentType, rec.ToolCalls, snap.Handback
+	head.ResultIsReport = snap.Handback != ""
 	setChain(head, rc.above)
 	// With no end from the parent, the handback is when the subagent ended.
 	if head.EndedAt == "" && head.StartedAt != "" && !snap.HandbackAt.IsZero() {

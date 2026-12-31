@@ -15,6 +15,17 @@ var SubagentsShapes = []string{
 	"card-two-running", "card-one-subagent", "card-no-tasks",
 }
 
+// ReportsSession is the plain chat "reports" with the subagents of bgtx.Reports.
+func ReportsSession(handback, last string) SessionSpec {
+	sub := bgtx.Reports(handback, last)
+	// The prompt makes the chat file that the seed's lines are appended to.
+	s := bgClaudeSession("", "reports", "Report on the new header", 0, bgSeed(sub.Build, func(s *bgtx.Seed) {
+		s.Ready, s.Calls = sub.Ready, sub.Calls
+	}))
+	s.Name = "reports"
+	return s
+}
+
 // SubagentsScenario is the subagents scenario in the given shape: one session
 // whose transcript and subagent files hold the shape's subagents (see bgtx). A
 // Claude shape is a Working Design session of design-epic; a Codex shape is a

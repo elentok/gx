@@ -200,6 +200,7 @@ export function ViewerFilmstrip<T extends SessionChatImage>({
   status,
   onSelect,
   onAdd,
+  backing,
 }: {
   images: T[]
   index: number
@@ -207,6 +208,7 @@ export function ViewerFilmstrip<T extends SessionChatImage>({
   status?: (image: T) => "ready" | "uploading" | "failed"
   onSelect: (i: number) => void
   onAdd?: () => void
+  backing?: string
 }) {
   return (
     <Box
@@ -246,7 +248,7 @@ export function ViewerFilmstrip<T extends SessionChatImage>({
               src={source(image)}
               alt=""
               draggable={false}
-              style={{ width: "100%", height: "100%", objectFit: "cover" }}
+              style={{ width: "100%", height: "100%", objectFit: "cover", background: backing }}
             />
           )}
         </chakra.button>

@@ -19,6 +19,14 @@ func init() {
 	sc, _ := TicketWritersScenario(TicketWritersShapes[0])
 	sc.TicketWritersShaped = true
 	Scenarios["ticket-writers"] = sc
+
+	// ticket-writers-resume is the writing shape, whose session a test ends with
+	// `gx agents stop`. The session that replaces it follows the resume plan. It has
+	// the fake restart binary, so a test can restart the server while writers run.
+	resume, _ := TicketWritersScenario("writing")
+	resume.DesignByMap = map[string][]string{ticketWritersAt: {agentfake.DesignTurnResumeTickets}}
+	resume.Restart = &restartSpec{StartsUp: true}
+	Scenarios["ticket-writers-resume"] = resume
 }
 
 // TicketWritersShapes are the --shape values of the ticket-writers scenario, the

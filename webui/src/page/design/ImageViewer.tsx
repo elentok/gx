@@ -28,6 +28,7 @@ export function ImageViewer<T extends SessionChatImage = SessionChatImage>({
   status,
   mode,
   edit,
+  backing,
 }: {
   images: T[]
   /** The URL of one image; chat images use the session source, other callers bring their own. */
@@ -53,6 +54,8 @@ export function ImageViewer<T extends SessionChatImage = SessionChatImage>({
     /** Retry of a failed image; the banner shows it only when given. */
     onRetry?: (image: T) => void
   }
+  /** A CSS background behind the picture and each thumbnail. */
+  backing?: string
 }) {
   const editing = mode === "edit" ? edit : undefined
   const onRemove = editing?.onRemove
@@ -201,6 +204,7 @@ export function ImageViewer<T extends SessionChatImage = SessionChatImage>({
               top: 0,
               maxWidth: "none",
               userSelect: "none",
+              background: backing,
               opacity: view ? (imgStatus === "failed" ? 0.35 : 1) : 0,
               ...(view && natural
                 ? {
@@ -258,6 +262,7 @@ export function ImageViewer<T extends SessionChatImage = SessionChatImage>({
         status={status}
         onSelect={step}
         onAdd={onAdd}
+        backing={backing}
       />
     </Modal>
   )

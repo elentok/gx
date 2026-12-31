@@ -25,6 +25,7 @@ export function FileHoverCard({
   if (mode !== "card" || !ctx || !file) return children
   return (
     <HoverCard.Root
+      lazyMount
       openDelay={100}
       closeDelay={100}
       positioning={{ placement: "bottom-start" }}

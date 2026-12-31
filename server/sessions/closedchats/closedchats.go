@@ -37,6 +37,10 @@ func List(metas []sessmeta.Meta, conv *convrecord.Recorder, folders map[string]s
 		row.ID = id
 		c.SortHeld()
 		row.Reason = closedchat.NoConversationReason
+		// No fallback to an older folder: its relative names are not these ones.
+		if n := len(c.Held); n > 0 {
+			row.Dir = c.Held[n-1].Dir
+		}
 		for _, r := range c.Held {
 			row.Conversations = append(row.Conversations, r.ID)
 			if files.Path(r.Harness, r.ID) != "" {

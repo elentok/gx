@@ -5,7 +5,7 @@ import { useFileLinks } from "./FileLinkContext"
 import { useCachedText } from "./FileHoverCardText"
 import { MermaidDiagram } from "../page/files/MermaidDiagram"
 import { previewCache } from "./previewCache"
-import { rawUrl } from "./rawUrl"
+import { markIfGone, rawUrl } from "./rawUrl"
 
 export type PixelSize = { w: number; h: number }
 
@@ -57,14 +57,9 @@ function ImageBody({
   useEffect(() => {
     if (known) onPixelSize?.(known)
   }, [known, onPixelSize])
-  // Only a 404 means the file is gone; a corrupt image or a 5xx keeps the link live.
   const onError = () => {
     setFailed(true)
-    fetch(rawUrl(path))
-      .then((res) => {
-        if (res.status === 404) markMissing?.(path)
-      })
-      .catch(() => {})
+    markIfGone(path, markMissing)
   }
   if (failed) return <Note>No preview</Note>
   return (

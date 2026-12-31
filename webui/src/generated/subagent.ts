@@ -59,6 +59,11 @@ export interface SessionSubagent {
    * finished marker it is the last assistant message, which the page mutes.
    */
   result?: string;
+  /**
+   * ResultIsReport is true only for a handback message, the one result the
+   * page draws links and pictures for.
+   */
+  result_is_report?: boolean;
 }
 /**
  * WatchRequest opens (or, with Closed, ends) the watch of one subagent page.

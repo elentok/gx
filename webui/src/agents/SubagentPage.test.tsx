@@ -1,4 +1,4 @@
-import { act, cleanup, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
 import type { ReactElement } from "react"
 import { afterEach, expect, test, vi } from "vitest"
 import type { SessionChatResponse, SessionInfo, SessionSubagent } from "../generated/server"
@@ -344,6 +344,92 @@ test("An unknown session's message never reads no such subagent", () => {
   renderThemed(<SubagentMissing sessionId="s-x" message="no session s-x" />)
   expect(screen.getByText("no session s-x")).toBeTruthy()
   expect(screen.queryByText(/no such subagent/)).toBeNull()
+})
+
+// The page's provider builds its own resolver, so the fake answers at `fetch`.
+function stubPictureFiles() {
+  vi.stubGlobal("fetch", async (_: unknown, init: RequestInit) => {
+    const { candidates } = JSON.parse(String(init.body)) as { candidates: string[] }
+    const files = candidates.map((c) => ({
+      candidate: c,
+      verdict: "found",
+      path: `/abs/${c.replace(/^\.\//, "")}`,
+      kind: "image",
+    }))
+    return new Response(JSON.stringify({ files }))
+  })
+  // jsdom loads no pictures.
+  vi.stubGlobal(
+    "Image",
+    class {
+      onload: (() => void) | null = null
+      naturalWidth = 10
+      naturalHeight = 10
+      set src(_: string) {
+        queueMicrotask(() => this.onload?.())
+      }
+    },
+  )
+}
+
+const report = [
+  "Saved shots/a.png and ./shots/a.png, then shots/b.png",
+  "Open https://gx.test/#/files/view?path=/abs/shots/c.png",
+  "```",
+  "shots/d.png",
+  "```",
+].join("\n")
+
+const partBox = (part: string) => document.querySelector<HTMLElement>(`[data-part="${part}"]`)!
+
+test("a handback report links its file names and shows each picture once", async () => {
+  stubPictureFiles()
+  setBionicReading(true)
+  // A picture of the chat itself, which the report's viewer must not step into.
+  const own: SessionChatResponse["messages"] = [
+    { id: "m1", role: "agent", kind: "text", text: "shots/chat.png", at: "2026-01-01T00:00:00Z" },
+  ]
+  try {
+    show(
+      chat(
+        { result: report, result_is_report: true, prompt: "Look at shots/p.png" },
+        { messages: own },
+      ),
+    )
+    const box = within(partBox("subagent-result"))
+    await box.findByRole("button", { name: "Image 2 of 2" })
+    expect(box.getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "shots/a.png",
+      "./shots/a.png",
+      "shots/b.png",
+    ])
+    expect(box.getAllByRole("img").map((i) => i.getAttribute("alt"))).toEqual(["a.png", "b.png"])
+    expect(partBox("subagent-result").textContent).toContain("shots/c.png")
+    expect(partBox("subagent-result").querySelectorAll("[data-bionic]").length).toBeGreaterThan(0)
+    const prompt = within(partBox("subagent-prompt"))
+    expect(prompt.queryByRole("link")).toBeNull()
+    expect(prompt.queryByRole("img")).toBeNull()
+
+    fireEvent.click(box.getByRole("button", { name: "Image 1 of 2" }))
+    const stage = () => screen.getByTestId("viewer-stage").querySelector("img")!
+    expect(stage().getAttribute("src")).toContain("a.png")
+    fireEvent.click(screen.getByRole("button", { name: "Next image" }))
+    expect(stage().getAttribute("src")).toContain("b.png")
+    expect(screen.queryByRole("button", { name: "Next image" })).toBeNull()
+
+    // The same text that is no handback report stays as it was, whatever the status says.
+    for (const status of ["done", "stopped"]) {
+      cleanup()
+      show(chat({ status, result: report }, { messages: own }))
+      await screen.findByRole("button", { name: "Image 1 of 1" })
+      const plain = within(partBox("subagent-result"))
+      expect(plain.queryByRole("link")).toBeNull()
+      expect(plain.queryByRole("img")).toBeNull()
+    }
+  } finally {
+    setBionicReading(false)
+    vi.unstubAllGlobals()
+  }
 })
 
 test("with bionic reading on, the prompt and the result box get bold word starts", () => {

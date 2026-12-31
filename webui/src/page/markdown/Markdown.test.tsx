@@ -35,6 +35,15 @@ it("renders emphasis, code, lists and links as elements", () => {
   expect(container.querySelector("a")?.getAttribute("href")).toBe("https://example.com")
 })
 
+it("links another website's image only with pictures on, even without file links", () => {
+  const text = "![far](//other.example/x.png)"
+  const plain = renderThemed(<Markdown>{text}</Markdown>)
+  const chat = renderThemed(<Markdown pictures>{text}</Markdown>)
+  expect(plain.container.querySelector("img")?.getAttribute("src")).toBe("//other.example/x.png")
+  expect(chat.container.querySelector("img")).toBeNull()
+  expect(chat.container.querySelector("a")?.textContent).toBe("far")
+})
+
 it("renders GFM task lists as read-only checkboxes, tables and strikethrough", () => {
   const { container } = renderThemed(
     <Markdown>{"- [x] done\n- [ ] todo\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n~~gone~~"}</Markdown>,

@@ -45,8 +45,9 @@ export function useZoomPan(
   // null is Fit, so a resize keeps the whole image on screen.
   const [zoomed, setZoomed] = useState<{ view: View; stage: Size } | null>(null)
   const [loaded, setNatural] = useState<Size | null>(null)
-  const natural = inPage?.natural ?? loaded
   const [stage, setStage] = useState<Size>({ w: 0, h: 0 })
+  // A picture with no size of its own (an SVG may state none) takes the stage's, and fills it.
+  const natural = inPage?.natural ?? (loaded && !(loaded.w && loaded.h) ? stage : loaded)
   const ready = natural && stage.w > 0 && stage.h > 0
   let view: View | null = null
   if (ready) {

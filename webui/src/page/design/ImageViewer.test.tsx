@@ -41,6 +41,25 @@ test("shows the URL its source returns for the current image and still steps", (
 
 const shown = () => screen.getByRole("img").getAttribute("src")
 
+test.each([
+  ["white", "white"],
+  [undefined, ""],
+])("backing %s is the background of the picture and each thumbnail", (backing, background) => {
+  renderThemed(
+    <ImageViewer
+      images={ids(2)}
+      source={session}
+      start={0}
+      onClose={() => {}}
+      mode="readOnly"
+      backing={backing}
+    />,
+  )
+  const thumbs = screen.getAllByTestId("viewer-thumb").map((t) => t.querySelector("img"))
+  const pictures = [screen.getByRole("img", { name: "Image 1 of 2" }), ...thumbs]
+  expect(pictures.map((img) => img?.style.background)).toEqual(Array(3).fill(background))
+})
+
 test("opens at the tapped image with its count", () => {
   open(3, 1)
   expect(screen.getByText("Image 2 of 3")).toBeTruthy()
@@ -84,6 +103,16 @@ function zoomable() {
   fireEvent.load(screen.getByRole("img"))
   return screen.getByTestId("viewer-stage")
 }
+
+test("fits a picture with no size of its own to the screen", () => {
+  stubLayout()
+  vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(0)
+  vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(0)
+  open(1)
+  const img = screen.getByRole("img")
+  fireEvent.load(img)
+  expect([img.style.width, img.style.height]).toEqual(["400px", "800px"])
+})
 
 function stubLayout() {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({

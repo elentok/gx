@@ -172,7 +172,7 @@ func TestClosedChats_StoppedAndRemovedNewestFirst(t *testing.T) {
 	saveRecord(t, r, conversations.Record{ID: "older-" + onceConv, ChatID: onceConv, Ticket: "proj:epic/02"})
 	r.stop(t, stopped)
 	r.stop(t, removed)
-	removedAt := exitedAt(t, r.h, removed)
+	removedAt, removedDir := exitedAt(t, r.h, removed), readMeta(t, r.h, removed)["dir"].(string)
 	removeChat(r.ctx, t, r.h, removed, false)
 	if err := os.WriteFile(filepath.Join(r.h.ConversationsDir, "broken.json"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
@@ -181,8 +181,8 @@ func TestClosedChats_StoppedAndRemovedNewestFirst(t *testing.T) {
 	got := r.closed(t)
 
 	want := []closedchat.Chat{
-		{ID: removedConv, Title: "removed one", State: closedchat.ChatStateRemoved, ClosedAt: removedAt, Conversations: []string{removedConv}},
-		{ID: stoppedConv, Title: "stopped one", State: closedchat.ChatStateStopped, ClosedAt: exitedAt(t, r.h, stopped), Conversations: []string{stoppedConv}},
+		{ID: removedConv, Title: "removed one", State: closedchat.ChatStateRemoved, Dir: removedDir, ClosedAt: removedAt, Conversations: []string{removedConv}},
+		{ID: stoppedConv, Title: "stopped one", State: closedchat.ChatStateStopped, Dir: readMeta(t, r.h, stopped)["dir"].(string), ClosedAt: exitedAt(t, r.h, stopped), Conversations: []string{stoppedConv}},
 	}
 	for i := range want {
 		want[i].Project, want[i].Harness, want[i].Reason = "proj", string(agentfake.HarnessKind), closedchat.NoConversationReason

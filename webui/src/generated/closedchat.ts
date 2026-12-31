@@ -36,6 +36,11 @@ export interface Chat {
    */
   conversations: string[];
   /**
+   * Dir is the folder of the last-used conversation, which the chat's page
+   * finds relative file names in.
+   */
+  dir?: string;
+  /**
    * Reason says why the chat cannot be opened or restored; empty when it can.
    */
   reason?: string;

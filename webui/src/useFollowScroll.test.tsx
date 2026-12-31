@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import type { ReactNode } from "react"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { useFollowScroll } from "./useFollowScroll"
 
 const CLIENT_HEIGHT = 200
@@ -43,17 +44,25 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+let resizeInPlace: ReturnType<typeof useFollowScroll>["resizeInPlace"]
+
 function Follower({
   tabIndex,
   onFollow,
+  children,
 }: {
   tabIndex?: number
   onFollow?: (following: boolean) => void
+  children?: ReactNode
 }) {
-  const { ref, innerRef, onScroll } = useFollowScroll(onFollow)
+  const scroll = useFollowScroll(onFollow)
+  const { ref, innerRef, onScroll } = scroll
+  resizeInPlace = scroll.resizeInPlace
   return (
     <div ref={ref} onScroll={onScroll} tabIndex={tabIndex} data-testid="box">
-      <div ref={innerRef} data-testid="inner" />
+      <div ref={innerRef} data-testid="inner">
+        {children}
+      </div>
     </div>
   )
 }
@@ -288,4 +297,130 @@ test("takes the box out of the Tab order but lets it take focus", () => {
 test("keeps a Tab stop the caller made", () => {
   render(<Follower tabIndex={0} />)
   expect(box().getAttribute("tabindex")).toBe("0")
+})
+
+describe("a size change applied in place", () => {
+  const GROWTH = 156
+  let pictureAt: number
+  let pictureHeight: number
+
+  beforeEach(() => {
+    pictureHeight = 200
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const rect = (y: number, h: number) => new DOMRect(0, y, 100, h)
+      if (this === box()) return rect(0, clientHeight)
+      if (this === inner()) return rect(-top, height)
+      if (this.dataset.testid === "picture") return rect(pictureAt - top, pictureHeight)
+      // Far enough down to start inside the view in each case that needs a reading line.
+      return rect(pictureAt + pictureHeight + 400 - top, 20)
+    })
+  })
+
+  function draw(at: number) {
+    pictureAt = at
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    render(
+      <Follower>
+        <div data-testid="picture" />
+        <div />
+      </Follower>,
+    )
+  }
+
+  /** The reader scrolls up to 500 and lets go. */
+  function read() {
+    wheelUp()
+    scrollTo(500)
+    vi.advanceTimersByTime(200)
+  }
+
+  function grow(anchored = false) {
+    resizeInPlace(screen.getByTestId("picture"), () => {
+      pictureHeight += GROWTH
+      height += GROWTH
+      if (anchored) top += GROWTH
+    })
+  }
+
+  test("keeps a following reader at the newest line, at once", () => {
+    draw(300)
+    grow()
+    expect(top).toBe(1000 + GROWTH)
+  })
+
+  test.each([
+    ["no browser anchoring", false],
+    ["browser anchoring", true],
+  ])("above the view, moves the reading line's scrollTop once with %s", (_name, anchored) => {
+    draw(300)
+    read()
+    grow(anchored)
+    expect([pictureHeight, top]).toEqual([200 + GROWTH, 500 + GROWTH])
+    fireEvent.scroll(box())
+    expect(follows(500 + GROWTH)).toBe(false)
+  })
+
+  test("does not take its own correction for the reader coming back to the bottom", () => {
+    draw(300)
+    wheelUp()
+    scrollTo(750)
+    vi.advanceTimersByTime(200)
+    grow()
+    fireEvent.scroll(box())
+    expect(top).toBe(750 + GROWTH)
+    expect(follows(750 + GROWTH)).toBe(false)
+  })
+
+  test.each([
+    ["inside", 550],
+    ["below", 900],
+  ])("%s the view, applies at once with no scroll write", (_name, at) => {
+    draw(at)
+    wheelUp()
+    scrollTo(500)
+    grow()
+    expect([pictureHeight, top]).toEqual([200 + GROWTH, 500])
+  })
+
+  test.each<[string, () => void, () => void]>([
+    ["the chat scrolls", () => scrollTo(450), () => {}],
+    [
+      "a finger is down",
+      () => fireEvent.touchStart(box(), finger(100)),
+      () => fireEvent.touchEnd(box()),
+    ],
+    [
+      "the scroll bar is held",
+      () => fireEvent.pointerDown(box()),
+      () => fireEvent.pointerUp(window),
+    ],
+    ["an upward wheel waits for its scroll", () => wheelUp(), () => {}],
+  ])("above the view, waits while %s", (_name, start, stop) => {
+    draw(100)
+    read()
+    start()
+    const at = top
+    vi.advanceTimersByTime(199)
+    grow()
+    expect([pictureHeight, top]).toEqual([200, at])
+    stop()
+    vi.advanceTimersByTime(200)
+    expect([pictureHeight, top]).toEqual([200 + GROWTH, at + GROWTH])
+  })
+
+  test("applies held changes of one element in order when it comes into the view", () => {
+    draw(100)
+    wheelUp()
+    scrollTo(500)
+    const applied: string[] = []
+    const picture = screen.getByTestId("picture")
+    resizeInPlace(picture, () => applied.push("first"))
+    pictureAt = 600
+    resizeInPlace(picture, () => applied.push("second"))
+    expect(applied).toEqual(["first", "second"])
+    vi.advanceTimersByTime(200)
+    expect(applied).toEqual(["first", "second"])
+  })
 })

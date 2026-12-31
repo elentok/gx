@@ -1,5 +1,5 @@
 import { Box, type BoxProps } from "@chakra-ui/react"
-import { memo, type ReactNode, useMemo } from "react"
+import { createContext, memo, type ReactNode, useContext, useMemo } from "react"
 import ReactMarkdown, { type Components, defaultUrlTransform } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { BionicText } from "../bionic/BionicText"
@@ -8,15 +8,27 @@ import { ticketHref } from "../../hrefs"
 import { FileLink } from "../files/FileLink"
 import { useFileLinks, useFileLinksOn, useFoundFile } from "../../files/FileLinkContext"
 import { MermaidDiagram } from "../files/MermaidDiagram"
-import { detectPaths } from "../../files/paths"
+import {
+  decode,
+  fileTarget,
+  isRawAddress,
+  linkCandidate,
+  viewerRoute,
+  webAddress,
+  withScheme,
+} from "../../files/linkTarget"
 import { rawUrl } from "../../files/rawUrl"
 import { FILE_CANDIDATE, remarkFileCandidates } from "../../files/remarkCandidates"
+import { InlinePictures, PictureReply } from "../../pictures/InlinePictures"
+import { type PictureMarker, PICTURES, rehypePictures } from "../../pictures/rehypePictures"
 
 const inlineElements = ["strong", "em", "del", "code", "a", "span"]
 
 const remarkPlugins = [remarkGfm]
 const remarkPluginsWithFiles = [remarkGfm, remarkFileCandidates]
 const rehypePlugins = [rehypeBionic]
+const rehypePluginsWithPictures = [rehypeBionic, rehypePictures]
+const picturePlugins = [rehypePictures]
 const noRehypePlugins: never[] = []
 
 const hasScheme = /^[a-z][a-z0-9+.-]*:/i
@@ -48,25 +60,10 @@ const ticketAddressLink = /^[\w.-]+:[\w.-]+\/\d+[a-z]*$/
 const keepTicketAddresses = (url: string) =>
   ticketAddressLink.test(url) ? url : defaultUrlTransform(url)
 
-function decode(href: string) {
-  try {
-    return decodeURI(href)
-  } catch {
-    return href
-  }
-}
-
 // A link target that is neither http(s) nor a sibling ticket: a file path, maybe with a `#heading`.
 function FileTarget({ href, children }: { href: string; children?: ReactNode }) {
   const ctx = useFileLinks()
-  const target = decode(href)
-  const hash = target.indexOf("#")
-  const pathPart = hash < 0 ? target : target.slice(0, hash)
-  const heading = hash < 0 ? undefined : target.slice(hash + 1) || undefined
-  const hit =
-    pathPart && !hasScheme.test(pathPart)
-      ? detectPaths(pathPart, { wholeText: true })[0]
-      : undefined
+  const { pathPart, heading, hit } = fileTarget(href)
   const found = useFoundFile(hit?.path)
   if (!pathPart) {
     if (!ctx?.file || !heading) return <>{children}</>
@@ -83,8 +80,6 @@ function FileTarget({ href, children }: { href: string; children?: ReactNode }) 
     </FileLink>
   )
 }
-
-const viewerRoute = /^https:\/\/[^/?#]+\/?#\/files\//i
 
 function ExternalLink({ href, children }: { href: string; children?: ReactNode }) {
   return (
@@ -135,6 +130,39 @@ function Candidate({
   )
 }
 
+/** Set inside a link: an image there is its text, so no link nests in a link. */
+const InLink = createContext(false)
+
+// An image in a reply with pictures. Only this server's raw address is loaded where it is
+// written: a local file is drawn under its block, and another website gets no request.
+function ReplyImage({ src, alt, files }: { src: string; alt?: string; files: boolean }) {
+  const inLink = useContext(InLink)
+  const candidate = linkCandidate(src)
+  const found = useFoundFile(candidate)
+  const web = webAddress.test(src)
+  // Without file links nothing looks a path up, so a path keeps the plain image.
+  if (isRawAddress(src) || (!files && !web && !hasScheme.test(src))) {
+    return <img src={src} alt={alt} />
+  }
+  const fileName = found?.path?.split("/").pop()
+  const text = alt || fileName || decode(src)
+  if (inLink) return <>{text}</>
+  if (web) {
+    return files && candidate ? (
+      <ViewerLinkTarget href={candidate}>{text}</ViewerLinkTarget>
+    ) : (
+      <ExternalLink href={src}>{text}</ExternalLink>
+    )
+  }
+  if (!found?.path) return <>{text}</>
+  const { heading, hit } = fileTarget(src)
+  return (
+    <FileLink path={found.path} line={hit?.line} heading={heading}>
+      {text}
+    </FileLink>
+  )
+}
+
 function candidateProps(props: object) {
   const p = props as { [FILE_CANDIDATE.attr]?: string; "data-line"?: string }
   const path = p[FILE_CANDIDATE.attr]
@@ -151,12 +179,16 @@ function buildComponents(
   onDiagramSettled: (() => void) | undefined,
   plainTicketLinks: boolean,
   bionic: boolean,
+  pictures: boolean,
 ): Components {
   const components: Components = {
-    a: function MarkdownLink({ href, children }) {
-      if (href && /^https?:\/\//i.test(href)) {
-        if (files && viewerRoute.test(href)) {
-          return <ViewerLinkTarget href={href}>{children}</ViewerLinkTarget>
+    a: function MarkdownLink({ href, children: label }) {
+      const children = pictures ? <InLink value>{label}</InLink> : label
+      // With pictures, a `//host` address is another website too, and names no file.
+      if (href && (pictures ? webAddress : /^https?:\/\//i).test(href)) {
+        const url = withScheme(href)
+        if (files && viewerRoute.test(url)) {
+          return <ViewerLinkTarget href={url}>{children}</ViewerLinkTarget>
         }
         return <ExternalLink href={href}>{children}</ExternalLink>
       }
@@ -217,6 +249,20 @@ function buildComponents(
       )
     }
   }
+  if (pictures) {
+    components.img = function MarkdownReplyImage({ node: _node, src, alt }) {
+      const ctx = useFileLinks()
+      const path = typeof src === "string" ? src : ""
+      const abs = ctx?.file ? resolveRelative(ctx.file, path) : undefined
+      if (abs) return <img src={rawUrl(abs)} alt={alt} />
+      return <ReplyImage src={path} alt={alt} files={files} />
+    }
+    components.div = function MarkdownDiv({ node: _node, ...rest }) {
+      const marker = (rest as { [PICTURES.attr]?: string })[PICTURES.attr]
+      if (!marker) return <div {...rest} />
+      return <InlinePictures {...(JSON.parse(marker) as PictureMarker)} />
+    }
+  }
   if (card) {
     // A preview card shows a relative image as its alt text: the image is not fetched there.
     components.img = function CardImage({ node: _node, src, alt }) {
@@ -242,6 +288,7 @@ export const Markdown = memo(function Markdown({
   card,
   plainTicketLinks,
   bionic,
+  pictures,
   ...box
 }: {
   children: string
@@ -256,12 +303,39 @@ export const Markdown = memo(function Markdown({
   card?: boolean
   /** Bolds the start of each word in the prose. Passed by the caller: this component never reads the preference. */
   bionic?: boolean
+  /** Shows the image files the text names under their blocks. No effect without file links. */
+  pictures?: boolean
 } & BoxProps) {
   // Not useFileLinks(): its value changes with every verdict batch and would re-parse every message.
   const files = useFileLinksOn()
+  const withPictures = files && !!pictures
+  // Images follow the prop alone, so no setting lets a reply request another website.
   const components = useMemo(
-    () => buildComponents(epic, files, !!card, onDiagramSettled, !!plainTicketLinks, !!bionic),
-    [epic, files, card, onDiagramSettled, plainTicketLinks, bionic],
+    () =>
+      buildComponents(
+        epic,
+        files,
+        !!card,
+        onDiagramSettled,
+        !!plainTicketLinks,
+        !!bionic,
+        !!pictures,
+      ),
+    [epic, files, card, onDiagramSettled, plainTicketLinks, bionic, pictures],
+  )
+  let rehype = bionic ? rehypePlugins : noRehypePlugins
+  if (withPictures) rehype = bionic ? rehypePluginsWithPictures : picturePlugins
+  const body = (
+    <ReactMarkdown
+      remarkPlugins={files ? remarkPluginsWithFiles : remarkPlugins}
+      rehypePlugins={rehype}
+      components={components}
+      urlTransform={keepTicketAddresses}
+      allowedElements={inline ? inlineElements : undefined}
+      unwrapDisallowed={inline}
+    >
+      {children}
+    </ReactMarkdown>
   )
   return (
     <Box
@@ -286,6 +360,8 @@ export const Markdown = memo(function Markdown({
         },
         "& > :first-child": { marginTop: 0 },
         "& > :last-child": { marginBottom: 0 },
+        // The rule above stops at the pictures' wrapper, which has no margin of its own.
+        "& > [data-picture-place]:last-child > [data-picture-group]": { marginBottom: 0 },
         "& p, & ul, & ol": { marginBlock: "2" },
         "& ul, & ol": { paddingInlineStart: "6" },
         "& ul": { listStyleType: "disc" },
@@ -315,16 +391,8 @@ export const Markdown = memo(function Markdown({
         "& pre code": { background: "none", color: "inherit", padding: 0, fontSize: "0.85em" },
       }}
     >
-      <ReactMarkdown
-        remarkPlugins={files ? remarkPluginsWithFiles : remarkPlugins}
-        rehypePlugins={bionic ? rehypePlugins : noRehypePlugins}
-        components={components}
-        urlTransform={keepTicketAddresses}
-        allowedElements={inline ? inlineElements : undefined}
-        unwrapDisallowed={inline}
-      >
-        {children}
-      </ReactMarkdown>
+      {/* By the prop, not `withPictures`: the tree must not change when file links turn on. */}
+      {pictures ? <PictureReply>{body}</PictureReply> : body}
     </Box>
   )
 })

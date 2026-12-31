@@ -8,6 +8,7 @@ import type { Chat } from "../generated/closedchat"
 import type { SessionChatMessage, SessionResult } from "../generated/server"
 import { appRoutes } from "../routes"
 import { renderThemed } from "../ui/render"
+import { CoarsePointerContext } from "../useWide"
 import { WriteError } from "../useWrite"
 
 const CHAT: Chat = {
@@ -39,11 +40,33 @@ const MESSAGES = [
 
 const json = (body: unknown) => new Response(JSON.stringify(body))
 
-/** Serves the list and the transcript; the first `failures` transcript reads fail. */
+/** A resolve request's body; a relative candidate is found only when it names a folder. */
+type Resolve = { dir?: string; candidates: string[] }
+
+function resolved({ dir, candidates }: Resolve) {
+  return {
+    files: candidates.map((c) => {
+      const path = c.startsWith("/") ? c : dir && `${dir}/${c}`
+      if (!path) return { candidate: c, verdict: "missing" }
+      return { candidate: c, verdict: "found", path, kind: c.endsWith(".png") ? "image" : "code" }
+    }),
+  }
+}
+
+/**
+ * Serves the list, the transcript and the file resolves, and returns the bodies of the resolves.
+ * The first `failures` transcript reads fail.
+ */
 function serve(messages: SessionChatMessage[], failures = 0, chat: object = CHAT) {
   let left = failures
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+  const resolves: Resolve[] = []
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
+    if (url === "/v1/hosted-files/resolve") {
+      const body = JSON.parse(String(init?.body)) as Resolve
+      resolves.push(body)
+      return json(resolved(body))
+    }
     if (url.startsWith("/v1/sessions/closed/transcript?chat=chat-1")) {
       if (left-- > 0) return new Response("boom", { status: 500 })
       return json({ conversation_id: "conv-2", messages, questions: [] })
@@ -53,6 +76,7 @@ function serve(messages: SessionChatMessage[], failures = 0, chat: object = CHAT
       return json([{ project: "gx", root: "/src/gx", worktrees: [] }])
     return new Response("not found", { status: 404 })
   })
+  return resolves
 }
 
 function fakeConnection() {
@@ -65,15 +89,22 @@ function fakeConnection() {
   } as unknown as Connection
 }
 
-function renderChat(resume?: ResumeSession) {
+function renderChat(resume?: ResumeSession, { touch = false } = {}) {
   const router = createMemoryRouter(
     appRoutes({ resume, closedChats: async () => [CHAT], followUps: async () => ({}) as never }),
     { initialEntries: ["/closed-chats/chat-1?q=cookie"] },
   )
-  renderThemed(
+  const page = (
     <ConnectionContext.Provider value={fakeConnection()}>
       <RouterProvider router={router} />
-    </ConnectionContext.Provider>,
+    </ConnectionContext.Provider>
+  )
+  renderThemed(
+    touch ? (
+      <CoarsePointerContext.Provider value={true}>{page}</CoarsePointerContext.Provider>
+    ) : (
+      page
+    ),
   )
   return router
 }
@@ -262,6 +293,96 @@ test("a chat with no project has Restore disabled, with the reason", async () =>
   expect(screen.getByRole("alert").textContent).toBe(
     "Cannot restore: this chat belongs to no project in gx.",
   )
+})
+
+/** jsdom loads no image, and a picture shows only once it has loaded. */
+function loadImages() {
+  vi.stubGlobal(
+    "Image",
+    class {
+      onload?: () => void
+      set src(_: string) {
+        queueMicrotask(() => this.onload?.())
+      }
+    },
+  )
+}
+
+const pressEscape = () => act(async () => void fireEvent.keyDown(document.body, { key: "Escape" }))
+
+const fileLink = (name: RegExp) => screen.findByRole("link", { name })
+
+test("file names are links found in the chat's folder, and a reply shows its picture", async () => {
+  loadImages()
+  const resolves = serve(
+    [msg("1", "see shots/a.png"), msg("2", "read notes/todo.md", { role: "user" })],
+    0,
+    { ...CHAT, dir: "/src/repo" },
+  )
+  renderChat()
+
+  expect(await screen.findByRole("button", { name: "Image 1 of 1" })).toBeTruthy()
+  expect(await fileLink(/shots\/a\.png/)).toBeTruthy()
+  expect(await fileLink(/notes\/todo\.md/)).toBeTruthy()
+  expect(resolves.map((r) => r.dir)).toEqual(resolves.map(() => "/src/repo"))
+})
+
+test("a chat with no folder sends none and still links an absolute path", async () => {
+  const resolves = serve([msg("1", "see /abs/log.txt and notes/todo.md")])
+  renderChat()
+
+  expect(await fileLink(/\/abs\/log\.txt/)).toBeTruthy()
+  expect(screen.queryByRole("link", { name: /todo\.md/ })).toBeNull()
+  expect(resolves.filter((r) => "dir" in r)).toEqual([])
+})
+
+test("Escape closes the picture viewer first, then goes back to the list", async () => {
+  loadImages()
+  serve([msg("1", "see /abs/a.png")])
+  const router = renderChat()
+  const before = "/closed-chats/chat-1?q=cookie"
+  fireEvent.click(await screen.findByRole("button", { name: "Image 1 of 1" }))
+  expect(await screen.findByRole("dialog")).toBeTruthy()
+
+  await pressEscape()
+  expect(screen.queryByRole("dialog")).toBeNull()
+  expect(where(router)).toBe(before)
+
+  await pressEscape()
+  expect(where(router)).toBe("/closed-chats?q=cookie")
+})
+
+test("Escape closes the phone file sheet first, then goes back to the list", async () => {
+  serve([msg("1", "see /abs/log.txt")])
+  const router = renderChat(undefined, { touch: true })
+  const link = await fileLink(/log\.txt/)
+  await act(async () => void fireEvent.click(link))
+  const sheet = () => document.querySelector("[data-file-sheet]")
+  expect(sheet()).not.toBeNull()
+
+  await pressEscape()
+  expect(sheet()).toBeNull()
+  expect(where(router)).toBe("/closed-chats/chat-1?q=cookie")
+
+  await pressEscape()
+  expect(where(router)).toBe("/closed-chats?q=cookie")
+})
+
+test("Escape closes a file hover card first, then goes back to the list", async () => {
+  serve([msg("1", "see /abs/log.txt")])
+  const router = renderChat()
+  const link = await fileLink(/log\.txt/)
+  const card = () => document.querySelector('[data-file-hover-card][data-state="open"]')
+  fireEvent.pointerEnter(link)
+  // The card hears Escape only once it has this style, a frame after it shows.
+  await vi.waitFor(() => expect(card()?.getAttribute("style")).toContain("--layer-index"))
+
+  await pressEscape()
+  await vi.waitFor(() => expect(card()).toBeNull())
+  expect(where(router)).toBe("/closed-chats/chat-1?q=cookie")
+
+  await pressEscape()
+  expect(where(router)).toBe("/closed-chats?q=cookie")
 })
 
 test("Restore is disabled while in flight and then opens the chat", async () => {

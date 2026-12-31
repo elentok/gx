@@ -1613,6 +1613,11 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - (`agents`, 1280 px: one image with no text, then three images and text with Cmd+Enter; the chat shows grids and no
     `[Image #N]` or path, `gx agents chat` lists the messages; the same on a Codex session; a `/compact foo` prompt
     holding U+1BCA0 with two images pastes both images before the command and runs once).
+- **`inline-pictures.e2e.ts`:** **287. Inline pictures in a chat**
+  - (scenario `inline-images`, shape `cases`: a named picture shows under its text; Tab and Enter open the viewer and
+    Escape returns focus to the picture; at the newest line the chat stays at the bottom as held pictures load; at
+    320 px a far picture is not requested until a wheel scrolls near it, and a line of text keeps its position when
+    the held pictures above it load).
 - **`viewer-zoom.e2e.ts`:** **267. Viewer zooms and pans a long screenshot**
   - (scenario `composer-states`, 1000x800 window: the chat with the tall image opens in the viewer; double-click
     toggles Fit and 100%; at 100% the rendered width times the pixel ratio equals `naturalWidth`; Ctrl+wheel grows the

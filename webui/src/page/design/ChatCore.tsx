@@ -23,6 +23,7 @@ import { sessionImageUrl } from "../../design/sessionImages"
 import { LinkedText } from "../../files/LinkedText"
 import { Markdown } from "../markdown/Markdown"
 import { useFollowScroll } from "../../useFollowScroll"
+import { ResizeInPlaceContext, ScrollBoxContext } from "../../pictures/ScrollBoxContext"
 import { useBionicReading } from "../../bionicReading"
 
 // The part of the chat both the Design page and the Agents page show: the scrolling messages and the working row.
@@ -252,7 +253,7 @@ function Entry({
   if (m.kind === "output") return <CommandOutput text={m.text} />
   if (!m.text) return null
   return (
-    <Markdown fontSize="base" bionic={bionic}>
+    <Markdown fontSize="base" bionic={bionic} pictures={m.role === "agent" && m.kind === "text"}>
       {m.text}
     </Markdown>
   )
@@ -430,7 +431,7 @@ function ChatScroller({
   children: ReactNode
   topAnchor?: boolean
 }) {
-  const { ref, innerRef, onScroll } = useFollowScroll()
+  const { ref, innerRef, onScroll, resizeInPlace } = useFollowScroll()
   return (
     <Box
       ref={ref}
@@ -448,7 +449,9 @@ function ChatScroller({
       <Box ref={innerRef} flex="1 0 auto" display="flex" flexDirection="column" gap="6">
         {/* A short chat sits at the bottom, next to the composer; the spacer shrinks away once the chat scrolls. */}
         {!topAnchor && <Box flex="1" aria-hidden />}
-        {children}
+        <ScrollBoxContext value={ref}>
+          <ResizeInPlaceContext value={resizeInPlace}>{children}</ResizeInPlaceContext>
+        </ScrollBoxContext>
       </Box>
     </Box>
   )

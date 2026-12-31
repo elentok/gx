@@ -1,8 +1,31 @@
-import { useLayoutEffect, useRef } from "react"
+import { useCallback, useLayoutEffect, useRef } from "react"
 
 // How long an upward wheel or key may wait for the scroll it causes. One that scrolls nothing (a wheel over a
 // nested area) never gets that scroll, so the wait has to end by itself.
 const INPUT_SCROLL_MS = 200
+// With no scroll event for this long, the chat is still. A fling on a phone keeps sending them.
+const STILL_MS = 200
+
+/**
+ * Makes `change`, which resizes `element`, without moving the reader. `change` must have the new size in the
+ * DOM when it returns. It runs later when the reader is scrolling and `element` starts above the view.
+ */
+export type ResizeInPlace = (element: Element, change: () => void) => void
+
+const resizeNow: ResizeInPlace = (_element, change) => change()
+
+// The first element under `root` that starts at or below `top`, outside `skip`.
+function firstFrom(root: Element, top: number, skip: Element): Element | undefined {
+  for (const child of root.children) {
+    if (child === skip) continue
+    const rect = child.getBoundingClientRect()
+    if (rect.height > 0 && rect.top >= top && !child.contains(skip)) return child
+    if (rect.height === 0 || rect.bottom > top) {
+      const found = firstFrom(child, top, skip)
+      if (found) return found
+    }
+  }
+}
 
 // A scrolling box that opens at its newest line and follows the content as it grows, until the reader scrolls
 // up. `ref` goes on the box and `innerRef` on the wrapper inside it that grows with the content. The effect
@@ -16,6 +39,7 @@ export function useFollowScroll(onFollow?: (following: boolean) => void) {
   const innerRef = useRef<HTMLDivElement>(null)
   const scrolled = useRef(() => {})
   const heard = useRef(onFollow)
+  const resizer = useRef(resizeNow)
   useLayoutEffect(() => {
     heard.current = onFollow
   })
@@ -49,13 +73,58 @@ export function useFollowScroll(onFollow?: (following: boolean) => void) {
     const takeBack = () => {
       if (gap() >= 80) pin()
     }
+    // Size changes above the view that wait for the chat to be still.
+    let held: { element: Element; change: () => void }[] = []
+    // Set while the reader's scroll events keep coming.
+    let moving: ReturnType<typeof setTimeout> | undefined
+    const still = () => !awaited && !barHeld && finger === "up" && !moving
+    // Measured, so that what the browser's scroll anchoring already corrected is not corrected again.
+    const correct = (element: Element, change: () => void) => {
+      const top = box.getBoundingClientRect().top
+      const line = innerRef.current && firstFrom(innerRef.current, top, element)
+      const before = line?.getBoundingClientRect().top
+      change()
+      if (line?.isConnected && before !== undefined) {
+        const shift = line.getBoundingClientRect().top - before
+        if (shift) box.scrollTop += shift
+      }
+      // gx's own move, or anchoring's: its scroll event must not read as the reader's.
+      lastTop = box.scrollTop
+    }
+    resizer.current = (element, change) => {
+      // Earlier changes of this element go first, or they would later undo this one.
+      const run = () => {
+        const earlier = held.filter((h) => h.element === element)
+        held = held.filter((h) => h.element !== element)
+        for (const h of earlier) h.change()
+        change()
+      }
+      if (following && !awaited) {
+        run()
+        pin()
+      } else if (element.getBoundingClientRect().top >= box.getBoundingClientRect().top) run()
+      else if (still()) correct(element, run)
+      else held.push({ element, change })
+    }
+    const flush = () => {
+      if (!still()) return
+      for (const h of held.splice(0)) resizer.current(h.element, h.change)
+    }
     let frame = 0
     scrolled.current = () => {
+      const moved = box.scrollTop !== lastTop
+      if (moved) {
+        clearTimeout(moving)
+        moving = setTimeout(() => {
+          moving = undefined
+          flush()
+        }, STILL_MS)
+      }
       // The input is judged before any pin, so a drag up is never pulled back.
       if (box.scrollTop < lastTop) {
         if (awaited || barHeld || finger === "moved") follow(false)
         settle()
-      } else if (gap() < 80) follow(true)
+      } else if (moved && gap() < 80) follow(true)
       lastTop = box.scrollTop
       takeBack()
       // A box that grew and shrank back within one frame is no size change to the observer.
@@ -73,6 +142,7 @@ export function useFollowScroll(onFollow?: (following: boolean) => void) {
       awaited = setTimeout(() => {
         settle()
         pin()
+        flush()
       }, INPUT_SCROLL_MS)
     }
     // A wheel with Ctrl is a pinch zoom.
@@ -89,6 +159,7 @@ export function useFollowScroll(onFollow?: (following: boolean) => void) {
     }
     const release = () => {
       barHeld = false
+      flush()
     }
     // Touch events, not pointer events: iOS cancels the pointer early in a drag.
     const onTouchStart = () => {
@@ -98,7 +169,9 @@ export function useFollowScroll(onFollow?: (following: boolean) => void) {
       finger = "moved"
     }
     const onTouchEnd = (e: TouchEvent) => {
-      if (!e.touches?.length) finger = "up"
+      if (e.touches?.length) return
+      finger = "up"
+      flush()
     }
     const passive = { passive: true }
     // Not passive: a passive listener can run after the box has scrolled, and a wheel that reached the top
@@ -126,6 +199,8 @@ export function useFollowScroll(onFollow?: (following: boolean) => void) {
     }
     return () => {
       settle()
+      clearTimeout(moving)
+      resizer.current = resizeNow
       cancelAnimationFrame(frame)
       ro?.disconnect()
       box.removeEventListener("wheel", onWheel)
@@ -140,5 +215,9 @@ export function useFollowScroll(onFollow?: (following: boolean) => void) {
     }
   }, [])
   const onScroll = () => scrolled.current()
-  return { ref, innerRef, onScroll }
+  const resizeInPlace = useCallback<ResizeInPlace>(
+    (element, change) => resizer.current(element, change),
+    [],
+  )
+  return { ref, innerRef, onScroll, resizeInPlace }
 }

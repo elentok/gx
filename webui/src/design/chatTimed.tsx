@@ -98,6 +98,8 @@ export function TimedEntry({
       }}
       onKeyDown={h.onKey}
       onClick={(e: MouseEvent<HTMLElement>) => {
+        // A portal, such as the picture viewer, bubbles here through React but is not in this message.
+        if (!e.currentTarget.contains(e.target as Node)) return
         if ((e.target as Element).closest(TAP_IGNORED)) return
         if (window.getSelection()?.toString()) return
         h.onTap()

@@ -141,7 +141,7 @@ func TestCodexChild_StatusFollowsTheEndRules(t *testing.T) {
 				tc.setup(p.f)
 			}
 			h := p.read(t, "c1").Subagent
-			if h.Status != tc.want || h.Result != tc.wantResult {
+			if h.Status != tc.want || h.Result != tc.wantResult || h.ResultIsReport {
 				t.Errorf("header = %+v, want status %s", h, tc.want)
 			}
 			if h.StartedAt == "" || (h.EndedAt != "") != tc.wantEnded {

@@ -102,18 +102,18 @@ func TestClosedChats_RecordsFromBeforeCloseRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	row := func(id, title, project, harnessKind string, at time.Time, reason string) closedchat.Chat {
+	row := func(id, dir, title, project, harnessKind string, at time.Time, reason string) closedchat.Chat {
 		return closedchat.Chat{
 			ID: id, Title: title, Project: project, Harness: harnessKind, State: closedchat.ChatStateRemoved,
-			ClosedAt: at, Conversations: []string{id}, Reason: reason,
+			ClosedAt: at, Conversations: []string{id}, Reason: reason, Dir: dir,
 		}
 	}
 	want := []closedchat.Chat{
-		row(codexID, "from codex", "app", "codex", changed, ""),
-		row("titled", "from the transcript", "app", "", changed, ""),
-		row("untitled", "stored name", "", "", changed, ""),
-		row("nofile", "no file", "", "", recorded, closedchat.NoConversationReason),
-		row("rooted", "in the root", "app", "", recorded, closedchat.NoConversationReason),
+		row(codexID, filepath.Join(repo, "gone", "deep"), "from codex", "app", "codex", changed, ""),
+		row("titled", filepath.Join(repo, "feat"), "from the transcript", "app", "", changed, ""),
+		row("untitled", outside, "stored name", "", "", changed, ""),
+		row("nofile", repo+"-sibling", "no file", "", "", recorded, closedchat.NoConversationReason),
+		row("rooted", filepath.Join(repo, ".bare"), "in the root", "app", "", recorded, closedchat.NoConversationReason),
 	}
 	for i := range want {
 		want[i].ProjectGone = want[i].Project == ""

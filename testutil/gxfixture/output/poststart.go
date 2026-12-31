@@ -14,6 +14,8 @@ type PostStartEnv struct {
 	// StateDir is the server's state dir. The server loads a project's stored
 	// Comments on first use, so a PostStart hook may write them there.
 	StateDir string
+	// WebURL is the fixture's web address, ending in "/".
+	WebURL string
 	// Git runs git in dir; a non-zero exit is an error.
 	Git func(dir string, args ...string) error
 	// Gx runs the gx binary in dir against the fixture's store and returns its

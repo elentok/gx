@@ -132,6 +132,10 @@ func TestSubagentPage_Status(t *testing.T) {
 				if h.Status != tc.status || h.Result != tc.result || (got.Current != nil) != tc.current {
 					t.Fatalf("status %q result %q current %+v; want %q %q current %v", h.Status, h.Result, got.Current, tc.status, tc.result, tc.current)
 				}
+				// Only a handback ends a subagent as done here.
+				if want := tc.status == subagent.SubagentStatusDone; h.ResultIsReport != want {
+					t.Fatalf("result_is_report = %v, want %v", h.ResultIsReport, want)
+				}
 				if h.CallID != "a1" || h.RootSessionID != "s1" || h.Title != "explore" || h.Type != "Explore" || h.Prompt != "find foo" {
 					t.Fatalf("header = %+v", h)
 				}

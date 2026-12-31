@@ -2,6 +2,7 @@ import { Box, chakra, Spinner, Text } from "@chakra-ui/react"
 import { useEffect, useRef, useState } from "react"
 import { useLocation, useNavigate, useParams } from "react-router"
 import { postResumeSession, type ResumeSession } from "../design/open"
+import { FileLinkProvider } from "../files/FileLinkContext"
 import type { SessionResult } from "../generated/server"
 import { agentPath } from "../hrefs"
 import { DetailPage } from "../page/DetailPage"
@@ -65,6 +66,8 @@ function ClosedChat({ id, resume }: { id: string; resume: ResumeSession }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || hasLayer() || isTextTarget(e.target) || inScratchpad(e.target))
         return
+      // An open file hover card takes this Escape. It is not a layer: that would mute the app keys.
+      if (document.querySelector('[data-file-hover-card][data-state="open"]')) return
       // The sidebar owns its own Escape.
       if (e.target instanceof Element && e.target.closest("aside")) return
       back()
@@ -135,7 +138,9 @@ function ClosedChat({ id, resume }: { id: string; resume: ResumeSession }) {
         <FullScreenLoader label="Loading the chat" />
       ) : (
         <Box data-mock-part="transcript" flex="1" minH="0" display="flex" flexDirection="column">
-          <ChatMessages chat={data.transcript} sessionId={id} topAnchor />
+          <FileLinkProvider base={{ dir: data.chat.dir }}>
+            <ChatMessages chat={data.transcript} sessionId={id} topAnchor />
+          </FileLinkProvider>
         </Box>
       )}
       {data && goneDir && (

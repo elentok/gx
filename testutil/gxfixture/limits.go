@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/spec/chatprogress"
 	"github.com/elentok/gx/testutil/gxfixture/spec/epicdiff"
+	"github.com/elentok/gx/testutil/gxfixture/spec/inlineimages"
 	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
 	"github.com/elentok/gx/testutil/gxfixture/spec/oneoffspage"
 	"github.com/elentok/gx/testutil/gxfixture/spec/slicepages"
@@ -71,6 +72,8 @@ func checkShape(sc scenario, shape string) (string, error) {
 		def, names = catalog.ClaimCardsShapes[0], catalog.ClaimCardsShapes
 	case sc.TicketWritersShaped:
 		def, names = catalog.TicketWritersShapes[0], catalog.TicketWritersShapes
+	case sc.InlineImagesShaped:
+		def, names = inlineimages.Shapes[0], inlineimages.Shapes
 	case sc.DevMode:
 		def, names = spec.DevModeShapes[0], spec.DevModeShapes
 	case sc.DevBuild:
@@ -79,7 +82,7 @@ func checkShape(sc scenario, shape string) (string, error) {
 		def, names = spec.HostFilesShapes[0], spec.HostFilesShapes
 	default:
 		if shape != "" {
-			return "", fmt.Errorf("--shape only applies to the limits, limits-timed, spend-limit, spend, limit-burn, schedules, one-offs-page, judge, rest, epic-diff, epic-waiting, slice-pages, bg-progress, cleanup-list, subagents, option-preview, chat-questions, claim-cards, ticket-writers, dev-mode, dev-build, host-files, claude-login, app-notices and chat-progress scenarios")
+			return "", fmt.Errorf("--shape only applies to the limits, limits-timed, spend-limit, spend, limit-burn, schedules, one-offs-page, judge, rest, epic-diff, epic-waiting, slice-pages, bg-progress, cleanup-list, subagents, option-preview, chat-questions, claim-cards, ticket-writers, inline-images, dev-mode, dev-build, host-files, claude-login, app-notices and chat-progress scenarios")
 		}
 		return "", nil
 	}

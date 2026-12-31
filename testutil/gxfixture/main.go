@@ -26,6 +26,7 @@
 // --shape <all|multi|wide-long|screen> picks the held question of the option-preview scenario (default all).
 // --shape <claude|codex> picks the harness of the claim-cards Design (default claude).
 // --shape <writing|planning|question|failed|waiting|codex|published|split|main> picks the writer state of the ticket-writers Design (default writing).
+// --shape <default|cases> picks the chats of the inline-images scenario: the four mock chats, or the naming forms (default default).
 // --shape <running|off|installing|starting|down|no-checkout> picks the Dev mode state of the dev-mode scenario (default running).
 // --shape <main-worktree|no-main-worktree> picks whether demo's trunk is checked out in the host-files scenario (default main-worktree).
 // --shape <node-missing|skills-problem|failed-migration|new-version|stacked> picks the app notices of the app-notices scenario (default node-missing); new-version raises its one when the caller writes a build name to the build file in app_notices_dir (empty file: the real build). stacked starts logged out of Claude with a low disk, and the same build file adds the new version.
@@ -81,6 +82,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/spec/chatprogress"
 	"github.com/elentok/gx/testutil/gxfixture/spec/costpersession"
 	"github.com/elentok/gx/testutil/gxfixture/spec/epicdiff"
+	"github.com/elentok/gx/testutil/gxfixture/spec/inlineimages"
 	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
 	"github.com/elentok/gx/testutil/gxfixture/spec/oneoffspage"
 	"github.com/elentok/gx/testutil/gxfixture/spec/slicepages"
@@ -221,6 +223,9 @@ func run(args []string) (err error) {
 	}
 	if sc.TicketWritersShaped {
 		sc, _ = catalog.TicketWritersScenario(shape)
+	}
+	if sc.InlineImagesShaped {
+		sc, _ = inlineimages.Scenario(shape)
 	}
 	if sc.SpendLimit {
 		sc, _ = catalog.SpendLimitScenario(shape)

@@ -1,6 +1,7 @@
 import { act, fireEvent } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import { type HostedKind, type HostedResolved, HostedFound } from "../generated/ops"
+import { hasLayer } from "../ui/modal/layers"
 import { renderThemed } from "../ui/render"
 import { CannotHoverContext, CoarsePointerContext } from "../useWide"
 import { FileLink } from "../page/files/FileLink"
@@ -75,6 +76,20 @@ describe("FileHoverCard", () => {
     expect(c?.querySelector("[data-file-open]")?.getAttribute("href")).toBe(
       "#/files/abs/docs/a.x?line=7",
     )
+  })
+
+  it("leaves the app shortcuts working while open", async () => {
+    const { link } = await setup("code")
+    await hover(link)
+    expect(card()).not.toBeNull()
+    expect(hasLayer()).toBe(false)
+  })
+
+  it("holds no image element while closed", async () => {
+    const { link } = await setup("image")
+    expect(document.querySelector("[data-file-hover-card] img")).toBeNull()
+    await hover(link)
+    expect(card()).not.toBeNull()
   })
 
   it("opens on focus and closes on Escape", async () => {
