@@ -460,7 +460,7 @@ const rows: Row[] = [
     pattern: "/cleanup",
     path: "/cleanup?project=p",
     fetchers: {
-      cleanup: async () => ({ project: "p", epics: [], worktrees: [], attic_refs: [] }) as never,
+      cleanup: async () => ({ projects: [], rows: [] }),
       epicList: never,
     },
     marker: "Nothing to clean up",

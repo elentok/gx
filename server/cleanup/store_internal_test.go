@@ -2,7 +2,9 @@ package cleanup
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sync"
@@ -22,10 +24,11 @@ type scanRig struct {
 	scans atomic.Int32
 	sizes atomic.Int32
 
-	mu   sync.Mutex
-	now  time.Time
-	err  error
-	hold chan struct{} // a scan waits for it when set
+	mu        sync.Mutex
+	now       time.Time
+	err       error
+	hold      chan struct{} // a scan waits for it when set
+	worktrees []cleanupscan.WorktreeScan
 }
 
 func newScanRig(t *testing.T) *scanRig {
@@ -49,12 +52,12 @@ func newScanRig(t *testing.T) *scanRig {
 		Scan: func(string) (cleanupscan.Result, error) {
 			r.scans.Add(1)
 			r.mu.Lock()
-			hold, err := r.hold, r.err
+			hold, err, worktrees := r.hold, r.err, r.worktrees
 			r.mu.Unlock()
 			if hold != nil {
 				<-hold
 			}
-			return cleanupscan.Result{AtticRefs: []string{}}, err
+			return cleanupscan.Result{AtticRefs: []string{}, Worktrees: worktrees}, err
 		},
 		Size: func(context.Context, string) (uint64, error) {
 			r.sizes.Add(1)
@@ -207,6 +210,54 @@ func TestScanStore_TheListMeasuresNoSize(t *testing.T) {
 	waitFor(t, "the list's scan", func() bool { return r.project(t).State == ops.CleanupStateDone })
 	if n := r.sizes.Load(); n != 0 {
 		t.Errorf("sizes measured = %d, want 0", n)
+	}
+}
+
+func TestCleanupList_SizesAreOptInAndOnlyOnWorktreeRows(t *testing.T) {
+	r := newScanRig(t)
+	r.set(func() {
+		r.worktrees = []cleanupscan.WorktreeScan{
+			{Branch: "with-wt", Path: "/fake/wt"},
+			{Branch: "no-wt"},
+		}
+	})
+	if err := ended(t, r.report()); err != nil {
+		t.Fatal(err)
+	}
+	// The report measured the worktree; drop that, so the list has to.
+	waitFor(t, "the report's size", func() bool { return r.sizes.Load() == 1 })
+	r.c.Invalidate()
+
+	read := func(query string) map[string]*uint64 {
+		t.Helper()
+		w := httptest.NewRecorder()
+		r.c.read(w, httptest.NewRequest("GET", "/v1/cleanup"+query, nil))
+		var list ops.CleanupList
+		if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
+			t.Fatalf("list = %d %s: %v", w.Code, w.Body, err)
+		}
+		sizes := map[string]*uint64{}
+		for _, row := range list.Rows {
+			sizes[row.Name] = row.SizeBytes
+		}
+		if len(sizes) != 2 {
+			t.Fatalf("rows = %+v, want the worktree and the branch", list.Rows)
+		}
+		return sizes
+	}
+	read("")
+	if got := read("?sizes=1"); got["no-wt"] != nil {
+		t.Errorf("branch row size = %d, want none", *got["no-wt"])
+	}
+	if !testutil.Poll(5*time.Second, time.Millisecond, func() bool { return read("?sizes=1")["with-wt"] != nil }) {
+		t.Fatal("timed out waiting for the worktree row's size_bytes")
+	}
+	got := read("?sizes=1")
+	if *got["with-wt"] != 1 || got["no-wt"] != nil {
+		t.Errorf("sizes = %v, want 1 on the worktree row only", got)
+	}
+	if n := r.sizes.Load(); n != 2 {
+		t.Errorf("sizes measured = %d, want the report's and one for the list", n)
 	}
 }
 

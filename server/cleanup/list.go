@@ -25,6 +25,9 @@ func (c *Cleanup) list() (ops.CleanupList, error) {
 	for _, dir := range dirs {
 		project := ops.CleanupProject{Project: tickets.ProjectName(dir), State: ops.CleanupStateDone}
 		rows, err := c.projectRows(&project, dir, sessions)
+		if err == nil {
+			project.AgentTicket, err = c.d.LiveOneOff(dir, agentKey(project.Project))
+		}
 		if err != nil {
 			project.State, project.Error = ops.CleanupStateFailed, err.Error()
 		}
@@ -33,6 +36,27 @@ func (c *Cleanup) list() (ops.CleanupList, error) {
 	}
 	list.Job = c.jobSnapshot()
 	return list, nil
+}
+
+// addSizes gives each worktree row its cached disk size, and starts a background
+// read for one not cached yet.
+func addSizes(c *Cleanup, rows []ops.CleanupRow) {
+	for i := range rows {
+		row := &rows[i]
+		if row.Kind != ops.CleanupKindWorktree {
+			continue
+		}
+		for _, part := range row.Parts {
+			if part.Kind != ops.CleanupKindWorktree {
+				continue
+			}
+			var missing []string
+			row.SizeBytes, missing = c.sizeOf(part.Name, nil)
+			for _, path := range missing {
+				go c.measure(row.Project, path)
+			}
+		}
+	}
 }
 
 // projectRows holds only Chat rows for a project with no repo. It does not ask
@@ -44,7 +68,8 @@ func (c *Cleanup) projectRows(project *ops.CleanupProject, dir string, sessions 
 		return nil, err
 	}
 	var res cleanupscan.Result
-	if repo != "" {
+	// A project with no repo scans nothing, so only the fixture's hold makes it wait.
+	if repo != "" || heldInFixture(project.Project) {
 		s := c.peek(project.Project, repo)
 		if !s.done {
 			project.State = ops.CleanupStateScanning

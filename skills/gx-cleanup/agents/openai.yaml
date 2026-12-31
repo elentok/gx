@@ -1,5 +1,5 @@
 interface:
   display_name: "Cleanup"
-  short_description: "Clean up finished gx worktrees and branches"
+  short_description: "Advise on a project's Unclear cleanup rows"
 policy:
   allow_implicit_invocation: false

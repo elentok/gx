@@ -62,7 +62,7 @@ func TestCleanupClean_RemovesHandTickedFoldersThatHoldWork(t *testing.T) {
 	req := r.shown(t, "dirty", "broken", "unreadable")
 
 	want := map[string]string{
-		"dirty worktree":      "1 uncommitted file",
+		"dirty worktree":      "Uncommitted changes in 1 file",
 		"broken worktree":     "The files in a broken folder",
 		"unreadable worktree": "The files in an unreadable folder",
 	}
@@ -118,6 +118,26 @@ func TestCleanupClean_AHandTickedPartThatChangedSinceTheReadStays(t *testing.T) 
 	} {
 		if !exists(file) {
 			t.Errorf("%s is gone", file)
+		}
+	}
+}
+
+func TestCleanupClean_ANewFileInAHandTickedBrokenFolderKeepsIt(t *testing.T) {
+	repo := listRepo(t)
+	_, broken, _ := workFolders(t, repo)
+	r := startClean(t, repo)
+	req := r.shown(t, "broken")
+	writeAged(t, filepath.Join(broken, "new.txt"))
+
+	job := r.clean(t, req)
+
+	want := map[string]string{req.Rows[0].ID: "Changed since the page showed it"}
+	if got := stayed(job); !maps.Equal(got, want) || job.Removed != 0 {
+		t.Errorf("job = %+v, want the row to stay as changed", job)
+	}
+	for _, name := range []string{"scratch.txt", "new.txt"} {
+		if !exists(filepath.Join(broken, name)) {
+			t.Errorf("%s is gone", name)
 		}
 	}
 }

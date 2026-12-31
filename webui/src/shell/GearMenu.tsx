@@ -1,6 +1,7 @@
 import { Box } from "@chakra-ui/react"
 import { useState } from "react"
 import { toggleAfk } from "../afk"
+import { type FetchCleanup, safeCount, useCleanupCount } from "../cleanup/cleanup"
 import { copyText } from "../clipboard"
 import { useConnectionContext, useConnectionState } from "../connection"
 import {
@@ -37,6 +38,7 @@ interface Props {
   postView?: (workspace: string, view: WorkspaceView) => Promise<unknown>
   /** The active workspace once it resolves; Sort & group stays disabled until then. */
   activeWorkspace?: Workspace
+  fetchCleanup?: FetchCleanup
 }
 
 const GROUP_OPTIONS = [
@@ -97,9 +99,16 @@ export function GearMenu({
   postDevFrontend = defaultPostDevFrontend,
   postView = defaultPostView,
   activeWorkspace,
+  fetchCleanup,
 }: Props) {
   const dev = useDev()
-  const { snapshot, connected } = useConnectionState(useConnectionContext())
+  const conn = useConnectionContext()
+  const { snapshot, connected } = useConnectionState(conn)
+  // Set as the menu opens, so a hidden tab asks for nothing.
+  const [counting, setCounting] = useState(false)
+  const { data: cleanup, source } = useCleanupCount(fetchCleanup, conn, counting)
+  // A cached list may be from before the scan that is running now.
+  const safe = cleanup && source === "network" ? safeCount(cleanup) : undefined
   const shell = useShell()
   const [restartOpen, setRestartOpen] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -165,6 +174,7 @@ export function GearMenu({
     <>
       <GxMenu
         placement="top-end"
+        onOpenChange={(open) => setCounting(open && document.visibilityState !== "hidden")}
         trigger={
           <FooterButton aria-label="Menu" title="Menu" {...interactiveStyle}>
             <DotsIcon />
@@ -197,7 +207,9 @@ export function GearMenu({
           },
           {
             value: "cleanup",
-            label: "Cleanup",
+            label: <span data-mock-part="cleanup-entry">Cleanup</span>,
+            hint: safe === undefined ? undefined : `${safe} safe`,
+            inlineHint: true,
             onSelect: () => {
               window.location.hash = CLEANUP_HREF
               shell?.closeSliding()

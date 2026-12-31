@@ -117,8 +117,8 @@ only runs when one is checked out for `branch`:
   running the rebase in trunk's own worktree, checking `branch` out there and
   leaving trunk's checkout off trunk (violating ADR 0015's guarantee that this
   flow never touches a worktree's current branch out from under it). **Stop:
-  `<branch> has no worktree, so gx-merge can't rebase it`.** The caller (e.g.
-  `gx-cleanup`) needs to check out the branch in its own worktree first. In
+  `<branch> has no worktree, so gx-merge can't rebase it`.** The caller
+  needs to check out the branch in its own worktree first. In
   ticket mode the server recreates the feature worktree before launch, so
   this should not happen there; if the current worktree is not on `branch`
   (`git branch --show-current`), stop with the same reason.

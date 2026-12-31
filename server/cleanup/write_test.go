@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,8 @@ import (
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 func gitIn(t *testing.T, dir string, args ...string) string {
@@ -452,6 +455,76 @@ func TestCleanupWrite_WorktreeALiveChatIsLinkedToIsRefusedUntilTheLinkIsCleared(
 			}
 		})
 	}
+}
+
+func TestCleanupWrite_AddCodeReviewAddsOneTicketAndDropsTheRow(t *testing.T) {
+	r := newEpicRig(t)
+	r.ticket(t, "unlanded", "done")
+	unmergedBranch(t, r.repo, "unlanded")
+	r.ticket(t, "reviewed", "done")
+	servertest.WriteTicketWith(t, r.store, "proj", "reviewed", "02", "code-review",
+		servertest.TicketOpts{Type: "code-review", Status: "done"})
+	r.age(t, "reviewed", "02-code-review.md")
+	unmergedBranch(t, r.repo, "reviewed")
+	h := r.start(t)
+	want := map[string]bool{"proj:epic:unlanded": true, "proj:epic:reviewed": false}
+	if got := canReview(allRows(t, h)); !maps.Equal(got, want) {
+		t.Fatalf("rows that can add a code review = %v, want %v", got, want)
+	}
+
+	req := ops.CleanupWriteRequest{Project: "proj", Epic: "unlanded"}
+	for range 2 {
+		res, err := h.Client.Reads.AddCleanupCodeReview(context.Background(), req)
+		if err != nil || res.Refused {
+			t.Fatalf("res = %+v, err = %v", res, err)
+		}
+	}
+
+	if got := reviewTickets(t, r.store, "unlanded"); got != 1 {
+		t.Errorf("open code-review tickets = %d, want 1", got)
+	}
+	want = map[string]bool{"proj:epic:reviewed": false}
+	if got := canReview(allRows(t, h)); !maps.Equal(got, want) {
+		t.Errorf("rows after the write = %v, want %v", got, want)
+	}
+}
+
+func canReview(rows []ops.CleanupRow) map[string]bool {
+	got := map[string]bool{}
+	for _, row := range rows {
+		got[row.ID] = row.CanAddCodeReview
+	}
+	return got
+}
+
+func TestCleanupWrite_AddCodeReviewRefusesAnUnknownEpic(t *testing.T) {
+	r := newEpicRig(t)
+	h := r.start(t)
+
+	res, err := h.Client.Reads.AddCleanupCodeReview(context.Background(), ops.CleanupWriteRequest{Project: "proj", Epic: "nope"})
+	if err != nil || !res.Refused || res.Reason != ops.ReasonCleanupUnknown {
+		t.Errorf("res = %+v, err = %v, want an unknown refusal", res, err)
+	}
+	if _, err := os.Stat(filepath.Join(r.store, "proj", "nope")); !os.IsNotExist(err) {
+		t.Errorf("the unknown epic was written: %v", err)
+	}
+}
+
+func reviewTickets(t *testing.T, store, epic string) int {
+	t.Helper()
+	loaded, err := tickets.Load(filepath.Join(store, "proj"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, e := range loaded {
+		for _, tk := range e.Tickets {
+			if e.Name == epic && tk.Type == string(schema.TypeCodeReview) && tk.Status == string(schema.StatusOpen) {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 func TestCleanupRead_ChangesNothing(t *testing.T) {

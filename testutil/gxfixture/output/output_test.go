@@ -40,6 +40,16 @@ func TestOutput_PublicJSONDropsTheSecrets(t *testing.T) {
 	}
 }
 
+func TestOutput_ShellEnvLeavesOutRouteNamedPages(t *testing.T) {
+	out := Output{Pages: map[string]string{"home": "u", "#/x?state=a": "u#/y"}}
+
+	env := out.ShellEnv()
+
+	if strings.Contains(env, "GXF_PAGE_#") || !strings.Contains(env, "GXF_PAGE_HOME=") {
+		t.Errorf("want only the pages a shell can name:\n%s", env)
+	}
+}
+
 func TestOutput_WritesSeededAtAsGiven(t *testing.T) {
 	at := time.Date(2026, 12, 17, 10, 30, 0, 0, time.UTC)
 

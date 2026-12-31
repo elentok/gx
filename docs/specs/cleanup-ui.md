@@ -242,7 +242,8 @@ is on no branch", "A rebase, merge or bisect is in progress", "Cannot be read: <
 
 - No data yet: the app's full-page spinner.
 - Some projects still scanning for the first time: a small spinner and "Still scanning <names>.
-  Showing the other projects." A rescan of a project that has a result shows no notice.
+  Showing the other projects." With one project chosen it reads "Still scanning <name>.", as the
+  filter hides the others. A rescan of a project that has a result shows no notice.
 - A failed project: "<project> could not be scanned: <reason>. Its items are not listed. The other
   projects are complete."
 - No rows to show and no scan running or failed: "Nothing to clean up. Items show here after 7

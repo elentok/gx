@@ -44,8 +44,19 @@ func TestServerCleanupWrite_JSONPrintsAndARefusalExitsNonZero(t *testing.T) {
 func TestClaudeStartRefusal_CleanupAgentPrintsTheTitle(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()
-	// A done epic that has not landed on trunk is work for the cleanup agent.
+	// A done epic that has not landed and has been quiet for long is an Unclear
+	// row, which is work for the cleanup agent.
 	servertest.WriteCompleteEpic(t, store, "pending")
+	tickets, err := filepath.Glob(filepath.Join(store, "proj", "pending", "issues", "*.md"))
+	if err != nil || len(tickets) == 0 {
+		t.Fatalf("tickets = %v, err = %v", tickets, err)
+	}
+	old := time.Now().Add(-30 * 24 * time.Hour)
+	for _, path := range tickets {
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
 	fake := claudefake.New(t)
 	fake.Update(func(s *claudefake.State) { s.LoggedIn, s.API = false, claudefake.APILoggedOut })
 	f := rigs.StartDesignsIn(t, store, servertest.WithClaudeLogin(fake), servertest.WithDefaultHarness("claude"))
@@ -54,7 +65,7 @@ func TestClaudeStartRefusal_CleanupAgentPrintsTheTitle(t *testing.T) {
 		return s.Known && s.State == claudeauth.StateLoggedOut, string(s.State)
 	})
 
-	_, err := runServer(t, f.H, "cleanup-agent", "--project", "proj")
+	_, err = runServer(t, f.H, "cleanup-agent", "--project", "proj")
 	want := "refused (" + loginwire.ReasonClaudeLoggedOut + "): Claude is logged out"
 	if err == nil || err.Error() != want {
 		t.Errorf("err = %v, want %q", err, want)

@@ -60,7 +60,7 @@ func partLoss(kind, name string, scans []cleanupscan.WorktreeScan) (string, bool
 			case s.Problem != "" && !emptyRecord(s):
 				lost = append(lost, "The files in a broken folder")
 			case s.Dirty:
-				lost = append(lost, count(s.DirtyFiles, "uncommitted file"))
+				lost = append(lost, "Uncommitted changes in "+count(s.DirtyFiles, "file"))
 			}
 			noBranch := s.Branch == "" && !s.HeadKept
 			if noBranch {

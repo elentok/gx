@@ -1045,8 +1045,8 @@ the resolved `branch`/`target`/`worktree_path` and stops. See ADR 0015.
 against the target's worktree (or the bare branch if `worktree_path` is empty), invoking
 [gx-resolving-merge-conflicts](skills/gx-resolving-merge-conflicts/SKILL.md) on conflicts, running
 this repo's checks, then re-calling `gx merge` for the final ff-only merge. It runs with no prompts
-and stops on a command error, a missing worktree or failed checks. `gx-cleanup`'s ff-only-merge step
-calls into this same skill rather than duplicating the flow.
+and stops on a command error, a missing worktree or failed checks. `gx-cleanup` does not call it: it
+only advises on the Cleanup page's Unclear rows.
 
 **Merge ticket** (`type: merge`) — a system-generated ticket in a finished epic whose only job is to
 get the epic onto its target with `gx-merge`, when the server's fast-forward merge isn't possible.

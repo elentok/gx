@@ -424,6 +424,11 @@ export interface CleanupPart {
    * Name is the branch name or the worktree path.
    */
   name: string;
+  /**
+   * DisplayName is what the page shows in place of Name, where Name is not
+   * readable.
+   */
+  display_name?: string;
   ticked?: boolean;
   /**
    * Stays says why a part of a Safe row is left unticked.
@@ -470,6 +475,11 @@ export interface CleanupRow {
    */
   retro_address?: string;
   /**
+   * CanAddCodeReview marks a finished unmerged epic that has neither a pull
+   * request nor a code-review ticket.
+   */
+  can_add_code_review?: boolean;
+  /**
    * Token is made from the tokens of Parts.
    */
   token: string;
@@ -477,6 +487,11 @@ export interface CleanupRow {
    * Advice is the advice recorded for the row's current Token.
    */
   advice?: CleanupAdvice;
+  /**
+   * SizeBytes is a worktree row's disk size, set only by a read that asks for
+   * sizes and only once measured.
+   */
+  size_bytes?: number /* uint64 */;
 }
 export const CleanupStateScanning = "scanning"; // no result yet, so no rows
 export const CleanupStateDone = "done";
@@ -494,6 +509,10 @@ export interface CleanupProject {
   project: string;
   state: string;
   error?: string;
+  /**
+   * AgentTicket is the live cleanup one-off of the project, or empty.
+   */
+  agent_ticket?: string;
 }
 /**
  * CleanupScanStarted names the projects a "start a scan" write is scanning; each

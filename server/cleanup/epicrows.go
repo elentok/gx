@@ -30,6 +30,8 @@ type epicRow struct {
 	addresses []string
 	// live are the Sessions that archiving the row would stop.
 	live []string
+	// held are the branches of worktrees that are not safe on their own.
+	held []string
 }
 
 // addParts adds what the scan s can remove. A part that is not safe on its own
@@ -51,6 +53,9 @@ func (r *epicRow) addParts(trunk string, s, branch cleanupscan.WorktreeScan, now
 			p.Stays = cmp.Or(own.Parts[j].Stays, own.Reason)
 		}
 	}
+	if s.Path != "" && branch.Branch != "" && parts[0].Stays != "" {
+		r.held = append(r.held, branch.Branch)
+	}
 	r.Parts = append(r.Parts, parts...)
 }
 
@@ -60,7 +65,7 @@ func (r *epicRow) addSessions(f rowFacts) {
 		if !s.Design || !slices.Contains(r.addresses, oneoff.EpicAddress(s.Ticket)) {
 			continue
 		}
-		part := ops.CleanupPart{Kind: ops.CleanupKindChat, Name: s.ID}
+		part := ops.CleanupPart{Kind: ops.CleanupKindChat, Name: s.ID, DisplayName: s.Name}
 		since, verdict, reason := judgeChat(f, s)
 		switch {
 		case f.now.Sub(since) < quietAfter:
@@ -79,6 +84,14 @@ func (r *epicRow) addSessions(f rowFacts) {
 // ticked, and only a part that cannot be ticked says why.
 func (r *epicRow) tick() {
 	safe := r.Verdict == ops.CleanupVerdictSafe
+	// git cannot delete a branch that a worktree holds, so in a Safe row only the
+	// worktree is offered, and the branch gets its own row once that is gone. Any
+	// other row is ticked whole, and the clean removes the worktree first.
+	if safe {
+		r.Parts = slices.DeleteFunc(r.Parts, func(p ops.CleanupPart) bool {
+			return p.Kind == ops.CleanupKindBranch && slices.Contains(r.held, p.Name)
+		})
+	}
 	for i := range r.Parts {
 		p := &r.Parts[i]
 		p.Ticked = safe && p.Stays == ""
@@ -230,6 +243,7 @@ func (c *Cleanup) epicRow(project string, res cleanupscan.Result, members []tick
 		return nil, nil
 	case !check.OnTrunk:
 		row.Verdict, row.Reason = ops.CleanupVerdictUnclear, "Finished, not merged, no pull request"
+		row.CanAddCodeReview = canAddCodeReview(e)
 	// Only a scanned repo names a trunk.
 	case res.Trunk == "":
 		row.Verdict, row.Reason = ops.CleanupVerdictSafe, "Finished"

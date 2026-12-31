@@ -552,9 +552,13 @@ Each item gives the route, its page and the page's main labels.
 - `/cleanup`: Cleanup
   - heading "Cleanup";
   - "Project" combobox;
-  - regions Merged worktrees, Merged branches, Done epics, Unmerged idle worktrees, Needs the cleanup agent;
-  - row buttons "Remove", "Delete branch", "Archive";
-  - "Start cleanup agent";
+  - regions "Safe to remove", "Unclear", "Your call", each with a card per kind (Epics, Chats, Branches,
+    Worktrees) and a tick per card and row;
+  - "Ask an agent about <project>" per project with Unclear rows, or "Agent running on <project>" with "Open its
+    chat" while its agent is live;
+  - "Add code review" on a finished unmerged epic row;
+  - "Clean up N items" bar, which shows "Cleaning N of M…" while the job runs;
+  - dialog "Clean up N items?" with "Lost for good:", "Clean up" and "Cancel";
   - "Nothing to clean up" when empty
 - `/settings/s/push`: Settings › Push
   - Push section: switch "Notifications on this device" (`aria-checked`);
@@ -1292,11 +1296,17 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     icon.
 
 - **`cleanup.e2e.ts` 198. Cleanup:**
-  - scenario `cleanup`. The gear menu lists More settings, Cleanup and Tips and Tips opens its page;
-  - Cleanup shows the project and its groups, sizes fill in;
-  - Remove on the unmerged idle worktree asks first, Cancel removes nothing, Confirm removes the folder and the row
-    leaves the group without a reload, the branch stays;
-  - "Start cleanup agent" files a one-off whose prompt names only the unresolved branches and done-but-unmerged epics.
+  - scenario `cleanup-list`, with the clean job hold rewritten to stop before every row;
+  - the ⋮ menu's "N safe" equals the "Safe to remove" count, and the entry opens Cleanup;
+  - rows of `demo` and `second` and the chats of `notes` are listed, and at 390px "Clean up N items" is in the
+    viewport; choosing `second` shows only its rows and sets `?project=second`;
+  - "Ask an agent about demo" shows "Agent running on demo" with "Open its chat", and the advised `dirty-wt` row
+    shows "Keep" with its reason, unticked;
+  - "Add code review" on `shipped-epic` of `second` removes its row and adds one open code-review ticket;
+  - Cancel in the dialog removes nothing; with `dirty-wt` ticked the dialog says what is "Lost for good:";
+  - the held job's "Cleaning N of M" is focused and shows again after leaving the page; after the release the
+    folders, branches and `quiet-chat` are gone, `idle-wt` and `prototype/sketch` keep their branches, `merged-02`
+    says "Not removed" and `landed-epic` is on the Archive page.
 
 - **`find-text.e2e.ts` 286. Find text:**
   - scenario `find-text`. On the Epics page Leader then `f` opens the window; a word with no match shows no rows and

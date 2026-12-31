@@ -1,10 +1,12 @@
 import { setViMode } from "../vimode"
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
-import { afterEach, expect, test, vi } from "vitest"
+import { afterEach, expect, onTestFinished, test, vi } from "vitest"
 import { CertContext, type CertContextValue } from "../auth/cert"
 import { TEST_CERT } from "../auth/testCert"
+import type { CleanupList } from "../cleanup/cleanup"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { Workspace } from "../generated/server"
+import { readPageCache } from "../pageCache"
 import { renderThemed } from "../ui/render"
 import { type Device, DeviceContext } from "../useWide"
 import { WriteError } from "../useWrite"
@@ -34,6 +36,7 @@ const registration = vi.hoisted(() => ({
 vi.mock("../pwa/registerWorker", () => ({ useWorkerRegistration: () => registration.state }))
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   registration.state = { state: "idle" }
   forceRefresh.mockClear()
@@ -58,11 +61,26 @@ function setup(
   certValue: CertContextValue = {},
   device: Device = "desktop",
 ) {
+  mount(snapshot, props, closeSliding, connected, certValue, device)
+  openMenu()
+}
+
+const openMenu = () => fireEvent.click(screen.getByRole("button", { name: "Menu" }))
+
+function mount(
+  snapshot: Record<string, unknown> = {},
+  props: Parameters<typeof GearMenu>[0] = {},
+  closeSliding = () => {},
+  connected = true,
+  certValue: CertContextValue = {},
+  device: Device = "desktop",
+  onEvent: Connection["onEvent"] = () => () => true,
+) {
   const state = { snapshot, connected, loadedOnce: true, tick: 0 } as unknown as ConnectionState
   const conn = {
     getState: () => state,
     subscribe: () => () => {},
-    onEvent: () => () => {},
+    onEvent,
   } as unknown as Connection
   const shell = {
     sidebarOpen: true,
@@ -82,8 +100,108 @@ function setup(
       </ConnectionContext.Provider>
     </DeviceContext.Provider>,
   )
-  fireEvent.click(screen.getByRole("button", { name: "Menu" }))
 }
+
+const row = (id: string, ...ticked: boolean[]) =>
+  ({
+    id,
+    project: "a",
+    parts: ticked.map((on, i) => ({ name: `${id}-${i}`, ticked: on })),
+  }) as unknown as CleanupList["rows"][number]
+
+const cleanupList = (
+  rows: CleanupList["rows"],
+  ...states: CleanupList["projects"][number]["state"][]
+): CleanupList => ({
+  projects: states.map((state, i) => ({ project: `p${i}`, state })),
+  rows,
+})
+
+test("the cleanup count is read when the menu opens, not before", async () => {
+  const fetchCleanup = vi.fn(async () => cleanupList([], "done"))
+  mount({}, { fetchCleanup })
+  expect(fetchCleanup).not.toHaveBeenCalled()
+  openMenu()
+  await waitFor(() => expect(fetchCleanup).toHaveBeenCalledTimes(1))
+})
+
+test("the cleanup count measures no size and leaves the page's cached list alone", async () => {
+  const urls: string[] = []
+  vi.stubGlobal("fetch", async (url: string) => {
+    urls.push(url)
+    return new Response(JSON.stringify(cleanupList([row("one", true)], "done")))
+  })
+  setup()
+  await screen.findByText("1 safe")
+  expect(urls.filter((u) => u.startsWith("/v1/cleanup"))).toEqual(["/v1/cleanup"])
+  expect(readPageCache("cleanup")).toBeNull()
+})
+
+test("a hidden tab does not ask for the cleanup count", async () => {
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden")
+  onTestFinished(() => visibility.mockRestore())
+  const fetchCleanup = vi.fn(async () => cleanupList([], "done"))
+  setup({}, { fetchCleanup })
+  await screen.findByRole("menuitem", { name: "Tips" })
+  expect(fetchCleanup).not.toHaveBeenCalled()
+  openMenu()
+  await waitFor(() => expect(screen.queryByRole("menu")).toBeNull())
+  visibility.mockReturnValue("visible")
+  openMenu()
+  await waitFor(() => expect(fetchCleanup).toHaveBeenCalledTimes(1))
+})
+
+test.each(["desktop", "phone"] as const)(
+  "%s: the Cleanup item counts the rows that start ticked, with no badge on the button",
+  async (device) => {
+    const rows = [
+      row("parts", true, true),
+      row("one", true),
+      row("yours", false),
+      { ...row("live", true), untickable: true },
+    ]
+    const fetchCleanup = async () => cleanupList(rows, "done", "done")
+    mount({}, { fetchCleanup }, () => {}, true, {}, device)
+    const button = screen.getByRole("button", { name: "Menu" })
+    const before = button.innerHTML
+    openMenu()
+    const item = await screen.findByRole("menuitem", { name: /^Cleanup/ })
+    await waitFor(() => expect(item.textContent).toBe("Cleanup2 safe"))
+    expect(button.innerHTML).toBe(before)
+  },
+)
+
+test("a failed project adds nothing and does not hold the count back", async () => {
+  setup({}, { fetchCleanup: async () => cleanupList([row("one", true)], "done", "failed") })
+  expect(await screen.findByText("1 safe")).toBeTruthy()
+})
+
+test("the count shows only once the last project has finished scanning", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const fetchCleanup = vi
+    .fn(async () => cleanupList([row("one", true)], "done", "done"))
+    .mockResolvedValueOnce(cleanupList([row("one", true)], "done", "scanning"))
+  let emit = () => {}
+  mount(
+    {},
+    { fetchCleanup },
+    () => {},
+    true,
+    {},
+    "desktop",
+    (listener) => {
+      emit = () => (listener as () => void)()
+      return () => true
+    },
+  )
+  openMenu()
+  await waitFor(() => expect(fetchCleanup).toHaveBeenCalledTimes(1))
+  await screen.findByRole("menuitem", { name: "Cleanup" })
+  expect(screen.queryByText(/safe$/)).toBeNull()
+  emit()
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(await screen.findByText("1 safe")).toBeTruthy()
+})
 
 test("lists AFK, Vi mode, Bionic reading, Sort, Restart server and More settings in order, then the version, with no limits", async () => {
   setup({ build: "v1.2.3" }, { activeWorkspace: research })
@@ -325,7 +443,7 @@ test("More settings... opens Settings and closes a sliding sidebar", async () =>
 test("Cleanup opens the Cleanup page and closes a sliding sidebar", async () => {
   const closeSliding = vi.fn()
   setup({}, {}, closeSliding)
-  fireEvent.click(await screen.findByRole("menuitem", { name: "Cleanup" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: /^Cleanup/ }))
   expect(window.location.hash).toBe("#/cleanup")
   expect(closeSliding).toHaveBeenCalled()
 })

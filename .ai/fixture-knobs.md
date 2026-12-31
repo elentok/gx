@@ -216,6 +216,20 @@ Each entry says what a shape seeds and where it is defined.
   - The `follow-up-judge-fields`, `judge-skip-pace-field` and `follow-up-urgent-mark` steps pending
     (`PendingMigrations`); the oldest follow-up `1001` is already urgent
   - Held judges (`Scenario.Files` writes the hook and the record; remove `hold_file` to release)
+- `cleanup-list`
+  - `--shape empty` keeps the projects and leaves no quiet work; project `idle` has none in either shape
+  - Holds first scans: write `<root>/cleanup-scan-hold` before the first cleanup read. Empty holds every
+    project, else one project name per line. Remove the file to release
+  - Holds the clean job: `<root>/cleanup-job-hold` is seeded with `demo:branch:local-only`, so a clean with that
+    row ticked stops before it. One row id per line, empty holds before every row. Remove the file to release
+  - A seeded ref lock keeps branch `merged-02`, so every clean of it leaves one refused row
+  - Fails the scan of `second`: add a bad line (`[broken`) to `<root>/second-repo/.git/config`, then open
+    the page, which rescans
+  - The `scanning` and `failed` mock pages do those two steps for `second` when opened, so the mock check
+    reaches both notices
+  - `demo` has a broken worktree record, `gone-wt`
+  - Names a page after the `one-project` mock state's address, so the mock check opens `?project=demo`
+  - Defined in: `spec/standalone/cleanup.go`, `server/cleanup/hold_fixture.go`
 - `stats-page`
   - Seeds: data on every Stats page card (`StoreSeed` writes friction and rest records), projects `demo`
     and `docs-site`, 4 days ago quiet, restartable (`limit-burn` shape of the same name)

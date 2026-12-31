@@ -319,6 +319,16 @@ func TestCleanupClean_ARefusedRowStaysAndTheOtherRowIsRemoved(t *testing.T) {
 			id: "proj:branch:subject", want: "Could not reach origin",
 		},
 		{
+			name: "a branch whose ref is locked", setup: pushed,
+			change: func(t *testing.T, _ cleanRig, repo, _ string) {
+				lock := filepath.Join(repo, ".git", "refs", "heads", "subject.lock")
+				if err := os.WriteFile(lock, nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			},
+			id: "proj:branch:subject", want: "A git lock file is in the way",
+		},
+		{
 			name: "a worktree that became dirty",
 			setup: func(t *testing.T, repo string) string {
 				return mergedWorktree(t, repo, "subject")

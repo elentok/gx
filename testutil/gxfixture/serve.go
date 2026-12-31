@@ -254,7 +254,7 @@ func (f *fixture) queueAfterUsage(sc scenario) error {
 }
 
 // seedAfterStart seeds what needs the running server: queue, agents, sessions and designs.
-func (f *fixture) seedAfterStart(ctx context.Context, o opts, sc scenario) (s seeded, err error) {
+func (f *fixture) seedAfterStart(ctx context.Context, o opts, sc scenario, rs *runningServer) (s seeded, err error) {
 	// The earlier run goes first so no held worker holds its slot.
 	for _, addr := range sc.RanOnClaude {
 		if err := storeseed.SeedRanOnClaude(f.store, f.root, addr); err != nil {
@@ -346,12 +346,11 @@ func (f *fixture) seedAfterStart(ctx context.Context, o opts, sc scenario) (s se
 		s.transcripts = maps.Clone(f.keyedTranscripts)
 	}
 	if sc.PostStart != nil {
-		cl := apiclient.New(server.SocketPath(f.stateD))
 		s.worktreeDiff, err = sc.PostStart(output.PostStartEnv{
 			Root: f.root, Repo: filepath.Join(f.root, "repo"), Store: f.store, StateDir: f.stateD, Git: f.git,
-			Gx:       func(dir string, args ...string) ([]byte, error) { return coreseed.RunGx(f.gx, f.env, dir, args) },
-			Sessions: func() ([]wire.SessionInfo, error) { return cl.Sessions.List(ctx) },
-		})
+			Gx:   func(dir string, args ...string) ([]byte, error) { return coreseed.RunGx(f.gx, f.env, dir, args) },
+			Star: func(key string) error { return websignin.Star(f.stateD, rs.webURL, rs.in, key) },
+		}.WithClient(ctx, apiclient.New(server.SocketPath(f.stateD))))
 		if err != nil {
 			return s, fmt.Errorf("post-start: %w", err)
 		}

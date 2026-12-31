@@ -537,6 +537,7 @@ func New(cfg Config) (*Server, error) {
 		RemoveSession:          func(id string, yes bool) (wire.SessionResult, error) { return s.sessions.RemoveTarget(id, yes) },
 		SubmitOneOff:           s.oneOffs.Submit,
 		DuplicateOneOffRefusal: queue.DuplicateOneOffRefusal,
+		LiveOneOff:             queue.LiveOneOff,
 		StartRefusal: func(project string) (wire.SessionResult, bool) {
 			return s.sessions.ClaudeStartRefusal(s.projects.LaunchHarness(project))
 		},

@@ -119,6 +119,8 @@ function Label({ item }: { item: ItemBase }) {
           fontSize="xs"
           fontWeight="400"
           color="text.muted"
+          // At the right edge the label wraps instead of the hint, as in the phone menu.
+          {...(item.inlineHint && { flex: "none", whiteSpace: "nowrap" })}
           // The mock check skips the reason's wording: it comes from the server.
           data-mock-sample={(item as ActionItem).mockPart === "rebase-item" || undefined}
         >

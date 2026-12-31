@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/cleanupscan"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
+	"github.com/elentok/gx/git/history"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/tickets"
@@ -71,7 +72,13 @@ func (c *Cleanup) start(project, repo string, s *scanState) <-chan struct{} {
 
 func (c *Cleanup) runScan(project, repo string, s *scanState) {
 	for {
-		res, err := c.d.Scan(repo)
+		waitInFixture(project)
+		var res cleanupscan.Result
+		var err error
+		// Only a held project with no repo gets a scan without one.
+		if repo != "" {
+			res, err = c.d.Scan(repo)
+		}
 		c.mu.Lock()
 		if s.stale {
 			s.stale = false
@@ -159,7 +166,51 @@ func (c *Cleanup) scanAll() ([]string, error) {
 	return names, nil
 }
 
-// drop forgets project's stored scan and starts a new one.
+// onDisk is the worktree records and local branches of the repo at path.
+func onDisk(path string) (worktrees map[string]bool, branches map[string]string, err error) {
+	repo, err := git.FindRepo(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	list, err := git.ListWorktrees(*repo)
+	if err != nil {
+		return nil, nil, err
+	}
+	worktrees = map[string]bool{}
+	for _, wt := range list {
+		worktrees[wt.Path] = true
+	}
+	branches, err = history.BranchTips(repo.Root)
+	return worktrees, branches, err
+}
+
+// stillThere is scans without what has no worktree record or branch any more. A
+// branch that lost only its worktree stays, as a branch with none.
+func stillThere(scans []cleanupscan.WorktreeScan, worktrees map[string]bool, branches map[string]string) []cleanupscan.WorktreeScan {
+	// A new slice: readers hold the old one without the lock.
+	kept := []cleanupscan.WorktreeScan{}
+	for _, s := range scans {
+		removed := s.Path != "" && !worktrees[s.Path]
+		if s.Branch == "" {
+			if !removed {
+				kept = append(kept, s)
+			}
+			continue
+		}
+		if _, ok := branches[s.Branch]; !ok {
+			continue
+		}
+		if removed {
+			s.Path, s.Folder, s.Problem, s.ProblemDetail, s.FilesToken = "", "", "", "", ""
+			s.Dirty, s.DirtyFiles, s.Locked, s.Main = false, 0, false, false
+		}
+		kept = append(kept, s)
+	}
+	return kept
+}
+
+// drop makes project's stored scan out of date and starts a new one. Until that
+// ends, the list shows the stored rows without what is gone from the repo.
 func (c *Cleanup) drop(project string) {
 	dir, err := tickets.ProjectDirByName(c.d.TicketStore, project)
 	if err != nil {
@@ -170,10 +221,17 @@ func (c *Cleanup) drop(project string) {
 		return
 	}
 	name := tickets.ProjectName(dir)
+	worktrees, branches, err := onDisk(repo)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	s := c.state(name)
-	s.done = false
+	s.at = time.Time{}
+	if err != nil {
+		// Not known what is gone, so show no row.
+		s.done = false
+	} else {
+		s.res.Worktrees = stillThere(s.res.Worktrees, worktrees, branches)
+	}
 	// A running scan may have read the repo before the change.
 	s.stale = s.running != nil
 	c.start(name, repo, s)

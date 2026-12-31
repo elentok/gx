@@ -27,7 +27,16 @@ func idleCommit(t *testing.T, repo, name string) {
 	commitFile(t, repo, name)
 }
 
-func startAgentFixture(t *testing.T, withUnresolved bool) *servertest.Harness {
+// prototypeBranch seeds a Your call row: the old agent group held it, the
+// Unclear rows do not.
+func prototypeBranch(t *testing.T, repo, trunk string) {
+	t.Helper()
+	gitIn(t, repo, "switch", "-c", "prototype/x")
+	idleCommit(t, repo, "x.txt")
+	gitIn(t, repo, "switch", trunk)
+}
+
+func startAgentFixture(t *testing.T, withUnresolved bool, setup ...func(t *testing.T, repo, trunk string)) *servertest.Harness {
 	t.Helper()
 	repo, store := testutil.TempRepo(t), t.TempDir()
 	trunk := strings.TrimSpace(gitIn(t, repo, "branch", "--show-current"))
@@ -43,12 +52,19 @@ func startAgentFixture(t *testing.T, withUnresolved bool) *servertest.Harness {
 	idleCommit(t, repo, "s.txt")
 	gitIn(t, repo, "switch", trunk)
 	gitIn(t, repo, "merge", "--ff-only", "safe")
+	for _, f := range setup {
+		f(t, repo, trunk)
+	}
 	servertest.SetProjectRepo(t, store, "proj", repo)
 	return servertest.StartWithStore(t, store)
 }
 
 func TestCleanupAgent_PromptNamesOnlyTheAgentGroup(t *testing.T) {
-	h := startAgentFixture(t, true)
+	h := startAgentFixture(t, true, prototypeBranch)
+	rep, err := h.Client.Reads.Cleanup(context.Background(), "proj")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	res, err := h.Client.Reads.StartCleanupAgent(context.Background(), ops.CleanupWriteRequest{Project: "proj"})
 	if err != nil || res.Refused || res.Address == "" {
@@ -60,18 +76,30 @@ func TestCleanupAgent_PromptNamesOnlyTheAgentGroup(t *testing.T) {
 	}
 	raw, _ := os.ReadFile(files[0])
 	got := string(raw)
-	for _, want := range []string{"/gx-cleanup", "- unresolved", "- pending"} {
-		if !strings.Contains(got, want) {
+	if !strings.Contains(got, "/gx-cleanup") {
+		t.Errorf("prompt does not run the skill:\n%s", got)
+	}
+	unclear, others := 0, 0
+	for _, row := range rep.Rows {
+		if row.Verdict != ops.CleanupVerdictUnclear {
+			others++
+			if strings.Contains(got, row.ID) {
+				t.Errorf("prompt names the %s row %s:\n%s", row.Verdict, row.ID, got)
+			}
+			continue
+		}
+		unclear++
+		if want := "- " + row.ID + " (state " + row.Token + ")"; !strings.Contains(got, want) {
 			t.Errorf("prompt missing %q:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, "- safe") {
-		t.Errorf("prompt names the safe-case branch:\n%s", got)
+	if unclear == 0 || others == 0 {
+		t.Fatalf("fixture rows: %d Unclear, %d others", unclear, others)
 	}
 }
 
 func TestCleanupAgent_RefusesWhenNothingIsForTheAgent(t *testing.T) {
-	h := startAgentFixture(t, false)
+	h := startAgentFixture(t, false, prototypeBranch)
 
 	res, err := h.Client.Reads.StartCleanupAgent(context.Background(), ops.CleanupWriteRequest{Project: "proj"})
 	if err != nil || !res.Refused || res.Reason != ops.ReasonCleanupNothingForAgent {

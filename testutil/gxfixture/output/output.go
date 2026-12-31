@@ -342,7 +342,10 @@ func (o Output) ShellEnv() string {
 	}
 	export("GXF_WEB_URL", o.WebURL)
 	for _, name := range slices.Sorted(maps.Keys(o.Pages)) {
-		export("GXF_PAGE_"+strings.ToUpper(name), o.Pages[name])
+		// A page named by a route is a mock state's own address, which no shell can name.
+		if !strings.HasPrefix(name, "#") {
+			export("GXF_PAGE_"+strings.ToUpper(name), o.Pages[name])
+		}
 	}
 	export("GXF_GX", o.Gx)
 	export("GXF_DISK_DIR", o.DiskDir)

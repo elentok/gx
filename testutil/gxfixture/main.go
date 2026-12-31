@@ -17,7 +17,7 @@
 // --shape <normal|short|empty> picks the seeded budget ledger of the spend scenario (default normal).
 // --shape <menu|few-days|stale|past-reset|stats|stats-page> picks the seeded limit history of the limit-burn scenario (default menu).
 // --shape <list|all-off|empty|page|paused|missing-project> picks the Schedules and Last runs of the schedules scenario (default list).
-// --shape <full|empty> picks the one-offs of the one-offs-page scenario (default full).
+// --shape <full|empty> picks the one-offs of the one-offs-page scenario, or whether cleanup-list has quiet work (default full).
 // --shape <board|empty|queued|run> picks the Follow-ups page of the judge scenario: ten open follow-ups (six in gx marked urgent) and five results, none, the Ready epic queued behind two running judges, or real text-driven judges over the demo, side and notes projects (default board).
 // --shape <merged|running|unstamped|empty|missing-sha|pr|backfill|squashed|stacked> picks the Epic ranges and branches of the epic-diff scenario (default merged).
 // --shape <two-blockers|blocker-not-queued|blocker-paused|picker-open|cycle-refusal|release> picks the Waiting epics and blockers of the epic-waiting scenario (default two-blockers).
@@ -30,13 +30,10 @@
 // --shape <main-worktree|no-main-worktree> picks whether demo's trunk is checked out in the host-files scenario (default main-worktree).
 // --shape <node-missing|skills-problem|failed-migration|new-version|stacked> picks the app notices of the app-notices scenario (default node-missing); new-version raises its one when the caller writes a build name to the build file in app_notices_dir (empty file: the real build). stacked starts logged out of Claude with a low disk, and the same build file adds the new version.
 // --shape live of the cost-per-session scenario makes the server find the jumps itself and send them to the chat capture; --shape rest does that during a Break, so the messages wait.
-// `gxfixture start [flags] <scenario>` returns when the fixture is ready and
-// leaves it running, detached: it ends with the nearest claude or codex process
-// above `start`, or after two hours. It prints no login secrets. Without --gx it builds a stale web UI first.
-// `gxfixture stop <scenario|pid>` requests shutdown for a fixture from the same worktree.
-// `gxfixture open <scenario|pid>` signs the worktree's playwright-cli session in to such a fixture and prints its session facts, without the login secrets. `--snapshot` adds the page snapshot.
-// `gxfixture gx <scenario|pid> <gx arguments>` runs the fixture's gx with its server's env in its demo repo (fixturectl.Gx).
-// `gxfixture replace-question` swaps a ticket's open question for a new one (fixturectl.ReplaceQuestion).
+// `gxfixture start [flags] <scenario>` returns when the fixture is ready and leaves it running, detached: it ends with
+// the nearest claude or codex process above `start`, or after two hours. It prints no login secrets. Without --gx it builds a stale web UI first.
+// `gxfixture stop <scenario|pid>` requests shutdown for a fixture from the same worktree. `gxfixture open <scenario|pid>` signs the worktree's playwright-cli session in to such a fixture and prints its session facts, without the login secrets. `--snapshot` adds the page snapshot.
+// `gxfixture gx <scenario|pid> <gx arguments>` runs the fixture's gx with its server's env in its demo repo (fixturectl.Gx). `gxfixture replace-question` swaps a ticket's open question for a new one (fixturectl.ReplaceQuestion).
 // --judge-usage <value> seeds a usage reading of the judge scenario before the server starts; repeatable.
 // `gxfixture judge-usage <scenario|pid> <value>...` rewrites the named sources of such a running fixture;
 // restart its server to read them.
@@ -62,7 +59,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -79,6 +75,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/fakebin"
 	"github.com/elentok/gx/testutil/gxfixture/fixturectl"
 	"github.com/elentok/gx/testutil/gxfixture/lifetime"
+	"github.com/elentok/gx/testutil/gxfixture/mockpage"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/spec/chatprogress"
@@ -87,6 +84,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
 	"github.com/elentok/gx/testutil/gxfixture/spec/oneoffspage"
 	"github.com/elentok/gx/testutil/gxfixture/spec/slicepages"
+	"github.com/elentok/gx/testutil/gxfixture/spec/standalone"
 	"github.com/elentok/gx/testutil/gxfixture/stableroot"
 	"github.com/elentok/gx/testutil/gxfixture/usageseed"
 )
@@ -190,6 +188,9 @@ func run(args []string) (err error) {
 	}
 	if sc.EpicWaitingShaped {
 		sc, _ = epicwaiting.Scenario(shape)
+	}
+	if sc.CleanupListShaped {
+		sc = standalone.CleanupListScenario(shape)
 	}
 	if sc.SlicePagesShaped {
 		sc, _ = slicepages.Scenario(shape)
@@ -339,7 +340,7 @@ func run(args []string) (err error) {
 	if err := f.loginWeb(ctx, sc, rs); err != nil {
 		return err
 	}
-	s, err := f.seedAfterStart(ctx, o, sc)
+	s, err := f.seedAfterStart(ctx, o, sc, rs)
 	if err != nil {
 		return err
 	}
@@ -347,8 +348,16 @@ func run(args []string) (err error) {
 	if res.Pages, err = output.LivePages(ctx, apiclient.New(server.SocketPath(f.stateD)), res.WebURL); err != nil {
 		return err
 	}
+	for name, route := range sc.MockPages {
+		res.Pages[name] = res.WebURL + route
+	}
+	stopStates, err := mockpage.ServeStates(res.Pages, root, sc.MockFiles)
+	if err != nil {
+		return err
+	}
+	defer stopStates()
 	if o.mockDir != "" {
-		stopMock, mockURL, err := serveMock(o.mockDir)
+		stopMock, mockURL, err := mockpage.ServeDir(o.mockDir)
 		if err != nil {
 			return err
 		}
@@ -368,21 +377,6 @@ func run(args []string) (err error) {
 		return err
 	}
 	return f.waitForEnd(ctx, sc, rs.exited)
-}
-
-// serveMock serves dir on a loopback port (`file://` is blocked in the
-// browser) and returns its base URL and a stop func.
-func serveMock(dir string) (stop func(), url string, err error) {
-	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
-		return nil, "", fmt.Errorf("--mock-dir %q: not a directory", dir)
-	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return nil, "", err
-	}
-	srv := &http.Server{Handler: http.FileServer(http.Dir(dir))}
-	go func() { _ = srv.Serve(ln) }()
-	return func() { _ = srv.Close() }, "http://" + ln.Addr().String() + "/", nil
 }
 
 type fixture struct {

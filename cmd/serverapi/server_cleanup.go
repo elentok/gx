@@ -28,6 +28,11 @@ func branchFlag(c *cobra.Command, req *ops.CleanupWriteRequest) string {
 	return "branch"
 }
 
+func epicFlag(c *cobra.Command, req *ops.CleanupWriteRequest) string {
+	c.Flags().StringVar(&req.Epic, "epic", "", "the epic")
+	return "epic"
+}
+
 func epicFlags(c *cobra.Command, req *ops.CleanupWriteRequest) string {
 	c.Flags().StringVar(&req.Epic, "epic", "", "the epic")
 	c.Flags().BoolVar(&req.Yes, "yes", false, "confirm stopping the epic's live sessions")
@@ -77,6 +82,10 @@ func newServerCleanupRemoveUnmergedCmd(d Deps) *cobra.Command {
 
 func newServerCleanupArchiveCmd(d Deps) *cobra.Command {
 	return newServerCleanupWriteCmd(d, "cleanup-archive", "Archive a done epic (one-epic alias of `gx server epics archive`)", epicFlags, (*apiclient.Reads).ArchiveCleanupEpic)
+}
+
+func newServerCleanupAddReviewCmd(d Deps) *cobra.Command {
+	return newServerCleanupWriteCmd(d, "cleanup-add-review", "Add a code-review ticket to a finished unmerged epic", epicFlag, (*apiclient.Reads).AddCleanupCodeReview)
 }
 
 func newServerCleanupDeleteCmd(d Deps) *cobra.Command {
@@ -183,7 +192,7 @@ func newServerCleanupAdviseCmd(d Deps) *cobra.Command {
 }
 
 func newServerCleanupAgentCmd(d Deps) *cobra.Command {
-	c := newCleanupCmd(d, "cleanup-agent", "Start the cleanup agent on the branches and epics no button can decide", nil,
+	c := newCleanupCmd(d, "cleanup-agent", "Start the cleanup agent to advise on a project's unclear cleanup rows", nil,
 		func(ctx context.Context, cl *apiclient.Client, w io.Writer, req ops.CleanupWriteRequest, jsonOut bool) error {
 			return apicall.RunWebCall(ctx, func(ctx context.Context) (wire.OneOffResult, error) {
 				return cl.Reads.StartCleanupAgent(ctx, req)

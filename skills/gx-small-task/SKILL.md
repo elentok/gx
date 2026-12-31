@@ -143,8 +143,8 @@ Report the PR link, run `gx agent progress finish` and end the run.
 
 The last message gives the PR as a markdown link, so it has a label: `[PR #<number> <title>](<url>)`.
 It names the Cleanup page as the place that removes the worktree and branch after the merge, and
-says local trunk must contain the merge first. No PR watcher: the Person starts review and CI fixes
-by hand in a normal chat.
+says local trunk must contain the merge first. The Cleanup page lists a merged worktree after 7
+quiet days. No PR watcher: the Person starts review and CI fixes by hand in a normal chat.
 
 ## Removal
 

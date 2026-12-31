@@ -25,8 +25,11 @@ const (
 type CleanupPart struct {
 	Kind string `json:"kind"`
 	// Name is the branch name or the worktree path.
-	Name   string `json:"name"`
-	Ticked bool   `json:"ticked,omitempty"`
+	Name string `json:"name"`
+	// DisplayName is what the page shows in place of Name, where Name is not
+	// readable.
+	DisplayName string `json:"display_name,omitempty"`
+	Ticked      bool   `json:"ticked,omitempty"`
 	// Stays says why a part of a Safe row is left unticked.
 	Stays string `json:"stays,omitempty"`
 	// Untickable marks a part the person cannot select.
@@ -54,10 +57,16 @@ type CleanupRow struct {
 	Untickable bool `json:"untickable,omitempty"`
 	// RetroAddress names the Retro that stops an epic row from being archived.
 	RetroAddress string `json:"retro_address,omitempty"`
+	// CanAddCodeReview marks a finished unmerged epic that has neither a pull
+	// request nor a code-review ticket.
+	CanAddCodeReview bool `json:"can_add_code_review,omitempty"`
 	// Token is made from the tokens of Parts.
 	Token string `json:"token"`
 	// Advice is the advice recorded for the row's current Token.
 	Advice *CleanupAdvice `json:"advice,omitempty"`
+	// SizeBytes is a worktree row's disk size, set only by a read that asks for
+	// sizes and only once measured.
+	SizeBytes *uint64 `json:"size_bytes,omitempty"`
 }
 
 // The state of a project's stored scan. A rescan of a project that has a result
@@ -74,6 +83,8 @@ type CleanupProject struct {
 	Project string `json:"project"`
 	State   string `json:"state"`
 	Error   string `json:"error,omitempty"`
+	// AgentTicket is the live cleanup one-off of the project, or empty.
+	AgentTicket string `json:"agent_ticket,omitempty"`
 }
 
 // CleanupScanStarted names the projects a "start a scan" write is scanning; each

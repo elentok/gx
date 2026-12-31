@@ -176,8 +176,9 @@ func TestCleanupEpics_ADesignWithItsSlicesIsOneRow(t *testing.T) {
 	r.age(t)
 	id := r.idleSession(t)
 
-	if live := r.f.Live(t); len(live) != 1 || live[0].Status.State != wire.SessionIdle {
-		t.Fatalf("live = %+v, want the one Idle session", live)
+	live := r.f.Live(t)
+	if len(live) != 1 || live[0].Status.State != wire.SessionIdle || live[0].Name == "" {
+		t.Fatalf("live = %+v, want the one Idle session, with a name", live)
 	}
 	rows := allRows(t, r.f.H)
 	want := map[string]string{"proj:epic:idea": "safe: Finished, work is on main"}
@@ -189,7 +190,7 @@ func TestCleanupEpics_ADesignWithItsSlicesIsOneRow(t *testing.T) {
 		{Kind: ops.CleanupKindBranch, Name: "idea-design", Ticked: true},
 		{Kind: ops.CleanupKindWorktree, Name: resolved(t, slice), Ticked: true},
 		{Kind: ops.CleanupKindBranch, Name: "idea-impl", Ticked: true},
-		{Kind: ops.CleanupKindChat, Name: id, Ticked: true},
+		{Kind: ops.CleanupKindChat, Name: id, DisplayName: live[0].Name, Ticked: true},
 		{Kind: ops.CleanupKindEpic, Name: "idea", Ticked: true},
 	}
 	got := partsOf(rows, "proj:epic:idea")
@@ -226,9 +227,13 @@ func TestCleanupEpics_ADirtyIterationWorktreeStaysUntickedWithItsReason(t *testi
 	h := r.start(t)
 
 	parts := partsOf(allRows(t, h), "proj:epic:landed")
-	want := ops.CleanupPart{Kind: ops.CleanupKindWorktree, Name: resolved(t, iter), Stays: "Uncommitted changes in 1 file", Lost: "1 uncommitted file"}
+	want := ops.CleanupPart{Kind: ops.CleanupKindWorktree, Name: resolved(t, iter), Stays: "Uncommitted changes in 1 file", Lost: "Uncommitted changes in 1 file"}
 	if !slices.Contains(parts, want) {
 		t.Errorf("parts = %+v, want %+v among them", parts, want)
+	}
+	// git cannot delete the branch while this worktree holds it.
+	if slices.ContainsFunc(parts, func(p ops.CleanupPart) bool { return p.Name == "ralph-loop/landed-item-01" }) {
+		t.Errorf("parts = %+v, want no branch part for the worktree that stays", parts)
 	}
 }
 

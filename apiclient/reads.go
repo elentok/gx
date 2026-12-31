@@ -82,6 +82,14 @@ func (r *Reads) ArchiveCleanupEpic(ctx context.Context, req ops.CleanupWriteRequ
 	return res, err
 }
 
+// AddCleanupCodeReview adds the epic's code-review ticket, unless it has one. A
+// refusal is a result (Refused set), not an error.
+func (r *Reads) AddCleanupCodeReview(ctx context.Context, req ops.CleanupWriteRequest) (ops.CleanupWriteResult, error) {
+	var res ops.CleanupWriteResult
+	err := r.t.post(ctx, "/v1/cleanup/add-code-review", req, &res)
+	return res, err
+}
+
 // StartCleanupAgent starts a one-off /gx-cleanup on the rows no button can
 // decide. A refusal is a result (Refused set), not an error.
 func (r *Reads) StartCleanupAgent(ctx context.Context, req ops.CleanupWriteRequest) (wire.OneOffResult, error) {

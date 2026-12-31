@@ -1,10 +1,12 @@
 package main
 
 import (
+	"strings"
 	"time"
 
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/testutil/gxfixture/closedchatsseed"
+	"github.com/elentok/gx/testutil/gxfixture/spec"
 )
 
 // closeChat shapes an exited session as a stopped chat of the past: its own
@@ -31,6 +33,9 @@ func (f sessionSeeder) closeChat(id string, s sessionSpec) error {
 	}
 	if s.ExitedAgo > 0 {
 		meta.StatusChangedAt = time.Now().Add(-s.ExitedAgo)
+		if s.LinkedWorktree != "" {
+			meta.LinkedWorktree = strings.ReplaceAll(s.LinkedWorktree, spec.RootToken, f.root)
+		}
 		if err := sessions.WriteMeta(dir, meta); err != nil {
 			return err
 		}

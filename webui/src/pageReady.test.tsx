@@ -209,7 +209,7 @@ const answers: Record<string, unknown> = {
       stats: {},
     },
   },
-  cleanup: { project: "gx", epics: [], worktrees: [], attic_refs: [] },
+  cleanup: { projects: [], rows: [] },
 }
 
 function renderPage(path: string, fetchers: RouteFetchers) {

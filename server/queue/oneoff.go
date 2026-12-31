@@ -283,6 +283,16 @@ type duplicate struct {
 	epic, id string
 }
 
+// LiveOneOff is the address of the project's live ticket carrying key, or "".
+// Unlike DuplicateOneOffRefusal it records nothing, so reads can poll it.
+func LiveOneOff(projectDir, key string) (string, error) {
+	dup, err := liveDuplicate(projectDir, key)
+	if err != nil || dup == nil {
+		return "", err
+	}
+	return dup.address(tickets.ProjectName(projectDir)), nil
+}
+
 // DuplicateOneOffRefusal reports and records a live duplicate. Callers can
 // use it before preparing a prompt, and Submit checks again before writing.
 func DuplicateOneOffRefusal(projectDir, key string) (wire.OneOffResult, error) {
@@ -317,10 +327,14 @@ func liveDuplicate(projectDir, key string) (*duplicate, error) {
 	return nil, nil
 }
 
+func (d *duplicate) address(project string) string {
+	return tickets.Address{Project: project, Epic: d.epic, ID: d.id}.String()
+}
+
 // refusal records the refusal in the duplicate's epic log (a refused submit
 // has no epic of its own) and answers with the duplicate's address.
 func (d *duplicate) refusal(project, projectDir string) (wire.OneOffResult, error) {
-	addr := tickets.Address{Project: project, Epic: d.epic, ID: d.id}.String()
+	addr := d.address(project)
 	if err := runlog.AppendEvent(projectDir, d.epic, runlog.Event{
 		Time: time.Now(), Type: string(events.SubmitRefused), Ticket: d.id, Address: addr,
 		Kind: string(events.DuplicateLive), Reason: "a live ticket already has this dedupe key",

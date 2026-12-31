@@ -59,6 +59,8 @@ type Deps struct {
 	SubmitOneOff func(wire.OneOffRequest) (wire.OneOffResult, error)
 	// DuplicateOneOffRefusal checks for a live ticket with the given dedupe key.
 	DuplicateOneOffRefusal func(projectDir, key string) (wire.OneOffResult, error)
+	// LiveOneOff is the address of the live ticket with the given dedupe key.
+	LiveOneOff func(projectDir, key string) (string, error)
 	// StartRefusal is the refusal of a new interactive session in project.
 	// SubmitOneOff queues work the Claude login does not refuse, but the
 	// cleanup agent is a person's press that expects an agent now.
@@ -96,6 +98,9 @@ func New(d Deps) *Cleanup {
 	if c.d.DuplicateOneOffRefusal == nil {
 		c.d.DuplicateOneOffRefusal = func(string, string) (wire.OneOffResult, error) { return wire.OneOffResult{}, nil }
 	}
+	if c.d.LiveOneOff == nil {
+		c.d.LiveOneOff = func(string, string) (string, error) { return "", nil }
+	}
 	if c.d.Now == nil {
 		c.d.Now = time.Now
 	}
@@ -112,6 +117,11 @@ func Routes(c func() *Cleanup) []wire.Route {
 		{Pattern: "POST /v1/cleanup/remove-worktree", Web: wire.WebWrite, Handler: func(w http.ResponseWriter, r *http.Request) { c().removeWrite(w, r) }},
 		{Pattern: "POST /v1/cleanup/remove-unmerged-worktree", Web: wire.WebWrite, Handler: func(w http.ResponseWriter, r *http.Request) { c().removeUnmergedWrite(w, r) }},
 		{Pattern: "POST /v1/cleanup/archive-epic", Web: wire.WebWrite, Handler: func(w http.ResponseWriter, r *http.Request) { c().archiveWrite(w, r) }},
+		{Pattern: "POST /v1/cleanup/add-code-review", Web: wire.WebWrite, Handler: func(w http.ResponseWriter, r *http.Request) {
+			decodeAndRun(w, r, func(req ops.CleanupWriteRequest) (ops.CleanupWriteResult, error) {
+				return addCodeReview(c(), req.Project, req.Epic)
+			})
+		}},
 		{Pattern: "POST /v1/cleanup/agent", Web: wire.WebWrite, Handler: func(w http.ResponseWriter, r *http.Request) { c().agentWrite(w, r) }},
 		{Pattern: "POST /v1/cleanup/advise", Handler: func(w http.ResponseWriter, r *http.Request) {
 			decodeAndRun(w, r, func(req ops.CleanupAdviseRequest) (ops.CleanupWriteResult, error) { return advise(c(), req) })
@@ -125,7 +135,12 @@ func (c *Cleanup) read(w http.ResponseWriter, r *http.Request) {
 	var rep any
 	var err error
 	if project == "" {
-		rep, err = c.list()
+		list, listErr := c.list()
+		// Opt-in: the plain list is also read where no size is shown.
+		if listErr == nil && r.URL.Query().Get("sizes") == "1" {
+			addSizes(c, list.Rows)
+		}
+		rep, err = list, listErr
 	} else {
 		rep, err = c.Report(project)
 	}
@@ -171,11 +186,10 @@ func (c *Cleanup) Report(project string) (ops.CleanupReport, error) {
 	if err != nil {
 		return ops.CleanupReport{}, err
 	}
-	agent, err := c.d.DuplicateOneOffRefusal(dir, agentKey(project))
+	rep.AgentTicket, err = c.d.LiveOneOff(dir, agentKey(project))
 	if err != nil {
 		return ops.CleanupReport{}, err
 	}
-	rep.AgentTicket = agent.Address
 	if repo == "" {
 		rep.Rows, err = c.rows(project, cleanupscan.Result{}, sessions)
 		return rep, err

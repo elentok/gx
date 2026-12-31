@@ -187,4 +187,15 @@ func TestCleanupAgent_ReportNamesTheLiveAgent(t *testing.T) {
 	if got != res.Address || !strings.HasPrefix(got, "proj:") {
 		t.Errorf("agent ticket = %q, want %q", got, res.Address)
 	}
+	list, err := h.Client.Reads.CleanupAll(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agents := map[string]string{}
+	for _, p := range list.Projects {
+		agents[p.Project] = p.AgentTicket
+	}
+	if agents["proj"] != res.Address || agents["scratch"] != "" {
+		t.Errorf("list agent tickets = %v, want only proj %q", agents, res.Address)
+	}
 }

@@ -34,6 +34,8 @@ const (
 	stayNewCommits = "The branch has new commits"
 	stayUnproven   = "No longer proven merged"
 	stayNoOrigin   = "Could not reach origin"
+	stayLocked     = "A git lock file is in the way"
+	stayFailed     = "Could not remove it"
 	// Also for a detached commit.
 	stayNotOnOrigin = "Origin no longer has every commit"
 )
@@ -83,9 +85,15 @@ func (c *Cleanup) runJob(job *cleanJob, rows []ops.CleanupCleanRow) {
 		parts []ops.CleanupCleanPart
 	}
 	last := []pending{}
+	clean := func(row ops.CleanupCleanRow, parts []ops.CleanupCleanPart) string {
+		if len(parts) > 0 {
+			waitJobInFixture(row.ID)
+		}
+		return c.cleanParts(row, parts, proofs)
+	}
 	for _, row := range rows {
 		first, rest := splitParts(row.Parts)
-		reason := c.cleanParts(row, first, proofs)
+		reason := clean(row, first)
 		if reason == "" && len(rest) > 0 {
 			last = append(last, pending{row, rest})
 			continue
@@ -93,7 +101,7 @@ func (c *Cleanup) runJob(job *cleanJob, rows []ops.CleanupCleanRow) {
 		c.rowDone(job, row.ID, reason)
 	}
 	for _, p := range last {
-		c.rowDone(job, p.row.ID, c.cleanParts(p.row, p.parts, proofs))
+		c.rowDone(job, p.row.ID, clean(p.row, p.parts))
 	}
 	c.mu.Lock()
 	job.Running = false
@@ -178,6 +186,9 @@ func (c *Cleanup) cleanParts(row ops.CleanupCleanRow, parts []ops.CleanupCleanPa
 			reason, err = c.cleanEpicPart(row, part)
 		case ops.CleanupKindWorktree, ops.CleanupKindBranch:
 			reason, err = c.cleanGitPart(row.Project, part, proofs)
+			if err != nil {
+				reason, err = removeFailed(row.Project, part, err), nil
+			}
 		default:
 			reason = stayNotYet
 		}
@@ -282,10 +293,17 @@ func (c *Cleanup) removeGitPart(repo git.Repo, project string, part ops.CleanupC
 	} else if err = git.DeleteBranchAt(repo, s.Branch, s.Tip); err == nil {
 		slog.Info("cleanup deleted branch", "branch", s.Branch, "commit", s.Tip, "repo", repo.Root)
 	}
-	if err != nil {
-		return err.Error(), nil
+	return "", err
+}
+
+// removeFailed logs why a worktree or branch could not go and answers the short
+// reason for the page: git's own text does not fit on a row.
+func removeFailed(project string, part ops.CleanupCleanPart, err error) string {
+	slog.Warn("cleanup could not remove", "project", project, "kind", part.Kind, "name", part.Name, "error", err)
+	if strings.Contains(err.Error(), ".lock': File exists") {
+		return stayLocked
 	}
-	return "", nil
+	return stayFailed
 }
 
 // removeEmptyDirs removes the folder at root and the empty folders in it. It

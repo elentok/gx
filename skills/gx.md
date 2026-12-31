@@ -78,9 +78,9 @@ Linear, ...) selected by a separate setup step. gx's bundle drops both assumptio
 All skills carry `name`/`description` frontmatter Claude Code reads to render the skill picker.
 `gx-implement` sets `disable-model-invocation: true`, matching its upstream: claiming/implementing a
 ticket is a deliberate, explicitly-invoked action, never something the model should trigger on its
-own reading of a conversation. `gx-cleanup` sets the same flag for the same reason: archiving epics
-and deleting/merging branches is deliberate, explicit-invoke-only housekeeping, never something to
-trigger on the model's own reading of a conversation. `gx-merge` sets the same flag for the same
+own reading of a conversation. `gx-cleanup` sets the same flag for the same reason: it only advises
+on the Cleanup page's Unclear rows and removes nothing, and judging them is explicit-invoke-only,
+never something to trigger on the model's own reading of a conversation. `gx-merge` sets the same flag for the same
 reason: merging a branch onto main is deliberate, explicit-invoke-only, never something to trigger on
 the model's own reading of a conversation. `gx-bump` sets the same flag for the same
 reason: cutting a release - running tests, committing a changelog entry, tagging and pushing - is

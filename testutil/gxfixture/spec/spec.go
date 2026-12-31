@@ -197,6 +197,12 @@ type Scenario struct {
 	// PostStart runs at the end of the post-start seeding, once the claimed and Design
 	// worktrees exist; its result is Output.WorktreeDiff.
 	PostStart func(output.PostStartEnv) (*output.WorktreeDiffOutput, error)
+	// MockPages opens a mock state whose stored page address is not the built
+	// route: stored address to route.
+	MockPages map[string]string
+	// MockFiles are files, by path under the fixture's root, that opening one of
+	// those pages writes first: stored address, then path to content.
+	MockFiles map[string]map[string]string
 	// NoCheckConfig leaves the projects without a checks key in project.json; the
 	// other scenarios write an empty one, so the Epics page shows no banner.
 	NoCheckConfig bool
@@ -417,6 +423,8 @@ type Scenario struct {
 	EpicDiffShaped bool
 	// EpicWaitingShaped does the same for epicwaiting.Scenario.
 	EpicWaitingShaped bool
+	// CleanupListShaped does the same for standalone.CleanupListScenario.
+	CleanupListShaped bool
 	// SlicePagesShaped and ChatProgressShaped do the same for their packages.
 	SlicePagesShaped   bool
 	ChatProgressShaped bool
@@ -559,6 +567,9 @@ type SessionSpec struct {
 	Turns []closedchatsseed.Turn
 	// ExitedAgo backdates the exit of a Finish session.
 	ExitedAgo time.Duration
+	// LinkedWorktree is the worktree linked to an ExitedAgo session, with
+	// RootToken for the fixture root.
+	LinkedWorktree string
 	// DropDir removes the git worktree at Dir once a Finish session has exited.
 	DropDir bool
 	// Key records the session's transcript path in Output.Transcripts under this

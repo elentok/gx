@@ -1,100 +1,69 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
-import { useEffect, useState, type ReactNode } from "react"
-import { useSearchParams } from "react-router"
+import { useEffect, useRef, useState } from "react"
+import { Link, useSearchParams } from "react-router"
+import { tildePath } from "../agents/homePath"
 import type { FetchDefaultHarnesses } from "../agents/newSession"
-import { ClaudeGateNote } from "../page/claude/ClaudeGateNote"
+import { isExited } from "../agents/sessionWrites"
 import { useProjectClaudeGate } from "../claude/useClaudeGate"
-import { useConnectionContext } from "../connection"
-import { useFetchedReady } from "../useReady"
-import { ticketHref } from "../hrefs"
-import { useEpicList, type FetchEpicList } from "../epics/list"
+import { useConnectionContext, useConnectionState } from "../connection"
+import { useOnChange } from "../hooks"
+import { ClaudeGateNote } from "../page/claude/ClaudeGateNote"
 import { DetailPage } from "../page/DetailPage"
 import { PageHeader } from "../page/PageHeader"
 import { PageIcon } from "../page/PageIcon"
 import { SectionHeading } from "../page/SectionHeading"
 import { Button } from "../ui/button/Button"
-import { Modal } from "../ui/modal/Modal"
 import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
-import { refusalText, useWrite } from "../useWrite"
-import { sizeText } from "../health/formatBytes"
+import { useFetchedReady } from "../useReady"
+import { useCoarsePointer } from "../useWide"
+import { useWrite } from "../useWrite"
+import { CleanBar } from "./CleanBar"
+import { CleanConfirm } from "./CleanConfirm"
 import {
-  groupReport,
+  cleanRequest,
+  isTicked,
+  KINDS,
+  pick,
+  postClean as defaultClean,
   postCleanup as defaultPost,
   startCleanupScan,
   useCleanup,
-  type CleanupAction,
-  type CleanupGroup,
+  VERDICTS,
+  type CleanupJob,
+  type CleanupRow,
   type FetchCleanup,
+  type Picked,
+  type PostClean,
   type PostCleanup,
   type StartCleanupScan,
+  type Ticks,
 } from "./cleanup"
+import { KindCard, type CardView } from "./KindCard"
+import { Notice } from "./Notice"
+import { Pill } from "./Pill"
+import { ProjectNotices } from "./ProjectNotices"
+import type { SetTicks } from "./TickBox"
 
-interface Acts {
-  pending: boolean
-  /** The refusal text kept on a row, by row key. */
-  refused: Record<string, string>
-  act: (key: string, action: CleanupAction, branch?: string, epic?: string) => void
-  confirmUnmerged: (branch: string) => void
-}
+const cardKey = (row: { verdict: string; kind: string }) => `${row.verdict}:${row.kind}`
 
-function UnmergedDialog({
-  branch,
-  onConfirm,
-  onClose,
-}: {
-  branch: string
-  onConfirm: () => void
-  onClose: () => void
-}) {
+const resultText = ({ removed, stayed }: CleanupJob) =>
+  `Removed ${removed} ${removed === 1 ? "item" : "items"}.` +
+  (stayed.length ? ` ${stayed.length} stayed, each says why below.` : "")
+
+function AgentRunning({ project, chat }: { project: string; chat?: string }) {
   return (
-    <Modal label="Remove unmerged worktree" onClose={onClose} w="md" p="4" gap="3">
-      <Text fontWeight="600">{`Remove the worktree of ${branch}?`}</Text>
-      <Text>Ignored files such as node_modules and build output are lost. The branch stays.</Text>
-      <Box display="flex" gap="2" justifyContent="flex-end">
-        <Button tone="deadlocked" onClick={onConfirm}>
-          Confirm remove
+    <Box display="flex" alignItems="center" gap="2">
+      <Pill tone="waiting" size="sm">{`Agent running on ${project}`}</Pill>
+      {chat && (
+        <Button asChild size="sm" emphasis="ghost" tone="running">
+          <Link to={`/agents/${chat}`}>Open its chat</Link>
         </Button>
-        <Button emphasis="ghost" onClick={onClose}>
-          Cancel
-        </Button>
-      </Box>
-    </Modal>
-  )
-}
-
-function Row({
-  rowKey,
-  name,
-  acts,
-  note,
-  children,
-}: {
-  rowKey: string
-  name: string
-  acts: Acts
-  /** Why the row has no button of its own. */
-  note?: ReactNode
-  children?: ReactNode
-}) {
-  return (
-    <Box as="li" display="flex" flexDirection="column" wordBreak="break-all">
-      <Box display="flex" justifyContent="space-between" alignItems="center" gap="3">
-        <Text>{name}</Text>
-        <Box display="flex" alignItems="center" gap="3" flexShrink="0">
-          {children}
-        </Box>
-      </Box>
-      {note}
-      {acts.refused[rowKey] && (
-        <Text role="alert" color="text.muted" fontSize="sm">
-          {acts.refused[rowKey]}
-        </Text>
       )}
     </Box>
   )
 }
 
-/** A component, so that only the agent group asks for the gate. */
+/** A component, so that each project asks for its own gate. */
 function AgentStart({
   project,
   fetchDefaults,
@@ -108,9 +77,9 @@ function AgentStart({
 }) {
   const gate = useProjectClaudeGate(project, fetchDefaults)
   return (
-    <Box display="flex" flexWrap="wrap" alignItems="center" gap="3">
-      <Button emphasis="ghost" disabled={pending || !!gate} onClick={onStart}>
-        Start cleanup agent
+    <Box display="flex" flexWrap="wrap" alignItems="center" gap="2">
+      <Button size="sm" emphasis="secondary" disabled={pending || !!gate} onClick={onStart}>
+        Ask an agent about {project}
       </Button>
       {/* The wrapper keeps the note beside the button: alone it fills the row and aligns right. */}
       {gate && (
@@ -122,97 +91,16 @@ function AgentStart({
   )
 }
 
-function Group({
-  group,
-  acts,
-  project,
-  fetchDefaults,
-}: {
-  group: CleanupGroup
-  acts: Acts
-  project: string
-  fetchDefaults?: FetchDefaultHarnesses
-}) {
-  const id = `cleanup-${group.id}`
-  const agent = group.id === "agent"
-  const button = (label: string, onClick: () => void) => (
-    <Button emphasis="ghost" disabled={acts.pending} onClick={onClick}>
-      {label}
-    </Button>
-  )
-  return (
-    <Box mt="6" role="region" aria-labelledby={id}>
-      <SectionHeading id={id} tone={agent ? "waiting" : "running"}>
-        {group.title}
-      </SectionHeading>
-      <Text color="text.muted" fontSize="sm" mb="2">
-        {group.hint}
-      </Text>
-      {agent && (
-        <AgentStart
-          project={project}
-          fetchDefaults={fetchDefaults}
-          pending={acts.pending}
-          onStart={() => acts.act("agent", "agent")}
-        />
-      )}
-      <Box as="ul" listStyleType="none" p="0" display="flex" flexDirection="column" gap="1">
-        {group.worktrees.map((w) => (
-          <Row key={w.branch} rowKey={w.branch} name={w.branch} acts={acts}>
-            {w.size_bytes !== undefined && (
-              <Text color="text.muted" data-testid="cleanup-size">
-                {sizeText(w.size_bytes, "binary")}
-              </Text>
-            )}
-            {group.id === "merged-worktrees" &&
-              !w.dirty &&
-              button("Remove", () => acts.act(w.branch, "remove-worktree", w.branch))}
-            {group.id === "merged-branches" &&
-              button("Delete branch", () => acts.act(w.branch, "delete-branch", w.branch))}
-            {group.id === "unmerged-worktrees" &&
-              button("Remove", () => acts.confirmUnmerged(w.branch))}
-          </Row>
-        ))}
-        {group.epics.map((e) => (
-          <Row
-            key={`epic:${e.name}`}
-            rowKey={`epic:${e.name}`}
-            name={e.name}
-            acts={acts}
-            note={
-              e.archive_refusal && (
-                <Text color="text.muted" fontSize="sm">
-                  {e.archive_refusal}{" "}
-                  {e.retro_address && (
-                    <chakra.a href={ticketHref(e.retro_address)} textDecoration="underline">
-                      Open the Retro
-                    </chakra.a>
-                  )}
-                </Text>
-              )
-            }
-          >
-            {e.action === "archive" &&
-              button("Archive", () =>
-                acts.act(`epic:${e.name}`, "archive-epic", undefined, e.name),
-              )}
-          </Row>
-        ))}
-      </Box>
-    </Box>
-  )
-}
-
 export function CleanupPage({
   fetchCleanup,
-  fetchEpics,
   postCleanup = defaultPost,
+  postClean = defaultClean,
   startScan = startCleanupScan,
   fetchDefaults,
 }: {
   fetchCleanup?: FetchCleanup
-  fetchEpics?: FetchEpicList
   postCleanup?: PostCleanup
+  postClean?: PostClean
   startScan?: StartCleanupScan
   fetchDefaults?: FetchDefaultHarnesses
 }) {
@@ -221,53 +109,153 @@ export function CleanupPage({
     void startScan().catch(() => {})
   }, [startScan])
   const conn = useConnectionContext()
+  const snapshot = useConnectionState(conn).snapshot
+  const sessions = snapshot?.sessions
+  const coarse = useCoarsePointer()
   const [params, setParams] = useSearchParams()
-  const { list } = useEpicList(fetchEpics, conn)
-  const projects = [...new Set(list?.epics.map((e) => e.project) ?? [])].sort()
-  const project = params.get("project") ?? projects[0] ?? ""
-  const { report, failed, source, retry } = useCleanup(project, fetchCleanup, conn)
-  useFetchedReady({ failed, source: report ? source : null })
-  const groups = report ? groupReport(report) : []
-  const { run, pending } = useWrite({ toastRefusal: false })
-  const [refused, setRefused] = useState<Record<string, string>>({})
-  const [confirming, setConfirming] = useState<string>()
+  const project = params.get("project") ?? ""
+  const { data, failed, source, retry } = useCleanup(fetchCleanup, conn)
+  const [ticks, setTicks] = useState<Ticks>({})
+  const [cards, setCards] = useState<Record<string, CardView>>({})
+  const { run, pending } = useWrite()
+  // The copy taken on open: what the dialog shows is what it sends, whatever a later read says.
+  const [confirming, setConfirming] = useState<Picked[] | null>(null)
+  const clean = useWrite()
 
-  const act: Acts["act"] = (key, action, branch, epic) => {
-    setConfirming(undefined)
-    setRefused((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== key)))
-    void run(
-      async () => {
-        const res = await postCleanup(action, { project, branch, epic })
-        if (res.refused) setRefused((r) => ({ ...r, [key]: refusalText(res) }))
-        return res
-      },
-      { onDone: retry },
-    )
+  const job = data?.job
+  const running = job?.running ? job : undefined
+  const result = job && !job.running ? job : undefined
+  const refusals = Object.fromEntries(result?.stayed.map((s) => [s.id, s.reason]) ?? [])
+  // The count of cleans is in the key, as the same rows may be refused twice in a row.
+  const [cleans, setCleans] = useState(0)
+  useOnChange(
+    `${cleans}\n${Object.keys(refusals).join("\n")}`,
+    () => {
+      const refused = data?.rows.filter((r) => r.id in refusals) ?? []
+      if (refused.length === 0) return
+      // An own tick of false, so the default ticks leave the row alone from now on.
+      setTicks((t) => ({ ...t, ...Object.fromEntries(refused.map((r) => [r.id, false])) }))
+      // A card the Person closed before opens again for its refusal.
+      setCards((c) => ({
+        ...c,
+        ...Object.fromEntries(
+          refused.map((r) => [cardKey(r), { ...c[cardKey(r)], open: undefined }]),
+        ),
+      }))
+    },
+    { immediate: true },
+  )
+
+  // Only the page that pressed the button follows the job with its focus.
+  const [follow, setFollow] = useState<"progress" | "result">()
+  const progressRef = useRef<HTMLParagraphElement>(null)
+  const resultRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!follow || !job) return
+    if (!job.running) {
+      resultRef.current?.focus()
+      setFollow(undefined)
+    } else if (follow === "progress") {
+      progressRef.current?.focus()
+      setFollow("result")
+    }
+  }, [follow, job])
+
+  const shown = (p: string) => !project || p === project
+  const rows = data?.rows.filter((r) => shown(r.project)) ?? []
+  const projects = data?.projects.filter((p) => shown(p.project)) ?? []
+  // A refused row may be gone from the list, or filtered out, so its reason has no row to sit on.
+  const rowless = result?.stayed.filter((s) => !rows.some((r) => r.id === s.id)) ?? []
+  // Each project's live cleanup agent, by its ticket.
+  const agents = new Map(
+    projects.flatMap((p) => (p.agent_ticket ? [[p.project, p.agent_ticket]] : [])),
+  )
+  const chatOf = (ticket: string) => sessions?.find((s) => s.ticket === ticket && !isExited(s))?.id
+  // A row id is `project:kind:name`, and a chat's name there is its session id.
+  const stayedLabel = (id: string) => {
+    const [p, kind, ...rest] = id.split(":")
+    const name = rest.join(":")
+    const chat = kind === "chat" ? sessions?.find((s) => s.id === name) : undefined
+    return `${chat?.name || tildePath(name, snapshot?.home)} (${p})`
   }
-  const acts: Acts = { pending, refused, act, confirmUnmerged: setConfirming }
+  // No data: not one project has a result yet, whichever one is chosen.
+  const loading =
+    !data || (data.projects.length > 0 && data.projects.every((p) => p.state === "scanning"))
+  useFetchedReady({ failed, source: loading ? null : source })
+  // Not `!loading`: an empty project list is not loading, and has nothing to filter.
+  const hasResult = data?.projects.some((p) => p.state !== "scanning")
+  // No rows is not "nothing" while a scan may still find some, or a clean is running.
+  const empty = !running && rows.length === 0 && projects.every((p) => p.state === "done")
+
+  const onTick: SetTicks = (changed, on) =>
+    setTicks((t) => ({ ...t, ...Object.fromEntries(changed.map((r) => [r.id, on])) }))
+  const startAgent = (p: string) =>
+    void run(() => postCleanup("agent", { project: p }), { onDone: retry })
+  const addReview = (r: CleanupRow) =>
+    void run(() => postCleanup("add-code-review", { project: r.project, epic: r.name }), {
+      onDone: retry,
+    })
+  const ticked = rows.filter((r) => isTicked(r, ticks))
+  const onPartTick = (key: string, on: boolean) => setTicks((t) => ({ ...t, [key]: on }))
+  const startClean = (picked: Picked[]) =>
+    void clean.run(
+      async () => {
+        await postClean(cleanRequest(picked))
+        return {}
+      },
+      {
+        onDone: () => {
+          setConfirming(null)
+          setCleans((n) => n + 1)
+          // Not before this read: until then the last job's result may be on screen.
+          void retry().then(() => setFollow("progress"))
+        },
+      },
+    )
 
   return (
     <DetailPage title={{ kind: "Cleanup" }}>
-      <PageHeader title="Cleanup" icon={<PageIcon kind="cleanup" />} subtitle={project} />
-      <Box mt="4">
-        <chakra.select
-          aria-label="Project"
-          value={project}
-          onChange={(e) => setParams({ project: e.target.value })}
-          fontSize="sm"
-          px="2"
-          py="1"
-          borderWidth="1px"
-          borderRadius="control"
-          bg="transparent"
-        >
-          {projects.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
+      <PageHeader
+        title="Cleanup"
+        icon={<PageIcon kind="cleanup" />}
+        subtitle="Old work in every project"
+      />
+      {/* With nothing anywhere there is nothing to filter; a chosen project needs the way back. */}
+      {hasResult && (project || !empty) && (
+        <Box mt="3">
+          <chakra.select
+            aria-label="Project"
+            data-mock-part="project-filter"
+            value={project}
+            onChange={(e) => setParams(e.target.value ? { project: e.target.value } : {})}
+            fontSize={coarse ? "16px" : "sm"}
+            h="32px"
+            px="2"
+            borderWidth="1px"
+            borderColor="border"
+            borderRadius="control"
+            bg="transparent"
+          >
+            <option value="">All projects</option>
+            {data?.projects.map((p) => (
+              <option key={p.project} value={p.project}>
+                {p.project}
+              </option>
+            ))}
+          </chakra.select>
+        </Box>
+      )}
+      {!failed && result && (
+        <Notice tone="running" ref={resultRef} role="status" tabIndex={-1}>
+          {resultText(result)}
+          {rowless.map((s) => (
+            <Text key={s.id} mt="1" overflowWrap="anywhere">
+              {stayedLabel(s.id)}: {s.reason}
+            </Text>
           ))}
-        </chakra.select>
-      </Box>
+        </Notice>
+      )}
+      {!failed && !loading && <ProjectNotices projects={projects} chosen={project !== ""} />}
       {failed ? (
         <Box mt="6" display="flex" alignItems="center" gap="3">
           <Text color="text.muted">Could not load cleanup</Text>
@@ -275,22 +263,94 @@ export function CleanupPage({
             Retry
           </Button>
         </Box>
-      ) : !report ? (
+      ) : loading ? (
         <FullScreenLoader label="Loading cleanup" />
-      ) : groups.length === 0 ? (
-        <Text mt="6" color="text.muted">
-          Nothing to clean up
+      ) : empty ? (
+        <Text mt="6" fontSize="sm" color="text.muted" data-mock-part="empty-note">
+          Nothing to clean up. Items show here after 7 quiet days.
         </Text>
       ) : (
-        groups.map((g) => (
-          <Group key={g.id} group={g} acts={acts} project={project} fetchDefaults={fetchDefaults} />
-        ))
+        VERDICTS.map((v) => {
+          const of = rows.filter((r) => r.verdict === v.verdict)
+          if (of.length === 0) return null
+          return (
+            <Box
+              key={v.verdict}
+              data-mock-part={`section-${v.mock}`}
+              mt="5"
+              role="region"
+              aria-label={v.title}
+              css={{ "& h2, & h2 *": { fontSize: "14px" } }}
+            >
+              <SectionHeading id={`cleanup-${v.verdict}`} tone={v.tone}>
+                {`${v.title} · ${of.length}`}
+              </SectionHeading>
+              <Text color="text.muted" fontSize="13px" mb="2">
+                {v.hint}
+              </Text>
+              {v.verdict === "unclear" && (
+                <Box data-mock-part="agent-actions" display="flex" flexWrap="wrap" gap="2" my="2">
+                  {[...new Set(of.map((r) => r.project))].map((p) => {
+                    const ticket = agents.get(p)
+                    return ticket ? (
+                      <AgentRunning key={p} project={p} chat={chatOf(ticket)} />
+                    ) : (
+                      <AgentStart
+                        key={p}
+                        project={p}
+                        fetchDefaults={fetchDefaults}
+                        pending={pending}
+                        onStart={() => startAgent(p)}
+                      />
+                    )
+                  })}
+                </Box>
+              )}
+              {KINDS.map((k) => {
+                const inCard = of.filter((r) => r.kind === k.kind)
+                if (inCard.length === 0) return null
+                const card = cardKey({ verdict: v.verdict, kind: k.kind })
+                return (
+                  <KindCard
+                    key={k.kind}
+                    title={k.title}
+                    mockPart={`group-${v.mock}-${k.title.toLowerCase()}`}
+                    startOpen={v.verdict === "unclear"}
+                    view={cards[card]}
+                    onView={(changed) =>
+                      setCards((c) => ({ ...c, [card]: { ...c[card], ...changed } }))
+                    }
+                    rows={inCard}
+                    agents={agents}
+                    refusals={refusals}
+                    ticks={ticks}
+                    onTick={onTick}
+                    onPartTick={onPartTick}
+                    pending={pending}
+                    onAddReview={addReview}
+                  />
+                )
+              })}
+            </Box>
+          )
+        })
       )}
+      {/* A running job keeps its bar with no rows left and while every project scans. */}
+      {!failed && (running || (!loading && rows.length > 0)) && (
+        <CleanBar
+          count={ticked.length}
+          onClean={() => setConfirming(ticked.map((r) => pick(r, ticks)))}
+          running={running}
+          progressRef={progressRef}
+        />
+      )}
+      {/* Outside the branches above, so a new result cannot take the open dialog away. */}
       {confirming && (
-        <UnmergedDialog
-          branch={confirming}
-          onConfirm={() => act(confirming, "remove-unmerged-worktree", confirming)}
-          onClose={() => setConfirming(undefined)}
+        <CleanConfirm
+          picked={confirming}
+          pending={clean.pending}
+          onConfirm={() => startClean(confirming)}
+          onClose={() => setConfirming(null)}
         />
       )}
     </DetailPage>

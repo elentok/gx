@@ -116,8 +116,13 @@ var Scenarios = map[string]scenario{
 	"presentations-tour":    presentationsseed.Tour(),
 	"presentations-many":    presentationsseed.Many(),
 	"presentations-chat":    presentationsChatScenario(),
-	// ready: an epic that is not queued yet.
+	// ready: an epic that is not queued yet. It has no quiet work, so the empty
+	// states of the Cleanup mock open on it.
 	"ready": {
+		MockPages: map[string]string{
+			"#/cleanup?variant=A&state=empty":         "#/cleanup",
+			"#/cleanup?variant=A&state=empty-project": "#/cleanup?project=demo",
+		},
 		Epics: []epic{{Project: project, Name: "ready-epic", Tickets: []ticket{
 			{ID: "01", Slug: "first", Opts: servertest.TicketOpts{}},
 			{ID: "02", Slug: "second", Opts: servertest.TicketOpts{BlockedBy: []string{"01"}}},
