@@ -141,7 +141,7 @@ export function FilePage({
               flexShrink="0"
               borderRadius="control"
               borderWidth="1px"
-              borderColor="#3d4654"
+              borderColor="border"
               bg="surface"
               opacity={i === index ? 1 : 0.6}
               cursor="pointer"

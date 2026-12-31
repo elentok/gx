@@ -29,7 +29,7 @@ const RED = {
   bg: "tone.deadlocked.bg",
   color: "tone.deadlocked.fg",
 }
-const PLAIN = { borderColor: "#3d4654", bg: "#0a0d11" }
+const PLAIN = { borderColor: "border", bg: "surface" }
 
 /** The characters that stay visible when a long name is cut in the middle. */
 const TAIL = 12

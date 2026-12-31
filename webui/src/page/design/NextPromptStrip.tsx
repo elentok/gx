@@ -171,7 +171,7 @@ export function NextPromptStrip({
             h="36px"
             px="8px"
             borderWidth="1px"
-            borderColor="#3d4654"
+            borderColor="border"
             borderRadius="control"
             bg="surface"
             fontSize="13px"
