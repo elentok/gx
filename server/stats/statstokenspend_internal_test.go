@@ -1,6 +1,8 @@
 package stats
 
 import (
+	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -20,8 +22,8 @@ func tokenSpendRig(t *testing.T, rng int) (*Stats, limits.StatsWindow) {
 	}
 	now := time.Date(2026, 3, 10, 15, 20, 0, 0, time.Local)
 	for _, r := range []spendstore.Record{
-		{ID: "a", Harness: spendstore.HarnessClaude, Day: "2026-03-10", Project: "p", Group: "Chat", Input: 1, Output: 2, CacheRead: 3, CacheWrite: 4, Dollars: 1.5},
-		{ID: "b", Harness: spendstore.HarnessCodex, Day: "2026-03-10", Project: "p", Group: "Chat", Input: 10, Dollars: 2},
+		{ID: "a", Harness: spendstore.HarnessClaude, Day: "2026-03-10", Project: "p", Group: "Chat", Input: 1, Output: 2, CacheRead: 3, CacheWrite: 4, Dollars: 1.5, Model: "opus"},
+		{ID: "b", Harness: spendstore.HarnessCodex, Model: "gpt", Day: "2026-03-10", Project: "p", Group: "Chat", Input: 10, Dollars: 2},
 		{ID: "c", Harness: spendstore.HarnessCodex, Day: "2026-03-10", Project: "", Group: "Queue", Input: 100, Dollars: 4},
 		{ID: "d", Harness: spendstore.HarnessClaude, Day: "2026-03-10", Project: "q", Group: "Design", Input: 1000, Dollars: 8},
 		{ID: "e", Harness: spendstore.HarnessClaude, Day: "2026-03-09", Project: "p", Group: "Queue", Input: 5, Dollars: 1},
@@ -31,16 +33,9 @@ func tokenSpendRig(t *testing.T, rng int) (*Stats, limits.StatsWindow) {
 			t.Fatal(err)
 		}
 	}
-	for h, days := range map[string]map[string]string{
-		spendstore.HarnessCodex: {"2026-03-10": spendstore.CoverageObserved, "2026-03-09": spendstore.CoveragePartial},
-	} {
-		for d, state := range days {
-			if err := st.SetCoverage(h, d, state); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	if err := st.Close(); err != nil {
+	observed := st.SetCoverage(spendstore.HarnessCodex, "2026-03-10", spendstore.CoverageObserved)
+	partial := st.SetCoverage(spendstore.HarnessCodex, "2026-03-09", spendstore.CoveragePartial)
+	if err := errors.Join(observed, partial, st.Close()); err != nil {
 		t.Fatal(err)
 	}
 	return &Stats{Deps: Deps{StateDir: dir}}, limits.NewStatsWindow(rng, now)
@@ -75,6 +70,9 @@ func TestTokenSpend_AllProjectsSumsBothHarnessesByStoredGroup(t *testing.T) {
 	if h := chat.Harness[last]; h[spendstore.HarnessClaude].Dollars != 1.5 || h[spendstore.HarnessCodex].Dollars != 2 {
 		t.Errorf("Chat harness split = %+v", h)
 	}
+	if got := fmt.Sprint(ts.Days[last].Models); got != "map[claude:map[:8 opus:1.5] codex:map[:4 gpt:2]]" {
+		t.Errorf("models = %v", got)
+	}
 	if _, ok := groupNamed(ts, "Interactive"); ok {
 		t.Error("Interactive group present")
 	}
@@ -100,6 +98,9 @@ func TestTokenSpend_ProjectPickGivesProjectTotalAndUnassigned(t *testing.T) {
 	}
 	if u := ts.Unassigned; u == nil || u.Tokens != 100 || u.Dollars != 4 {
 		t.Errorf("Unassigned = %+v, want 100 tokens, $4", u)
+	}
+	if got := fmt.Sprint(ts.Days[len(ts.Days)-1].Models); got != "map[claude:map[opus:1.5] codex:map[gpt:2]]" {
+		t.Errorf("project p models = %v", got)
 	}
 }
 

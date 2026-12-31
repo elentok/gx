@@ -161,12 +161,15 @@ export interface StatsCost {
  * Claude and Codex are each harness's coverage: observed, partial or
  * unavailable. NoBar is set when both are unavailable. Incomplete names the
  * harnesses with a gap ("claude", "codex") on a day that still has a bar.
+ * Models holds estimated dollars by harness, then by raw model id ("" when
+ * unknown), of the picked project.
  */
 export interface StatsTokenSpendDay {
   claude: string;
   codex: string;
   no_bar?: boolean;
   incomplete?: string[];
+  models?: { [key: string]: { [key: string]: number /* float64 */}};
 }
 /**
  * StatsTokenSpend is the data of the Tokens and Spend (est.) cards, read from

@@ -7,5 +7,5 @@ filter, include all agent work, and are pinnable.
 - [x] Store the model on new Claude spend records (collector)
 - [x] One-time migration step that fills the model of old Claude records from the transcripts
       (like `claude-root-fill`); records with no transcript stay empty and show as "Unknown"
-- [ ] Serve dollars per day and model, per harness, in `/v1/stats`
+- [x] Serve dollars per day and model, per harness, in `/v1/stats`
 - [ ] Web: the two cards, readable model names, pie with hover tooltips, daily 100% bars

@@ -171,12 +171,14 @@ func Open(path string) (*Store, error) {
 // step, so they run after the step column exists. The first two statements
 // drop the indexes of earlier builds, which lacked step; a new name keeps
 // CREATE INDEX IF NOT EXISTS from keeping them. One Exec is idempotent, so
-// every open and a racing second handle may run it.
+// every open and a racing second handle may run it. record_model_day answers
+// SumModelDays the same way.
 const coveringIndexes = `
 DROP INDEX IF EXISTS record_sum_day;
 DROP INDEX IF EXISTS record_sum_at;
 CREATE INDEX IF NOT EXISTS record_sum_day_step ON record(harness, day, project, grp, reason, step, input, output, cache_read, cache_write, dollars);
 CREATE INDEX IF NOT EXISTS record_sum_at_step ON record(harness, at, grp, step, input, output, cache_read, cache_write, dollars);
+CREATE INDEX IF NOT EXISTS record_model_day ON record(harness, day, project, model, dollars);
 `
 
 func (s *Store) addCwdColumn() error {
@@ -531,6 +533,34 @@ func (s *Store) SumDays(harness, from, to string) ([]DaySum, error) {
 	for rows.Next() {
 		var d DaySum
 		if err := rows.Scan(&d.Day, &d.Project, &d.Group, &d.Reason, &d.Step, &d.Records, &d.Input, &d.Output, &d.CacheRead, &d.CacheWrite, &d.Dollars); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// ModelDaySum is the dollars of one model and project on one local day.
+type ModelDaySum struct {
+	Day     string
+	Project string
+	Model   string // "" when unknown
+	Dollars float64
+}
+
+// SumModelDays sums the dollars of one harness for the local days from..to
+// (inclusive) by day, project and model.
+func (s *Store) SumModelDays(harness, from, to string) ([]ModelDaySum, error) {
+	rows, err := s.db.Query(`SELECT day, project, model, SUM(dollars)
+		FROM record WHERE harness = ? AND day >= ? AND day <= ? GROUP BY day, project, model`, harness, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ModelDaySum
+	for rows.Next() {
+		var d ModelDaySum
+		if err := rows.Scan(&d.Day, &d.Project, &d.Model, &d.Dollars); err != nil {
 			return nil, err
 		}
 		out = append(out, d)

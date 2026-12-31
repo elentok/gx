@@ -17,6 +17,7 @@ var tokenSpendHarnesses = []string{spendstore.HarnessClaude, spendstore.HarnessC
 // harnessSums is one harness's stored sums and coverage for the window.
 type harnessSums struct {
 	sums     []spendstore.DaySum
+	models   []spendstore.ModelDaySum
 	coverage map[string]string
 }
 
@@ -42,6 +43,9 @@ func readSpend(stateDir string, win limits.StatsWindow) (spendRead, error) {
 	for _, h := range tokenSpendHarnesses {
 		var hs harnessSums
 		if hs.sums, err = st.SumDays(h, out.from, out.to); err != nil {
+			return spendRead{}, err
+		}
+		if hs.models, err = st.SumModelDays(h, out.from, out.to); err != nil {
 			return spendRead{}, err
 		}
 		stored, err := st.Coverages(h, out.from, out.to)
@@ -138,6 +142,20 @@ func buildTokenSpend(labels []string, in map[string]harnessSums, project string)
 			ha.Tokens += tokens
 			ha.Dollars += sum.Dollars
 			g.Harness[i][h] = ha
+		}
+		for _, m := range in[h].models {
+			i, ok := at[m.Day]
+			if !ok || (project != "" && m.Project != project) {
+				continue
+			}
+			d := &out.Days[i]
+			if d.Models == nil {
+				d.Models = map[string]map[string]float64{}
+			}
+			if d.Models[h] == nil {
+				d.Models[h] = map[string]float64{}
+			}
+			d.Models[h][m.Model] += m.Dollars
 		}
 	}
 	for _, g := range groups {

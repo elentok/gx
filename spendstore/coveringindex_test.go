@@ -40,11 +40,14 @@ func TestCoveringIndexesAnswerTheGroupedReads(t *testing.T) {
 		"SpentWindow": `SELECT at, grp, dollars, step FROM record WHERE harness = ? AND at >= ? AND at < ? ORDER BY at`,
 		"SumWindow": `SELECT grp, COUNT(*), SUM(input), SUM(output), SUM(cache_read), SUM(cache_write), SUM(dollars)
 			FROM record WHERE harness = ? AND at >= ? AND at < ? GROUP BY grp ORDER BY grp`,
+		"SumModelDays": `SELECT day, project, model, SUM(dollars)
+			FROM record WHERE harness = ? AND day >= ? AND day <= ? GROUP BY day, project, model`,
 	}
 	args := map[string][]any{
-		"SumDays":     {"claude", "2026-01-01", "2026-12-31"},
-		"SpentWindow": {"claude", 0, 1},
-		"SumWindow":   {"claude", 0, 1},
+		"SumModelDays": {"claude", "2026-01-01", "2026-12-31"},
+		"SumDays":      {"claude", "2026-01-01", "2026-12-31"},
+		"SpentWindow":  {"claude", 0, 1},
+		"SumWindow":    {"claude", 0, 1},
 	}
 	for name, q := range queries {
 		plan := planOf(t, db, q, args[name]...)

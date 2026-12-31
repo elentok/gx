@@ -138,11 +138,14 @@ type StatsCost struct {
 // Claude and Codex are each harness's coverage: observed, partial or
 // unavailable. NoBar is set when both are unavailable. Incomplete names the
 // harnesses with a gap ("claude", "codex") on a day that still has a bar.
+// Models holds estimated dollars by harness, then by raw model id ("" when
+// unknown), of the picked project.
 type StatsTokenSpendDay struct {
-	Claude     string   `json:"claude"`
-	Codex      string   `json:"codex"`
-	NoBar      bool     `json:"no_bar,omitempty"`
-	Incomplete []string `json:"incomplete,omitempty"`
+	Claude     string                        `json:"claude"`
+	Codex      string                        `json:"codex"`
+	NoBar      bool                          `json:"no_bar,omitempty"`
+	Incomplete []string                      `json:"incomplete,omitempty"`
+	Models     map[string]map[string]float64 `json:"models,omitempty"`
 }
 
 // StatsTokenSpend is the data of the Tokens and Spend (est.) cards, read from
