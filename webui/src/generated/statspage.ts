@@ -48,6 +48,86 @@ export interface StatsThroughput {
   forks_code_review: number /* int */[];
   forks_verify: number /* int */[];
   forks_other: number /* int */[];
+  /**
+   * SmallTasks counts the Small task runs on the day each one ended.
+   */
+  small_tasks: StatsSmallTasks;
+}
+/**
+ * StatsSmallTasks is the Small tasks that ended: one Days entry per entry of
+ * Stats.Days, and their sums in Range.
+ */
+export interface StatsSmallTasks {
+  days: StatsSmallTaskDay[];
+  range: StatsSmallTaskRange;
+}
+/**
+ * StatsSmallTaskCount holds the delivered and the stopped runs apart.
+ */
+export interface StatsSmallTaskCount {
+  delivered: number /* int */;
+  stopped: number /* int */;
+}
+/**
+ * StatsSmallTaskValues is taken over delivered and stopped runs alike. A value
+ * that no run has is nil, never 0.
+ */
+export interface StatsSmallTaskValues {
+  /**
+   * ElapsedSeconds is the median time from the start of a run to its end.
+   */
+  elapsed_seconds?: number /* float64 */;
+  /**
+   * AgentSeconds is the median agent time.
+   */
+  agent_seconds?: number /* float64 */;
+  /**
+   * Questions is the average question count.
+   */
+  questions?: number /* float64 */;
+}
+/**
+ * StatsSmallTaskStepCost is dollars by step. Deliver holds both the Merge and
+ * the Open PR step.
+ */
+export interface StatsSmallTaskStepCost {
+  grilling: number /* float64 */;
+  worktree: number /* float64 */;
+  plan: number /* float64 */;
+  build: number /* float64 */;
+  check: number /* float64 */;
+  deliver: number /* float64 */;
+  no_step: number /* float64 */;
+}
+/**
+ * StatsSmallTaskCost is the dollars of a set of runs. SubagentCost is a part of
+ * TotalCost, not added to it.
+ */
+export interface StatsSmallTaskCost {
+  cost_by_step: StatsSmallTaskStepCost;
+  total_cost: number /* float64 */;
+  subagent_cost: number /* float64 */;
+}
+/**
+ * StatsSmallTaskDay is one day's runs. NoData marks a day from before any
+ * Small task run was stored, so its zero counts mean nothing.
+ */
+export interface StatsSmallTaskDay extends StatsSmallTaskCount, StatsSmallTaskValues, StatsSmallTaskCost {
+  without_agent_time: number /* int */;
+  no_data: boolean;
+}
+/**
+ * StatsSmallTaskRange is taken over all runs of the range, not over its days.
+ */
+export interface StatsSmallTaskRange extends StatsSmallTaskCount, StatsSmallTaskValues, StatsSmallTaskCost {
+  /**
+   * QuestionsTotal is the sum of the known question counts.
+   */
+  questions_total: number /* int64 */;
+  /**
+   * CostPerTask is TotalCost over the ended runs; nil with none.
+   */
+  cost_per_task?: number /* float64 */;
 }
 /**
  * StatsHarnessAmount is one harness's share of a group's day, for tooltips.

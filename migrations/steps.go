@@ -3,6 +3,7 @@ package migrations
 import (
 	"time"
 
+	"github.com/elentok/gx/migrations/smalltaskfill"
 	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/ticketmigrate"
@@ -295,6 +296,22 @@ func init() {
 	Default.Register(Step{Name: "mock-review-reopening", Run: func(e Env) ([]tickets.MigrationChange, error) {
 		return nil, nil
 	}})
+	Default.Register(Step{Name: "small-task-claude-fill", Append: true, Run: fillSmallTasks})
+}
+
+// fillSmallTasks runs the history fill of the Small task runs.
+func fillSmallTasks(e Env) ([]tickets.MigrationChange, error) {
+	// It reads git, so only a call that is filled pays for it.
+	var checkout func(string) string
+	return smalltaskfill.Fill(smalltaskfill.Options{
+		Dirs: e.Dirs, StateDir: e.StateDir, DryRun: e.DryRun, Log: e.Log,
+		Project: func(cwd string) string {
+			if checkout == nil {
+				checkout = CheckoutProjects(spendRoots(e))
+			}
+			return checkout(cwd)
+		},
+	})
 }
 
 // backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project

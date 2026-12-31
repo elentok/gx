@@ -100,6 +100,12 @@ func newAgentProgressStartCmd(d Deps) *cobra.Command {
 			if err := wireprogress.CheckNames(args); err != nil {
 				return err
 			}
+			// Changed, so that an empty value is refused too.
+			if c.Flags().Changed("small-task") {
+				if err := wireprogress.CheckSmallTask(req.SmallTask); err != nil {
+					return err
+				}
+			}
 			req.ID, req.Steps = d.Getenv(holder.AgentSessionEnv), args
 			// With no single conversation the list is declared without one.
 			if s, err := agentsession.Detect(agentsession.Source{Getenv: d.Getenv, ReadSessionHarness: d.ReadSessionHarness}); err == nil {
@@ -112,6 +118,7 @@ func newAgentProgressStartCmd(d Deps) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&req.Replace, "replace", false, "replace a list that is still running")
+	cmd.Flags().StringVar(&req.SmallTask, "small-task", "", "record the list as a Small task run that ends in a merge or a pr")
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
 	return cmd
 }

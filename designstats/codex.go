@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"path"
 	"path/filepath"
@@ -113,7 +114,8 @@ func CodexSessionSteps(home, root string) (steps DesignSteps, claimThreads []str
 }
 
 // listRollouts maps each thread id under home to its rollout. Of several files
-// of one thread the earlier directory and the plain file win.
+// of one thread the earlier directory and the plain file win. An unreadable file
+// is skipped, or it would stop the measure of every thread beside it.
 func listRollouts(home string) (map[string]rollout, error) {
 	out := map[string]rollout{}
 	if home == "" {
@@ -127,7 +129,8 @@ func listRollouts(home string) (map[string]rollout, error) {
 				}
 				meta, err := codexsession.ReadChildMeta(file)
 				if err != nil {
-					return err
+					slog.Warn("codex rollout unreadable", "path", file, "err", err)
+					return nil
 				}
 				if _, found := out[meta.ID]; meta.ID != "" && !found {
 					out[meta.ID] = rollout{path: file, meta: meta}

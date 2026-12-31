@@ -41,6 +41,73 @@ type StatsThroughput struct {
 	ForksCodeReview []int `json:"forks_code_review"`
 	ForksVerify     []int `json:"forks_verify"`
 	ForksOther      []int `json:"forks_other"`
+	// SmallTasks counts the Small task runs on the day each one ended.
+	SmallTasks StatsSmallTasks `json:"small_tasks"`
+}
+
+// StatsSmallTasks is the Small tasks that ended: one Days entry per entry of
+// Stats.Days, and their sums in Range.
+type StatsSmallTasks struct {
+	Days  []StatsSmallTaskDay `json:"days"`
+	Range StatsSmallTaskRange `json:"range"`
+}
+
+// StatsSmallTaskCount holds the delivered and the stopped runs apart.
+type StatsSmallTaskCount struct {
+	Delivered int `json:"delivered"`
+	Stopped   int `json:"stopped"`
+}
+
+// StatsSmallTaskValues is taken over delivered and stopped runs alike. A value
+// that no run has is nil, never 0.
+type StatsSmallTaskValues struct {
+	// ElapsedSeconds is the median time from the start of a run to its end.
+	ElapsedSeconds *float64 `json:"elapsed_seconds,omitempty"`
+	// AgentSeconds is the median agent time.
+	AgentSeconds *float64 `json:"agent_seconds,omitempty"`
+	// Questions is the average question count.
+	Questions *float64 `json:"questions,omitempty"`
+}
+
+// StatsSmallTaskStepCost is dollars by step. Deliver holds both the Merge and
+// the Open PR step.
+type StatsSmallTaskStepCost struct {
+	Grilling float64 `json:"grilling"`
+	Worktree float64 `json:"worktree"`
+	Plan     float64 `json:"plan"`
+	Build    float64 `json:"build"`
+	Check    float64 `json:"check"`
+	Deliver  float64 `json:"deliver"`
+	NoStep   float64 `json:"no_step"`
+}
+
+// StatsSmallTaskCost is the dollars of a set of runs. SubagentCost is a part of
+// TotalCost, not added to it.
+type StatsSmallTaskCost struct {
+	CostByStep   StatsSmallTaskStepCost `json:"cost_by_step"`
+	TotalCost    float64                `json:"total_cost"`
+	SubagentCost float64                `json:"subagent_cost"`
+}
+
+// StatsSmallTaskDay is one day's runs. NoData marks a day from before any
+// Small task run was stored, so its zero counts mean nothing.
+type StatsSmallTaskDay struct {
+	StatsSmallTaskCount  `tstype:",extends"`
+	StatsSmallTaskValues `tstype:",extends"`
+	StatsSmallTaskCost   `tstype:",extends"`
+	WithoutAgentTime     int  `json:"without_agent_time"`
+	NoData               bool `json:"no_data"`
+}
+
+// StatsSmallTaskRange is taken over all runs of the range, not over its days.
+type StatsSmallTaskRange struct {
+	StatsSmallTaskCount  `tstype:",extends"`
+	StatsSmallTaskValues `tstype:",extends"`
+	StatsSmallTaskCost   `tstype:",extends"`
+	// QuestionsTotal is the sum of the known question counts.
+	QuestionsTotal int64 `json:"questions_total"`
+	// CostPerTask is TotalCost over the ended runs; nil with none.
+	CostPerTask *float64 `json:"cost_per_task,omitempty"`
 }
 
 // StatsHarnessAmount is one harness's share of a group's day, for tooltips.

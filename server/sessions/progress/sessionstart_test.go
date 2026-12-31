@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	wireprogress "github.com/elentok/gx/server/wire/progress"
+	"github.com/elentok/gx/spendstore"
 )
 
 // stoppedChat is an Exited chat, so nothing but the test writes its record.
@@ -99,6 +100,40 @@ func TestProgress_SessionStartLinkedTicket(t *testing.T) {
 	res, err := c.h.Client.Sessions.FinishProgress(c.ctx, c.id)
 	if err != nil || res.Reason != wire.ReasonSessionNotPlain {
 		t.Errorf("finish = %+v, %v; want %s", res, err, wire.ReasonSessionNotPlain)
+	}
+}
+
+func TestProgress_SessionStartEndsSmallTaskRun(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ harness, source string }{
+		"claude clear": {"claude", "clear"},
+		"codex new":    {"codex", "startup"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := newChat(t)
+			st := c.store(t)
+			env := map[string]string{"CLAUDE_CODE_SESSION_ID": "old"}
+			if out, err := cli(c.client, c.id, env, "start", "Build", "--small-task", "merge"); err != nil {
+				t.Fatalf("start = %v, %s", err, out)
+			}
+			c.run(t, "step", "Build")
+			run := c.lastRun(t, st)
+			servertest.StopFakeSession(c.ctx, t, c.h, c.evs, c.id)
+			servertest.EditMeta(t, c.h, c.id, func(meta map[string]any) { meta["harness"] = tc.harness })
+
+			// Neither the exit nor the declaring conversation's own event ends it.
+			c.sessionStart(t, "old", tc.source)
+			if got := findRun(t, st, run.ID); got.Outcome != "" || !got.End.IsZero() {
+				t.Errorf("run = %+v, want open", got)
+			}
+
+			c.sessionStart(t, "new", tc.source)
+			if got := findRun(t, st, run.ID); got.Outcome != spendstore.SmallTaskStopped || got.End.IsZero() {
+				t.Errorf("run = %+v, want stopped", got)
+			}
+			wantStretches(t, st, run.ID, "Build:closed")
+		})
 	}
 }
 

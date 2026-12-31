@@ -41,6 +41,13 @@ const (
 	StepOld  = "~old"
 )
 
+// Whether a subagent made a record. SubagentUnknown is the zero value.
+const (
+	SubagentUnknown = ""
+	SubagentYes     = "yes"
+	SubagentNo      = "no"
+)
+
 // Record is one response (Claude) or request (Codex).
 //
 // ID is stable: Claude "<request id>/<message id>", Codex
@@ -66,6 +73,8 @@ type Record struct {
 	// Step is StepNone, StepOld or a step key. Set when the record is first
 	// stored; a later Upsert keeps it, SetStep rewrites it.
 	Step string
+	// Subagent is SubagentUnknown, SubagentYes or SubagentNo.
+	Subagent string
 
 	Input      int64
 	Output     int64
@@ -133,9 +142,22 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("spendstore: add cwd column: %w", err)
 	}
 	// Rows already in the file become old: the default is the marker.
-	if err := s.addColumn("step", "TEXT NOT NULL DEFAULT '"+StepOld+"'"); err != nil {
+	if err := s.addColumn("record", "step", "TEXT NOT NULL DEFAULT '"+StepOld+"'"); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("spendstore: add step column: %w", err)
+	}
+	// Files made before these columns keep their ended runs as not reported.
+	if err := s.addColumn("small_task_run", "end_reported", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("spendstore: add end_reported column: %w", err)
+	}
+	if err := s.addColumn("small_task_run", "replaced_by", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("spendstore: add replaced_by column: %w", err)
+	}
+	if err := s.addSubagentColumn(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("spendstore: add subagent column: %w", err)
 	}
 	if _, err := db.Exec(coveringIndexes); err != nil {
 		db.Close()
@@ -157,21 +179,50 @@ CREATE INDEX IF NOT EXISTS record_sum_day_step ON record(harness, day, project, 
 CREATE INDEX IF NOT EXISTS record_sum_at_step ON record(harness, at, grp, step, input, output, cache_read, cache_write, dollars);
 `
 
-func (s *Store) addCwdColumn() error { return s.addColumn("cwd", "TEXT NOT NULL DEFAULT ''") }
+func (s *Store) addCwdColumn() error {
+	return s.addColumn("record", "cwd", "TEXT NOT NULL DEFAULT ''")
+}
 
-// addColumn upgrades a file made before the column existed. It is safe to run
-// on every open.
-func (s *Store) addColumn(name, def string) error {
-	const has = `SELECT count(*) FROM pragma_table_info('record') WHERE name = ?`
+// addSubagentColumn adds the column and fills the Codex rows from their ids
+// ("<thread id>#<total>") in one transaction, so a stop between the two cannot
+// leave them unfilled. An id without "#" stays unknown.
+func (s *Store) addSubagentColumn() error {
+	// The transaction is immediate, so no other handle can add the column
+	// between the check and the alter.
+	tx, err := s.db.BeginTx(bg, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	var n int
-	err := s.db.QueryRow(has, name).Scan(&n)
+	err = tx.QueryRow(`SELECT count(*) FROM pragma_table_info('record') WHERE name = 'subagent'`).Scan(&n)
 	if err != nil || n > 0 {
 		return err
 	}
-	_, err = s.db.Exec(`ALTER TABLE record ADD COLUMN ` + name + ` ` + def)
+	if _, err := tx.Exec(`ALTER TABLE record ADD COLUMN subagent TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
+	_, err = tx.Exec(`UPDATE record SET subagent = CASE WHEN substr(id, 1, instr(id, '#') - 1) = root THEN ? ELSE ? END
+		WHERE harness = ? AND instr(id, '#') > 0 AND root <> ''`, SubagentNo, SubagentYes, HarnessCodex)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// addColumn upgrades a file made before the column existed. It is safe to run
+// on every open.
+func (s *Store) addColumn(table, name, def string) error {
+	const has = `SELECT count(*) FROM pragma_table_info(?) WHERE name = ?`
+	var n int
+	err := s.db.QueryRow(has, table, name).Scan(&n)
+	if err != nil || n > 0 {
+		return err
+	}
+	_, err = s.db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + name + ` ` + def)
 	if err != nil {
 		// A second handle may have added it between the check and the alter.
-		if err2 := s.db.QueryRow(has, name).Scan(&n); err2 == nil && n > 0 {
+		if err2 := s.db.QueryRow(has, table, name).Scan(&n); err2 == nil && n > 0 {
 			return nil
 		}
 	}
@@ -198,7 +249,8 @@ CREATE TABLE IF NOT EXISTS record (
 	reason      TEXT NOT NULL DEFAULT '',
 	model      TEXT NOT NULL,
 	step        TEXT NOT NULL DEFAULT '',
-	input      INTEGER NOT NULL,
+	subagent    TEXT NOT NULL DEFAULT '',
+	input     INTEGER NOT NULL,
 	output      INTEGER NOT NULL,
 	cache_read  INTEGER NOT NULL,
 	cache_write INTEGER NOT NULL,
@@ -228,6 +280,33 @@ CREATE TABLE IF NOT EXISTS step_report (
 );
 CREATE INDEX IF NOT EXISTS step_report_session ON step_report(session, at);
 CREATE INDEX IF NOT EXISTS step_report_conversation ON step_report(conversation, at);
+CREATE TABLE IF NOT EXISTS small_task_run (
+	id            TEXT PRIMARY KEY,
+	project       TEXT NOT NULL,
+	chat_id       TEXT NOT NULL,
+	harness       TEXT NOT NULL,
+	delivery      TEXT NOT NULL,
+	started_at    INTEGER NOT NULL, -- unix nanoseconds, as ended_at
+	ended_at      INTEGER,
+	outcome       TEXT,
+	agent_seconds INTEGER,
+	questions     INTEGER,
+	measured      INTEGER NOT NULL DEFAULT 0,
+	end_reported  INTEGER NOT NULL DEFAULT 0,
+	replaced_by   TEXT NOT NULL DEFAULT ''
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS small_task_conversation (
+	run_id       TEXT NOT NULL,
+	conversation TEXT NOT NULL,
+	PRIMARY KEY (run_id, conversation)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS small_task_stretch (
+	run_id     TEXT NOT NULL,
+	step       TEXT NOT NULL,
+	started_at INTEGER NOT NULL, -- unix nanoseconds, as ended_at
+	ended_at   INTEGER
+);
+CREATE INDEX IF NOT EXISTS small_task_stretch_run ON small_task_stretch(run_id, started_at);
 `
 
 // Settings reads the journal mode, synchronous mode and busy timeout back
@@ -267,7 +346,7 @@ func nullableAt(t time.Time) any {
 // Claude: the replace keeps the earlier At and the copy with more output
 // (a streamed response is re-logged with a growing output count), and the
 // Day of the earlier copy. Codex replaces the counts. Root, Project and Group
-// stay as first seen.
+// stay as first seen. See mergeSubagent for Subagent.
 func (s *Store) Upsert(r Record) error {
 	if r.ID == "" {
 		return errors.New("spendstore: record without id")
@@ -283,9 +362,9 @@ func (s *Store) Upsert(r Record) error {
 		oldAt  sql.NullInt64
 		exists = true
 	)
-	err = tx.QueryRow(`SELECT harness, at, day, root, project, cwd, grp, reason, model, step,
+	err = tx.QueryRow(`SELECT harness, at, day, root, project, cwd, grp, reason, model, step, subagent,
 		input, output, cache_read, cache_write, prompt, dollars FROM record WHERE id = ?`, r.ID).
-		Scan(&old.Harness, &oldAt, &old.Day, &old.Root, &old.Project, &old.Cwd, &old.Group, &old.Reason, &old.Model, &old.Step,
+		Scan(&old.Harness, &oldAt, &old.Day, &old.Root, &old.Project, &old.Cwd, &old.Group, &old.Reason, &old.Model, &old.Step, &old.Subagent,
 			&old.Input, &old.Output, &old.CacheRead, &old.CacheWrite, &old.Prompt, &old.Dollars)
 	if errors.Is(err, sql.ErrNoRows) {
 		exists = false
@@ -297,6 +376,7 @@ func (s *Store) Upsert(r Record) error {
 	if exists {
 		merged.Day, merged.Root, merged.Project, merged.Cwd, merged.Group, merged.Reason = old.Day, old.Root, old.Project, old.Cwd, old.Group, old.Reason
 		merged.Step = old.Step
+		merged.Subagent = mergeSubagent(r.Harness, old.Subagent, r.Subagent)
 		merged.At = mergeAt(oldAt, r.At)
 		// The earliest copy of a streamed response sets its day.
 		if r.Harness == HarnessClaude && oldAt.Valid && !r.At.IsZero() && r.At.UnixNano() < oldAt.Int64 && r.Day != "" {
@@ -313,9 +393,9 @@ func (s *Store) Upsert(r Record) error {
 		return nil
 	}
 	_, err = tx.Exec(`INSERT OR REPLACE INTO record
-		(id, harness, at, day, root, project, cwd, grp, reason, model, step, input, output, cache_read, cache_write, prompt, dollars)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		merged.ID, merged.Harness, nullableAt(merged.At), merged.Day, merged.Root, merged.Project, merged.Cwd, merged.Group, merged.Reason, merged.Model, merged.Step,
+		(id, harness, at, day, root, project, cwd, grp, reason, model, step, subagent, input, output, cache_read, cache_write, prompt, dollars)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		merged.ID, merged.Harness, nullableAt(merged.At), merged.Day, merged.Root, merged.Project, merged.Cwd, merged.Group, merged.Reason, merged.Model, merged.Step, merged.Subagent,
 		merged.Input, merged.Output, merged.CacheRead, merged.CacheWrite, merged.Prompt, merged.Dollars)
 	if err != nil {
 		return err
@@ -331,6 +411,16 @@ func sameRecord(old Record, oldAt sql.NullInt64, merged Record) bool {
 	}
 	old.ID, old.At = merged.ID, merged.At
 	return old == merged
+}
+
+// mergeSubagent never lets unknown replace a known mark. For Claude, no also
+// beats yes: a copy in a main transcript wins in any read order, and one read
+// may see only the subagent copy.
+func mergeSubagent(harness, old, next string) string {
+	if next == SubagentUnknown || (harness == HarnessClaude && old == SubagentNo) {
+		return old
+	}
+	return next
 }
 
 // mergeAt keeps the earlier known time.
@@ -351,9 +441,9 @@ func (s *Store) Get(id string) (Record, bool, error) {
 		r  Record
 		at sql.NullInt64
 	)
-	err := s.db.QueryRow(`SELECT id, harness, at, day, root, project, cwd, grp, reason, model, step,
+	err := s.db.QueryRow(`SELECT id, harness, at, day, root, project, cwd, grp, reason, model, step, subagent,
 		input, output, cache_read, cache_write, prompt, dollars FROM record WHERE id = ?`, id).
-		Scan(&r.ID, &r.Harness, &at, &r.Day, &r.Root, &r.Project, &r.Cwd, &r.Group, &r.Reason, &r.Model, &r.Step,
+		Scan(&r.ID, &r.Harness, &at, &r.Day, &r.Root, &r.Project, &r.Cwd, &r.Group, &r.Reason, &r.Model, &r.Step, &r.Subagent,
 			&r.Input, &r.Output, &r.CacheRead, &r.CacheWrite, &r.Prompt, &r.Dollars)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Record{}, false, nil
@@ -512,14 +602,16 @@ func (s *Store) SetStep(id, step string) (bool, error) {
 
 // RootRecord is the id, time and step of one stored record.
 type RootRecord struct {
-	ID   string
-	At   time.Time
-	Step string
+	ID       string
+	At       time.Time
+	Step     string
+	Subagent string
+	Dollars  float64
 }
 
 // RootRecords lists the timed records of root.
 func (s *Store) RootRecords(root string) ([]RootRecord, error) {
-	rows, err := s.db.Query(`SELECT id, at, step FROM record WHERE root = ? AND at IS NOT NULL`, root)
+	rows, err := s.db.Query(`SELECT id, at, step, subagent, dollars FROM record WHERE root = ? AND at IS NOT NULL`, root)
 	if err != nil {
 		return nil, err
 	}
@@ -528,7 +620,7 @@ func (s *Store) RootRecords(root string) ([]RootRecord, error) {
 	for rows.Next() {
 		var r RootRecord
 		var ns int64
-		if err := rows.Scan(&r.ID, &ns, &r.Step); err != nil {
+		if err := rows.Scan(&r.ID, &ns, &r.Step, &r.Subagent, &r.Dollars); err != nil {
 			return nil, err
 		}
 		r.At = time.Unix(0, ns)

@@ -39,6 +39,19 @@ export const days = ["2026-10-21", "2026-10-22", "2026-10-23"]
 
 const noRunsPoint = () => ({ passed: 0, failed: 0, failed_tests: 0 })
 const noRuns = () => ({ days: days.map(noRunsPoint), range: noRunsPoint() })
+const noCost = () => ({
+  cost_by_step: {
+    grilling: 0,
+    worktree: 0,
+    plan: 0,
+    build: 0,
+    check: 0,
+    deliver: 0,
+    no_step: 0,
+  },
+  total_cost: 0,
+  subagent_cost: 0,
+})
 
 export const statsOf = (
   over: Partial<Stats["throughput"]> = {},
@@ -58,6 +71,16 @@ export const statsOf = (
     forks_code_review: [1, 0, 2],
     forks_verify: [0, 1, 0],
     forks_other: [3, 0, 1],
+    small_tasks: {
+      days: days.map(() => ({
+        ...noCost(),
+        delivered: 0,
+        stopped: 0,
+        without_agent_time: 0,
+        no_data: true,
+      })),
+      range: { ...noCost(), delivered: 0, stopped: 0, questions_total: 0 },
+    },
     ...over,
   },
   cost: { groups: [], sources: [], partial: false },

@@ -406,7 +406,8 @@ func upsertClaudeFiles(c ClaudeCollect, home string, spend *spendstore.Store, fi
 		err = spend.Upsert(spendstore.Record{
 			ID: r.RequestID + "/" + r.MessageID, Harness: spendstore.HarnessClaude,
 			At: r.At, Day: r.Day, Root: root, Project: project, Group: group, Reason: reason, Model: "", Step: step,
-			Input: int64(u.InputTokens), Output: int64(u.OutputTokens),
+			Subagent: subagentOf(home, r.Sources),
+			Input:    int64(u.InputTokens), Output: int64(u.OutputTokens),
 			CacheRead: int64(u.CacheReadInputTokens), CacheWrite: int64(u.CacheCreationInputTokens),
 			Dollars: r.CostUSD,
 		})
@@ -423,6 +424,17 @@ func upsertClaudeFiles(c ClaudeCollect, home string, spend *spendstore.Store, fi
 		}
 	}
 	return incompleteGaps(rec)
+}
+
+// subagentOf says whether only subagent transcripts held a response in this
+// read. spendstore keeps an earlier no.
+func subagentOf(home string, sources []string) string {
+	for _, src := range sources {
+		if _, child, ok := metrics.ClaudeFileRoot(home, src); ok && !child {
+			return spendstore.SubagentNo
+		}
+	}
+	return spendstore.SubagentYes
 }
 
 // stepOfResponse is the Design step or the Slice step of a response. A subagent

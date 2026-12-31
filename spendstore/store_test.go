@@ -338,3 +338,63 @@ func TestStoreCodexIDsAreStoredAsGiven(t *testing.T) {
 		t.Fatalf("got %+v ok=%v", got, ok)
 	}
 }
+
+func TestStoreUpsertMergesSubagentMark(t *testing.T) {
+	const unknown, yes, no = spendstore.SubagentUnknown, spendstore.SubagentYes, spendstore.SubagentNo
+	for _, c := range []struct {
+		harness, first, second, want string
+	}{
+		{spendstore.HarnessClaude, unknown, yes, yes},
+		{spendstore.HarnessClaude, yes, unknown, yes},
+		{spendstore.HarnessClaude, yes, no, no},
+		{spendstore.HarnessClaude, no, yes, no},
+		{spendstore.HarnessClaude, no, unknown, no},
+		{spendstore.HarnessCodex, unknown, no, no},
+		{spendstore.HarnessCodex, yes, unknown, yes},
+		{spendstore.HarnessCodex, no, yes, yes},
+	} {
+		s := newStore(t)
+		r := claude("id", base, 1)
+		r.Harness, r.Subagent = c.harness, c.first
+		must(t, s.Upsert(r))
+		r.Subagent = c.second // the mark is the only change
+		must(t, s.Upsert(r))
+		got, _, err := s.Get("id")
+		must(t, err)
+		if got.Subagent != c.want {
+			t.Errorf("%s %q then %q = %q, want %q", c.harness, c.first, c.second, got.Subagent, c.want)
+		}
+	}
+}
+
+func TestStoreFillsCodexSubagentOnOpen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), spendstore.FileName)
+	db, err := sql.Open("sqlite", "file:"+path)
+	must(t, err)
+	_, err = db.Exec(`CREATE TABLE record (
+		id TEXT PRIMARY KEY, harness TEXT NOT NULL, at INTEGER, day TEXT NOT NULL, root TEXT NOT NULL,
+		project TEXT NOT NULL, grp TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', model TEXT NOT NULL,
+		input INTEGER NOT NULL, output INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_write INTEGER NOT NULL,
+		prompt INTEGER NOT NULL, dollars REAL NOT NULL) WITHOUT ROWID;
+		INSERT INTO record VALUES
+		('th#100', 'codex', NULL, '2026-12-01', 'th', 'p', 'g', '', 'm', 1, 2, 0, 0, 0, 0),
+		('kid#5', 'codex', NULL, '2026-12-01', 'th', 'p', 'g', '', 'm', 1, 2, 0, 0, 0, 0),
+		('imported', 'codex', NULL, '2026-12-01', 'th', 'p', 'g', '', 'm', 1, 2, 0, 0, 0, 0),
+		('req#1/msg', 'claude', NULL, '2026-12-01', 'th', 'p', 'g', '', '', 1, 2, 0, 0, 0, 0)`)
+	must(t, err)
+	must(t, db.Close())
+
+	s := openAt(t, path)
+	for id, want := range map[string]string{
+		"th#100":    spendstore.SubagentNo,
+		"kid#5":     spendstore.SubagentYes,
+		"imported":  spendstore.SubagentUnknown,
+		"req#1/msg": spendstore.SubagentUnknown,
+	} {
+		got, _, err := s.Get(id)
+		must(t, err)
+		if got.Subagent != want {
+			t.Errorf("%s subagent = %q, want %q", id, got.Subagent, want)
+		}
+	}
+}

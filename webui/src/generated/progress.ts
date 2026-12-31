@@ -35,6 +35,10 @@ export interface ProgressList {
    * ConversationID is the conversation that declared the list.
    */
   conversation_id?: string;
+  /**
+   * RunID is the Small task run that records the list; empty for other lists.
+   */
+  run_id?: string;
 }
 /**
  * ProgressStartRequest is the body of `gx agent progress start`.
@@ -44,7 +48,18 @@ export interface ProgressStartRequest {
   steps: string[];
   replace?: boolean;
   conversation_id?: string;
+  /**
+   * SmallTask is the delivery of a Small task, one of SmallTaskMerge and
+   * SmallTaskPR; empty for any other list.
+   */
+  small_task?: string;
 }
+export const SmallTaskMerge = "merge";
+export const SmallTaskPR = "pr";
+/**
+ * The values of ProgressStartRequest.SmallTask.
+ */
+export type SmallTask = typeof SmallTaskMerge | typeof SmallTaskPR;
 /**
  * ProgressStepRequest is the body of `gx agent progress step`.
  */

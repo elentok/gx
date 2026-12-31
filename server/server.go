@@ -73,6 +73,7 @@ import (
 	"github.com/elentok/gx/server/sessions/webattach"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/settingsapi"
+	"github.com/elentok/gx/server/smalltaskpass"
 	"github.com/elentok/gx/server/stats"
 	"github.com/elentok/gx/server/ticketops"
 	"github.com/elentok/gx/server/ticketwrite"
@@ -166,6 +167,7 @@ type Server struct {
 	stats        *stats.Stats
 	statsPins    *stats.Pins
 	sessionCost  *sessioncost.Checker
+	smallTasks   *smalltaskpass.Pass
 	diff         *diff.Diff
 	tips         *tips.Tips
 	judges       *judges.Judges
@@ -634,6 +636,7 @@ func New(cfg Config) (*Server, error) {
 		History: s.draftHistory,
 	})
 	s.sessions = newManager(s)
+	s.smallTasks = newSmallTaskPass(s)
 	s.webAttach = webattach.New(s.sessions, cfg.WebAttachIdle)
 	s.chatDrafts = newChatDrafts(s)
 	s.scratchpad = scratchpad.NewScratchpad(log, cfg.StateDir, events)
@@ -840,6 +843,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	go func() { defer close(budgetDone); s.budget.KeepPolled(freshCtx) }()
 	tokensDone := make(chan struct{})
 	go func() { defer close(tokensDone); s.limits.KeepTokensPolled(freshCtx) }()
+	smallTasksDone := startSmallTaskPass(freshCtx, s)
 	costDone := make(chan struct{})
 	go func() {
 		defer close(costDone)
@@ -929,6 +933,7 @@ func (s *Server) Serve(ctx context.Context) error {
 		{"wait-prune", pruneDone},
 		{"wait-budget", budgetDone},
 		{"wait-tokens", tokensDone},
+		{"wait-small-tasks", smallTasksDone},
 		{"wait-cost-jumps", costDone},
 		{"wait-gates", gatesDone},
 		{"wait-cpu", cpuDone},
@@ -991,7 +996,3 @@ func (s *Server) Settings() *settings.Holder { return &s.settings }
 // Rest is the live Rest engine. Only the test harness uses it (no web-layer or
 // other production caller), to read the view and tick the engine.
 func (s *Server) Rest() *rest.Runner { return s.rest }
-
-// ResumerOf is s's session resumer, for tests that drive a restart directly. A
-// function, not a method, to stay under Server's method limit.
-func ResumerOf(s *Server) *sessions.Resumer { return s.resumer }

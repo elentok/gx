@@ -148,8 +148,8 @@ func (b Builder) restRecords() []rest.Record {
 	return recs
 }
 
-// storeSeed writes what the ticket options cannot: the friction frontmatter and
-// the rest records.
+// storeSeed writes what the ticket options cannot: the friction frontmatter,
+// the rest records and the Small task data.
 func (b Builder) storeSeed(epics []epic) func(storeDir, stateDir string) error {
 	return func(storeDir, stateDir string) error {
 		summaries := friction()
@@ -164,6 +164,9 @@ func (b Builder) storeSeed(epics []epic) func(storeDir, stateDir string) error {
 					return fmt.Errorf("stamp friction: %w", err)
 				}
 			}
+		}
+		if err := b.seedSmallTasks(stateDir); err != nil {
+			return fmt.Errorf("seed small tasks: %w", err)
 		}
 		records, err := rest.OpenRecords(stateDir, time.Now)
 		if err != nil {

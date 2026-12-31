@@ -343,7 +343,7 @@ test.each([
     .getAllByRole("region")
     .map((r) => r.getAttribute("aria-labelledby"))
     .filter((n) => n !== null)
-  expect(names).toEqual([id])
+  expect(names).toEqual(slug === "throughput" ? [id, "stats-small-tasks"] : [id])
   if (slug === "grilling") expect(screen.getByText("Questions asked")).toBeTruthy()
 })
 

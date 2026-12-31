@@ -299,6 +299,11 @@ func fillRollout(st *spendstore.Store, rollouts map[string]rollout, id string, l
 		return 0, time.Time{}, err
 	}
 
+	subagent := spendstore.SubagentNo
+	if id != root {
+		subagent = spendstore.SubagentYes
+	}
+
 	var prev codexsession.Row
 	count := 0
 	for _, row := range rows.Rows {
@@ -328,6 +333,8 @@ func fillRollout(st *spendstore.Store, rollouts map[string]rollout, id string, l
 			Group:   group,
 			Step:    step,
 			Model:   req.Model,
+
+			Subagent: subagent,
 
 			Input:      req.Input,
 			Output:     req.Output,

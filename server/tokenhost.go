@@ -1,7 +1,11 @@
 package server
 
 import (
+	"context"
+
 	"github.com/elentok/gx/server/limits"
+	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/smalltaskpass"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -32,3 +36,26 @@ func (h tokenHost) Sessions() ([]limits.InteractiveSession, error) {
 	}
 	return out, nil
 }
+
+func newSmallTaskPass(s *Server) *smalltaskpass.Pass {
+	return smalltaskpass.New(smalltaskpass.Config{
+		StateDir: s.cfg.StateDir, Env: s.cfg.Env, Interval: s.cfg.TokenPollInterval,
+		Sessions: s.sessions.ListSessionMetas, Log: s.log,
+		CodexHome: s.projects.CodexHome, ConversationsDir: s.cfg.ConversationsDir,
+	})
+}
+
+// startSmallTaskPass runs the pass until ctx ends; the channel closes then.
+func startSmallTaskPass(ctx context.Context, s *Server) chan struct{} {
+	done := make(chan struct{})
+	go func() { defer close(done); s.smallTasks.Run(ctx, s.migrator.Done()) }()
+	return done
+}
+
+// SmallTaskPassOf is s's Small task measure pass, for tests that run one pass. A
+// function, not a method, to stay under Server's method limit.
+func SmallTaskPassOf(s *Server) *smalltaskpass.Pass { return s.smallTasks }
+
+// ResumerOf is s's session resumer, for tests that drive a restart directly. A
+// function, not a method, to stay under Server's method limit.
+func ResumerOf(s *Server) *sessions.Resumer { return s.resumer }

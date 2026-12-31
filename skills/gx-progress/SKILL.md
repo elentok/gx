@@ -15,6 +15,8 @@ A skill shows its steps by running these commands at its own step changes:
 
 All take `--json`.
 
+`start --small-task merge|pr` also records the run for Small task stats. Only `gx-small-task` passes it.
+
 ## Limits
 
 - A list has 1-12 steps.

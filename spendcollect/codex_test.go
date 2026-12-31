@@ -230,3 +230,16 @@ func TestFillCodexIsIdempotentAndResumable(t *testing.T) {
 		t.Errorf("new request = %+v, want input 800", got)
 	}
 }
+
+func TestFillCodexMarksSubagentThreads(t *testing.T) {
+	f := newFixture(t)
+	f.write("sessions/r.jsonl", metaLine("r", "", false), turn("gpt-5.5"), tc(time.Second, 1000, 100, 1000, 100))
+	f.write("sessions/k.jsonl", metaLine("k", "r", true), turn("gpt-5.5"), tc(2*time.Second, 500, 50, 500, 50))
+	f.fill()
+	if got := f.get("r#1100").Subagent; got != spendstore.SubagentNo {
+		t.Errorf("root row = %q, want no", got)
+	}
+	if got := f.get("k#550").Subagent; got != spendstore.SubagentYes {
+		t.Errorf("child row = %q, want yes", got)
+	}
+}

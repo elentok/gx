@@ -55,6 +55,32 @@ func execCommand(input string) string {
 	return firstLine(input)
 }
 
+// ExecCommands is every cmd literal of an exec cell's script. A command the
+// script builds in JS is not among them.
+func ExecCommands(input string) []string {
+	var commands []string
+	for _, m := range cmdRE.FindAllStringSubmatch(input, -1) {
+		var s string
+		if json.Unmarshal([]byte(m[1]), &s) == nil {
+			commands = append(commands, s)
+		}
+	}
+	return commands
+}
+
+// ToolOutputText is what a tool call's output shows, with the object an exec
+// script prints for a command reduced to the command's own output.
+func ToolOutputText(raw json.RawMessage) string {
+	var texts []string
+	for _, item := range outputItems(raw) {
+		if _, output, ok := execResult(item.Text); ok {
+			item.Text = output
+		}
+		texts = append(texts, item.Text)
+	}
+	return strings.Join(texts, "\n")
+}
+
 // cellOutput is what an exec cell or a wait poll printed.
 type cellOutput struct {
 	head    string

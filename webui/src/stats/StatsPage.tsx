@@ -41,6 +41,7 @@ import { DesignStats } from "./DesignStats"
 import { limitBurnCards } from "./LimitBurnCards"
 import { quotaCards } from "./QuotaCards"
 import { Section } from "./Section"
+import { smallTaskCards } from "./smallTaskCards"
 import { SpendLimitCard, spendCards } from "./SpendCards"
 import {
   axisOf,
@@ -429,6 +430,7 @@ function LaunchSteps({ stats }: { stats: Stats }) {
 function sectionCards(stats: Stats, project: string) {
   const axis = axisOf(stats)
   const throughput = throughputCards(stats, axis)
+  const smallTasks = smallTaskCards(stats, axis)
   const cost = costCards(stats, axis, project)
   const grilling = grillingCards(stats, axis)
   const friction = frictionCards(stats, axis)
@@ -436,11 +438,12 @@ function sectionCards(stats: Stats, project: string) {
   const mentalHealth = mentalHealthCards(stats, axis)
   const checks = checksCards(stats, axis)
   const byId = new Map(
-    [throughput, cost, grilling, friction, launch, mentalHealth, ...Object.values(checks)]
+    [throughput, smallTasks, cost, grilling, friction, launch, mentalHealth]
+      .concat(Object.values(checks))
       .flat()
       .map((c) => [c.id, c]),
   )
-  return { throughput, cost, grilling, friction, launch, mentalHealth, checks, byId }
+  return { throughput, smallTasks, cost, grilling, friction, launch, mentalHealth, checks, byId }
 }
 type SectionCards = ReturnType<typeof sectionCards>
 
@@ -474,7 +477,8 @@ function ChartSections({
     toFocus.current = null
   })
 
-  const { throughput, cost, grilling, friction, launch, mentalHealth, checks, byId } = cards
+  const { smallTasks, ...others } = cards
+  const { throughput, cost, grilling, friction, launch, mentalHealth, checks, byId } = others
 
   const draw = (card: PageCard) => {
     const pinned = pins.includes(card.id)
@@ -536,6 +540,8 @@ function ChartSections({
       )}
       {slug === "throughput" &&
         section("stats-throughput", "heading-throughput", "Throughput", "running", throughput)}
+      {slug === "throughput" &&
+        section("stats-small-tasks", "heading-small-tasks", "Small tasks", "running", smallTasks)}
       {slug === "cost" && section("stats-cost", "heading-cost", "Cost and effort", "waiting", cost)}
       {slug === "grilling" &&
         section("stats-grilling", "heading-grilling", "Grilling", "done", grilling)}

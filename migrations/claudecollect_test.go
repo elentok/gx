@@ -473,3 +473,81 @@ func TestCollectClaude_ReusesEvidenceUntilAnInputChanges(t *testing.T) {
 		t.Fatalf("builds = %v, fresh group = %q, want the cache kept and %q", builds, got, tokenledger.GroupJudge)
 	}
 }
+
+// writeResponse appends one response named id to the main transcript of
+// session, or to a subagent transcript under it.
+func writeResponse(t *testing.T, env Env, session, id string, child bool) {
+	t.Helper()
+	path := claudeTranscriptPath(t, env, session)
+	if child {
+		path = filepath.Join(strings.TrimSuffix(path, ".jsonl"), "subagents", "agent-a.jsonl")
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	line := `{"type":"assistant","timestamp":"2026-01-01T09:00:00Z","requestId":"req_` + id + `","message":{"id":"msg_` + id + `","model":"claude-sonnet-4-5","usage":{"input_tokens":10,"output_tokens":5}}}`
+	if _, err := f.WriteString(line + "\n"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func subagentMark(t *testing.T, s *spendstore.Store, id string) string {
+	t.Helper()
+	r, ok, err := s.Get("req_" + id + "/msg_" + id)
+	if err != nil || !ok {
+		t.Fatalf("get %s = %v, %v", id, ok, err)
+	}
+	return r.Subagent
+}
+
+func TestClaudeCollect_MarksSubagentResponses(t *testing.T) {
+	env, _ := ledgerFixture(t)
+	writeResponse(t, env, "s", "childonly", true)
+	writeResponse(t, env, "s", "both", true)
+	writeResponse(t, env, "s", "both", false)
+	writeResponse(t, env, "s", "childfirst", true)
+	writeResponse(t, env, "s", "mainfirst", false)
+	collectOnce(t, env, false)
+	writeResponse(t, env, "s", "childfirst", false)
+	writeResponse(t, env, "s", "mainfirst", true)
+	collectOnce(t, env, false)
+
+	s := openSpend(t, env)
+	for id, want := range map[string]string{
+		"childonly":  spendstore.SubagentYes,
+		"both":       spendstore.SubagentNo,
+		"childfirst": spendstore.SubagentNo,
+		"mainfirst":  spendstore.SubagentNo,
+	} {
+		if got := subagentMark(t, s, id); got != want {
+			t.Errorf("%s = %q, want %q", id, got, want)
+		}
+	}
+}
+
+func TestClaudeCollect_FullReadMarksUnknownRecords(t *testing.T) {
+	env, _ := ledgerFixture(t)
+	writeResponse(t, env, "s", "kept", true)
+	collectOnce(t, env, false)
+	s := openSpend(t, env)
+	for _, id := range []string{"late", "pruned"} {
+		err := s.Upsert(spendstore.Record{ID: "req_" + id + "/msg_" + id, Harness: spendstore.HarnessClaude, Day: "2026-01-01"})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeResponse(t, env, "s", "late", true)
+	collectOnce(t, env, true)
+
+	if got := subagentMark(t, s, "late"); got != spendstore.SubagentYes {
+		t.Errorf("late = %q, want yes", got)
+	}
+	if got := subagentMark(t, s, "pruned"); got != spendstore.SubagentUnknown {
+		t.Errorf("pruned = %q, want unknown", got)
+	}
+}

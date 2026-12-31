@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/server/limits"
+	"github.com/elentok/gx/server/stats/smalltasks"
 	"github.com/elentok/gx/server/wire"
 	spendwire "github.com/elentok/gx/server/wire/spendlimit"
 	"github.com/elentok/gx/server/wire/statspage"
@@ -118,6 +119,10 @@ func (s *Stats) read(w http.ResponseWriter, r *http.Request) {
 	})
 	var sp spendRead
 	if out.TokensSpend, sp, err = s.readTokenSpend(win, project); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if out.Throughput.SmallTasks, err = smalltasks.Read(s.StateDir, win, project); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

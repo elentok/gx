@@ -150,6 +150,10 @@ const statsAnswer = {
     forks_code_review: [0],
     forks_verify: [0],
     forks_other: [0],
+    small_tasks: {
+      days: [{ delivered: 0, stopped: 0, no_data: true }],
+      range: { delivered: 0, stopped: 0, questions_total: 0 },
+    },
   },
   cost: { groups: [], sources: [], partial: false },
   tokens_spend: { days: [], groups: [] },

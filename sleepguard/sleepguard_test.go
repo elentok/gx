@@ -40,6 +40,7 @@ var allowed = map[string]int{
 	"nativerunner/ptycodex/codexapproval_test.go":                      2, // poll loops with a deadline
 	"procwatch/procwatch_test.go":                                      3, // a poll loop with a deadline; negative waits: a killed forker forks no more, a storm is not reported under the threshold
 	"server/serverflows/devmode_failure_test.go":                       1, // negative wait: a crashed Vite is not restarted on its own
+	"server/smalltaskpass/pass_test.go":                                1, // negative wait: a pass during the migrations would show within a few intervals
 	"server/designs/designready_test.go":                               1, // negative wait: no Ready message follows a rescan
 	"server/mockreview/holds_test.go":                                  1, // negative wait: a repeated check or an Agent during the hold would show within a few claim passes
 	"server/prflow/giveup_test.go":                                     1, // negative wait: giving up on CI sends no second notice

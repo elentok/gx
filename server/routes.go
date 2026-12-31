@@ -114,7 +114,9 @@ var assembleRoutes = func(s *Server) []wire.Route {
 		linkstar.Routes(func() *linkstar.Starrer {
 			return &linkstar.Starrer{Sessions: s.sessions, Chat: s.sessionChat}
 		}),
-		sessprogress.Routes(func() *sessprogress.Reporter { return &sessprogress.Reporter{Sessions: s.sessions} }),
+		sessprogress.Routes(func() *sessprogress.Reporter {
+			return &sessprogress.Reporter{Sessions: s.sessions, StateDir: s.cfg.StateDir, Log: s.log}
+		}),
 		fixagent.Routes(func() *fixagent.FixAgent { return s.fixAgent }),
 		startdesign.Routes(func() *startdesign.StartDesign { return s.startDesign }),
 		checkscan.Routes(func() checkscan.Host { return projectChatHost{sessionHost{s}} }),

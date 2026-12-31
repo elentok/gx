@@ -27,9 +27,10 @@ nothing. A refused start check declares no step list.
 Right after the start check, read `gx server settings --project <p> --json`. An unset value means
 merge. `--pr` or `--merge` on the call overrides it for one task. Never ask which one.
 
-Then declare the steps, where `<last>` is `Merge` for a merge or `"Open PR"` for a PR:
+Then declare the steps, where `<last>` is `Merge` for a merge or `"Open PR"` for a PR, and
+`<delivery>` is `merge` for `Merge` and `pr` for `"Open PR"`:
 
-`gx agent progress start Grilling Worktree Plan Build Check <last> --replace`
+`gx agent progress start Grilling Worktree Plan Build Check <last> --small-task <delivery> --replace`
 
 The commands are described in [gx-progress](../gx-progress/SKILL.md). Report each step when it
 starts, with the `step` command its section gives.

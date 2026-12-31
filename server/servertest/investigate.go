@@ -33,11 +33,21 @@ func EditMeta(t *testing.T, h *Harness, id string, edit func(map[string]any)) {
 	t.Helper()
 	meta := ReadMeta(t, h, id)
 	edit(meta)
+	WriteMeta(t, h, id, meta)
+}
+
+// WriteMeta saves a session's meta.json, with no holder behind a new one.
+func WriteMeta(t *testing.T, h *Harness, id string, meta map[string]any) {
+	t.Helper()
 	data, err := json.Marshal(meta)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(h.SessionsDir, id, "meta.json"), data, 0o600); err != nil {
+	dir := filepath.Join(h.SessionsDir, id)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "meta.json"), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }

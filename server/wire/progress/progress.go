@@ -34,6 +34,8 @@ type ProgressList struct {
 	Finished bool           `json:"finished,omitempty"`
 	// ConversationID is the conversation that declared the list.
 	ConversationID string `json:"conversation_id,omitempty"`
+	// RunID is the Small task run that records the list; empty for other lists.
+	RunID string `json:"run_id,omitempty"`
 }
 
 // ProgressStartRequest is the body of `gx agent progress start`.
@@ -42,6 +44,23 @@ type ProgressStartRequest struct {
 	Steps          []string `json:"steps"`
 	Replace        bool     `json:"replace,omitempty"`
 	ConversationID string   `json:"conversation_id,omitempty"`
+	// SmallTask is the delivery of a Small task, one of SmallTaskMerge and
+	// SmallTaskPR; empty for any other list.
+	SmallTask string `json:"small_task,omitempty"`
+}
+
+// The values of ProgressStartRequest.SmallTask.
+const (
+	SmallTaskMerge = "merge"
+	SmallTaskPR    = "pr"
+)
+
+// CheckSmallTask refuses a delivery that is no value of --small-task.
+func CheckSmallTask(delivery string) error {
+	if delivery != SmallTaskMerge && delivery != SmallTaskPR {
+		return fmt.Errorf("--small-task is %s or %s, not %q", SmallTaskMerge, SmallTaskPR, delivery)
+	}
+	return nil
 }
 
 // ProgressStepRequest is the body of `gx agent progress step`.

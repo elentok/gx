@@ -479,7 +479,8 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 		{"small-task progress", "gx-small-task/SKILL.md", []string{
 			"](../gx-progress/SKILL.md)",
-			"`gx agent progress start Grilling Worktree Plan Build Check <last> --replace`", "`\"Open PR\"`",
+			"`gx agent progress start Grilling Worktree Plan Build Check <last> --small-task <delivery> --replace`",
+			"`<delivery>` is `merge` for `Merge` and `pr` for `\"Open PR\"`", "`\"Open PR\"`",
 			"`gx agent progress step Grilling`", "`gx agent progress step Worktree`", "`gx agent progress step Plan`",
 			"`gx agent progress step Build`", "`gx agent progress step Check`", "`gx agent progress step Merge`",
 			"`gx agent progress step \"Open PR\"`", "`gx agent progress skip Plan`",
