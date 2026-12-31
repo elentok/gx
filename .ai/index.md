@@ -37,10 +37,11 @@ Never clip ticket output (`head`, `tail`, `sed`, `awk`): sections drop silently.
 
 ### Hand-running changed gx code
 
-The installed `gx` is older than the worktree. Only `gx check` and `gx brief` build and run the
-checkout (package `selfbuild`), without migrating the real config; `go run .` and `go build` do
-migrate it, so give them a scratch `HOME` when a ticket adds a config migration. Hand-run other
-changed CLI code with `go run . <cmd>`.
+The installed `gx` is older than the worktree. Only `gx check`, `gx brief`,
+`gx tickets mock check|repair` and the server's mock review build and run the checkout (package
+`selfbuild`), without migrating the real config; `go run .` and `go build` do migrate it, so give
+them a scratch `HOME` when a ticket adds a config migration. Hand-run other changed CLI code with
+`go run . <cmd>`.
 
 To hand-run a command that needs a server, use a fixture server:
 
