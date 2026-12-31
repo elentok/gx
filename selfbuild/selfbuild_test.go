@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -225,6 +227,63 @@ func TestGoBuild_ReportsTheLostCacheLine(t *testing.T) {
 	env := append(cmdtest.TempEnv(t), "PATH="+bin)
 	if err := selfbuild.GoBuild(env)(root, filepath.Join(t.TempDir(), "gx")); err == nil || err.Error() != lostLine {
 		t.Errorf("err = %v, want %q", err, lostLine)
+	}
+}
+
+// The fake go's child holds the alive pipe, so its end says the compile
+// processes are gone too.
+func TestGoBuildContext_ACancelEndsTheBuildsProcessGroup(t *testing.T) {
+	root, _ := checkout(t, selfbuild.Module)
+	bin := t.TempDir()
+	alive, block := filepath.Join(bin, "alive"), filepath.Join(bin, "block")
+	for _, path := range []string{alive, block} {
+		if err := syscall.Mkfifo(path, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The inner shell says ready, so both processes are up before the cancel.
+	testutil.WriteFile(t, bin, "go", "#!/bin/sh\nexec 3>'"+alive+"'; /bin/sh -c \"echo ready >&3; exec /bin/cat '"+block+"'\"\n")
+	// Lets a cat that outlived a failed test go.
+	t.Cleanup(func() {
+		if f, err := os.OpenFile(block, os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
+			f.Close()
+		}
+	})
+	if err := os.Chmod(filepath.Join(bin, "go"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	build := selfbuild.GoBuildContext(ctx, append(cmdtest.TempEnv(t), "PATH="+bin))
+	done := make(chan error, 1)
+	go func() { done <- build(root, filepath.Join(bin, "gx")) }()
+
+	ended := make(chan error, 1)
+	go func() {
+		f, err := os.Open(alive)
+		if err != nil {
+			ended <- err
+			return
+		}
+		defer f.Close()
+		if _, err := f.Read(make([]byte, 16)); err != nil {
+			ended <- err
+			return
+		}
+		cancel()
+		_, err = io.ReadAll(f)
+		ended <- err
+	}()
+
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("timed out waiting for the process group to end")
+	}
+	if err := <-done; err == nil {
+		t.Error("a cancelled build reported success")
 	}
 }
 

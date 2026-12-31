@@ -1,11 +1,12 @@
-// Package selfbuild lets `gx check`, `gx brief` and
-// `gx tickets mock check|repair` run a gx built from the checkout they start
-// in: the installed binary is often older than the checkout's .gx/config.json,
+// Package selfbuild lets `gx check`, `gx brief`, `gx tickets mock check|repair`
+// and the server's mock review run a gx built from the checkout they work on:
+// the installed binary is often older than the checkout's .gx/config.json,
 // brief features and mock runner.
 package selfbuild
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/brief/childproc"
@@ -41,6 +43,9 @@ const Help = `Inside a gx checkout (go.mod declares ` + Module + `) this command
 builds gx from that checkout and runs that build instead. If the build fails it
 says so on stderr and carries on in this gx. The build never migrates your
 config file.`
+
+// cancelledBuildWait bounds the wait for a cancelled build to let go of its output.
+const cancelledBuildWait = 5 * time.Second
 
 // Build compiles the checkout at root into the binary out.
 type Build func(root, out string) error
@@ -152,13 +157,23 @@ func sameBinary(a, b string) bool {
 // GoBuild builds with the go found on env's PATH. A failure reports a lost
 // cache line if there is one, else the first line of the compiler output that
 // is not a package header.
-func GoBuild(env []string) Build {
+func GoBuild(env []string) Build { return GoBuildContext(context.Background(), env) }
+
+// GoBuildContext is GoBuild, ended with its compile processes when ctx ends.
+func GoBuildContext(ctx context.Context, env []string) Build {
 	return func(root, out string) error {
 		goExe, err := brief.LookPath(env, "go")
 		if err != nil {
 			return err
 		}
-		cmd := exec.Command(goExe, "build", "-buildvcs=false", "-ldflags", checkoutLDFlags, "-o", out, ".")
+		cmd := exec.CommandContext(ctx, goExe, "build", "-buildvcs=false", "-ldflags", checkoutLDFlags, "-o", out, ".")
+		// A group of its own would hide the build from a terminal's interrupt,
+		// so only a build that ctx can end gets one.
+		if ctx.Done() != nil {
+			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+			cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
+			cmd.WaitDelay = cancelledBuildWait
+		}
 		cmd.Dir = root
 		cmd.Env = append([]string{}, env...)
 		output, err := cmd.CombinedOutput()

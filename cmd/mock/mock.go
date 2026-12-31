@@ -34,6 +34,6 @@ func (d Deps) browser(dir, session string) (mockcapture.Browser, error) {
 // New builds `gx mock`.
 func New(d Deps) *cobra.Command {
 	cmd := &cobra.Command{Use: "mock", Short: "work with stored mock files"}
-	cmd.AddCommand(newSave(d), newShot(d), newLook(d))
+	cmd.AddCommand(newSave(d), newShot(d), newLook(d), newReviewCheck(d))
 	return cmd
 }

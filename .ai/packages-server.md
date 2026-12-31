@@ -161,7 +161,9 @@ Most expose `Routes()`; the root implements their `Host` or `Deps`; they never i
     `Fixture`, `PauseRoot`, `AssertRootQueued`, `EpicMD`, `AssertStamps`, `FinishCommitless`
   - `server/merge/mergeflows/`: end-to-end merge tests
 - `server/mockreview/`: `EnsureAdded` adds an epic's one mock review ticket when a ticket has a
-  `## Mock check` (imports `tickets` packages only)
+  `## Mock check` (imports `tickets` packages only). `Check` runs the end-of-epic review;
+  `mockreviewrun.Branch` runs it with the gx built from a gx checkout, through the hidden
+  `gx mock review-check`
 - `server/epics/`: epic read models
   (ticket detail, epic list and detail, epic and design cards, map progress, recently finished)
   and epic-state predicates; routes `tickets/detail`, `epics`, `epics/detail`

@@ -741,7 +741,7 @@ func New(cfg Config) (*Server, error) {
 		OneOffs: s.oneOffs, Chat: s.chat, Progress: s.progress, Blocks: s.sessions.Blocks,
 		Judges: s.judges, Socket: SocketPath(cfg.StateDir), ClaudeVersion: cfg.ClaudeVersion,
 		Pace: s.explain.Pace,
-	}, s.explain, cfg.CheckMocks)
+	}, s.explain, cfg.CheckMocks, cfg.StateDir)
 	s.scheduler.Launcher = s.launcher
 	s.reclaimer = sched.NewReclaimer(s.log, reclaimHost{s}, s.registry, savedRuns)
 	return s, nil

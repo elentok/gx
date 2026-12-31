@@ -202,7 +202,7 @@ type Config struct {
 	ClaudeLogin claudelogin.Options
 	// ClaudeVersion reads a Judge's claude release; nil runs `claude --version`.
 	ClaudeVersion func(env []string) string
-	CheckMocks    mockreviewrun.CheckFunc // nil is mockreview.Check
+	CheckMocks    mockreviewrun.CheckFunc // nil is mockreview.Check, by the branch's build in a gx checkout
 	// FreeSpace reads the disk holding a path; nil reads the real one.
 	FreeSpace func(path string) (wire.DiskReading, error)
 	// GoCacheDir finds the Go build cache; nil runs `go env GOCACHE`.
