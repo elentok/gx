@@ -39,6 +39,7 @@ import { ClaudeGroupCard } from "./ClaudeGroupCard"
 import { amounts, costCardProps, formatDuration, groupSpendCard } from "./costCards"
 import { DesignStats } from "./DesignStats"
 import { limitBurnCards } from "./LimitBurnCards"
+import { modelCard } from "./modelCards"
 import { quotaCards } from "./QuotaCards"
 import { Section } from "./Section"
 import { smallTaskCards } from "./smallTaskCards"
@@ -231,6 +232,8 @@ function costCards(stats: Stats, axis: DayAxis, project: string): PageCard[] {
           },
         ]
       : []),
+    ...modelCard(stats, axis, "claude", "Claude"),
+    ...modelCard(stats, axis, "codex", "Codex"),
   ]
 }
 

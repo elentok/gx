@@ -1,5 +1,6 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
-import { useState, type CSSProperties, type ReactNode } from "react"
+import { useRef, useState, type CSSProperties, type ReactNode } from "react"
+import { exactPercent } from "../stat-card/format"
 import { DayLabels, WeekBand } from "./axis"
 import { chartColorVar, type ChartColor } from "./colors"
 import type { DayAxis } from "./dayAxis"
@@ -24,7 +25,8 @@ export interface ExtraRow {
 }
 
 // "stacked" and "side-by-side" share one scale; "diverging" draws the second series below the baseline.
-export type DayChartKind = "bars" | "stacked" | "side-by-side" | "diverging"
+// "share" stacks every day to the full height, split by each value's part of its day.
+export type DayChartKind = "bars" | "stacked" | "share" | "side-by-side" | "diverging"
 
 interface DayChartProps {
   axis: DayAxis
@@ -105,20 +107,30 @@ export function DayChart({
   formatValue = String,
 }: DayChartProps) {
   const [hover, setHover] = useState<number | null>(null)
+  // A tap sends pointerdown, mouseenter and then click, so the click must not close what the same
+  // tap's mouseenter opened.
+  const openAtPress = useRef<boolean | null>(null)
   const { days, comingDays, gap, zeroText } = axis
   const places = days.length + comingDays.length
   const noData = (i: number) => series.every((s) => s.values[i] === null)
   const val = (s: DaySeries, i: number) => s.values[i] ?? 0
 
-  // Each day's segment values on one side of the baseline.
+  const share = kind === "share"
+  // The part of its day a value is, 0 to 1.
+  const partOf = (value: number, i: number) =>
+    value > 0 ? value / sum(series.map((s) => val(s, i))) : 0
+
+  // Each day's segment values on one side of the baseline. Shares need no common scale.
   const upStacks = days.map((_, i) => {
+    if (share) return []
     if (kind === "stacked") return series.map((s) => val(s, i))
     if (kind === "diverging") return [val(series[0], i)]
     return [Math.max(...series.map((s) => val(s, i)))]
   })
   const downStacks = kind === "diverging" ? days.map((_, i) => [val(series[1], i)]) : []
   const { scale, baseY } = fitScale(upStacks, downStacks)
-  const barHeight = (s: DaySeries, i: number) => heightAt(val(s, i), scale)
+  const barHeight = (s: DaySeries, i: number) =>
+    share ? partOf(val(s, i), i) * CHART_HEIGHT : heightAt(val(s, i), scale)
 
   const bar = (s: DaySeries, i: number, y: number, below = false) => {
     const h = barHeight(s, i)
@@ -198,7 +210,9 @@ export function DayChart({
     hover === null
       ? []
       : [
-          ...series.map((s) => ({ ...s, color: dayColors?.[hover] ?? s.color })),
+          ...series
+            .filter((s) => !share || val(s, hover) > 0)
+            .map((s) => ({ ...s, color: dayColors?.[hover] ?? s.color })),
           ...folded.map((f) => ({ ...f, color: "gray" as const })),
         ]
   const fmtValue = (v: number | null | undefined) =>
@@ -237,7 +251,13 @@ export function DayChart({
             data-hit={i}
             bg={hover === i ? "surface.hover" : "transparent"}
             onMouseEnter={() => setHover(i)}
-            onClick={() => setHover(hover === i ? null : i)}
+            onPointerDown={() => {
+              openAtPress.current = hover === i
+            }}
+            onClick={() => {
+              setHover((openAtPress.current ?? hover === i) ? null : i)
+              openAtPress.current = null
+            }}
             onKeyDown={(e) => {
               if (e.key !== "Enter" && e.key !== " ") return
               e.preventDefault()
@@ -282,6 +302,7 @@ export function DayChart({
                     style={{ background: chartColorVar(s.color) }}
                   />
                   {s.label}: {fmtValue(s.values[hover])}
+                  {share && ` (${exactPercent(partOf(s.values[hover] ?? 0, hover) * 100)})`}
                 </Text>
               ))
             )}

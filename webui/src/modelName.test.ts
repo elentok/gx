@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest"
-import { type ModelLabel, modelName, modelShortName } from "./modelName"
+import { type ModelLabel, modelName, modelShortName, modelStatsName } from "./modelName"
 
 describe("modelName", () => {
   const rows: [string, string | undefined, string][] = [
@@ -45,6 +45,20 @@ describe("modelName", () => {
 
   it.each(shortRows)("short %j with harness %j reads %j", (id, harness, want) => {
     expect(modelShortName(id, harness)).toBe(want)
+  })
+
+  it.each([
+    ["claude-opus-5-6", "claude", "Opus 5.6"],
+    ["claude-haiku-4-5-20251001", "claude", "Haiku 4.5"],
+    ["claude-sonnet-5", "claude", "Sonnet 5"],
+    ["gpt-6.2-sol", "codex", "GPT 6.2 Sol"],
+    ["gpt-5.3-codex", "codex", "GPT 5.3 Codex"],
+    ["codex-auto-review", "codex", "Codex auto review"],
+    ["", "claude", "Unknown"],
+    ["claude-unheard-of-9", "claude", "claude-unheard-of-9"],
+    ["my-model", "codex", "my-model"],
+  ])("on Stats %j of %s reads %j", (id, harness, want) => {
+    expect(modelStatsName(id, harness)).toBe(want)
   })
 
   it("rejects a raw string where a ModelLabel is expected", () => {

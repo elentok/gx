@@ -1015,6 +1015,19 @@ export const galleryEntries: GalleryEntry[] = [
         ),
       },
       {
+        label: "share of each day",
+        node: (
+          <DayChart
+            axis={chartAxis}
+            kind="share"
+            series={[
+              { key: "a", label: "Opus 5.6", color: "purple", values: [2, 3, null, 0, 2, 1, 3] },
+              { key: "b", label: "Haiku 4.5", color: "blue", values: [1, 9, null, 0, 0, 1, 1] },
+            ]}
+          />
+        ),
+      },
+      {
         label: "side by side",
         node: (
           <DayChart

@@ -306,6 +306,30 @@ describe("DayChart", () => {
     expect(clip).toBe("inset(0) fill-box")
   })
 
+  it("draws share days to one full height and gives each value's percentage", () => {
+    const { container, getByRole } = renderThemed(
+      <DayChart
+        axis={dayAxis(undefined, days)}
+        kind="share"
+        series={[
+          { key: "a", label: "A", color: "blue", values: [3, 999, null] },
+          { key: "b", label: "B", color: "pink", values: [1, 1, null] },
+          { key: "c", label: "C", color: "cyan", values: [0, 0, null] },
+        ]}
+      />,
+    )
+    const heights = (i: number) =>
+      [...container.querySelectorAll(`[data-bar="${i}"]`)].map((r) =>
+        Number(r.getAttribute("height")),
+      )
+    expect(heights(0)[0] / heights(0)[1]).toBeCloseTo(3)
+    expect(heights(0)[0] + heights(0)[1]).toBeCloseTo(heights(1)[0] + heights(1)[1])
+    expect(heights(2)).toEqual([])
+    expect(container.querySelector("[data-nodata='2']")).not.toBeNull()
+    fireEvent.mouseEnter(container.querySelector("[data-hit='0']")!)
+    expect(getByRole("tooltip").textContent).toBe("MonA: 3 (75.0%)B: 1 (25.0%)")
+  })
+
   it("shows per-day notes and extra rows in the tooltip", () => {
     const { container, getByRole } = renderThemed(
       <DayChart
@@ -319,6 +343,21 @@ describe("DayChart", () => {
     expect(getByRole("tooltip").textContent).toBe("MonA: 1Limit: 40%rebuilt from transcripts")
     fireEvent.mouseEnter(container.querySelector("[data-hit='1']")!)
     expect(getByRole("tooltip").textContent).toBe("TueA: 1")
+  })
+
+  it("opens a day on the first tap and closes it on the second", () => {
+    const { container, queryByRole } = renderThemed(
+      <DayChart axis={dayAxis(undefined, days)} series={one([1, 2, 3])} />,
+    )
+    const hit = container.querySelector("[data-hit='1']")!
+    fireEvent.pointerDown(hit)
+    fireEvent.mouseEnter(hit)
+    fireEvent.click(hit)
+    expect(queryByRole("tooltip")).not.toBeNull()
+    // The emulated mouse is still over the day, so a second tap sends no mouseenter.
+    fireEvent.pointerDown(hit)
+    fireEvent.click(hit)
+    expect(queryByRole("tooltip")).toBeNull()
   })
 
   it("makes each day a button that Enter and Space toggle", () => {

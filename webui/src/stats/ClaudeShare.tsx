@@ -1,8 +1,8 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
 import { useId, useState } from "react"
-import { chartColorVar } from "../ui/day-chart/colors"
-import { exactMoney } from "../ui/stat-card/format"
+import { exactMoney, exactPercent as pct } from "../ui/stat-card/format"
 import { GROUP_COLORS, orderedGroups } from "./costCards"
+import { Pie } from "./Pie"
 import type { Day } from "../generated/claudeusage"
 
 export interface Share {
@@ -44,51 +44,6 @@ export function claudeShare(days: Day[]): ClaudeShare {
   }
 }
 
-const SIZE = 96
-const R = SIZE / 2
-
-function slicePath(from: number, to: number) {
-  const point = (f: number) => {
-    const a = 2 * Math.PI * f - Math.PI / 2
-    return `${R + R * Math.cos(a)} ${R + R * Math.sin(a)}`
-  }
-  return `M${R} ${R} L${point(from)} A${R} ${R} 0 ${to - from > 0.5 ? 1 : 0} 1 ${point(to)} Z`
-}
-
-function Pie({ shares, label }: { shares: Share[]; label: string }) {
-  let acc = 0
-  return (
-    <svg
-      role="img"
-      aria-label={label}
-      width={SIZE}
-      height={SIZE}
-      viewBox={`0 0 ${SIZE} ${SIZE}`}
-      style={{ flexShrink: 0 }}
-    >
-      {shares.length === 0 ? (
-        <circle cx={R} cy={R} r={R - 1} fill="none" stroke="currentColor" strokeOpacity={0.3} />
-      ) : shares.length === 1 ? (
-        <circle cx={R} cy={R} r={R} fill={chartColorVar(GROUP_COLORS[shares[0].group] ?? "gray")} />
-      ) : (
-        shares.map((s) => {
-          const from = acc
-          acc += s.dollars / shares.reduce((a, x) => a + x.dollars, 0)
-          return (
-            <path
-              key={s.group}
-              d={slicePath(from, acc)}
-              fill={chartColorVar(GROUP_COLORS[s.group] ?? "gray")}
-            />
-          )
-        })
-      )}
-    </svg>
-  )
-}
-
-const pct = (p: number) => `${p.toFixed(1)}%`
-
 export function ClaudeShareSection({ days }: { days: Day[] }) {
   const share = claudeShare(days)
   const [open, setOpen] = useState(false)
@@ -103,7 +58,14 @@ export function ClaudeShareSection({ days }: { days: Day[] }) {
         Share of {exactMoney(share.total)} recovered estimated USD
       </Text>
       <Box display="flex" flexWrap="wrap" gap="3" alignItems="center">
-        <Pie shares={share.shares} label={label || "No recovered usage"} />
+        <Pie
+          slices={share.shares.map((s) => ({
+            ...s,
+            name: s.group,
+            color: GROUP_COLORS[s.group] ?? "gray",
+          }))}
+          label={label || "No recovered usage"}
+        />
         {share.shares.length === 0 ? (
           <Text fontSize="sm">No recovered usage in this selection</Text>
         ) : (

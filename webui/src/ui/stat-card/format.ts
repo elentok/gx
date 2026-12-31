@@ -10,6 +10,8 @@ const cents = new Intl.NumberFormat("en-US", {
 export const shortCount = (n: number) => short.format(n)
 export const exactCount = (n: number) => exact.format(n)
 export const exactMoney = (n: number) => `$${cents.format(n)}`
+/** `percent` is 0 to 100. */
+export const exactPercent = (percent: number) => `${percent.toFixed(1)}%`
 // The threshold applies to the rounded value, so no amount reads "$1,000.00" here.
 export const shortMoney = (n: number) =>
   Math.round(n * 100) / 100 >= 1000 ? `$${shortCount(n)}` : exactMoney(n)

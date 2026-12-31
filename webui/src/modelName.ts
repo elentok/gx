@@ -80,3 +80,11 @@ export function modelShortName(id: string, harness?: string): ModelLabel {
   if (text === "") return label(known ? `${HARNESS_NAMES[known]} CLI default` : "")
   return label(pretty ? pretty.short : text)
 }
+
+/** The Stats form: "Opus 5.5", "GPT 5.5 Codex", and "Unknown" for spend with no recorded model. */
+export function modelStatsName(id: string, harness: string): ModelLabel {
+  if (id.trim() === "") return label("Unknown")
+  if (id === "codex-auto-review") return label("Codex auto review")
+  const short = modelShortName(id, harness)
+  return label(short.startsWith("GPT-") ? short.replaceAll("-", " ") : short)
+}
