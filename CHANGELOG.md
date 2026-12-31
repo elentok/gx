@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.64.7 - 2026-12-31
+
+### Features
+
+- Spend charts now include much of the missing Claude spend from 6 October to 12 November, filled in once when the server starts.
+- Those days are marked as possibly incomplete, October amounts are estimates, and Design sessions from 6 to 22 October are still missing.
+
 ## v0.64.6 - 2026-12-31
 
 ### Features
