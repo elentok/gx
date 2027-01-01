@@ -26,7 +26,7 @@ A ticket with a `## Follow-ups` section: read [follow-up-tickets.md](follow-up-t
 
 ## Plan the reading before you read
 
-A ticket should fit the smart zone (~130K tokens). Reading overflows it, not writing.
+A ticket should fit the smart zone. Reading overflows it, not writing.
 
 Before the first edit:
 
@@ -92,14 +92,15 @@ Follow `.ai/index.md` "Testing" too.
 
 Check the live budget at every natural checkpoint — after a subagent survey returns, after each file
 read above, and before starting a new seam. To check: run `gx agent context-window`, which prints
-`total=<n> prefix=<n> work=<n>` for the current session without either agent needing to know the
-other's transcript format. `total` is the whole context, `prefix` is the context of the first model
-call, and `work` is total minus prefix. A `~` marks a prefix and work based on a fallback prefix.
+`total=<n> prefix=<n> work=<n> fork=<yes|no>` for the current session without either agent needing to
+know the other's transcript format. `total` is the whole context, `prefix` is the context of the
+first model call, and `work` is total minus prefix. A `~` marks a prefix and work based on a fallback
+prefix.
 
-- Trigger a fork at **105K** of **total** context — that leaves headroom under the 130K smart-zone
+- Trigger a fork on `fork=yes`. It judges **total** context, and leaves headroom under the smart-zone
   budget for growth the check can't see (mid-turn, between checkpoints).
-- gx also sends one note when total passes **105K**. It does not stop the session. Act on it as the
-  105K trigger, the same as when your own check shows 105K total.
+- gx also sends one fork note when total context reaches the same point. It does not stop the
+  session. Act on it as `fork=yes`, the same as when your own check prints it.
 - The ticket's budget counts work only, so for the record compare **work** with the ticket's
   `expected_context_window`, never total. Work above `expected_context_window` alone is not a fork
   trigger.

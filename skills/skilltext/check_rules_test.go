@@ -605,7 +605,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"`# <title>`", "A refused add creates nothing", "`--allow-claim-misses`", "`--blocked-by <other child>`",
 			"](gx-local-tracker.md#reading-writing-and-validating)",
 		}},
-		{"implement budget is work", "gx-implement/SKILL.md", []string{"compare **work** with the ticket's `expected_context_window`", "`total=<n> prefix=<n> work=<n>`", "**105K** of **total**", "gx also sends one note when total passes **105K**", "Work above `expected_context_window` alone is not a fork trigger"}},
+		{"implement budget is work", "gx-implement/SKILL.md", []string{"compare **work** with the ticket's `expected_context_window`", "`total=<n> prefix=<n> work=<n> fork=<yes|no>`", "Trigger a fork on `fork=yes`", "Act on it as `fork=yes`", "Work above `expected_context_window` alone is not a fork trigger"}},
 		{"tracker budget is work", "gx-tracker-frontmatter.md", []string{"estimated **work** tokens"}},
 		{"to-tickets publish", "gx-to-tickets/publishing.md", []string{"gx tickets publish", "--manifest", "--dry-run", "{{slug}}", "--allow-unordered-refs"}},
 		{"to-tickets 4c literal commands and helper fit", "gx-to-tickets/writer-checks.md", []string{"**Literal commands**", "**Seam commands are dry-run**", "**Reused helpers fit**", "**Criteria vs must-keep-passing tests**"}},

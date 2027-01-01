@@ -59,9 +59,27 @@ func TestExecute_AgentContextWindow_ClaudeSessionDetected(t *testing.T) {
 	if err := execute(t, []string{"agent", "context-window"}, d); err != nil {
 		t.Fatalf("execute: %v", err)
 	}
-	want := "total=62345 prefix=40000 work=22345"
+	want := "total=62345 prefix=40000 work=22345 fork=no"
 	if got := strings.TrimSpace(stdout.String()); got != want {
 		t.Errorf("stdout = %q, want %q", got, want)
+	}
+}
+
+func TestExecute_AgentContextWindow_ForkBoundary(t *testing.T) {
+	t.Parallel()
+	for total, want := range map[int]string{104_999: " fork=no", 105_000: " fork=yes"} {
+		var stdout bytes.Buffer
+		d := agentTestDeps(&stdout, map[string]string{"CLAUDE_CODE_SESSION_ID": "sess-1"})
+		d.ReadClaudeOccupancy = func(cwd, sessionID string) (int, bool, error) {
+			return total, true, nil
+		}
+
+		if err := execute(t, []string{"agent", "context-window"}, d); err != nil {
+			t.Fatalf("execute(total=%d): %v", total, err)
+		}
+		if got := strings.TrimSpace(stdout.String()); !strings.HasSuffix(got, want) {
+			t.Errorf("total=%d: stdout = %q, want suffix %q", total, got, want)
+		}
 	}
 }
 
@@ -86,7 +104,7 @@ func TestExecute_AgentContextWindow_CodexSessionDetected(t *testing.T) {
 	if err := execute(t, []string{"agent", "context-window"}, d); err != nil {
 		t.Fatalf("execute: %v", err)
 	}
-	want := "total=999 prefix=2000 work=0"
+	want := "total=999 prefix=2000 work=0 fork=no"
 	if got := strings.TrimSpace(stdout.String()); got != want {
 		t.Errorf("stdout = %q, want %q", got, want)
 	}
@@ -103,7 +121,7 @@ func TestExecute_AgentContextWindow_NoFirstCallUsageUsesFallback(t *testing.T) {
 	if err := execute(t, []string{"agent", "context-window"}, d); err != nil {
 		t.Fatalf("execute: %v", err)
 	}
-	want := "total=90000 prefix=~48000 work=~42000"
+	want := "total=90000 prefix=~48000 work=~42000 fork=no"
 	if got := strings.TrimSpace(stdout.String()); got != want {
 		t.Errorf("stdout = %q, want %q", got, want)
 	}

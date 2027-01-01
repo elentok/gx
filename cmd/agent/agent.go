@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner/holder"
+	ralphagent "github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/sessionlookup"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/ticketspec"
@@ -106,7 +107,7 @@ func newAgentContextWindowCmd(d Deps) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "context-window",
-		Short: "print the active Claude or Codex session's total, prefix and work context tokens",
+		Short: "print the active Claude or Codex session's total, prefix and work context tokens, and whether to fork",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			if fits != "" {
@@ -204,7 +205,11 @@ func printContextWindow(d Deps, out io.Writer, target contextTarget, total int) 
 	if approximate {
 		prefix, mark = ticketspec.FallbackPrefixTokens, "~"
 	}
-	fmt.Fprintf(out, "total=%d prefix=%s%d work=%s%d\n", total, mark, prefix, mark, work)
+	fork := "no"
+	if total >= ralphagent.ForkPoint {
+		fork = "yes"
+	}
+	fmt.Fprintf(out, "total=%d prefix=%s%d work=%s%d fork=%s\n", total, mark, prefix, mark, work, fork)
 }
 
 // errCodexNoUsage marks a verified Codex session with no token_count yet;

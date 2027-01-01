@@ -14,8 +14,8 @@ any other command it cut off, see [Commands a gx stop interrupted](#commands-a-g
 ## Finish a tiny remainder, or fork
 
 **Finish a tiny remainder.** A new session costs much start-up context. So when a fork trigger
-fires (105K total, about 100 tool calls, a failed budget check or the fork guard), finish in this
-session if what is left is only finishing steps, or named edits of about **10K** of work or less.
+fires (`fork=yes`, the gx fork note, about 100 tool calls, a failed budget check or the fork guard),
+finish in this session if what is left is only finishing steps, or named edits of about **10K** of work or less.
 
 - Finishing steps are: the final `gx check` and fixes for failures your own diff causes, repeat
   runs, the diff review, the commit, the iteration summary, spec deviations and the finished report.
