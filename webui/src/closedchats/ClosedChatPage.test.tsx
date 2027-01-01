@@ -6,7 +6,9 @@ import { ConnectionContext, type Connection, type ConnectionState } from "../con
 import type { ResumeSession } from "../design/open"
 import type { Chat } from "../generated/closedchat"
 import type { SessionChatMessage, SessionResult } from "../generated/server"
-import { appRoutes } from "../routes"
+import { agentsRoutes } from "../agents/agentsRoutes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { closedchatsRoutes } from "./closedchatsRoutes"
 import { renderThemed } from "../ui/render"
 import { CoarsePointerContext } from "../useWide"
 import { WriteError } from "../useWrite"
@@ -91,7 +93,11 @@ function fakeConnection() {
 
 function renderChat(resume?: ResumeSession, { touch = false } = {}) {
   const router = createMemoryRouter(
-    appRoutes({ resume, closedChats: async () => [CHAT], followUps: async () => ({}) as never }),
+    shellRoutes(
+      { resume, closedChats: async () => [CHAT], followUps: async () => ({}) as never },
+      closedchatsRoutes,
+      agentsRoutes,
+    ),
     { initialEntries: ["/closed-chats/chat-1?q=cookie"] },
   )
   const page = (

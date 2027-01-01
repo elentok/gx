@@ -10,7 +10,11 @@ import type {
   SessionResult,
   Workspace,
 } from "../../generated/server"
-import { appRoutes, type RouteFetchers } from "../../routes"
+import { designRoutes } from "../../design/designRoutes"
+import { epicRoutes } from "../../epic/epicRoutes"
+import { epicsRoutes } from "../../epics/epicsRoutes"
+import type { RouteFetchers } from "../../routes"
+import { shellRoutes } from "../../shell/shellRoutes"
 import { renderThemed } from "../../ui/render"
 import { WriteError } from "../../useWrite"
 import { rowToken, stateToken } from "../../design/open"
@@ -99,29 +103,34 @@ function render(
     refresh: () => {},
   } as unknown as Connection
   const router = createMemoryRouter(
-    appRoutes({
-      epicList: async () => ({
-        epics: [
-          {
-            address: "gx:a",
-            project: "gx",
-            name: "a",
-            kind: "map",
-            state: "designing",
-            done: 0,
-            total: 0,
-            queued: false,
-            queueable: false,
-            blockers: [],
-            ...placed.card,
-          },
-        ],
-        follow_ups: [],
-      }),
-      epic: async () => ({ kind: "ok", detail }),
-      chat: async () => ({ kind: "ok", detail: chat }),
-      ...over,
-    }),
+    shellRoutes(
+      {
+        epicList: async () => ({
+          epics: [
+            {
+              address: "gx:a",
+              project: "gx",
+              name: "a",
+              kind: "map",
+              state: "designing",
+              done: 0,
+              total: 0,
+              queued: false,
+              queueable: false,
+              blockers: [],
+              ...placed.card,
+            },
+          ],
+          follow_ups: [],
+        }),
+        epic: async () => ({ kind: "ok", detail }),
+        chat: async () => ({ kind: "ok", detail: chat }),
+        ...over,
+      },
+      designRoutes,
+      epicsRoutes,
+      epicRoutes,
+    ),
     { initialEntries: [path] },
   )
   renderThemed(

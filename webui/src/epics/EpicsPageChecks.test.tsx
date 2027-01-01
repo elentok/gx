@@ -5,7 +5,8 @@ import type { SaveChecks } from "../checks/setup"
 import type { ChecksStatus, ProjectChecks } from "../checks/status"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { EpicList, EpicListRow } from "../generated/server"
-import { appRoutes } from "../routes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { epicsRoutes } from "./epicsRoutes"
 import { renderThemed } from "../ui/render"
 
 beforeEach(() => localStorage.clear())
@@ -73,12 +74,15 @@ function renderPage(
 ) {
   const list: EpicList = { epics: [epic("demo"), epic("auto")], follow_ups: [] }
   const router = createMemoryRouter(
-    appRoutes({
-      epicList: async () => list,
-      followUps: async () => ({}) as never,
-      checksStatus: checks,
-      saveChecks,
-    }),
+    shellRoutes(
+      {
+        epicList: async () => list,
+        followUps: async () => ({}) as never,
+        checksStatus: checks,
+        saveChecks,
+      },
+      epicsRoutes,
+    ),
     {
       initialEntries: ["/epics"],
     },

@@ -12,7 +12,13 @@ import type {
   SessionInfo,
   SessionRoundCard,
 } from "../generated/server"
-import { appRoutes, type RouteFetchers } from "../routes"
+import { agentsRoutes } from "../agents/agentsRoutes"
+import { epicRoutes } from "../epic/epicRoutes"
+import { epicsRoutes } from "../epics/epicsRoutes"
+import { initiativesRoutes } from "../initiatives/initiativesRoutes"
+import type { RouteFetchers } from "../routes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { designRoutes } from "./designRoutes"
 import { roundCards } from "./roundFixture"
 import { renderThemed } from "../ui/render"
 
@@ -129,11 +135,19 @@ export function render(
   } as unknown as Connection
   const list: EpicList = { epics, follow_ups: [] }
   const router = createMemoryRouter(
-    appRoutes({
-      epicList: async () => list,
-      epic: async () => ({ kind: "ok", detail }),
-      ...fetchers,
-    }),
+    shellRoutes(
+      {
+        epicList: async () => list,
+        epic: async () => ({ kind: "ok", detail }),
+        ...fetchers,
+      },
+      designRoutes,
+      // The pages a Design page's buttons lead to.
+      epicsRoutes,
+      epicRoutes,
+      agentsRoutes,
+      initiativesRoutes,
+    ),
     { initialEntries: [path] },
   )
   renderThemed(

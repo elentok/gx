@@ -24,7 +24,8 @@ import type {
   SessionInfo,
   SessionResult,
 } from "../../generated/server"
-import { appRoutes } from "../../routes"
+import { designRoutes } from "../../design/designRoutes"
+import { shellRoutes } from "../../shell/shellRoutes"
 import { renderThemed } from "../../ui/render"
 import { system } from "../../ui/theme"
 import { WriteError } from "../../useWrite"
@@ -99,48 +100,51 @@ function render(
     refresh: () => {},
   } as unknown as Connection
   const router = createMemoryRouter(
-    appRoutes({
-      epicList: async () => ({
-        epics: [
-          {
+    shellRoutes(
+      {
+        epicList: async () => ({
+          epics: [
+            {
+              address: "gx:a",
+              project: "gx",
+              name: "a",
+              kind: "map",
+              state: "designing",
+              done: 0,
+              total: 0,
+              queued: false,
+              queueable: false,
+              blockers: [],
+            },
+          ],
+          follow_ups: [],
+        }),
+        epic: async () => ({
+          kind: "ok",
+          detail: {
             address: "gx:a",
-            project: "gx",
-            name: "a",
             kind: "map",
-            state: "designing",
+            summary: "",
             done: 0,
             total: 0,
-            queued: false,
+            agent_time: 0,
+            cost_total: 0,
+            stats: {},
+            rows: [],
             queueable: false,
-            blockers: [],
+            queued: false,
+            steps: steps(!!opts.done),
+            slices: [{ address: "gx:a-impl", exists: true, archived: false }],
           },
-        ],
-        follow_ups: [],
-      }),
-      epic: async () => ({
-        kind: "ok",
-        detail: {
-          address: "gx:a",
-          kind: "map",
-          summary: "",
-          done: 0,
-          total: 0,
-          agent_time: 0,
-          cost_total: 0,
-          stats: {},
-          rows: [],
-          queueable: false,
-          queued: false,
-          steps: steps(!!opts.done),
-          slices: [{ address: "gx:a-impl", exists: true, archived: false }],
-        },
-      }),
-      chat: async () => ({ kind: "ok", detail: opts.chat ?? chat }),
-      prompt: opts.post,
-      resume: opts.resume,
-      openDesign: opts.openDesign,
-      screen: opts.screen,
-    }),
+        }),
+        chat: async () => ({ kind: "ok", detail: opts.chat ?? chat }),
+        prompt: opts.post,
+        resume: opts.resume,
+        openDesign: opts.openDesign,
+        screen: opts.screen,
+      },
+      designRoutes,
+    ),
     { initialEntries: ["/d/gx:a"] },
   )
   renderThemed(

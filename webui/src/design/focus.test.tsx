@@ -3,7 +3,10 @@ import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, beforeAll, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { FocusReport, SessionInfo } from "../generated/server"
-import { appRoutes } from "../routes"
+import { agentsRoutes } from "../agents/agentsRoutes"
+import { epicsRoutes } from "../epics/epicsRoutes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { designRoutes } from "./designRoutes"
 import { renderThemed } from "../ui/render"
 import type { PostFocus } from "./focus"
 
@@ -71,47 +74,52 @@ function render(focus: PostFocus) {
     for (const l of listeners) l()
   }
   const router = createMemoryRouter(
-    appRoutes({
-      epicList: async () => ({
-        epics: [
-          {
+    shellRoutes(
+      {
+        epicList: async () => ({
+          epics: [
+            {
+              address: "gx:a",
+              project: "gx",
+              name: "a",
+              kind: "map",
+              state: "designing",
+              done: 0,
+              total: 0,
+              queued: false,
+              queueable: false,
+              blockers: [],
+            },
+          ],
+          follow_ups: [],
+        }),
+        epic: async () => ({
+          kind: "ok",
+          detail: {
             address: "gx:a",
-            project: "gx",
-            name: "a",
             kind: "map",
-            state: "designing",
+            summary: "",
             done: 0,
             total: 0,
-            queued: false,
+            agent_time: 0,
+            cost_total: 0,
+            stats: {},
+            rows: [],
             queueable: false,
-            blockers: [],
+            queued: false,
+            steps: [],
           },
-        ],
-        follow_ups: [],
-      }),
-      epic: async () => ({
-        kind: "ok",
-        detail: {
-          address: "gx:a",
-          kind: "map",
-          summary: "",
-          done: 0,
-          total: 0,
-          agent_time: 0,
-          cost_total: 0,
-          stats: {},
-          rows: [],
-          queueable: false,
-          queued: false,
-          steps: [],
-        },
-      }),
-      chat: async () => ({
-        kind: "ok",
-        detail: { conversation_id: "c1", messages: [], questions: [], links: [] },
-      }),
-      focus,
-    }),
+        }),
+        chat: async () => ({
+          kind: "ok",
+          detail: { conversation_id: "c1", messages: [], questions: [], links: [] },
+        }),
+        focus,
+      },
+      designRoutes,
+      agentsRoutes,
+      epicsRoutes,
+    ),
     { initialEntries: ["/d/gx:a"] },
   )
   renderThemed(

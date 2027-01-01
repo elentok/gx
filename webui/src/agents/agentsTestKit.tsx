@@ -90,7 +90,7 @@ export function render(
     },
     refresh: () => {},
   } as unknown as Connection
-  const routes = shellRoutes(fetchers, agentsRoutes(fetchers))
+  const routes = shellRoutes(fetchers, agentsRoutes)
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   renderThemed(
     <WideContext.Provider value={wide}>

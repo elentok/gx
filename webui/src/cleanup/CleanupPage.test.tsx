@@ -11,7 +11,8 @@ import {
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { CleanupJob } from "../generated/ops"
 import type { CleanupList, CleanupPart, CleanupRow, EpicList } from "../generated/server"
-import { appRoutes } from "../routes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { cleanupRoutes } from "./cleanupRoutes"
 import { renderThemed } from "../ui/render"
 import { WriteError } from "../useWrite"
 import {
@@ -123,7 +124,10 @@ function renderCleanup(
   cleanupClean?: PostClean,
 ) {
   const router = createMemoryRouter(
-    appRoutes({ cleanup: fetchCleanup, epicList, cleanupWrite, cleanupScan, cleanupClean }),
+    shellRoutes(
+      { cleanup: fetchCleanup, epicList, cleanupWrite, cleanupScan, cleanupClean },
+      cleanupRoutes,
+    ),
     { initialEntries: [path] },
   )
   renderThemed(

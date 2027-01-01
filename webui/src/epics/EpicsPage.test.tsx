@@ -3,8 +3,10 @@ import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { EpicList, EpicListRow } from "../generated/server"
-import { appRoutes } from "../routes"
 import { closeNewItem } from "../shell/newItemOpen"
+import { shellRoutes } from "../shell/shellRoutes"
+import { statsRoutes } from "../stats/statsRoutes"
+import { epicsRoutes } from "./epicsRoutes"
 import { renderThemed } from "../ui/render"
 import type { FetchEpicList } from "./list"
 
@@ -86,9 +88,12 @@ function eventConn() {
 }
 
 function renderEpics(fetchList: FetchEpicList, withConn: Connection = conn) {
-  const router = createMemoryRouter(appRoutes({ epicList: fetchList }), {
-    initialEntries: ["/epics"],
-  })
+  const router = createMemoryRouter(
+    shellRoutes({ epicList: fetchList }, epicsRoutes, statsRoutes),
+    {
+      initialEntries: ["/epics"],
+    },
+  )
   const view = renderThemed(
     <ConnectionContext.Provider value={withConn}>
       <RouterProvider router={router} />
@@ -336,7 +341,7 @@ test("the New design button calls the action once", async () => {
 
 function renderRemovedNote() {
   stubFetch(mixed())
-  const router = createMemoryRouter(appRoutes({ epicList: async () => mixed() }), {
+  const router = createMemoryRouter(shellRoutes({ epicList: async () => mixed() }, epicsRoutes), {
     initialEntries: [{ pathname: "/epics", state: { note: "This draft was removed." } }],
   })
   renderThemed(
@@ -600,7 +605,7 @@ test("route state focus opens Ready to design and scrolls to the Follow-ups card
       project: "gx",
     }),
   ])
-  const router = createMemoryRouter(appRoutes({ epicList: async () => list }), {
+  const router = createMemoryRouter(shellRoutes({ epicList: async () => list }, epicsRoutes), {
     initialEntries: [{ pathname: "/epics", state: { focus: "follow-ups:gx" } }],
   })
   renderThemed(

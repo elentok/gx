@@ -3,7 +3,8 @@ import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { ScheduleRunNowResult, ScheduleShowResult, SchedulesResult } from "../generated/server"
-import { appRoutes } from "../routes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { schedulesRoutes } from "./schedulesRoutes"
 import { expectViEditor, viConnection } from "../ui/expandable-text/testing"
 import { renderThemed } from "../ui/render"
 import { DAILY_FULL_CHECK_TEXT } from "./form"
@@ -85,16 +86,19 @@ function renderAt(
 ) {
   sessionStorage.clear()
   const router = createMemoryRouter(
-    appRoutes({
-      schedules: async () => list,
-      scheduleShow: async () => fetchers.show ?? shown(),
-      createSchedule: fetchers.create,
-      editSchedule: fetchers.edit,
-      runNowSchedule: fetchers.runNow,
-      switchSchedule: fetchers.switchTo,
-      deleteSchedule: fetchers.remove,
-      epicList: async () => ({ epics: [], follow_ups: [] }),
-    }),
+    shellRoutes(
+      {
+        schedules: async () => list,
+        scheduleShow: async () => fetchers.show ?? shown(),
+        createSchedule: fetchers.create,
+        editSchedule: fetchers.edit,
+        runNowSchedule: fetchers.runNow,
+        switchSchedule: fetchers.switchTo,
+        deleteSchedule: fetchers.remove,
+        epicList: async () => ({ epics: [], follow_ups: [] }),
+      },
+      schedulesRoutes,
+    ),
     { initialEntries: [path] },
   )
   renderThemed(

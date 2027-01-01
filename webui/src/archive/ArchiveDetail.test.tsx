@@ -4,7 +4,9 @@ import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { EpicDetail } from "../generated/server"
-import { appRoutes } from "../routes"
+import { epicRoutes } from "../epic/epicRoutes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { archiveRoutes } from "./archiveRoutes"
 import { renderThemed } from "../ui/render"
 
 const bulkUnarchive = vi.hoisted(() => vi.fn())
@@ -56,15 +58,19 @@ function render(
     refresh: () => {},
   } as unknown as Connection
   const router = createMemoryRouter(
-    appRoutes({
-      epicList: async () => activeList,
-      // The active fetcher must stay unused on this route.
-      epic: async () => {
-        throw new Error("active detail fetched")
+    shellRoutes(
+      {
+        epicList: async () => activeList,
+        // The active fetcher must stay unused on this route.
+        epic: async () => {
+          throw new Error("active detail fetched")
+        },
+        archivedEpic: async () =>
+          d === "not-found" ? { kind: "not-found" } : { kind: "ok", detail: d },
       },
-      archivedEpic: async () =>
-        d === "not-found" ? { kind: "not-found" } : { kind: "ok", detail: d },
-    }),
+      archiveRoutes,
+      epicRoutes,
+    ),
     { initialEntries: [path] },
   )
   renderThemed(

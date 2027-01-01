@@ -3,7 +3,12 @@ import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { EpicDetail, EpicListRow, SessionImageResult, SessionInfo } from "../generated/server"
-import { appRoutes, type RouteFetchers } from "../routes"
+import { archiveRoutes } from "../archive/archiveRoutes"
+import { epicRoutes } from "../epic/epicRoutes"
+import { epicsRoutes } from "../epics/epicsRoutes"
+import type { RouteFetchers } from "../routes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { mapRoutes } from "./mapRoutes"
 import { renderThemed } from "../ui/render"
 
 const { archive, unarchive } = vi.hoisted(() => ({ archive: vi.fn(), unarchive: vi.fn() }))
@@ -110,12 +115,18 @@ function render(
     detail: images,
   }))
   const router = createMemoryRouter(
-    appRoutes({
-      epicList: async () => ({ epics, follow_ups: [] }),
-      epic: fetcher("live"),
-      archivedEpic: fetcher("archived"),
-      mapImages,
-    }),
+    shellRoutes(
+      {
+        epicList: async () => ({ epics, follow_ups: [] }),
+        epic: fetcher("live"),
+        archivedEpic: fetcher("archived"),
+        mapImages,
+      },
+      mapRoutes,
+      archiveRoutes,
+      epicRoutes,
+      epicsRoutes,
+    ),
     { initialEntries: [path] },
   )
   renderThemed(

@@ -3,7 +3,8 @@ import { screen } from "@testing-library/react"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { EpicList } from "../generated/server"
-import { appRoutes } from "../routes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { statsRoutes } from "./statsRoutes"
 import { renderThemed } from "../ui/render"
 import type { FetchStats, Stats } from "./stats"
 import type { FetchStatsPins, PostStatsPin } from "./statsPins"
@@ -188,7 +189,7 @@ export function renderStats(
   }: { statsPins?: FetchStatsPins; postStatsPin?: PostStatsPin } = {},
 ) {
   const router = createMemoryRouter(
-    appRoutes({ stats: fetchStats, epicList, statsPins, postStatsPin }),
+    shellRoutes({ stats: fetchStats, epicList, statsPins, postStatsPin }, statsRoutes),
     { initialEntries: [path] },
   )
   renderThemed(

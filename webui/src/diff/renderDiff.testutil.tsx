@@ -2,7 +2,9 @@ import { createMemoryRouter, RouterProvider } from "react-router"
 import type { DiffCommit, DiffFile } from "../generated/server"
 import type { DiffFilesResult, FetchDiffFiles } from "./api"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
-import { appRoutes } from "../routes"
+import type { RouteFetchers } from "../routes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { diffRoutes } from "./diffRoutes"
 import { renderThemed } from "../ui/render"
 import { type Device, DeviceContext } from "../useWide"
 
@@ -38,11 +40,7 @@ export const filesForCommits: FetchDiffFiles = async (_p, _a, _b, shas) => {
 }
 
 /** Renders the app at a Diff page path with the given fetchers injected; for the Diff page tests. */
-export function renderDiff(
-  path: string,
-  fetchers: Parameters<typeof appRoutes>[0],
-  device?: Device,
-) {
+export function renderDiff(path: string, fetchers: RouteFetchers, device?: Device) {
   const state = {
     snapshot: { sessions: [], pending: [] },
     connected: true,
@@ -55,7 +53,7 @@ export function renderDiff(
     onEvent: () => () => {},
     refresh: () => {},
   } as unknown as Connection
-  const router = createMemoryRouter(appRoutes(fetchers), { initialEntries: [path] })
+  const router = createMemoryRouter(shellRoutes(fetchers, diffRoutes), { initialEntries: [path] })
   renderThemed(
     <DeviceContext.Provider value={device}>
       <ConnectionContext.Provider value={conn}>

@@ -5,7 +5,8 @@ import canned from "../canned-detail.json"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { FetchScreen } from "../design/screen"
 import type { PendingRow, SessionInfo, TicketDetail } from "../generated/server"
-import { appRoutes } from "../routes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { ticketRoutes } from "./ticketRoutes"
 import { renderThemed } from "../ui/render"
 import type { FetchDetail } from "./detail"
 
@@ -40,9 +41,12 @@ async function renderTicket(
     sessions,
   } as unknown as ConnectionState["snapshot"]
   const fetchDetail: FetchDetail = async () => ({ kind: "ok", detail })
-  const router = createMemoryRouter(appRoutes({ ticket: fetchDetail, ticketScreen }), {
-    initialEntries: ["/t/gx:demo/12"],
-  })
+  const router = createMemoryRouter(
+    shellRoutes({ ticket: fetchDetail, ticketScreen }, ticketRoutes),
+    {
+      initialEntries: ["/t/gx:demo/12"],
+    },
+  )
   renderThemed(
     <ConnectionContext.Provider value={conn}>
       <RouterProvider router={router} />
@@ -174,7 +178,7 @@ test("a launch step change re-renders the ticket page with no reload", async () 
   })
   let current = stepped(2, "installing dependencies")
   const fetchDetail: FetchDetail = async () => ({ kind: "ok", detail: current })
-  const router = createMemoryRouter(appRoutes({ ticket: fetchDetail }), {
+  const router = createMemoryRouter(shellRoutes({ ticket: fetchDetail }, ticketRoutes), {
     initialEntries: ["/t/gx:demo/12"],
   })
   renderThemed(
@@ -214,7 +218,7 @@ test("a ticket page refetches when the event stream reopens, since events sent w
     stats: { ...base.stats, launch_step: { label: "sending prompt", position: 4, total: 4 } },
   }
   const fetchDetail: FetchDetail = async () => ({ kind: "ok", detail: current })
-  const router = createMemoryRouter(appRoutes({ ticket: fetchDetail }), {
+  const router = createMemoryRouter(shellRoutes({ ticket: fetchDetail }, ticketRoutes), {
     initialEntries: ["/t/gx:demo/12"],
   })
   renderThemed(

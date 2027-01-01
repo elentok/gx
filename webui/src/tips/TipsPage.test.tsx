@@ -4,8 +4,9 @@ import { afterEach, expect, test } from "vitest"
 import { ConnectionContext, type Connection } from "../connection"
 import type { Tip } from "../generated/server"
 import { deferred } from "../restart/restart.testutil"
-import { appRoutes } from "../routes"
+import { shellRoutes } from "../shell/shellRoutes"
 import { renderThemed } from "../ui/render"
+import { tipsRoutes } from "./tipsRoutes"
 import type { FetchTips } from "./tips"
 
 afterEach(cleanup)
@@ -19,7 +20,9 @@ const spotlight: Tip = {
 }
 
 function renderTips(tips: FetchTips) {
-  const router = createMemoryRouter(appRoutes({ tips }), { initialEntries: ["/tips"] })
+  const router = createMemoryRouter(shellRoutes({ tips }, tipsRoutes), {
+    initialEntries: ["/tips"],
+  })
   const state = {
     snapshot: undefined,
     connected: true,

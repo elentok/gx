@@ -3,7 +3,10 @@ import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import type { ArchivedEpicRow } from "../generated/server"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
-import { appRoutes } from "../routes"
+import { epicsRoutes } from "../epics/epicsRoutes"
+import { mapRoutes } from "../map/mapRoutes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { archiveRoutes } from "./archiveRoutes"
 import { renderThemed } from "../ui/render"
 import type { FetchArchived } from "./archive"
 
@@ -48,11 +51,16 @@ function eventConn() {
 function renderArchive(archived: FetchArchived, withConn: Connection = conn) {
   sessionStorage.clear()
   const router = createMemoryRouter(
-    appRoutes({
-      archived,
-      archivedEpic: () => new Promise(() => {}),
-      epicList: async () => ({ epics: [], follow_ups: [] }),
-    }),
+    shellRoutes(
+      {
+        archived,
+        archivedEpic: () => new Promise(() => {}),
+        epicList: async () => ({ epics: [], follow_ups: [] }),
+      },
+      archiveRoutes,
+      epicsRoutes,
+      mapRoutes,
+    ),
     { initialEntries: ["/archive"] },
   )
   renderThemed(

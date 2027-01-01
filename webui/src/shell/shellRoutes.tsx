@@ -14,11 +14,14 @@ export const catchAllRoute: RouteObject = {
   },
 }
 
-export function shellRoutes(fetchers: RouteFetchers, children: RouteObject[]): RouteObject[] {
+export function shellRoutes(
+  fetchers: RouteFetchers,
+  ...lists: ((fetchers: RouteFetchers) => RouteObject[])[]
+): RouteObject[] {
   return [
     {
       element: <AppShell fetchEpicList={fetchers.epicList} fetchFollowUps={fetchers.followUps} />,
-      children,
+      children: lists.flatMap((list) => list(fetchers)),
     },
     catchAllRoute,
   ]

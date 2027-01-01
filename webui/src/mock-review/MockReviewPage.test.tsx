@@ -3,7 +3,8 @@ import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { AnswerRequest, Group, Repair, Review } from "../generated/mockreview"
-import { appRoutes } from "../routes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { mockReviewRoutes } from "./mockReviewRoutes"
 import { useIsTopLayer } from "../ui/modal/layers"
 import { renderThemed } from "../ui/render"
 import { WriteError } from "../useWrite"
@@ -107,9 +108,8 @@ function open(
   mockMark?: SaveMockMark,
 ) {
   stubViewport(px)
-  const router = createMemoryRouter(appRoutes({ mockReview, mockAnswer, mockFinish, mockMark }), {
-    initialEntries: ["/e/gx:bundle/mock-review"],
-  })
+  const routes = shellRoutes({ mockReview, mockAnswer, mockFinish, mockMark }, mockReviewRoutes)
+  const router = createMemoryRouter(routes, { initialEntries: ["/e/gx:bundle/mock-review"] })
   renderThemed(
     <ConnectionContext.Provider value={connection}>
       <RouterProvider router={router} />

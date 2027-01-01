@@ -14,8 +14,9 @@ import {
   type HostedResolved,
 } from "../generated/ops"
 import { ConnectionContext, createConnection } from "../connection"
-import { appRoutes } from "../routes"
+import { shellRoutes } from "../shell/shellRoutes"
 import { renderThemed } from "../ui/render"
+import { filesRoutes } from "./filesRoutes"
 import type { FetchFileResolve } from "./FileViewerPage"
 import type { FetchFileText } from "./rawText"
 
@@ -41,7 +42,7 @@ function renderAt(
   fileResolve: FetchFileResolve,
   fileText: FetchFileText = async () => "# Hello",
 ) {
-  const router = createMemoryRouter(appRoutes({ fileResolve, fileText }), {
+  const router = createMemoryRouter(shellRoutes({ fileResolve, fileText }, filesRoutes), {
     initialEntries: [route],
   })
   renderThemed(

@@ -4,7 +4,8 @@ import { afterEach, expect, test, vi } from "vitest"
 import canned from "../canned-detail.json"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { TicketDetail } from "../generated/server"
-import { appRoutes } from "../routes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { ticketRoutes } from "./ticketRoutes"
 import { expectViEditor, viConnection } from "../ui/expandable-text/testing"
 import { renderThemed } from "../ui/render"
 import type { FetchDetail } from "./detail"
@@ -44,11 +45,14 @@ const conn = {
 function renderTicket(current: () => TicketDetail, connection: Connection = conn) {
   const fetchDetail: FetchDetail = async () => ({ kind: "ok", detail: current() })
   const router = createMemoryRouter(
-    appRoutes({
-      ticket: fetchDetail,
-      epicList: async () => ({ epics: [], follow_ups: [] }),
-      followUps: async () => ({}) as never,
-    }),
+    shellRoutes(
+      {
+        ticket: fetchDetail,
+        epicList: async () => ({ epics: [], follow_ups: [] }),
+        followUps: async () => ({}) as never,
+      },
+      ticketRoutes,
+    ),
     { initialEntries: ["/t/gx:demo/12"] },
   )
   return renderThemed(
@@ -496,11 +500,14 @@ test("the question card clamps its title to three lines and keeps the full text"
 test("Answer question pushes the answer page and back returns to the ticket", async () => {
   const fetchDetail: FetchDetail = async () => ({ kind: "ok", detail: withResume })
   const router = createMemoryRouter(
-    appRoutes({
-      ticket: fetchDetail,
-      epicList: async () => ({ epics: [], follow_ups: [] }),
-      followUps: async () => ({}) as never,
-    }),
+    shellRoutes(
+      {
+        ticket: fetchDetail,
+        epicList: async () => ({ epics: [], follow_ups: [] }),
+        followUps: async () => ({}) as never,
+      },
+      ticketRoutes,
+    ),
     { initialEntries: ["/t/gx:demo/12"] },
   )
   renderThemed(

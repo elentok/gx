@@ -16,7 +16,8 @@ import type {
   SessionResult,
   SessionRoundCard,
 } from "../generated/server"
-import { appRoutes } from "../routes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { designRoutes } from "./designRoutes"
 import { renderThemed } from "../ui/render"
 import { WriteError } from "../useWrite"
 import type { FetchChat } from "./chat"
@@ -149,46 +150,49 @@ function render(opts: {
     })
   }
   const router = createMemoryRouter(
-    appRoutes({
-      epicList: async () => ({
-        epics: [
-          {
+    shellRoutes(
+      {
+        epicList: async () => ({
+          epics: [
+            {
+              address: "gx:a",
+              project: "gx",
+              name: "a",
+              kind: "map",
+              state: "designing",
+              done: 0,
+              total: 0,
+              queued: false,
+              queueable: false,
+              blockers: [],
+            },
+          ],
+          follow_ups: [],
+        }),
+        epic: async () => ({
+          kind: "ok",
+          detail: {
             address: "gx:a",
-            project: "gx",
-            name: "a",
             kind: "map",
-            state: "designing",
+            summary: "",
             done: 0,
             total: 0,
-            queued: false,
+            agent_time: 0,
+            cost_total: 0,
+            stats: {},
+            rows: opts.rows ?? [],
             queueable: false,
-            blockers: [],
+            queued: false,
+            steps: opts.steps ?? [],
+            slices: [{ address: "gx:a-impl", exists: true, archived: false }],
           },
-        ],
-        follow_ups: [],
-      }),
-      epic: async () => ({
-        kind: "ok",
-        detail: {
-          address: "gx:a",
-          kind: "map",
-          summary: "",
-          done: 0,
-          total: 0,
-          agent_time: 0,
-          cost_total: 0,
-          stats: {},
-          rows: opts.rows ?? [],
-          queueable: false,
-          queued: false,
-          steps: opts.steps ?? [],
-          slices: [{ address: "gx:a-impl", exists: true, archived: false }],
-        },
-      }),
-      chat: opts.fetchChat ?? (async () => ({ kind: "ok", detail: opts.chat ?? chatOf() })),
-      prompt: opts.post,
-      answer: opts.answer,
-    }),
+        }),
+        chat: opts.fetchChat ?? (async () => ({ kind: "ok", detail: opts.chat ?? chatOf() })),
+        prompt: opts.post,
+        answer: opts.answer,
+      },
+      designRoutes,
+    ),
     { initialEntries: ["/d/gx:a"] },
   )
   const app = (

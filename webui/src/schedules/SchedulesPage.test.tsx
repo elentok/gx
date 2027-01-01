@@ -3,7 +3,8 @@ import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { ScheduleInfo, ScheduleShowResult, SchedulesResult } from "../generated/server"
-import { appRoutes } from "../routes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { schedulesRoutes } from "./schedulesRoutes"
 import { renderThemed } from "../ui/render"
 import type { PostSwitch } from "./schedules"
 
@@ -55,11 +56,14 @@ const list = (schedules: ScheduleInfo[]): SchedulesResult => ({
 function renderPage(schedules: ScheduleInfo[], post?: PostSwitch) {
   sessionStorage.clear()
   const router = createMemoryRouter(
-    appRoutes({
-      schedules: async () => list(schedules),
-      switchSchedule: post,
-      epicList: async () => ({ epics: [], follow_ups: [] }),
-    }),
+    shellRoutes(
+      {
+        schedules: async () => list(schedules),
+        switchSchedule: post,
+        epicList: async () => ({ epics: [], follow_ups: [] }),
+      },
+      schedulesRoutes,
+    ),
     { initialEntries: ["/schedules"] },
   )
   renderThemed(

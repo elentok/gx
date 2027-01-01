@@ -32,7 +32,13 @@ import {
 } from "../generated/rebaseprogress"
 import { stubResolveFetch } from "../files/stubResolver.testutil"
 import { archiveHref, routePath } from "../hrefs"
-import { appRoutes } from "../routes"
+import { agentsRoutes } from "../agents/agentsRoutes"
+import { archiveRoutes } from "../archive/archiveRoutes"
+import { epicsRoutes } from "../epics/epicsRoutes"
+import { mockReviewRoutes } from "../mock-review/mockReviewRoutes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { ticketRoutes } from "../ticket/ticketRoutes"
+import { epicRoutes } from "./epicRoutes"
 import type { FetchEpicDetail } from "./detail"
 import type { FixAgent } from "./fixAgent"
 import { renderThemed } from "../ui/render"
@@ -139,16 +145,24 @@ function render(
           }
         }
   const router = createMemoryRouter(
-    appRoutes({
-      fixAgent: extra.fixAgent,
-      followUps: async () => ({}) as never,
-      epicList: async () => {
-        listSettled()
-        return list
+    shellRoutes(
+      {
+        fixAgent: extra.fixAgent,
+        followUps: async () => ({}) as never,
+        epicList: async () => {
+          listSettled()
+          return list
+        },
+        epic: fetchDetail,
+        archivedEpic: fetchDetail,
       },
-      epic: fetchDetail,
-      archivedEpic: fetchDetail,
-    }),
+      epicRoutes,
+      epicsRoutes,
+      archiveRoutes,
+      mockReviewRoutes,
+      ticketRoutes,
+      agentsRoutes,
+    ),
     { initialEntries: [path] },
   )
   renderThemed(
@@ -1724,12 +1738,16 @@ function renderArchivedFallback(archivedEpic: FetchEpicDetail) {
     onEvent: () => () => {},
   } as unknown as Connection
   const router = createMemoryRouter(
-    appRoutes({
-      epic: async () => ({ kind: "not-found" }),
-      archivedEpic,
-      followUps: async () => ({}) as never,
-      epicList: async () => ({ epics: [], follow_ups: [] }),
-    }),
+    shellRoutes(
+      {
+        epic: async () => ({ kind: "not-found" }),
+        archivedEpic,
+        followUps: async () => ({}) as never,
+        epicList: async () => ({ epics: [], follow_ups: [] }),
+      },
+      epicRoutes,
+      archiveRoutes,
+    ),
     { initialEntries: ["/e/gx:old"] },
   )
   renderThemed(

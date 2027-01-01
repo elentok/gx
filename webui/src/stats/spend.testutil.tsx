@@ -1,7 +1,8 @@
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { ConnectionContext } from "../connection"
 import type { GatewayHead, Window } from "../generated/server"
-import { appRoutes } from "../routes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { statsRoutes } from "./statsRoutes"
 import { renderThemed } from "../ui/render"
 import { type Device, DeviceContext } from "../useWide"
 import type { FetchSessions, FetchSpend, Spend } from "./spend"
@@ -92,9 +93,12 @@ export function renderSpend(
   path = "/stats/spend",
   spendSessions?: FetchSessions,
 ) {
-  const router = createMemoryRouter(appRoutes({ spend: fetchSpend, spendSessions }), {
-    initialEntries: [path],
-  })
+  const router = createMemoryRouter(
+    shellRoutes({ spend: fetchSpend, spendSessions }, statsRoutes),
+    {
+      initialEntries: [path],
+    },
+  )
   const { conn, emit } = eventConn()
   renderThemed(
     <DeviceContext.Provider value={device}>

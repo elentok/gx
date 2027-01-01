@@ -4,7 +4,8 @@ import { afterEach, expect, test } from "vitest"
 import canned from "../canned-detail.json"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { TicketDetail } from "../generated/server"
-import { appRoutes } from "../routes"
+import { shellRoutes } from "../shell/shellRoutes"
+import { ticketRoutes } from "./ticketRoutes"
 import { renderThemed } from "../ui/render"
 import type { FetchDetail } from "./detail"
 
@@ -39,7 +40,8 @@ const conn = {
 } as unknown as Connection
 
 function renderAt(path: string, fetchDetail: FetchDetail) {
-  const router = createMemoryRouter(appRoutes({ ticket: fetchDetail }), { initialEntries: [path] })
+  const routes = shellRoutes({ ticket: fetchDetail }, ticketRoutes)
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
   renderThemed(
     <ConnectionContext.Provider value={conn}>
       <RouterProvider router={router} />
