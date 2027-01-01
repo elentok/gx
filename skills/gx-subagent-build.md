@@ -3,7 +3,9 @@
 The shared steps for handing one small task to one implementer. The parent is the agent that
 follows these steps.
 
-1. **Brief.** Give one fresh subagent the outcome, acceptance criteria, known entry points,
+1. **Brief.** Start the subagent on the worker tier: pass the output of `gx agent model worker` as
+   the call's model, as [Skill conventions](gx-local-tracker.md#skill-conventions) says. Never leave
+   it to the harness default. Give one fresh subagent the outcome, acceptance criteria, known entry points,
    workspace, and required checks. Start with an empty conversation when the tool supports it.
    Include a short summary of the chat decisions the subagent needs. Let it trace the code and
    keep tool output focused. Paste the short block of [gx-shell-rules.md](gx-shell-rules.md)

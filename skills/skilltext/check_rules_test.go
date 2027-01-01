@@ -472,6 +472,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"merge subagents run Go tests through gx brief", "gx-merge/SKILL.md", []string{"run Go tests with `gx brief go-test`", "`gx brief sort-failure`", "never a raw `go test`"}},
 		{"shell rules in research prompt", "gx-research/SKILL.md", []string{"short block of [gx-shell-rules.md](../gx-shell-rules.md)"}},
 		{"shell rules in subagent build brief", "gx-subagent-build.md", []string{"short block of [gx-shell-rules.md](gx-shell-rules.md)"}},
+		{"subagent build uses the worker tier", "gx-subagent-build.md", []string{"pass the output of `gx agent model worker`"}},
 		{"subagent build linked from implement-subagent", "gx-implement-subagent/SKILL.md", []string{"](../gx-subagent-build.md)"}},
 		{"subagent build linked from small-task", "gx-small-task/SKILL.md", []string{"](../gx-subagent-build.md)"}},
 		{"small-task unlinks before removal", "gx-small-task/SKILL.md", []string{
