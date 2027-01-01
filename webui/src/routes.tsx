@@ -9,17 +9,10 @@ import type {
 import { RestKindBedtime, RestKindBreak } from "./generated/server"
 import { RestDemoPage } from "./RestDemoPage"
 import { lazy, type ComponentProps } from "react"
-import {
-  createHashRouter,
-  Navigate,
-  replace,
-  useLocation,
-  useParams,
-  type RouteObject,
-} from "react-router"
+import { createHashRouter, Navigate, useLocation, useParams, type RouteObject } from "react-router"
 import type { AuthState } from "./auth/authState"
-import { noteCatchAll } from "./routeSpans"
-import { AppShell } from "./shell/AppShell"
+import { agentsRoutes } from "./agents/agentsRoutes"
+import { catchAllRoute, shellRoutes } from "./shell/shellRoutes"
 import type { FetchLogins, FetchLoginsPage } from "./settings/logins"
 import type { FetchSettings } from "./settings/settingsApi"
 import { sectionPath } from "./settings/SettingsShell"
@@ -74,9 +67,6 @@ import type { AddDiffComment, FetchDiffComments } from "./diff/commentsApi"
 import type { FetchFileResolve } from "./files/FileViewerPage"
 import type { FetchFileText } from "./files/rawText"
 
-const AgentsPage = lazy(() =>
-  import("./agents/AgentsPage").then(({ AgentsPage }) => ({ default: AgentsPage })),
-)
 const ArchivePage = lazy(() =>
   import("./archive/ArchivePage").then(({ ArchivePage }) => ({ default: ArchivePage })),
 )
@@ -387,23 +377,10 @@ export interface RouteFetchers {
   fileText?: FetchFileText
 }
 
-// An unknown path lands on /epics, which reports no span.
-export const catchAllRoute: RouteObject = {
-  path: "*",
-  loader: () => {
-    noteCatchAll()
-    return replace("/epics")
-  },
-}
+export { catchAllRoute }
 
 export function appRoutes(fetchers: RouteFetchers = {}): RouteObject[] {
-  return [
-    {
-      element: <AppShell fetchEpicList={fetchers.epicList} fetchFollowUps={fetchers.followUps} />,
-      children: pageRoutes(fetchers),
-    },
-    catchAllRoute,
-  ]
+  return shellRoutes(fetchers, pageRoutes(fetchers))
 }
 
 /** Every page route pattern, so a test can check each one has a normalized name. */
@@ -441,18 +418,7 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
     { path: "/costs/*", element: <CostsRoute fetchers={fetchers} /> },
     { path: "/map/*", element: <MapRoute fetchers={fetchers} archived={false} /> },
     { path: "/archive-map/*", element: <MapRoute fetchers={fetchers} archived /> },
-    // "/agents/*" also matches "/agents"; the splat is the session label.
-    {
-      path: "/agents/*",
-      element: (
-        <AgentsPage
-          fetchChat={fetchers.chat}
-          fetchScreen={fetchers.screen}
-          fetchSubagentChat={fetchers.subagentChat}
-          postSubagentWatch={fetchers.subagentWatch}
-        />
-      ),
-    },
+    ...agentsRoutes(fetchers),
     // The splat is the absolute path of the file, without its leading slash.
     {
       path: "/files/*",

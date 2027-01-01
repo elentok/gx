@@ -4,10 +4,12 @@ import { afterEach, beforeAll, beforeEach, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { SessionInfo } from "../generated/server"
 import type { SessionChatResponse } from "../generated/server"
-import { appRoutes, type RouteFetchers } from "../routes"
+import type { RouteFetchers } from "../routes"
 import { closeNewItem } from "../shell/newItemOpen"
+import { shellRoutes } from "../shell/shellRoutes"
 import { renderThemed } from "../ui/render"
 import { WideContext } from "../useWide"
+import { agentsRoutes } from "./agentsRoutes"
 
 export const session = (
   id: string,
@@ -88,7 +90,8 @@ export function render(
     },
     refresh: () => {},
   } as unknown as Connection
-  const router = createMemoryRouter(appRoutes(fetchers), { initialEntries: [path] })
+  const routes = shellRoutes(fetchers, agentsRoutes(fetchers))
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
   renderThemed(
     <WideContext.Provider value={wide}>
       <ConnectionContext.Provider value={conn}>
