@@ -420,15 +420,15 @@ func TestCodexHarness_NoteFileSentenceIsOnLaunchOnlyAndOneLine(t *testing.T) {
 	}
 }
 
-func TestCodexHarness_FilesOnlyLaunchCarriesTheSentenceAndResumeNothing(t *testing.T) {
+func TestCodexHarness_PromptLaunchCarriesItAndResumeNothing(t *testing.T) {
 	t.Parallel()
 	h, err := harness.Lookup(harness.Codex)
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts := harness.LaunchOptions{Args: []string{"--model", "m"}, FilesOnly: true}
+	opts := harness.LaunchOptions{Args: []string{"--model", "m"}, Prompt: harness.GXChatPrompt}
 	launch := h.Launch(opts)
-	want := []string{"--model", "m", "-c", "developer_instructions=" + harness.TOMLString(harness.GXFilesSentence)}
+	want := []string{"--model", "m", "-c", "developer_instructions=" + harness.TOMLString(harness.GXChatPrompt)}
 	if !slices.Equal(launch.Args, want) {
 		t.Errorf("Launch args = %q, want %q", launch.Args, want)
 	}
@@ -594,11 +594,6 @@ func TestCodexHarness_LaunchAndResume(t *testing.T) {
 	wantPrompt := "developer_instructions=" + harness.TOMLString(harness.GXSystemPromptFor(harness.Codex))
 	if launch.Name != "codex" || !slices.Equal(launch.Args, []string{"--model", "m", "-c", wantPrompt}) {
 		t.Errorf("Launch = %+v, want codex --model m plus the developer_instructions flag, no session-id flag", launch)
-	}
-	filesOnly := h.Launch(harness.LaunchOptions{Args: []string{"--model", "m"}, FilesOnly: true})
-	wantFiles := "developer_instructions=" + harness.TOMLString(harness.GXFilesSentence)
-	if !slices.Equal(filesOnly.Args, []string{"--model", "m", "-c", wantFiles}) {
-		t.Errorf("FilesOnly Launch args = %q, want the files sentence alone", filesOnly.Args)
 	}
 	if strings.Contains(strings.Join(launch.Args, " "), "ignored") {
 		t.Errorf("Launch passed the session id: %v", launch.Args)

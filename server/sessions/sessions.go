@@ -379,11 +379,11 @@ func (l *Launcher) startSessionHolderAs(dir string, meta *Meta, override *launch
 	}
 	opts := harness.LaunchOptions{
 		SessionID: meta.ConversationID,
-		Args:      launchArgs(&launchMeta, claudeArgs, l.codexRoots(meta, vars...), harness.GXFilesPromptFile(), agentsCfg.CodexPassEnvOn()),
+		Args:      launchArgs(&launchMeta, claudeArgs, l.codexRoots(meta, vars...), harness.GXChatPromptFile(), agentsCfg.CodexPassEnvOn()),
 		Env:       env,
 		Cwd:       meta.Dir,
 		// Only loop agents get the `gx tickets ask` text.
-		FilesOnly: true,
+		Prompt: harness.GXChatPrompt,
 	}
 	home := harness.LookupEnv(env, "HOME")
 	granted := agentsCfg.WritableDirectories
@@ -456,21 +456,21 @@ func (l *Launcher) procCapArgs() []string {
 // launchArgs is the extra harness args of a launch or resume. Only Claude and
 // Codex get any. The model, effort and remote-control name come from the meta,
 // never the settings, so a resume keeps what the launch used.
-func launchArgs(meta *Meta, claudeArgs, codexRoots []string, filesPromptFile string, codexPassEnv bool) []string {
+func launchArgs(meta *Meta, claudeArgs, codexRoots []string, chatPromptFile string, codexPassEnv bool) []string {
 	switch meta.Harness {
 	case string(harness.Codex):
 		return harness.CodexArgs(harness.CodexArgsInput{Model: meta.Model, Effort: meta.Effort, WritableRoots: codexRoots, QuestionTool: isPlainCodex(meta), PassEnv: codexPassEnv})
 	case string(harness.Claude):
-		return claudeLaunchArgs(meta, claudeArgs, filesPromptFile)
+		return claudeLaunchArgs(meta, claudeArgs, chatPromptFile)
 	default:
 		return nil
 	}
 }
 
-// claudeLaunchArgs is launchArgs for Claude. The files sentence goes through
-// filesPromptFile, on launch and resume alike; Codex gets it as a launch
+// claudeLaunchArgs is launchArgs for Claude. The chat prompt goes through
+// chatPromptFile, on launch and resume alike; Codex gets it as a launch
 // option instead.
-func claudeLaunchArgs(meta *Meta, claudeArgs []string, filesPromptFile string) []string {
+func claudeLaunchArgs(meta *Meta, claudeArgs []string, chatPromptFile string) []string {
 	args := slices.Clone(claudeArgs)
 	if meta.IsStepped() {
 		args = agentrunner.WithDesignDisallowedTools(args)
@@ -499,7 +499,7 @@ func claudeLaunchArgs(meta *Meta, claudeArgs []string, filesPromptFile string) [
 		// The other launches ban the tool or never ask a person.
 		args = append(args, harness.ClaudeAskHookArgs()...)
 	}
-	return harness.WithGXFilesPrompt(append(args, harness.ClaudeSessionStartHookArgs()...), filesPromptFile)
+	return harness.WithGXChatPrompt(append(args, harness.ClaudeSessionStartHookArgs()...), chatPromptFile)
 }
 
 // isPlainClaude is a Claude chat with no flow, ticket or fix-of.

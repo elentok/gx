@@ -34,6 +34,16 @@ const GXSystemPrompt = GXAskText + " " + GXWaitSentence + " " + GXShellSentence
 // same for Claude and Codex.
 const GXFilesSentence = "To show the person a file you made (Markdown, HTML, a Mermaid diagram, a mock), never start your own HTTP server. Run `gx files url <path>` and send that link. gx hosts the file behind its web login. If the command refuses the path, save the file in the repo or a temp folder and run it again."
 
+// GXCardNote tells a web chat how to ask with a chat card. No skill may be
+// loaded, so it holds the whole format, and every chat pays for it, so keep it
+// short. One line. The format is skills/gx-tracker-questions.md "The question
+// block".
+const GXCardNote = "Never ask with AskUserQuestion or request_user_input. Write questions in a normal message and end your turn; the answer arrives as the next message. Per question (Q1, Q2, …): a line `❓ **Q1** - **<short title>**: <body>` (context goes in the body, which may span lines), a `➡️ <recommendation>` line, then a fenced ```gx-question YAML block: `type: yes-no` (optional `recommended: yes`, never `no`), `type: options` or `type: multi-select` (`options:`, 2 to 6 entries of `id` and quoted `label`; optional `recommended:` an id, or a list of ids for multi-select), or `type: text`. Put `---` between questions."
+
+// GXChatPrompt is what every web chat receives. Loop agents never get it: they
+// ask with `gx tickets ask`.
+const GXChatPrompt = GXFilesSentence + " " + GXCardNote
+
 // GXLoopPrompt is what loop agents receive: the ask text, then the files sentence.
 const GXLoopPrompt = GXSystemPrompt + " " + GXFilesSentence
 
@@ -75,7 +85,7 @@ func tomlString(s string) string {
 
 // WithGXSystemPrompt appends --append-system-prompt GXLoopPrompt to claude
 // args unless args already carry either prompt flag. Only loop launches call
-// it; other sessions get WithGXFilesPrompt.
+// it; other sessions get WithGXChatPrompt.
 func WithGXSystemPrompt(args []string) []string {
 	if hasPromptFlag(args) {
 		return args
@@ -127,22 +137,21 @@ func GXSystemPromptFile() string {
 	return promptFile("system-prompt", GXLoopPrompt)
 }
 
-// GXFilesPromptFile is GXSystemPromptFile for the files sentence alone, which
-// every non-loop Claude session gets. It is a separate file: the loop's holds
-// both texts.
-func GXFilesPromptFile() string {
-	return promptFile("files-prompt", GXFilesSentence)
+// GXChatPromptFile is GXSystemPromptFile for GXChatPrompt, which every web
+// chat on Claude gets.
+func GXChatPromptFile() string {
+	return promptFile("chat-prompt", GXChatPrompt)
 }
 
-// WithGXFilesPrompt appends the files sentence to claude args, through file
-// (from GXFilesPromptFile) or inline when file is "". It skips args that
+// WithGXChatPrompt appends the chat prompt to claude args, through file
+// (from GXChatPromptFile) or inline when file is "". It skips args that
 // already carry either prompt flag.
-func WithGXFilesPrompt(args []string, file string) []string {
+func WithGXChatPrompt(args []string, file string) []string {
 	if hasPromptFlag(args) {
 		return args
 	}
 	if file == "" {
-		return append(args, "--append-system-prompt", GXFilesSentence)
+		return append(args, "--append-system-prompt", GXChatPrompt)
 	}
 	return append(args, "--append-system-prompt-file", file)
 }

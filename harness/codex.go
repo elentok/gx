@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -152,10 +153,7 @@ func (codexHarness) Launch(opts LaunchOptions) Command {
 	if opts.OwnArgs {
 		return codexCommand(args, opts.Env, true)
 	}
-	prompt := GXSystemPromptFor(Codex)
-	if opts.FilesOnly {
-		prompt = GXFilesSentence
-	}
+	prompt := cmp.Or(opts.Prompt, GXSystemPromptFor(Codex))
 	if opts.NoteFile != "" {
 		prompt += " " + GXNoteSentence(opts.NoteFile)
 	}

@@ -521,7 +521,7 @@ func TestGxGrillingOptionsBlockRules(t *testing.T) {
 		t.Error("gx-grilling/SKILL.md still tells the agent to list every alternative")
 	}
 	for _, want := range []string{
-		"An `options` block takes 2 to 6 options",
+		"An `options` or `multi-select` block takes 2 to 6 options",
 		"Word a `yes-no` question so that \"Yes\" is your recommended answer",
 		"Never mix lettered options into a `yes-no` question",
 		"the `➡️` line must start with the same word as `recommended`",

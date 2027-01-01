@@ -572,7 +572,8 @@ agents, Design agents and the Fix agent run on it (ADR 0044).
 
 **GX system prompt** — the fixed text gx appends to the system prompt of every Claude agent it
 launches or resumes. It tells the agent how to ask a person (`gx tickets ask`) instead of using an
-interactive tool. Not a skill, and not the agent's first prompt.
+interactive tool. A web chat, on Claude or Codex, gets the **chat prompt** instead: how to send a
+file, and to ask with chat cards. Not a skill, and not the agent's first prompt.
 
 ## Tickets, the Store, and Addresses
 

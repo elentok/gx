@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/harness"
 )
 
@@ -117,7 +118,7 @@ func TestClaudeLaunchAndResume_PromptComesFromTheArgs(t *testing.T) {
 			t.Errorf("%s args %q carry a prompt flag by themselves", name, cmd.Args)
 		}
 	}
-	args := harness.WithGXFilesPrompt([]string{"--x"}, "/p/files.md")
+	args := harness.WithGXChatPrompt([]string{"--x"}, "/p/files.md")
 	opts := harness.LaunchOptions{SessionID: "s", Args: args}
 	resume, _ = h.Resume("s", opts)
 	for name, cmd := range map[string]harness.Command{"launch": h.Launch(opts), "resume": resume} {
@@ -133,23 +134,38 @@ func TestClaudeLaunchAndResume_PromptComesFromTheArgs(t *testing.T) {
 	}
 }
 
-func TestWithGXFilesPrompt(t *testing.T) {
+func TestGXChatPrompt_CardNoteReachesChatsOnly(t *testing.T) {
 	t.Parallel()
-	if got, want := harness.WithGXFilesPrompt([]string{"--x"}, ""), []string{"--x", "--append-system-prompt", harness.GXFilesSentence}; !slices.Equal(got, want) {
+	if harness.GXChatPrompt != harness.GXFilesSentence+" "+harness.GXCardNote {
+		t.Error("GXChatPrompt is not the files sentence then the card note")
+	}
+	if strings.ContainsAny(harness.GXChatPrompt, "\r\n") {
+		t.Error("GXChatPrompt contains a newline")
+	}
+	for _, kind := range []agentrunner.Kind{harness.Claude, harness.Codex} {
+		if strings.Contains(harness.GXSystemPromptFor(kind), harness.GXCardNote) {
+			t.Errorf("%s loop prompt carries the card note", kind)
+		}
+	}
+}
+
+func TestWithGXChatPrompt(t *testing.T) {
+	t.Parallel()
+	if got, want := harness.WithGXChatPrompt([]string{"--x"}, ""), []string{"--x", "--append-system-prompt", harness.GXChatPrompt}; !slices.Equal(got, want) {
 		t.Errorf("inline = %q, want %q", got, want)
 	}
 	for _, flag := range []string{"--append-system-prompt", "--append-system-prompt-file"} {
 		in := []string{flag, "v"}
-		if got := harness.WithGXFilesPrompt(in, "/p/files.md"); !slices.Equal(got, in) {
+		if got := harness.WithGXChatPrompt(in, "/p/files.md"); !slices.Equal(got, in) {
 			t.Errorf("with %s: args = %q, want unchanged", flag, got)
 		}
 	}
 }
 
-func TestGXFilesPromptFile_HoldsTheSentenceAlone(t *testing.T) {
+func TestGXChatPromptFile_HoldsTheChatPrompt(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
-	path := harness.GXFilesPromptFile()
+	path := harness.GXChatPromptFile()
 	if path == "" || path == harness.GXSystemPromptFile() {
 		t.Fatalf("path = %q, want its own file", path)
 	}
@@ -157,8 +173,8 @@ func TestGXFilesPromptFile_HoldsTheSentenceAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(got) != harness.GXFilesSentence {
-		t.Errorf("file = %q, want the files sentence alone", got)
+	if string(got) != harness.GXChatPrompt {
+		t.Errorf("file = %q, want the chat prompt", got)
 	}
 }
 

@@ -429,9 +429,13 @@ func (d *Drivers) runPTY(spec ptySpec) (Recording, error) {
 			return Recording{}, err
 		}
 	}
-	// A session with the question tool is a plain chat, whose prompt does not
-	// forbid asking.
-	args = codexHarness().Launch(harness.LaunchOptions{Args: args, FilesOnly: spec.questionTool}).Args
+	// The question tool check needs a prompt that does not forbid the tool, as
+	// the loop and chat prompts do.
+	prompt := ""
+	if spec.questionTool {
+		prompt = harness.GXFilesSentence
+	}
+	args = codexHarness().Launch(harness.LaunchOptions{Args: args, Prompt: prompt}).Args
 
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = spec.cwd

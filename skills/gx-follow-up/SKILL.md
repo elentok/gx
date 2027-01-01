@@ -79,7 +79,8 @@ First match wins:
 4. Otherwise → the cwd's project.
 
 Ask only when the routing test is unsure, or when the cwd is not a registered project (`gx tickets
-root` fails) and no project was named. Ask with AskUserQuestion on Claude, in plain text on Codex.
+root` fails) and no project was named. Ask with a chat card in the
+[gx-grilling](../gx-grilling/SKILL.md) round format, never with the built-in question tool.
 Unattended: the routing test decides; an unregistered cwd with no target → `gx`.
 
 ## 2. Dedupe
