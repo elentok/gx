@@ -43,6 +43,7 @@ import { SidebarFooter } from "./SidebarFooter"
 import { LIST_ATTR, useSidebarKeys } from "./SidebarKeys"
 import type { FetchFollowUps } from "../followups/followups"
 import { SidebarRows } from "../page/shell/SidebarRows"
+import { SHELL_STRIPS_HEIGHT_VAR } from "./stripsHeight"
 import {
   FooterSlot,
   HeadSlot,
@@ -56,9 +57,6 @@ import { useSidebarSwipe } from "./useSidebarSwipe"
 import { NewWorkspaceDialog, WorkspaceSwitcher, type CreateWorkspace } from "./WorkspaceSwitcher"
 import { realScratchpad, type ScratchpadClient } from "../scratchpad/client"
 import { ScratchpadButton, ScratchpadHost } from "../scratchpad/Scratchpad"
-
-/** The top bar's sticky offset reads this, so it sits below the strips. */
-export const SHELL_STRIPS_HEIGHT_VAR = "--shell-strips-height"
 
 const WIDTH: Record<Device, number> = { desktop: 280, tablet: 330, phone: 344 }
 

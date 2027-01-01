@@ -1,7 +1,7 @@
 import { Box } from "@chakra-ui/react"
 import { type ReactNode, useEffect } from "react"
 import { useActionableCount } from "../agents/useActionableCount"
-import { SHELL_STRIPS_HEIGHT_VAR } from "../shell/AppShell"
+import { SHELL_STRIPS_HEIGHT_VAR } from "../shell/stripsHeight"
 import { useDevice } from "../useWide"
 import { PageContainer } from "../ui/PageContainer"
 import { formatTitle, type PageTitle } from "./title"
