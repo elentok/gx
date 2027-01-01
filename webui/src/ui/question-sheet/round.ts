@@ -38,6 +38,8 @@ export interface QuestionCard {
   no?: string
   options?: QuestionChoice[]
   recommended?: string
+  /** The recommendation of a multi-select round card. */
+  recommended_ids?: string[]
   /** Set on a preview question read off the screen only: the option the terminal shows. */
   highlighted?: string
   /** The mock and the build of a part the question asks to remove. */

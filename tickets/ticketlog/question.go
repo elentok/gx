@@ -22,6 +22,8 @@ const (
 	QuestionYesNo   = "yes-no"
 	QuestionOptions = "options"
 	QuestionText    = "text"
+	// QuestionMultiSelect is for chat cards only: tickets refuse it.
+	QuestionMultiSelect = "multi-select"
 )
 
 // ApproveOptionID is the option id of an options question that approves.
@@ -53,7 +55,9 @@ type Question struct {
 	Yes, No     string // yes-no consequences
 	Options     []QuestionOption
 	Recommended string
-	Links       []QuestionLink
+	// RecommendedIDs is a multi-select question's recommendation.
+	RecommendedIDs []string
+	Links          []QuestionLink
 	// Difference names one difference of a mock fail ("state | part | property"),
 	// Unit one listed mock unit ("state" or "state | part"). At most one is set.
 	Difference, Unit string
@@ -95,11 +99,24 @@ type questionBlock struct {
 	Yes         string           `yaml:"yes"`
 	No          string           `yaml:"no"`
 	Options     []QuestionOption `yaml:"options"`
-	Recommended string           `yaml:"recommended"`
+	Recommended recommendation   `yaml:"recommended"`
 	Links       []QuestionLink   `yaml:"links"`
 	Difference  string           `yaml:"difference"`
 	Unit        string           `yaml:"unit"`
 	Fork        string           `yaml:"fork"`
+}
+
+// recommendation is `recommended:`: one value, or a list on multi-select.
+type recommendation struct {
+	one  string
+	many []string
+}
+
+func (r *recommendation) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.SequenceNode {
+		return n.Decode(&r.many)
+	}
+	return n.Decode(&r.one)
 }
 
 // ParseQuestionStrict parses body for `gx tickets ask`: any problem with the
@@ -116,10 +133,21 @@ func ParseQuestionStrict(body string) (Question, error) {
 	if !hasBlock {
 		return q, nil
 	}
-	if err := applyBlock(&q, block, true); err != nil {
+	if err := applyTicketBlock(&q, block, true); err != nil {
 		return q, err
 	}
 	return q, nil
+}
+
+// applyTicketBlock is applyBlock for a ticket question, which has one answer.
+func applyTicketBlock(q *Question, block string, strict bool) error {
+	if err := applyBlock(q, block, strict); err != nil {
+		return err
+	}
+	if q.Kind == QuestionMultiSelect {
+		return errors.New("`type: multi-select` is for chat cards only, not for ticket questions: use `type: options`")
+	}
+	return nil
 }
 
 // ParseQuestionLenient parses body for reading: a missing or bad gx-question
@@ -130,7 +158,7 @@ func ParseQuestionLenient(body string) Question {
 		return q
 	}
 	parsed := q
-	if err := applyBlock(&parsed, block, false); err != nil {
+	if err := applyTicketBlock(&parsed, block, false); err != nil {
 		return q
 	}
 	return parsed
@@ -143,7 +171,7 @@ func QuestionOfEvent(ev LogEvent) Question {
 		return q
 	}
 	parsed := q
-	if err := applyBlock(&parsed, ev.Block, false); err != nil {
+	if err := applyTicketBlock(&parsed, ev.Block, false); err != nil {
 		return q
 	}
 	return parsed
@@ -248,25 +276,46 @@ func applyBlock(q *Question, block string, strict bool) error {
 		}
 		return fmt.Errorf("invalid gx-question YAML: %w (a value holding `: ` or ` #` breaks it: wrap the label, consequence, yes and no values in double quotes)", err)
 	}
+	rec, recs := b.Recommended.one, b.Recommended.many
+	if recs != nil && b.Type != QuestionMultiSelect {
+		return errors.New("`recommended` takes one value; a list is only for `type: multi-select`")
+	}
 	switch b.Type {
 	case QuestionYesNo:
 		if len(b.Options) > 0 {
 			return errors.New("yes-no question must not have options")
 		}
-		if b.Recommended != "" && b.Recommended != "yes" && b.Recommended != "no" {
-			return fmt.Errorf("recommended %q is not yes or no", b.Recommended)
+		if rec != "" && rec != "yes" && rec != "no" {
+			return fmt.Errorf("recommended %q is not yes or no", rec)
 		}
-		if strict && b.Recommended == "no" {
+		if strict && rec == "no" {
 			return errors.New("the recommended answer on a yes-no question must be yes: reword the question so Yes is the recommendation, or use `type: options` with two labelled options and name the recommended option's id")
 		}
 	case QuestionOptions:
-		rec, err := checkOptions(b.Options, b.Recommended)
+		id, err := checkOptions(b.Options, rec)
 		if err != nil {
 			return err
 		}
-		b.Recommended = rec
+		rec = id
+	case QuestionMultiSelect:
+		if rec != "" {
+			return errors.New("`recommended` on multi-select is a list of option ids, such as `[a, c]`")
+		}
+		if _, err := checkOptions(b.Options, ""); err != nil {
+			return err
+		}
+		for i, want := range recs {
+			id, err := checkOptions(b.Options, want)
+			if err != nil {
+				return err
+			}
+			if id == "" {
+				return errors.New("`recommended` holds an empty id")
+			}
+			recs[i] = id
+		}
 	case QuestionText:
-		if len(b.Options) > 0 || b.Recommended != "" {
+		if len(b.Options) > 0 || rec != "" {
 			return errors.New("text question must not have options or recommended")
 		}
 	default:
@@ -279,7 +328,7 @@ func applyBlock(q *Question, block string, strict bool) error {
 		return err
 	}
 	q.Kind, q.Yes, q.No = b.Type, b.Yes, b.No
-	q.Options, q.Recommended, q.Links = b.Options, b.Recommended, b.Links
+	q.Options, q.Recommended, q.RecommendedIDs, q.Links = b.Options, rec, recs, b.Links
 	q.Difference, q.Unit = b.Difference, b.Unit
 	if b.Fork != "" && b.Fork != "chain" {
 		return fmt.Errorf("unknown fork key %q: the only value is chain", b.Fork)

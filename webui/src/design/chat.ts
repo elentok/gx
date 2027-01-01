@@ -90,6 +90,7 @@ export const sheetCardsOf = (card: QuestionCard | undefined): SheetCard[] =>
       preview: o.preview,
     })),
     recommended: q.recommended,
+    recommended_ids: q.recommended_ids,
     highlighted: q.highlighted,
     links: q.links,
     note: q.note,

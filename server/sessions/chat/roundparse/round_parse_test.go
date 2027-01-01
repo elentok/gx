@@ -33,6 +33,16 @@ func TestParseRoundSegment_KeepsTheNumberLetter(t *testing.T) {
 	}
 }
 
+func TestParseRoundSegment_MultiSelect(t *testing.T) {
+	t.Parallel()
+	seg := "Q1** - **Extras**: Which?\n\n```gx-question\ntype: multi-select\nrecommended: [b]\n" +
+		"options:\n  - {id: a, label: A}\n  - {id: b, label: B}\n```\n"
+	c := ParseRoundSegment(1, seg).Card
+	if c.Kind != "multi-select" || len(c.Options) != 2 || len(c.RecommendedIDs) != 1 || c.RecommendedIDs[0] != "b" {
+		t.Errorf("card = %+v", c)
+	}
+}
+
 func TestRoundCards_InlineMarkerStaysInItsQuestion(t *testing.T) {
 	t.Parallel()
 	text := "❓ **Q8** - **Fixture**: Which one?\n\n" +

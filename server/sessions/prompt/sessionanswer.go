@@ -216,14 +216,21 @@ func (p *Prompt) answerTextRow(id, digit, text, source string) (wire.SessionResu
 }
 
 func isAnswered(a wire.SessionAnswer) bool {
-	return a.Huh || a.Choice != "" || strings.TrimSpace(a.Text) != ""
+	return a.Huh || dialogkeys.Answered(a)
 }
 
 // answerText is the answer as the prompt words it: the Huh? message, the
-// picked option's label, or the typed text.
+// picked options' labels, or the typed text.
 func answerText(q wire.QuestionCardQuestion, a wire.SessionAnswer) string {
 	if a.Huh {
 		return huhMessage
+	}
+	if len(a.Choices) > 0 {
+		labels := make([]string, len(a.Choices))
+		for i, id := range a.Choices {
+			labels[i] = optionLabel(q, id)
+		}
+		return strings.Join(labels, ", ")
 	}
 	if a.Choice == "" {
 		return strings.TrimSpace(a.Text)
@@ -238,12 +245,17 @@ func answerText(q wire.QuestionCardQuestion, a wire.SessionAnswer) string {
 		}
 		return label
 	}
+	return optionLabel(q, a.Choice)
+}
+
+// optionLabel is the label of q's option id, or the id when q has no such option.
+func optionLabel(q wire.QuestionCardQuestion, id string) string {
 	for _, o := range q.Options {
-		if o.ID == a.Choice {
+		if o.ID == id {
 			return o.Label
 		}
 	}
-	return a.Choice
+	return id
 }
 
 // roundPrompt is one line per question, a per-question note on the next line,

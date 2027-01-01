@@ -69,7 +69,7 @@ func ParseRoundSegment(seq int, seg string) ParsedRound {
 		return res
 	}
 	c := &res.Card
-	c.Kind, c.Yes, c.No, c.Recommended = q.Kind, q.Yes, q.No, q.Recommended
+	c.Kind, c.Yes, c.No, c.Recommended, c.RecommendedIDs = q.Kind, q.Yes, q.No, q.Recommended, q.RecommendedIDs
 	for _, o := range q.Options {
 		c.Options = append(c.Options, wire.SessionRoundOption{ID: o.ID, Label: o.Label, Consequence: o.Consequence})
 	}

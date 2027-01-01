@@ -222,7 +222,7 @@ func RoundCard(round []wire.SessionRoundCard) []wire.QuestionCard {
 		keys[i] = c.Label + ":" + c.Title
 		q := wire.QuestionCardQuestion{
 			Kind: c.Kind, Label: c.Label, Title: c.Title, Body: c.Body, Yes: c.Yes, No: c.No,
-			Recommended: c.Recommended, Links: c.Links, Note: c.Note,
+			Recommended: c.Recommended, RecommendedIDs: c.RecommendedIDs, Links: c.Links, Note: c.Note,
 		}
 		for _, o := range c.Options {
 			q.Options = append(q.Options, wire.QuestionCardOption{ID: o.ID, Label: o.Label, Consequence: o.Consequence})

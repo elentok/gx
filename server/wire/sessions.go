@@ -521,7 +521,7 @@ type SessionRoundOption struct {
 }
 
 // SessionRoundCard is one question of a Grilling round. Kind is yes-no,
-// options or text; Note says why a card fell back to text.
+// options, multi-select or text; Note says why a card fell back to text.
 type SessionRoundCard struct {
 	Label       string               `json:"label"` // the header's question id without the Q: "8", or "8b"
 	Title       string               `json:"title"`
@@ -531,8 +531,10 @@ type SessionRoundCard struct {
 	No          string               `json:"no,omitempty"`
 	Options     []SessionRoundOption `json:"options,omitempty"`
 	Recommended string               `json:"recommended,omitempty"`
-	Links       []QuestionLink       `json:"links,omitempty"`
-	Note        string               `json:"note,omitempty"`
+	// RecommendedIDs is the recommendation of a multi-select round card.
+	RecommendedIDs []string       `json:"recommended_ids,omitempty"`
+	Links          []QuestionLink `json:"links,omitempty"`
+	Note           string         `json:"note,omitempty"`
 }
 
 // Question card sources.
@@ -567,10 +569,12 @@ type QuestionCardQuestion struct {
 	No      string               `json:"no,omitempty"`
 	Options []QuestionCardOption `json:"options,omitempty"`
 	// Highlighted is the option whose preview a preview card read off the screen.
-	Highlighted string         `json:"highlighted,omitempty"`
-	Recommended string         `json:"recommended,omitempty"`
-	Links       []QuestionLink `json:"links,omitempty"`
-	Note        string         `json:"note,omitempty"`
+	Highlighted string `json:"highlighted,omitempty"`
+	Recommended string `json:"recommended,omitempty"`
+	// RecommendedIDs is the recommendation of a multi-select round card.
+	RecommendedIDs []string       `json:"recommended_ids,omitempty"`
+	Links          []QuestionLink `json:"links,omitempty"`
+	Note           string         `json:"note,omitempty"`
 	// Question is a Codex question's raw text without the Title's header, unshown.
 	Question string                      `json:"question,omitempty"`
 	Pictures []mockreview.ComparePicture `json:"pictures,omitempty"`

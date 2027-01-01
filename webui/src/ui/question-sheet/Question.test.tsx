@@ -138,6 +138,12 @@ test("a recommended option shows its badge", () => {
   expect(screen.getByText(/recommended/)).toBeTruthy()
 })
 
+test("multi-select badges each recommended option and preselects none", () => {
+  show(options({ kind: "multi-select", recommended_ids: ["a", "b"] }))
+  expect(screen.getAllByText(/recommended/)).toHaveLength(2)
+  expect(screen.queryByRole("button", { pressed: true, name: /Alpha|Beta/ })).toBeNull()
+})
+
 test("a found path in the title, body and an option label links; clicking it does not select the option", async () => {
   const { resolver } = stubResolver(["a/t.go", "a/b.go", "a/o.go"])
   const onChange = vi.fn()

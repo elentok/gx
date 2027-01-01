@@ -3199,7 +3199,7 @@ export interface SessionRoundOption {
 }
 /**
  * SessionRoundCard is one question of a Grilling round. Kind is yes-no,
- * options or text; Note says why a card fell back to text.
+ * options, multi-select or text; Note says why a card fell back to text.
  */
 export interface SessionRoundCard {
   label: string; // the header's question id without the Q: "8", or "8b"
@@ -3210,6 +3210,10 @@ export interface SessionRoundCard {
   no?: string;
   options?: SessionRoundOption[];
   recommended?: string;
+  /**
+   * RecommendedIDs is the recommendation of a multi-select round card.
+   */
+  recommended_ids?: string[];
   links?: QuestionLink[];
   note?: string;
 }
@@ -3256,6 +3260,10 @@ export interface QuestionCardQuestion {
    */
   highlighted?: string;
   recommended?: string;
+  /**
+   * RecommendedIDs is the recommendation of a multi-select round card.
+   */
+  recommended_ids?: string[];
   links?: QuestionLink[];
   note?: string;
   /**

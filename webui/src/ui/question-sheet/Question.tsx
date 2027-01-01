@@ -71,7 +71,7 @@ export function Question({
         radius={preview ? "box" : undefined}
         bionic={bionic && lettered}
         on={on}
-        recommended={card.recommended === c.id}
+        recommended={card.recommended === c.id || !!card.recommended_ids?.includes(c.id)}
         onClick={() => {
           if (multi) {
             onChange({
@@ -211,6 +211,7 @@ export function Question({
                 ...answer,
                 huh: on,
                 choice: on ? undefined : answer.choice,
+                choices: on ? undefined : answer.choices,
               })
               if (on) onPicked()
             }}

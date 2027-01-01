@@ -64,9 +64,9 @@ An optional fenced block in the `## Question` text, marked ` ```gx-question `, h
 the one definition of the format. No block means a free-text question.
 
 ```gx-question
-type: options          # yes-no | options | text
-recommended: b         # optional: an option id, or yes on yes-no
-options:               # options only: 2 to 6 entries
+type: options          # yes-no | options | text | multi-select (chat cards only)
+recommended: b         # optional: an option id, yes on yes-no, a list of ids on multi-select
+options:               # options and multi-select: 2 to 6 entries
   - id: a
     label: Keep the old route
     consequence: The Agent leaves the handler as it is.   # optional
@@ -95,7 +95,10 @@ links:                 # optional, any type: buttons on the card
   no: "The Agent leaves it as it is."
   ```
 - `options` takes `id`, `label` and an optional `consequence` per entry. Ids are unique.
-- `recommended` names one value. The UI shows a "Recommended" badge and preselects nothing.
+- `multi-select` lets the person pick any number of the options. It is for chat cards only:
+  `gx tickets ask` refuses it. Its `options` follow the same rules, and `recommended` is a list of
+  option ids (`recommended: [a, c]`). Each gets the badge.
+- `recommended` names one value on the other types. The UI shows a "Recommended" badge and preselects nothing.
   On `yes-no`, write `recommended: yes` or leave it out: `recommended: no` is refused. To recommend
   No, reword the question so Yes is the recommended answer, or use `type: options` with two labelled
   options and name the recommended option's id.
