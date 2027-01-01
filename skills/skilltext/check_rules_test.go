@@ -477,6 +477,10 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"small-task unlinks before removal", "gx-small-task/SKILL.md", []string{
 			"run `gx agents link-worktree --clear` and then\n`gx server cleanup-remove",
 		}},
+		{"small-task question cards", "gx-small-task/SKILL.md", []string{
+			"round format of\n[gx-grilling](../gx-grilling/SKILL.md). Never use AskUserQuestion",
+			"body lists the plan steps as a numbered list",
+		}},
 		{"small-task progress", "gx-small-task/SKILL.md", []string{
 			"](../gx-progress/SKILL.md)",
 			"`gx agent progress start Grilling Worktree Plan Build Check <last> --small-task <delivery> --replace`",

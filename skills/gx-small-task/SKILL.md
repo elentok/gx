@@ -12,6 +12,13 @@ files with a file edit or file write only. Shell rules: [gx-shell-rules.md](../g
 Order: start check, delivery choice and step list, grilling, worktree, plan (only for a multi-step
 task), build, check, delivery, removal.
 
+## Questions
+
+Write every question to the Person, in any step, as a chat card in the round format of
+[gx-grilling](../gx-grilling/SKILL.md). Never use AskUserQuestion: gx web shows its whole question as
+one huge title. Keep the bold title to a few words and put the context in the body after it, which
+may run over several lines. After the cards, end the turn. The answer arrives as the next message.
+
 ## Start check
 
 Before the first grilling card, read the Agent's own row from `gx agents list --json`. Find it
@@ -73,8 +80,8 @@ Only when the task has more than one step. A one-step task has no plan and no ca
 
 Otherwise start with `gx agent progress step Plan`. Write `docs/plans/<task-slug>.md` in the task
 worktree: one-line steps with checkboxes. Ask the Person a "Start the build with this plan?" yes/no
-card, and start no subagent before the answer. Plan stays the current step until the Person approves
-the plan.
+card whose body lists the plan steps as a numbered list, and start no subagent before the answer.
+Plan stays the current step until the Person approves the plan.
 
 The plan file is deleted in a last commit before the merge or PR, so trunk gets no plan file.
 
