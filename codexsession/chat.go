@@ -322,7 +322,9 @@ func (cp *chatParser) addLine(line chatRolloutLine) {
 			if len(images) > 0 {
 				t = transcript.StripImageChips(t)
 			}
-			if t = strings.TrimSpace(t); t != "" && (p.Role == "assistant" || !IsInjected(t)) {
+			// A loaded skill's text is a user message the person did not type. It
+			// is not in IsInjected: FirstPrompt needs to see it.
+			if t = strings.TrimSpace(t); t != "" && (p.Role == "assistant" || !IsInjected(t) && !strings.HasPrefix(t, skillRecordPrefix+"\n<name>")) {
 				texts = append(texts, t)
 			}
 		}

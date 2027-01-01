@@ -126,6 +126,30 @@ func TestReadChatFromOrdinal_ZeroStartStillReadsAsChild(t *testing.T) {
 	}
 }
 
+func TestReadChat_HidesSkillRecords(t *testing.T) {
+	user := func(text string) string {
+		return `{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"` + text + `"}]}}`
+	}
+	lines := []string{
+		user(`$gx-grilling the plan`),
+		user(`<skill>\n<name>gx-grilling</name>\nSkill body.\n</skill>`),
+		user(`what does <skill>\n<name> mean?`),
+		user(`<skill> is a tag`),
+	}
+	chat, err := ReadChat(strings.NewReader(strings.Join(lines, "\n")+"\n"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, m := range chat.Messages {
+		got = append(got, m.Text)
+	}
+	want := []string{"$gx-grilling the plan", "what does <skill>\n<name> mean?", "<skill> is a tag"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("messages = %q, want %q", got, want)
+	}
+}
+
 func TestReadChat_SlashAndGxMessagesAreCommands(t *testing.T) {
 	user := func(text string) string {
 		return `{"timestamp":"2026-03-06T18:40:03.291Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"` + text + `"}]}}`
