@@ -18,11 +18,11 @@ import (
 
 // VerifyCapMargin is how far below the smart zone a verify session is
 // interrupted, leaving room for it to write its results.
-const VerifyCapMargin = 20_000
+const VerifyCapMargin = agent.SmartZoneCeiling - agent.VerifyInterrupt
 
 // ForkGuardMargin is how far below the smart zone an implement session is
 // interrupted, leaving room for it to commit and fork.
-const ForkGuardMargin = 10_000
+const ForkGuardMargin = agent.SmartZoneCeiling - agent.ImplementInterrupt
 
 // ContextCapPollMs is the poll interval while a cap can still fire. One
 // SmartZonePollMs poll is long enough for a session to run far past the limit.

@@ -9,13 +9,21 @@ import (
 )
 
 // DefaultSmartZone is the context-token ceiling used when none is configured.
-// It backstops the gx-implement skill's own proactive 105K split threshold, so
-// a session that misses that threshold still gets paused before it runs away.
+// It backstops the gx-implement skill's own proactive fork at ForkPoint, so a
+// session that misses it still gets paused before it runs away.
 const DefaultSmartZone = SmartZoneCeiling
 
 // SmartZoneCeiling is the one context-token ceiling for every model; `gx agent
 // context-window --fits` shares it so chaining decisions match the pause point.
 const SmartZoneCeiling = 130_000
+
+// The limits below the ceiling: where gx interrupts an implement or a verify
+// session, and where an implement session should fork.
+const (
+	ImplementInterrupt = SmartZoneCeiling - 10_000
+	VerifyInterrupt    = SmartZoneCeiling - 20_000
+	ForkPoint          = SmartZoneCeiling - 25_000
+)
 
 // ContextLevel names a band of the context-token scale.
 type ContextLevel string
@@ -27,18 +35,19 @@ const (
 	LevelRed    ContextLevel = "red"
 )
 
+// The badge levels are fixed: they do not move with the smart zone.
 const (
-	contextYellowFrom = 75_000
-	contextOrangeFrom = 100_000
+	ContextYellowFrom = 75_000
+	ContextOrangeFrom = 100_000
 )
 
 // LevelForTokens maps a context-token count to its level; red starts at
 // SmartZoneCeiling.
 func LevelForTokens(tokens int) ContextLevel {
 	switch {
-	case tokens < contextYellowFrom:
+	case tokens < ContextYellowFrom:
 		return LevelGreen
-	case tokens < contextOrangeFrom:
+	case tokens < ContextOrangeFrom:
 		return LevelYellow
 	case tokens < SmartZoneCeiling:
 		return LevelOrange

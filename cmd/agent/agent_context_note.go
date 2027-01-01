@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/mockapprovals"
+	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/forkprogress"
 	"github.com/elentok/gx/tickets/mockresults"
@@ -21,7 +22,7 @@ import (
 )
 
 // contextNoteTokens is the total context at which gx sends the fork note.
-const contextNoteTokens = 105_000
+const contextNoteTokens = agent.ForkPoint
 
 var contextNote = fmt.Sprintf("This is an automated note from gx; no person sent it, and it does not stop you. "+
 	"Your total context passed %d tokens. If only finishing steps, or named edits of about 10K of work or less, are left, "+

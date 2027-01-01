@@ -398,9 +398,9 @@ func tokenColor(tokens float64) color.Color {
 
 func tokenIcon(tokens float64) string {
 	switch {
-	case tokens < 75000:
+	case tokens < agent.ContextYellowFrom:
 		return "🙂"
-	case tokens < 100000:
+	case tokens < agent.ContextOrangeFrom:
 		return "🤔"
 	default:
 		return "🥵"
