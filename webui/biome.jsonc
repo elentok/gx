@@ -11,6 +11,24 @@
       "path": "./biome-plugins/raw-text-box.grit",
       // Only `TextBox` itself and tests may draw a raw text box.
       "includes": ["**", "!**/src/ui/text-box/**", "!**/*.test.ts", "!**/*.test.tsx"]
+    },
+    {
+      "path": "./biome-plugins/test-routes-import.grit",
+      // Tests and test helpers. The last three test the whole route table.
+      "includes": [
+        "**/src/**/*.test.ts",
+        "**/src/**/*.test.tsx",
+        "**/src/**/*.testutil.ts",
+        "**/src/**/*.testutil.tsx",
+        "**/src/**/*TestKit.tsx",
+        "**/src/test-utils/**",
+        "**/src/test-setup.ts",
+        "**/src/ui/expandable-text/testing.ts",
+        "**/src/design/roundFixture.ts",
+        "!**/src/routes.test.tsx",
+        "!**/src/pageHeaders.test.tsx",
+        "!**/src/pageReady.test.tsx"
+      ]
     }
   ],
   "linter": {

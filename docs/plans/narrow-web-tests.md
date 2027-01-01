@@ -9,4 +9,4 @@ table. Route files are grouped by feature folder.
 - [x] Trial: add the shared shell route builder and the agents route list, move `agentsTestKit.tsx` to them, measure again. Stop and ask if most of its 32 test files are still picked for `PresentationPage.tsx`. Result: 58 files (was 90); none of the 32 is still picked
 - [x] Split the other routes by feature folder, compose them in `routes.tsx`, and move the other test helpers and tests to their area lists. Result: 10, 25, 9 and 121 files (412, 672, 282, 3874 tests); `Scratchpad.tsx` stays because `AppShell.tsx` imports it
 - [x] Move `SHELL_STRIPS_HEIGHT_VAR` out of `AppShell.tsx` into its own small file
-- [ ] Add a lint check that refuses a `routes.tsx` value import in any other test or test helper, then record the final numbers
+- [x] Add a lint check that refuses a `routes.tsx` value import in any other test or test helper, then record the final numbers. Final: 10, 25, 9 and 103 files (412, 672, 282, 3248 tests)

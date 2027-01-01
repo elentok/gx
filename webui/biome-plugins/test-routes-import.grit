@@ -1,0 +1,22 @@
+language js(jsx)
+
+// `routes.tsx` imports every page, so a test that loads it is picked for every web change.
+// The built-in noRestrictedImports would also refuse `import type`.
+or {
+  JsImport() as $el where {
+    not $el <: r"import\s+type\b[\s\S]*",
+    $el <: contains r"[\"'](?:\.\.?/)+routes(?:\.tsx)?[\"']"
+  },
+  JsExport() as $el where {
+    $el <: r"export\s*[*{][\s\S]*?\bfrom\s*[\"'](?:\.\.?/)+routes(?:\.tsx)?[\"'];?"
+  },
+  JsImportCallExpression() as $el where {
+    $el <: r"import\s*\(\s*[\"'](?:\.\.?/)+routes(?:\.tsx)?[\"']\s*\)"
+  }
+} where {
+  register_diagnostic(
+    span=$el,
+    message="Do not import routes.tsx in a test: it loads every page. Build the router with shellRoutes() from src/shell/shellRoutes, plus only the feature *Routes lists the test needs. `import type` is fine.",
+    severity="error"
+  )
+}
