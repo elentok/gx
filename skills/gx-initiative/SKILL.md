@@ -55,8 +55,9 @@ can go on to step 4.
    ```
 
 2. **No Milestone has a Design: shape.** Grill, in rounds, the Destination, the Milestone list (a name and
-   a one-line goal each), the Assumptions, and which Milestone is first. Check only that Milestone 1 fits
-   one reviewable PR as a tracer bullet through the riskiest Assumptions. Later Milestones stay sketches.
+   a one-line goal each), the Assumptions, and which Milestone is first. Each Milestone is a vertical slice
+   that a person can try on its own, not one layer. Check only that Milestone 1 fits one reviewable PR as a
+   tracer bullet through the riskiest Assumptions. Later Milestones stay sketches.
    A spike is an ordinary first Milestone the person names, with the same size check and no special kind.
    After the answers, write each Milestone with `gx initiatives milestone add` and each Assumption with
    `gx initiatives assumption add`. When the person confirms the first Milestone, run
