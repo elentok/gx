@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.64.8 - 2027-01-02
+
+### Features
+
+- Web chats now ask you questions as cards in the chat, including Small task and follow-up questions that showed as a huge title.
+- Chat cards now have a multi-select type, so you can pick several answers to one question.
+
+### Changes
+
+- gx skills now build subagents on the worker tier, even when your setup defaults subagents to a light model.
+- `gx-initiative` now requires each Milestone to be a vertical slice.
+
+### Fixes
+
+- Codex chats no longer show whole skill files as if you had typed them.
+
 ## v0.64.7 - 2026-12-31
 
 ### Features
