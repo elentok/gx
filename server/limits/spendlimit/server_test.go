@@ -94,12 +94,12 @@ var noReport = map[string]any{"type": "assistant"}
 
 func TestGatewayReadingStoresTheSpendLimit(t *testing.T) {
 	g := startGateway(t)
-	g.say(t, noReport, "Spend limit: $248.73 / $300 spent this month (83%) · resets Jan 1, 2027 at 12am (UTC)")
+	g.say(t, noReport, "Spend limit: $248.73 / $300 spent this month (83%) · resets Jan 1, 2099 at 12am (UTC)")
 	g.refresh(t)
 
 	want := spendlimit.SpendLimit{
 		Used: 248.73, Limit: 300, Symbol: "$", Percent: 83, Period: spendlimit.SpendPeriodMonthly,
-		ResetsAt: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC).Unix(), PeriodKey: 1,
+		ResetsAt: time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC).Unix(), PeriodKey: 1,
 	}
 	check := func(t *testing.T, s wire.UsageSummary) {
 		t.Helper()

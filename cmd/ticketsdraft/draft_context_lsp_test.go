@@ -320,6 +320,17 @@ func TestTSServers_AHungServerTimesOutAndIsKilled(t *testing.T) {
 	s := newTSServers(f, false)
 	s.first, s.total = 500*time.Millisecond, time.Second
 	defer s.Close()
+	// Start the server outside the budget: a slow start on a busy machine would
+	// end it before it hangs.
+	bin, dir, missing := s.lang.find(root, file)
+	if missing != "" {
+		t.Fatal(missing)
+	}
+	client, err := startLSP(t.Context(), bin, s.lang.args, dir, env)
+	if err != nil {
+		t.Fatalf("startLSP: %v", err)
+	}
+	s.clients[dir] = client
 	start := time.Now()
 	if _, ok := s.usages(file, []byte("export const x = 1\n"), 1, 14); ok {
 		t.Fatal("a hung server answered")
